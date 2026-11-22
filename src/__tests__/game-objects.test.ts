@@ -17,7 +17,7 @@ import { importProjectJson } from "@/lib/import-json";
 import { GET } from "@/app/api/projects/[id]/game/objects/route";
 import { DELETE, PUT } from "@/app/api/projects/[id]/game/objects/[kind]/[objectId]/route";
 import { ProjectsController } from "@/lib/controllers/projects";
-import { DOOR, FLYER, improvNode, room, seededGame, type Condition, type Hotspot } from "./game-acceptance";
+import { DOOR, FLYER, PROTAGONIST, improvNode, room, seededGame, type Condition, type Hotspot } from "./game-acceptance";
 
 function sign(interaction: Hotspot["interactions"][number]): Hotspot {
     return { id: "sign", name: "Sign", verb: "Look at", target: { node: "sign" }, walkTo: { x: 640, y: 600 }, interactions: [interaction] };
@@ -156,6 +156,38 @@ describe("delete_game_object", () => {
             { kind: "conversation", id: "bartender-talk", field: "character" },
         ]);
         for (const kind of ["room", "model", "object", "character"] as const) expect(await game.list(projectId, kind)).not.toEqual([]);
+    });
+
+    it("lists a room's world and model, the game's starting items and a conversation's speakers as uses", async () => {
+        const { game, projectId } = await seededGame();
+        const usedBy = async (kind: string, id: string) =>
+            (await game.call<{ deleted: boolean; usedBy: unknown[] }>("delete_game_object", { projectId, kind, id })).usedBy;
+        await game.save(projectId, "item", { id: "badge", name: "Badge", noUse: "Not here." });
+        await game.save(projectId, "character", { id: "regular", name: "Regular", model: "character/bartender" });
+        await game.save(projectId, "game", {
+            id: "game",
+            name: "Tune Street",
+            start: { room: "street", items: ["badge"] },
+            protagonist: { name: PROTAGONIST, model: "character/bartender" },
+        });
+        await game.save(projectId, "conversation", {
+            id: "regular-talk", character: "bartender", entry: "hello",
+            nodes: [
+                { id: "hello", type: "line", speaker: "regular", text: "Evening.", next: "improv" },
+                improvNode({ mustSay: [{ text: "Show me your badge.", unlessHas: "badge" }] }),
+            ],
+        });
+
+        expect(await usedBy("world", "street")).toEqual([
+            { kind: "room", id: "shop", field: "world" },
+            { kind: "room", id: "street", field: "world" },
+        ]);
+        expect(await usedBy("model", "scene/shop")).toEqual([{ kind: "room", id: "shop", field: "model" }]);
+        expect(await usedBy("character", "regular")).toEqual([{ kind: "conversation", id: "regular-talk", field: "nodes[0].speaker" }]);
+        expect(await usedBy("item", "badge")).toEqual([
+            { kind: "game", id: "game", field: "start.items[0]" },
+            { kind: "conversation", id: "regular-talk", field: "nodes[1].mustSay[0].unlessHas" },
+        ]);
     });
 
     it("refuses to delete an object the game does not have", async () => {
