@@ -292,6 +292,8 @@ Get the full hierarchical outline tree for a project.
 ### `GET /api/projects/:id/search`
 Full-text search across scenes and story objects.
 
+**Auth**: Project owner or shared reader/editor access required.
+
 **Query params**: `q` (required) — search query string
 
 **Response**: `{ scenes: SearchResult[], storyObjects: SearchResult[] }` where each result includes a highlighted `snippet`.
@@ -300,6 +302,8 @@ Full-text search across scenes and story objects.
 
 ### `GET /api/projects/:id/story-objects`
 List all story objects in a project.
+
+**Auth**: Project owner or shared reader/editor access required.
 
 **Query params**: `type` (optional filter: CHARACTER, LOCATION, PLOTLINE, WORLD_ELEMENT, NOTE)
 
@@ -310,6 +314,8 @@ Each project object carries `coverImageId`: the id of its cover location image, 
 ### `GET /api/projects/:id/relationships`
 List all relationships in a project, including edges touching a world object of the project's linked universe.
 
+**Auth**: Project owner or shared reader/editor access required.
+
 ---
 
 ### `GET /api/projects/:id/nodes`
@@ -319,6 +325,17 @@ List all structure nodes (non-nested) for a project.
 
 ### `GET /api/projects/:id/graph`
 Get the relationship graph for a project (nodes + edges for visualization).
+
+**Auth**: Project owner or shared reader/editor access required.
+
+---
+
+### `GET /api/projects/:id/plot-thread-status`
+Get plotline status indicators for each scene, in story order.
+
+**Auth**: Project owner or shared reader/editor access required.
+
+**Response**: `ScenePlotThreadStatus[]` — `{ sceneId, sceneTitle, indicators: { id, name, status, lastSeenTitle? }[] }` where `status` is `advancing` | `mentioned` | `dormant`.
 
 ---
 
@@ -1001,8 +1018,10 @@ Run a manuscript-level AI analysis across the full project.
 ## Peer Review
 
 ### `POST /api/projects/:id/peer-review`
-Run **four** parallel AI reviewer personas (Publisher, Avid Reader, Experienced Writer, Comedy Writer) against
-the full manuscript and synthesize a consensus.
+Run **five** parallel AI reviewer personas (Acquisitions Editor, Fan Reader, Peer Author, Comedy Writer, Acting Coach) against
+the full manuscript and synthesize a consensus. If a peer review is already running for the project, the
+in-progress run is returned instead of starting another (within one server process only, not across
+replicas; the run uses the AI config of the request that started it).
 
 No request body required.
 
@@ -1019,6 +1038,7 @@ No request body required.
   "reader": { "...same shape as publisher..." },
   "writer": { "...same shape as publisher..." },
   "comedy": { "...same shape as publisher, nullable — absent on pre-comedy reviews..." },
+  "actor": { "...same shape as publisher, nullable — absent on pre-actor reviews..." },
   "consensus": {
     "pointsOfAgreement": ["string"],
     "pointsOfDisagreement": ["string"],
