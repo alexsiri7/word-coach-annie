@@ -7,7 +7,7 @@ const GAME_RULES = `Conditions are objects keyed by one name: ${CONDITION_NAMES.
 
 export const listGameObjectsSpec = defineTool({
     name: "list_game_objects",
-    description: "List a GAME project's objects of one kind, in the order they were added. Acts also carry read-only final (no next entries: an ending); puzzles carry read-only dependsOn and unlocks (puzzle ids, through the flags one's grants set and another's requires read).",
+    description: "List a GAME project's objects of one kind, in the order they were added (objects added in the same millisecond by id). Acts also carry read-only final (no next entries: an ending); puzzles carry read-only dependsOn and unlocks (puzzle ids, through the flags one's grants set and another's requires read).",
     destructive: false,
     parameters: z.object({
         projectId: z.string().describe("The GAME project ID"),

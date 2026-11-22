@@ -315,7 +315,7 @@ Each project object carries `coverImageId`: the id of its cover location image, 
 ---
 
 ### `GET /api/projects/:id/game/objects`
-List a `GAME` project's objects of one kind, in the order they were added. Owner only. The kinds, shapes, rules and derived fields are those of the MCP game object tools (see [MCP.md](MCP.md#game-objects)).
+List a `GAME` project's objects of one kind, in the order they were added (objects added in the same millisecond by id). Owner only. The kinds, shapes, rules and derived fields are those of the MCP game object tools (see [MCP.md](MCP.md#game-objects)).
 
 **Query params**: `kind` (required): `game`, `item`, `flag`, `stat`, `act`, `world`, `puzzle`, `character`, `object`, `model`, `room` or `conversation`
 

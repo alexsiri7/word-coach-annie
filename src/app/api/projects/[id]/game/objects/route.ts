@@ -5,7 +5,7 @@ import { gameObjectErrorResponse } from "./errors";
 
 type Params = { params: Promise<{ id: string }> };
 
-/** A GAME project's objects of the kind in `?kind=`, in the order they were added. */
+/** A GAME project's objects of the kind in `?kind=`, in the order they were added (objects added in the same millisecond by id). */
 export async function GET(request: NextRequest, { params }: Params) {
   try {
     const { id } = await params;

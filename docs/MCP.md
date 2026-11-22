@@ -640,7 +640,7 @@ A save is refused, with the field and the problem, when an object has an unknown
 Reads add fields Annie derives; writes ignore them: an act's `final` (it has no `next` entries — an ending), and a puzzle's `dependsOn` and `unlocks` (puzzle ids, through the flags one's `grants` set and another's `requires` read).
 
 #### `list_game_objects`
-List a project's objects of one kind, in the order they were added.
+List a project's objects of one kind, in the order they were added (objects added in the same millisecond by id).
 
 | Param | Type | Description |
 |-------|------|-------------|
