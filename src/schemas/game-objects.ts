@@ -6,19 +6,6 @@ import { z } from "zod";
  * are limited to the engine's vocabulary, listed here in the engine's order.
  */
 
-export const GAME_OBJECT_KINDS = [
-  "game", "item", "flag", "stat", "act", "world", "puzzle", "character", "object", "model", "room", "conversation",
-] as const;
-export type GameObjectKind = (typeof GAME_OBJECT_KINDS)[number];
-
-export function isGameObjectKind(kind: string): kind is GameObjectKind {
-  return (GAME_OBJECT_KINDS as readonly string[]).includes(kind);
-}
-
-export function unknownKindMessage(kind: string): string {
-  return `Unknown game object kind "${kind}"; the kinds are ${GAME_OBJECT_KINDS.join(", ")}`;
-}
-
 export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "act", "goal", "visited", "world", "not"] as const;
 export const EFFECT_NAMES = [
   "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal",
@@ -266,11 +253,11 @@ const DialogueNode = z.discriminatedUnion("type", [
 
 const Conversation = z.strictObject({ id: Id, character: Id, entry: Id, nodes: z.array(DialogueNode) });
 
-function entry<K extends GameObjectKind, S extends z.ZodType>(kind: K, object: S) {
+function entry<K extends string, S extends z.ZodType>(kind: K, object: S) {
   return z.object({ kind: z.literal(kind), object });
 }
 
-/** A game object with its kind, so code that reads one narrows on the kind. */
+/** A game object with its kind, so code that reads one narrows on the kind. This union is the list of kinds. */
 export const GameObjectEntrySchema = z.discriminatedUnion("kind", [
   entry("game", GameSettings),
   entry("item", Item),
@@ -287,6 +274,17 @@ export const GameObjectEntrySchema = z.discriminatedUnion("kind", [
 ]);
 
 export type GameObjectEntry = z.infer<typeof GameObjectEntrySchema>;
+export type GameObjectKind = GameObjectEntry["kind"];
+
+export const GAME_OBJECT_KINDS: readonly GameObjectKind[] = GameObjectEntrySchema.options.map((option) => option.shape.kind.value);
+
+export function isGameObjectKind(kind: string): kind is GameObjectKind {
+  return (GAME_OBJECT_KINDS as readonly string[]).includes(kind);
+}
+
+export function unknownKindMessage(kind: string): string {
+  return `Unknown game object kind "${kind}"; the kinds are ${GAME_OBJECT_KINDS.join(", ")}`;
+}
 export type GameObject = GameObjectEntry["object"];
 export type Reaction = z.infer<typeof Reaction>;
 export type Interaction = z.infer<typeof Interaction>;
