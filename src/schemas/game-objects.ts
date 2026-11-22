@@ -25,12 +25,6 @@ export const EFFECT_NAMES = [
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
-/** Fields a read returns but Annie derives, so a write ignores them. */
-export const DERIVED_FIELDS: Partial<Record<GameObjectKind, readonly string[]>> = {
-  act: ["final"],
-  puzzle: ["dependsOn", "unlocks"],
-};
-
 const Id = z
   .string()
   .min(1, "An id is required")

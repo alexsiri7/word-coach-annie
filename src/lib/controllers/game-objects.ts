@@ -4,7 +4,6 @@ import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
 import { runSerializable } from "@/lib/controllers/serializable";
 import { puzzleDependencies, referencesOf, type ReferenceKind } from "@/lib/game/references";
 import {
-    DERIVED_FIELDS,
     formatPath,
     GameObjectEntrySchema,
     isGameObjectKind,
@@ -17,11 +16,29 @@ import {
     type Puzzle,
 } from "@/schemas/game-objects";
 
-/** What a read returns: the object, plus what Annie derives for acts and puzzles. */
+type ObjectOf<K extends GameObjectKind> = Extract<GameObjectEntry, { kind: K }>["object"];
+type PuzzleDependencies = ReturnType<typeof puzzleDependencies>;
+type Derive<O> = (object: O, dependencies: PuzzleDependencies) => unknown;
+
+const NO_DEPENDENCIES = { dependsOn: [], unlocks: [] };
+
+/** The fields a read adds to an object, by kind, and how each is derived; a write ignores them. */
+const DERIVED = {
+    act: { final: (act: Act) => !act.next?.length },
+    puzzle: {
+        dependsOn: (puzzle: Puzzle, dependencies) => (dependencies.get(puzzle.id) ?? NO_DEPENDENCIES).dependsOn,
+        unlocks: (puzzle: Puzzle, dependencies) => (dependencies.get(puzzle.id) ?? NO_DEPENDENCIES).unlocks,
+    },
+} satisfies { [K in GameObjectKind]?: Record<string, Derive<ObjectOf<K>>> };
+type Derived = typeof DERIVED;
+
+const derivedFor = (kind: GameObjectKind): Record<string, Derive<never>> | undefined =>
+    (DERIVED as Partial<Record<GameObjectKind, Record<string, Derive<never>>>>)[kind];
+
+/** What a read returns: the object, plus what Annie derives for it. */
 export type GameObjectView =
     | GameObject
-    | (Act & { final: boolean })
-    | (Puzzle & { dependsOn: string[]; unlocks: string[] });
+    | { [K in keyof Derived]: ObjectOf<K> & { [F in keyof Derived[K]]: Derived[K][F] extends Derive<never> ? ReturnType<Derived[K][F]> : never } }[keyof Derived];
 
 export interface UsedBy {
     kind: GameObjectKind;
@@ -50,21 +67,20 @@ function entryOf(row: Row): GameObjectEntry {
 }
 
 function withoutDerived(kind: GameObjectKind, input: unknown): unknown {
-    const derived = DERIVED_FIELDS[kind];
+    const derived = derivedFor(kind);
     if (!derived || typeof input !== "object" || input === null || Array.isArray(input)) return input;
-    return Object.fromEntries(Object.entries(input).filter(([key]) => !derived.includes(key)));
+    return Object.fromEntries(Object.entries(input).filter(([key]) => !Object.hasOwn(derived, key)));
 }
 
-function view(entry: GameObjectEntry, puzzles: Puzzle[]): GameObjectView {
-    if (entry.kind === "act") return { ...entry.object, final: !entry.object.next?.length };
-    if (entry.kind === "puzzle") {
-        const { dependsOn, unlocks } = puzzleDependencies(puzzles).get(entry.object.id) ?? { dependsOn: [], unlocks: [] };
-        return { ...entry.object, dependsOn, unlocks };
-    }
-    return entry.object;
+function view(entry: GameObjectEntry, dependencies: PuzzleDependencies): GameObjectView {
+    const derived = derivedFor(entry.kind);
+    if (!derived) return entry.object;
+    const fields = Object.entries(derived).map(([field, derive]) => [field, derive(entry.object as never, dependencies)]);
+    return { ...entry.object, ...Object.fromEntries(fields) } as GameObjectView;
 }
 
-const puzzlesOf = (entries: GameObjectEntry[]) => entries.flatMap((e) => (e.kind === "puzzle" ? [e.object] : []));
+const dependenciesOf = (entries: GameObjectEntry[]) =>
+    puzzleDependencies(entries.flatMap((e) => (e.kind === "puzzle" ? [e.object] : [])));
 
 function rowOrder(a: { createdAt: Date; key: string }, b: { createdAt: Date; key: string }) {
     return a.createdAt.getTime() - b.createdAt.getTime() || a.key.localeCompare(b.key);
@@ -159,8 +175,8 @@ export function checkGame(entries: GameObjectEntry[]) {
 export class GameObjectsController {
     static async list(projectId: string, kind: string): Promise<GameObjectView[]> {
         const entries = await projectEntries(prisma, projectId, checkedKind(kind));
-        const puzzles = puzzlesOf(entries);
-        return entries.map((entry) => view(entry, puzzles));
+        const dependencies = dependenciesOf(entries);
+        return entries.map((entry) => view(entry, dependencies));
     }
 
     static async get(projectId: string, kind: string, id: string): Promise<GameObjectView> {
@@ -170,8 +186,8 @@ export class GameObjectsController {
             select: { kind: true, key: true, data: true },
         });
         if (!row) throw new NotFoundError(`There is no ${checked} "${id}" in this game`);
-        const puzzles = checked === "puzzle" ? puzzlesOf(await projectEntries(prisma, projectId, "puzzle")) : [];
-        return view(entryOf(row), puzzles);
+        const dependencies = dependenciesOf(checked === "puzzle" ? await projectEntries(prisma, projectId, "puzzle") : []);
+        return view(entryOf(row), dependencies);
     }
 
     /** Creates or replaces the object of its kind with its id; the last write wins. */
@@ -203,7 +219,7 @@ export class GameObjectsController {
                 create: { projectId, kind: checked, key: id, data: json },
                 update: { data: json },
             });
-            return view(entry, puzzlesOf(game));
+            return view(entry, dependenciesOf(game));
         });
     }
 
