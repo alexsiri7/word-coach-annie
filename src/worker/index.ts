@@ -4,6 +4,7 @@ import { openDB } from "idb";
 import {
   createSessionRefresher,
   isFinallyFailed,
+  readContentConflict,
   replayFetch,
   withReplayLock,
 } from "../lib/offline/replay-shared";
@@ -57,6 +58,7 @@ async function replayFromSW(): Promise<void> {
 
       try {
         const res = await replayFetch(op, refreshSession);
+        const serverContent = await readContentConflict(res);
 
         const txDone = db.transaction("pendingOps", "readwrite");
         const rec: WorkerPendingOp | undefined = await txDone.store.get(op.id);
@@ -67,14 +69,7 @@ async function replayFromSW(): Promise<void> {
 
         if (res.ok) {
           await txDone.store.delete(op.id);
-        } else if (res.status === 409) {
-          let serverContent: string | null = null;
-          try {
-            const d = await res.json();
-            serverContent = typeof d.content === "string" ? d.content : JSON.stringify(d);
-          } catch {
-            /* ignore */
-          }
+        } else if (serverContent !== null) {
           rec.status = "conflict";
           rec.serverContent = serverContent;
           await txDone.store.put(rec);

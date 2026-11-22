@@ -97,3 +97,16 @@ export function replayFetch(
 ): Promise<Response> {
   return sendWithSessionRetry(() => sendOp(op), refreshSession);
 }
+
+/**
+ * The server's content when `res` is a scene-content conflict, else null.
+ * Only the content route tags its 409 with `conflict: true`; other 409s
+ * (e.g. a serialization conflict) are transient and replay as failures.
+ */
+export async function readContentConflict(res: Response): Promise<string | null> {
+  if (res.status !== 409) return null;
+  const data: unknown = await res.json().catch(() => null);
+  if (typeof data !== "object" || data === null) return null;
+  const { conflict, content } = data as { conflict?: unknown; content?: unknown };
+  return conflict === true && typeof content === "string" ? content : null;
+}
