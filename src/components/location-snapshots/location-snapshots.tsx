@@ -24,7 +24,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { errorMessage } from "@/components/location-images";
+import { errorMessage } from "@/lib/response-error";
 import { SnapshotCanvas, type CanvasNote, type CanvasTool } from "@/components/location-snapshots/snapshot-canvas";
 import type {
     SnapshotAnnotationKind,

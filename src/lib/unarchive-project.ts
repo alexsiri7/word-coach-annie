@@ -1,4 +1,5 @@
 import { offlineFetch } from "@/lib/offline/sync-queue";
+import { errorMessage } from "@/lib/response-error";
 
 /**
  * Unarchives a project, reporting a rejection (e.g. the 403 active-project limit)
@@ -10,10 +11,5 @@ export async function unarchiveProject(
 ): Promise<void> {
   const res = await offlineFetch(`/api/projects/${projectId}/archive`, { method: "DELETE" });
   if (res.ok) return;
-  let message = "Failed to unarchive project. Please try again.";
-  try {
-    const data = await res.json();
-    if (typeof data?.error === "string") message = data.error;
-  } catch { /* ignore parse error */ }
-  onError(message);
+  onError(await errorMessage(res, "Failed to unarchive project. Please try again."));
 }
