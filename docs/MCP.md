@@ -674,7 +674,7 @@ Create an object, or replace the one with the same kind and id whole. Returns th
 ---
 
 #### `delete_game_object`
-Delete an object. When other objects' rules name it, nothing is deleted unless `confirm` is true; the result lists where it is used, as `{ deleted, usedBy: [{ kind, id, field }] }` (e.g. `field: "hotspots[door].interactions[0].when[0].flag"`). Requires `MCP_ALLOW_DESTRUCTIVE=true`.
+Delete an object. When other objects name it (in a rule, or as a world's start room, a room's model, a conversation's character…), nothing is deleted unless `confirm` is true; the result lists where it is used, as `{ deleted, usedBy: [{ kind, id, field }] }` (e.g. `field: "hotspots[door].interactions[0].when[0].flag"`). Requires `MCP_ALLOW_DESTRUCTIVE=true`.
 
 | Param | Type | Description |
 |-------|------|-------------|

@@ -39,7 +39,7 @@ export const saveGameObjectSpec = defineTool({
 
 export const deleteGameObjectSpec = defineTool({
     name: "delete_game_object",
-    description: "Delete an object of a GAME project. If other objects' rules name it, nothing is deleted: the result is { deleted: false, usedBy: [{ kind, id, field }] }; show the author where it is used and call again with confirm: true once they agree. Cannot be undone.",
+    description: "Delete an object of a GAME project. If other objects name it (in a rule, or as a world's start room, a room's model, a conversation's character…), nothing is deleted: the result is { deleted: false, usedBy: [{ kind, id, field }] }; show the author where it is used and call again with confirm: true once they agree. Cannot be undone.",
     destructive: true,
     parameters: z.object({
         projectId: z.string().describe("The GAME project ID"),

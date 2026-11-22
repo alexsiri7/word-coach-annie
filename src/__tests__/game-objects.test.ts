@@ -136,6 +136,28 @@ describe("delete_game_object", () => {
         });
     });
 
+    it("lists where other objects name an object outside their rules", async () => {
+        const { game, projectId } = await seededGame();
+        const usedBy = async (kind: string, id: string) =>
+            (await game.call<{ deleted: boolean; usedBy: unknown[] }>("delete_game_object", { projectId, kind, id })).usedBy;
+
+        expect(await usedBy("room", "street")).toEqual([
+            { kind: "world", id: "street", field: "start" },
+            { kind: "game", id: "game", field: "start.room" },
+        ]);
+        expect(await usedBy("model", "character/bartender")).toEqual([
+            { kind: "character", id: "bartender", field: "model" },
+            { kind: "game", id: "game", field: "protagonist.model" },
+        ]);
+        expect(await usedBy("object", "flyer")).toEqual([{ kind: "room", id: "street", field: "hotspots[flyer].target.entity" }]);
+        expect(await usedBy("character", "bartender")).toEqual([
+            { kind: "room", id: "shop", field: "hotspots[counter].interactions[0].effects[0].by" },
+            { kind: "room", id: "shop", field: "hotspots[counter].target.entity" },
+            { kind: "conversation", id: "bartender-talk", field: "character" },
+        ]);
+        for (const kind of ["room", "model", "object", "character"] as const) expect(await game.list(projectId, kind)).not.toEqual([]);
+    });
+
     it("refuses to delete an object the game does not have", async () => {
         const { game, projectId } = await seededGame();
 

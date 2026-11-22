@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma, type DbClient } from "@/lib/db";
 import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
 import { runSerializable } from "@/lib/controllers/serializable";
-import { puzzleDependencies, referencesOf, type ReferenceKind } from "@/lib/game/references";
+import { linksOf, puzzleDependencies, referencesOf, type ReferenceKind } from "@/lib/game/references";
 import {
     formatPath,
     GameObjectEntrySchema,
@@ -127,12 +127,12 @@ function checkReferences(entry: GameObjectEntry, game: GameObjectEntry[]) {
     }
 }
 
-/** Where other objects' rules name an object, for a deletion to show the author. */
+/** Where other objects name an object, in their rules or links, for a deletion to show the author. */
 function usesOf(target: GameObjectEntry, others: GameObjectEntry[]): UsedBy[] {
     const goals = new Set(target.kind === "act" ? target.object.goals.map((g) => g.id) : []);
     const names = (kind: ReferenceKind, id: string) => (kind === target.kind && id === target.object.id) || (kind === "goal" && goals.has(id));
     return others.flatMap((other) =>
-        referencesOf(other)
+        [...referencesOf(other), ...linksOf(other)]
             .filter((ref) => names(ref.kind, ref.id))
             .map((ref) => ({ kind: other.kind, id: other.object.id, field: formatPath(ref.path, other.object) })),
     );
@@ -224,7 +224,7 @@ export class GameObjectsController {
     }
 
     /**
-     * Deletes an object, unless other objects' rules name it and the author has not
+     * Deletes an object, unless other objects name it and the author has not
      * confirmed: then nothing changes and `usedBy` lists where it is used.
      */
     static async delete(projectId: string, kind: string, id: string, confirm = false): Promise<{ deleted: boolean; usedBy: UsedBy[] }> {

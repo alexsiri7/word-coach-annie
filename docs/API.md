@@ -333,7 +333,7 @@ Create an object, or replace the one with the same kind and id whole. Owner only
 ---
 
 ### `DELETE /api/projects/:id/game/objects/:kind/:objectId`
-Delete an object. Owner only. When other objects' rules name it, nothing is deleted unless `?confirm=true`.
+Delete an object. Owner only. When other objects name it (in a rule, or as a world's start room, a room's model, a conversation's character…), nothing is deleted unless `?confirm=true`.
 
 **Response**: `{ "deleted": boolean, "usedBy": [{ "kind", "id", "field" }] }`; 404 when the game has no such object.
 

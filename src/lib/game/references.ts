@@ -1,7 +1,7 @@
 import type { Condition, Effect, GameObjectEntry, Path, Puzzle } from "@/schemas/game-objects";
 
-/** What a rule can name: an object of one of these kinds, or a goal of any act. */
-export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character";
+/** What an object can name: an object of one of these kinds, or a goal of any act. */
+export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model";
 
 export interface Reference {
     kind: ReferenceKind;
@@ -54,9 +54,8 @@ const reactionsRefs = (reactions: Reaction[] | undefined, path: Path) =>
     (reactions ?? []).flatMap((r, i) => reactionRefs(r, [...path, i]));
 
 /**
- * Every object a game object's rules name, with where it names it. References the linter
- * owns (a world's start room, a room's model, a dialogue node's next…) are not rules and
- * are not listed.
+ * Every object a game object's rules name, with where it names it. Its other links (a
+ * world's start room, a room's model…) are `linksOf`'s.
  */
 export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
     switch (kind) {
@@ -120,6 +119,61 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
         case "flag":
         case "stat":
         case "object":
+        case "model":
+            return [];
+    }
+}
+
+/**
+ * Every object a game object names outside its rules, with where it names it. A save does
+ * not check these, since the linter reports a missing one; a delete lists them as uses.
+ */
+export function linksOf({ kind, object }: GameObjectEntry): Reference[] {
+    const link = (kind: ReferenceKind, id: string, ...path: Path): Reference => ({ kind, id, path });
+    switch (kind) {
+        case "game":
+            return [
+                link("room", object.start.room, "start", "room"),
+                ...object.start.items.map((item, i) => link("item", item, "start", "items", i)),
+                link("model", object.protagonist.model, "protagonist", "model"),
+            ];
+        case "world":
+            return [link("room", object.start, "start")];
+        case "character":
+        case "object":
+            return [link("model", object.model, "model")];
+        case "room":
+            return [
+                link("world", object.world, "world"),
+                link("model", object.model, "model"),
+                // A hotspot's entity is a character or a prop in the room.
+                ...object.hotspots.flatMap((hotspot, h) => {
+                    if (!("entity" in hotspot.target)) return [];
+                    const path = ["hotspots", h, "target", "entity"];
+                    return [link("character", hotspot.target.entity, ...path), link("object", hotspot.target.entity, ...path)];
+                }),
+            ];
+        case "conversation":
+            return [
+                link("character", object.character, "character"),
+                ...object.nodes.flatMap((node, n): Reference[] => {
+                    switch (node.type) {
+                        case "line":
+                            return [link("character", node.speaker, "nodes", n, "speaker")];
+                        case "improv":
+                            return node.mustSay.flatMap((must, i) =>
+                                must.unlessHas === undefined ? [] : [link("item", must.unlessHas, "nodes", n, "mustSay", i, "unlessHas")],
+                            );
+                        default:
+                            return [];
+                    }
+                }),
+            ];
+        case "item":
+        case "flag":
+        case "stat":
+        case "act":
+        case "puzzle":
         case "model":
             return [];
     }
