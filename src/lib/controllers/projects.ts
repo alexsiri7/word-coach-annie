@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { assertActiveProjectLimit } from "@/lib/project-limit";
 import { sanitizeInput } from "@/lib/sanitize-server";
 import { UserFacingError } from "@/lib/controllers/errors";
+import { runSerializable } from "@/lib/controllers/serializable";
 
 export class ProjectsController {
     static async listProjects(limit: number = 20, offset: number = 0, userId?: string | null) {
@@ -174,29 +175,31 @@ export class ProjectsController {
         projectId: string,
         data: { title?: string; author?: string; synopsis?: string; genre?: string; universeId?: string | null; projectType?: string }
     ) {
-        const existing = await prisma.project.findUnique({ where: { id: projectId } });
-        if (!existing) throw new UserFacingError("Project not found");
+        const project = await runSerializable("project update conflict", "This project changed at the same time; please try again", { projectId }, async (tx) => {
+            const existing = await tx.project.findUnique({ where: { id: projectId } });
+            if (!existing) throw new UserFacingError("Project not found");
 
-        const updateData: Record<string, string> = {};
-        if (data.title !== undefined) updateData.title = sanitizeInput(data.title.trim());
-        if (data.author !== undefined) updateData.author = sanitizeInput(data.author.trim());
-        if (data.synopsis !== undefined) updateData.synopsis = sanitizeInput(data.synopsis.trim());
-        if (data.genre !== undefined) updateData.genre = sanitizeInput(data.genre.trim());
-        if (data.projectType !== undefined) {
-            if (existing.projectType === "GAME" && data.projectType !== "GAME" && (await prisma.gameObject.count({ where: { projectId } })) > 0) {
-                throw new UserFacingError("A game project keeps its type while it has game objects");
+            const updateData: Record<string, string> = {};
+            if (data.title !== undefined) updateData.title = sanitizeInput(data.title.trim());
+            if (data.author !== undefined) updateData.author = sanitizeInput(data.author.trim());
+            if (data.synopsis !== undefined) updateData.synopsis = sanitizeInput(data.synopsis.trim());
+            if (data.genre !== undefined) updateData.genre = sanitizeInput(data.genre.trim());
+            if (data.projectType !== undefined) {
+                if (existing.projectType === "GAME" && data.projectType !== "GAME" && (await tx.gameObject.count({ where: { projectId } })) > 0) {
+                    throw new UserFacingError("A game project keeps its type while it has game objects");
+                }
+                updateData.projectType = data.projectType;
             }
-            updateData.projectType = data.projectType;
-        }
-        if (data.universeId !== undefined) (updateData as Record<string, unknown>).universeId = data.universeId;
+            if (data.universeId !== undefined) (updateData as Record<string, unknown>).universeId = data.universeId;
 
-        if (Object.keys(updateData).length === 0) {
-            throw new UserFacingError("No fields to update");
-        }
+            if (Object.keys(updateData).length === 0) {
+                throw new UserFacingError("No fields to update");
+            }
 
-        const project = await prisma.project.update({
-            where: { id: projectId },
-            data: updateData,
+            return tx.project.update({
+                where: { id: projectId },
+                data: updateData,
+            });
         });
 
         return {
