@@ -11,9 +11,10 @@ vi.mock("@/lib/storage/object-storage", async (importOriginal) =>
     (await import("./game-acceptance")).fakeStorage(await importOriginal()));
 
 import { NextRequest } from "next/server";
-import { CONDITION_NAMES, GAME_OBJECT_KINDS } from "@/schemas/game-objects";
+import { CONDITION_NAMES, GAME_OBJECT_KINDS, unknownKindMessage } from "@/schemas/game-objects";
 import { exportProjectJson } from "@/lib/export-json";
 import { importProjectJson } from "@/lib/import-json";
+import { GET } from "@/app/api/projects/[id]/game/objects/route";
 import { DELETE, PUT } from "@/app/api/projects/[id]/game/objects/[kind]/[objectId]/route";
 import { ProjectsController } from "@/lib/controllers/projects";
 import { DOOR, FLYER, improvNode, room, seededGame, type Condition, type Hotspot } from "./game-acceptance";
@@ -181,6 +182,30 @@ describe("DELETE /api/projects/[id]/game/objects/[kind]/[objectId]", () => {
         expect(confirmed.status).toBe(200);
         expect(await confirmed.json()).toMatchObject({ deleted: true });
         expect(await game.list(projectId, "item")).toEqual([]);
+    });
+});
+
+describe("an unknown kind in a game object route", () => {
+    const address = (projectId: string, path: string) => `http://localhost/api/projects/${projectId}/game/objects${path}`;
+
+    it.each([
+        ["GET", (projectId: string) => GET(new NextRequest(address(projectId, "?kind=bogus")), { params: Promise.resolve({ id: projectId }) })],
+        ["PUT", (projectId: string) => PUT(new NextRequest(address(projectId, "/bogus/x"), {
+            method: "PUT",
+            headers: { "content-type": "application/json", "x-csrf-protection": "1" },
+            body: JSON.stringify({ id: "x" }),
+        }), { params: Promise.resolve({ id: projectId, kind: "bogus", objectId: "x" }) })],
+        ["DELETE", (projectId: string) => DELETE(new NextRequest(address(projectId, "/bogus/x"), {
+            method: "DELETE",
+            headers: { "x-csrf-protection": "1" },
+        }), { params: Promise.resolve({ id: projectId, kind: "bogus", objectId: "x" }) })],
+    ] as const)("is refused by %s with 400, listing the kinds", async (_method, request) => {
+        const { projectId } = await seededGame();
+
+        const res = await request(projectId);
+
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toBe(unknownKindMessage("bogus"));
     });
 });
 
