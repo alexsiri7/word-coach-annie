@@ -8,6 +8,7 @@ import {
 import {
   createSessionRefresher,
   isFinallyFailed,
+  readContentConflict,
   replayFetch,
   withReplayLock,
 } from "./replay-shared";
@@ -118,7 +119,8 @@ export function classifySyncOps(ops: PendingOp[]): {
  * Runs under the replay lock shared with the service worker, so the two never
  * send the same op. A 401 triggers one session refresh per run and a re-send.
  *
- * Conflict handling: if the server responds with 409, the op is marked as
+ * Conflict handling: if the server responds with a content conflict (a 409
+ * tagged `conflict: true`), the op is marked as
  * `"conflict"` and the server's content is stored in `serverContent` for
  * manual resolution via ConflictResolverModal. Conflict ops are skipped on
  * subsequent replays until the user resolves them.
@@ -158,21 +160,14 @@ export async function replayPendingOps(): Promise<void> {
 
         try {
           const res = await replayFetch(op, refreshSession);
+          const serverContent = await readContentConflict(res);
 
           if (res.ok) {
             await removePendingOp(op.id!);
             succeeded++;
             emit({ type: "replay-success", op, index: i, total: ops.length });
-          } else if (res.status === 409) {
-            // Conflict — store server version for manual resolution
-            let serverContent: string | null = null;
-            try {
-              const data = await res.json();
-              serverContent = typeof data.content === "string" ? data.content : JSON.stringify(data);
-            } catch (err) {
-              // response body not JSON
-              console.warn("[sync] 409 body not JSON", err);
-            }
+          } else if (serverContent !== null) {
+            // Content conflict — store server version for manual resolution
             await updatePendingOp(op.id!, { status: "conflict", serverContent });
             conflicts++;
             emit({ type: "replay-conflict", op, index: i, total: ops.length });
@@ -254,12 +249,8 @@ export async function forceReplayOp(id: number): Promise<boolean> {
       await removePendingOp(id);
       return true;
     }
-    if (res.status === 409) {
-      const data = await res.json().catch(() => null);
-      if (typeof data?.content === "string") {
-        await updatePendingOp(id, { serverContent: data.content });
-      }
-    }
+    const serverContent = await readContentConflict(res);
+    if (serverContent !== null) await updatePendingOp(id, { serverContent });
     console.warn(`[sync] forceReplayOp HTTP ${res.status} for op ${id}`);
     return false;
   } catch (err) {

@@ -6,6 +6,7 @@ import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/response-error";
 import {
     Select,
     SelectContent,
@@ -45,11 +46,6 @@ const KIND_LABELS: Record<LocationImageKind, string> = {
 };
 
 const ACCEPTED_TYPES = "image/jpeg,image/png,image/webp,image/gif";
-
-export async function errorMessage(res: Response, fallback: string): Promise<string> {
-    const body = await res.json().catch(() => null);
-    return typeof body?.error === "string" ? body.error : fallback;
-}
 
 /** Images of a location: upload by picker, drop or paste; caption, kind, order, cover and delete per tile. */
 export function LocationImages({ storyObjectId, onChanged }: { storyObjectId: string; onChanged: () => void }) {

@@ -2,10 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { testPrisma } from "./setup";
 import { NextRequest } from "next/server";
 
-// Every project-creation path other than POST /api/projects (covered in
-// projects-limit-route.test.ts) must enforce UserAiSettings.maxActiveProjects.
+// Every path that makes a project active, other than POST /api/projects (covered
+// in projects-limit-route.test.ts), must enforce UserAiSettings.maxActiveProjects.
 
-vi.mock("@/lib/api-auth", () => ({
+vi.mock("@/lib/api-auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api-auth")>()),
   getCurrentUserId: vi.fn(() => null),
 }));
 
@@ -20,8 +21,9 @@ vi.mock("@/lib/logger", () => ({
 import { getCurrentUserId } from "@/lib/api-auth";
 import { createProject } from "@/mcp/tools/projects";
 import { getAdkToolByName } from "@/lib/ai/adk-tools";
+import { ActiveProjectLimitError } from "@/lib/project-limit";
 
-const LIMIT_MESSAGE = "You've reached your 3 active project limit. Archive a project to create a new one.";
+const LIMIT_MESSAGE = new ActiveProjectLimitError(3).message;
 
 const exportPayload = {
   exportVersion: 1,
@@ -48,6 +50,10 @@ const userAtLimit = () => userWithProjects(3);
 
 function projectCount(userId: string) {
   return testPrisma.project.count({ where: { userId } });
+}
+
+function activeCount(userId: string) {
+  return testPrisma.project.count({ where: { userId, archivedAt: null } });
 }
 
 function post(url: string, body: unknown): NextRequest {
@@ -151,5 +157,63 @@ describe("active project limit on non-REST creation paths", () => {
 
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect(await projectCount(user.id)).toBe(3);
+  });
+});
+
+describe("active project limit on unarchive (DELETE /api/projects/:id/archive)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  async function archivedProjectFor(userId: string) {
+    return testPrisma.project.create({
+      data: { title: "Archived", userId, archivedAt: new Date() },
+    });
+  }
+
+  async function unarchive(projectId: string) {
+    const { DELETE } = await import("@/app/api/projects/[id]/archive/route");
+    return DELETE(
+      new NextRequest(`http://localhost/api/projects/${projectId}/archive`, { method: "DELETE" }),
+      { params: Promise.resolve({ id: projectId }) }
+    );
+  }
+
+  it("returns 403 with the limit message and leaves the project archived", async () => {
+    const user = await userAtLimit();
+    const archived = await archivedProjectFor(user.id);
+
+    const res = await unarchive(archived.id);
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe(LIMIT_MESSAGE);
+    expect(await activeCount(user.id)).toBe(3);
+    const after = await testPrisma.project.findUnique({ where: { id: archived.id } });
+    expect(after?.archivedAt).toBeInstanceOf(Date);
+  });
+
+  it("succeeds below the limit", async () => {
+    const user = await userWithProjects(2);
+    const archived = await archivedProjectFor(user.id);
+
+    const res = await unarchive(archived.id);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: "unarchived" });
+    expect(await activeCount(user.id)).toBe(3);
+  });
+
+  it("concurrent unarchives one slot below the limit activate only one project", async () => {
+    const user = await userWithProjects(2);
+    const a = await archivedProjectFor(user.id);
+    const b = await archivedProjectFor(user.id);
+
+    const statuses = (await Promise.all([unarchive(a.id), unarchive(b.id)]))
+      .map((r) => r.status)
+      .sort();
+
+    expect(statuses[0]).toBe(200);
+    expect([403, 409]).toContain(statuses[1]);
+    expect(await activeCount(user.id)).toBe(3);
   });
 });

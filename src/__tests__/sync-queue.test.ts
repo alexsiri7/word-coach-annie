@@ -146,15 +146,15 @@ describe("sync-queue", () => {
       expect(doneEvent).toMatchObject({ type: "replay-done", succeeded: 2, failed: 0, conflicts: 0 });
     });
 
-    it("handles 409 conflicts by marking op as conflict with server content", async () => {
+    it("handles content conflicts by marking op as conflict with server content", async () => {
       navigatorStub.onLine = true;
 
       idbMock._ops.push(
-        { id: 1, url: "/api/nodes/x", method: "PATCH", body: '{}', timestamp: 100, status: "pending", retries: 0 }
+        { id: 1, url: "/api/nodes/x/content", method: "POST", body: '{}', timestamp: 100, status: "pending", retries: 0 }
       );
 
       vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ content: "server version" }), { status: 409 })
+        new Response(JSON.stringify({ conflict: true, content: "server version" }), { status: 409 })
       ));
 
       const events: SyncEvent[] = [];
@@ -173,6 +173,30 @@ describe("sync-queue", () => {
       const op = idbMock._ops.find((o) => o.id === 1);
       expect(op?.status).toBe("conflict");
       expect(op?.serverContent).toBe("server version");
+    });
+
+    it("retries a 409 that is not a content conflict like any other server error", async () => {
+      navigatorStub.onLine = true;
+
+      idbMock._ops.push(
+        { id: 1, url: "/api/projects/p/archive", method: "DELETE", body: null, timestamp: 100, status: "pending", retries: 0 }
+      );
+
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: "Request conflict, please try again." }), { status: 409 })
+      ));
+
+      const events: SyncEvent[] = [];
+      const unsub = addSyncListener((e) => events.push(e));
+
+      await replayPendingOps();
+      unsub();
+
+      expect(events.find((e) => e.type === "replay-done")).toMatchObject({ conflicts: 0, failed: 1 });
+      const op = idbMock._ops.find((o) => o.id === 1);
+      expect(op?.status).toBe("failed");
+      expect(op?.retries).toBe(1);
+      expect(op?.serverContent).toBeUndefined();
     });
 
     it("skips conflict ops during replay", async () => {

@@ -20,6 +20,7 @@ import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/response-error";
 import {
     Select,
     SelectContent,
@@ -72,11 +73,6 @@ const SAVE_LABELS: Record<SaveState, string> = {
     saving: "Saving…",
     failed: "Not saved",
 };
-
-async function errorMessage(res: Response, fallback: string): Promise<string> {
-    const body = await res.json().catch(() => null);
-    return typeof body?.error === "string" ? body.error : fallback;
-}
 
 function linkOf(item: LocationMapItem): string | null {
     return item.storyObjectId ?? item.targetLocationId ?? null;
