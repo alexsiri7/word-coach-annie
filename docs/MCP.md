@@ -32,6 +32,8 @@ Use the HTTP proxy at `POST /api/mcp` (JSON-RPC). See [API.md](API.md) for detai
 
 Over HTTP, `/api/mcp` acts as a user, so each request needs a credential that carries one: an MCP OAuth access token (from the `/oauth/*` flow), a signed-in session, or a personal API token. The shared `API_TOKEN` bearer carries no user, so `/api/mcp` refuses it while auth is enabled; it is only useful with auth disabled for local development. The stdio server needs no credential.
 
+An MCP OAuth access token reaches only `/api/mcp`; any other authenticated route refuses it with 403 `MCP access tokens can only access the MCP endpoint`, except `/api/metrics`, which refuses every bearer other than the API token with 401.
+
 #### Personal API tokens
 
 For another app's backend (for example a game's scene editor), create a token in **Settings → API tokens** and send `Authorization: Bearer annie_pat_…` to `POST /api/mcp`. The server then registers only the scene tools the token's scope allows:
@@ -43,7 +45,7 @@ For another app's backend (for example a game's scene editor), create a token in
 
 A `snapshots` or `mark-sent` token cannot reach `/api/mcp` at all; it only posts location snapshots, or marks snapshot annotations sent, over REST.
 
-Other tools are absent from `tools/list`, and calling one fails as an unknown tool. See [API.md](API.md#personal-api-tokens) for the token endpoints and REST limits.
+Other tools are absent from `tools/list`, and calling one fails as an unknown tool. No prompts are registered for a personal token. See [API.md](API.md#personal-api-tokens) for the token endpoints and REST limits.
 
 To enable destructive tools (delete tools), set `MCP_ALLOW_DESTRUCTIVE=true`.
 
@@ -260,7 +262,7 @@ words (typos, punctuation, wording fixes) rather than replacing them with AI-gen
 | `index` | number | The paragraph index from the paragraphs array |
 | `content` | string | New content for this paragraph (must match existing type: CONTENT or BEAT) |
 | `paragraphContentHash` | string | The `contentHash` from `paragraphs[index]` in `read_scene_content` |
-| `sceneContentHash` | string? | Optional scene-level hash for additional stale protection |
+| `sceneContentHash` | string? | Optional scene-level `contentHash` from `read_scene_content`. The whole scene is always re-checked against what the tool read before writing; this hash only adds an earlier check against the version you read |
 | `intent` | `"editorial"` \| `"creative"` | Optional. `"editorial"` signals the author's words are being corrected — prose-writing guard does not apply. Omit or use `"creative"` for standard behavior. |
 
 ---
@@ -275,7 +277,7 @@ tool over `write_scene_content` when adding structural waypoints without touchin
 | `nodeId` | string | The scene node ID |
 | `afterParagraphIndex` | number | Scene-level paragraph index (from `read_scene_content` paragraphs array). Each `<p>` element and each BEAT block counts as one paragraph. Use `-1` to insert before all paragraphs. When the target falls inside a CONTENT block, the block is split automatically. |
 | `beatContent` | string | The beat text to insert (structural waypoint — not prose) |
-| `sceneContentHash` | string? | Optional scene-level `contentHash` from `read_scene_content` for stale detection |
+| `sceneContentHash` | string? | Optional scene-level `contentHash` from `read_scene_content`. The whole scene is always re-checked against what the tool read before writing; this hash only adds an earlier check against the version you read |
 
 ---
 
@@ -288,7 +290,7 @@ new scene version, so `restore_scene_version` can undo it.
 | `nodeId` | string | The scene node ID |
 | `index` | number | The beat's paragraph index from the paragraphs array |
 | `paragraphContentHash` | string | The `contentHash` from `paragraphs[index]` in `read_scene_content` |
-| `sceneContentHash` | string? | Optional scene-level hash for additional stale protection |
+| `sceneContentHash` | string? | Optional scene-level `contentHash` from `read_scene_content`. The whole scene is always re-checked against what the tool read before writing; this hash only adds an earlier check against the version you read |
 
 ---
 
@@ -950,7 +952,7 @@ Gather character profiles and scene dialogue for voice consistency analysis.
 
 ### Writing Tasks
 
-Tasks either belong to a project or are **practice tasks** with no project. Project tasks are authorized through their project (`verifyProjectOwnership`); practice tasks are owned by the user who created them. `update_writing_task` and `complete_writing_task` enforce the same ownership.
+Tasks either belong to a project or are **practice tasks** with no project. Project tasks are authorized through their project; practice tasks are owned by the user who created them. `update_writing_task` and `complete_writing_task` enforce the same ownership.
 
 A returned `WritingTask` carries `projectId` (`null` for a practice task), `sceneId`, `name`, `whatIsNeeded`, `importance`, `size`, `energy`, `kind`, `capacity`, `dueDate` (ISO 8601 or `null`), `completed`, `createdAt`, `updatedAt` and `scene`.
 
@@ -1045,7 +1047,7 @@ Returns the updated `WritingTask` object.
 
 ### Submissions
 
-Track story submissions to literary contests and publication venues. Providers (contest/publication organizers) are scoped to the **current user**, not to a project — ownership is enforced by matching `userId`. Contest and publication submissions are scoped to a **project** — ownership is enforced the same way as other project-scoped tools (via `verifyProjectOwnership`).
+Track story submissions to literary contests and publication venues. Providers (contest/publication organizers) are scoped to the **current user**, not to a project — ownership is enforced by matching `userId`. Contest and publication submissions are scoped to a **project** — ownership is enforced the same way as other project-scoped tools (a declared `project` access, checked by `src/lib/access/resource-access.ts`).
 
 #### `list_providers`
 List all submission providers (publications and contest-running organizations) for the current user.
@@ -1333,13 +1335,13 @@ Returns `{ candidate: OpportunityCandidate, submission: ContestSubmission }`.
 ### Peer Review
 
 #### `run_peer_review`
-Trigger a full peer review of a project. Runs **four** AI agents in parallel — an acquisitions editor, an enthusiastic reader, a published novelist, and a TV comedy writer — then synthesises their feedback into a consensus. Results are stored and returned as a `PeerReview` record. Equivalent to clicking **Peer Review** in the web UI.
+Trigger a full peer review of a project. Runs **five** AI reviewer personas in parallel — an acquisitions editor, a fan reader, a peer author, an acting coach, and a TV comedy writer, each using the lens returned by `get_peer_review_prompts` — then synthesises their feedback into a consensus. Results are stored and returned as a `PeerReview` record. Equivalent to clicking **Peer Review** in the web UI.
 
 | Param | Type | Description |
 |-------|------|-------------|
 | `projectId` | string | ID of the project to review |
 
-Returns the newly created `PeerReview` record with `id`, `projectId`, `createdAt`, `publisher`, `reader`, `writer`, `comedy`, and `consensus` fields. If synthesis fails (e.g. rate-limit), the response also includes a `consensusError` string and `consensus` falls back to a default placeholder.
+Returns the newly created `PeerReview` record with `id`, `projectId`, `createdAt`, `publisher`, `reader`, `writer`, `comedy`, `actor`, and `consensus` fields. If a peer review is already running for the project, the in-progress run is returned instead of starting another (within one server process only, not across replicas; the run uses the AI config of the request that started it). If synthesis fails (e.g. rate-limit), the response also includes a `consensusError` string and `consensus` falls back to a default placeholder.
 
 ---
 
@@ -1351,18 +1353,18 @@ Return stored peer review results for a project, newest first. Use `run_peer_rev
 | `projectId` | string | ID of the project |
 | `limit` | integer? | Max reviews to return (1–20, default 5) |
 
-Returns a JSON array of `PeerReview` records ordered newest-first. Each record includes `id`, `projectId`, `createdAt`, `publisher`, `reader`, `writer`, `comedy` (nullable — absent on reviews created before this field was added), and `consensus` fields.
+Returns a JSON array of `PeerReview` records ordered newest-first. Each record includes `id`, `projectId`, `createdAt`, `publisher`, `reader`, `writer`, `comedy` (nullable — absent on reviews created before this field was added), `actor` (nullable — absent on reviews created before this field was added), and `consensus` fields.
 
 ---
 
 #### `get_peer_review_prompts`
-Return the prompt/lens text used by each of the **four** peer review agents. Useful for understanding what perspective each reviewer takes before invoking a review prompt.
+Return the prompt/lens text used by each of the **five** peer review agents. Useful for understanding what perspective each reviewer takes before invoking a review prompt.
 
 No parameters.
 
-Returns a JSON object mapping each persona ID (`review-editor`, `review-fan`, `review-author`, `review-comedy`) to its `mode` and `lens` fields.
+Returns a JSON object mapping each persona ID (`review-editor`, `review-fan`, `review-author`, `review-comedy`, `review-actor`) to its `mode` and `lens` fields.
 
-**See also**: [`review-editor`](#review-editor), [`review-fan`](#review-fan), [`review-author`](#review-author), [`review-comedy`](#review-comedy) prompts.
+**See also**: [`review-editor`](#review-editor), [`review-fan`](#review-fan), [`review-author`](#review-author), [`review-comedy`](#review-comedy), [`review-actor`](#review-actor) prompts.
 
 ---
 
@@ -1476,6 +1478,17 @@ Uses `export_manuscript` to load the full manuscript, then applies craft-level p
 Review manuscript as a TV comedy writer — comedy craft feedback on setup, payoff, timing, and character-specific humour.
 
 Uses `export_manuscript` to load the full manuscript, then applies a comedy-craft lens: does the setup plant exactly what the punchline needs, is the punchline inevitable-in-retrospect, is the humour character-specific or generic, does comic relief earn its place.
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `projectId` | string | The project ID to review |
+
+---
+
+#### `review-actor`
+Review manuscript as an acting coach — emotional truth, earned feeling, subtext, and whether emotional peaks have enough runway.
+
+Uses `export_manuscript` to load the full manuscript, then applies an acting-coach lens: is each emotion justified by its setup or merely declared, is the character's internal state legible without being stated, do subtext and text work together, do emotional peaks have enough runway, and is humour rooted in who the character is.
 
 | Param | Type | Description |
 |-------|------|-------------|

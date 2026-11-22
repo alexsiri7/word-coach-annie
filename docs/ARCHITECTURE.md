@@ -56,10 +56,12 @@ src/
 ├── components/                 # React components
 │   ├── editor/                 # Tiptap extensions (beats, links, highlight)
 │   ├── focus-mode/             # Focus mode panels
+│   ├── settings/               # Settings page sections, each with its own hook
 │   ├── timeline/               # Timeline view
 │   └── ui/                     # Shadcn/ui primitives
 ├── lib/
-│   ├── ai/                     # AI tool registry and executor (in-app chat)
+│   ├── ai/                     # In-app chat agent and tool executors
+│   │   └── tool-catalog/       # Every AI tool's name, description, schema (shared by MCP and chat)
 │   ├── controllers/            # Business logic (structure, projects, etc.)
 │   ├── export/                 # Google Docs exporter
 │   ├── api-auth.ts             # Request authentication helpers
@@ -70,7 +72,8 @@ src/
 │   ├── types.ts                # Shared TypeScript types
 │   └── utils.ts                # Shared utilities
 ├── mcp/
-│   ├── index.ts                # MCP server entrypoint (48 tools)
+│   ├── index.ts                # MCP server entrypoint (110 tools)
+│   ├── register/               # MCP handlers and prompts, registered from the tool catalog
 │   ├── tools/                  # Tool implementations by category
 │   └── skills.ts               # Writing skill loader (MCP Prompts)
 └── __tests__/                  # Test files (Vitest)
@@ -132,6 +135,7 @@ Business logic is separated into controller classes under `src/lib/controllers/`
 | `FocusController` | Focus mode scene context + related elements |
 | `GoogleAuthController` | Google OAuth flow + Docs export |
 | `WritingTaskController` | Writing task CRUD, completion tracking |
+| `ChatController` | Chat history, compaction trigger, system-prompt assembly and agent turns for `/api/chat` |
 
 ## AI Architecture
 
@@ -145,7 +149,7 @@ The chat endpoint (`POST /api/chat`) uses OpenAI-compatible streaming with dynam
 
 This saves ~81% of token overhead vs loading all 48 tools upfront.
 
-Tools are defined and executed in `src/lib/ai/adk-tools.ts`, built per chat turn and pinned to the conversation's project. Delete tools follow the MCP destructive gate (`MCP_ALLOW_DESTRUCTIVE`), and writes require the `contentHash` from a prior read (WCA-053).
+Tool names, descriptions and schemas come from the shared catalog in `src/lib/ai/tool-catalog/`; the specs with a chat `category` are offered to the chat. `src/lib/ai/adk-tools.ts` holds their executors, built per chat turn and pinned to the conversation's project. MCP and chat tools both declare the resources they touch, and `src/lib/access/resource-access.ts` decides access: ownership for an MCP caller, the pinned project (or its linked universe) for chat. Tools whose spec is `destructive` follow the MCP destructive gate (`MCP_ALLOW_DESTRUCTIVE`), and writes require the `contentHash` from a prior read (WCA-053).
 
 ### Prompt Security (Prompt Injection Mitigation)
 
@@ -169,7 +173,7 @@ See `src/lib/sanitize-server.ts` for `wrapUserContent` and `src/lib/ai/peer-revi
 
 ### MCP Server (external agents)
 
-`src/mcp/index.ts` runs as a separate process via `npx tsx src/mcp/index.ts` inside the Docker container. It uses stdio transport and exposes 70 tools organized by category (Projects, Structure, StoryObjects, Universes, WritingTasks, Export, GoogleAuth, Skills). Includes batch operations for bulk scene/object CRUD (`batch_create_nodes`, `batch_update_nodes`, `batch_delete_nodes`, `batch_create_story_objects`, `batch_update_story_objects`, `batch_delete_story_objects`).
+`src/mcp/index.ts` runs as a separate process via `npx tsx src/mcp/index.ts` inside the Docker container. It uses stdio transport and exposes 110 tools, one per spec in `src/lib/ai/tool-catalog/`; `createServer` composes the per-category handler files in `src/mcp/register/`, whose `registerTool` applies the token scope, the OTEL span and the spec's `destructive` gate. Includes batch operations for bulk scene/object CRUD (`batch_create_nodes`, `batch_update_nodes`, `batch_delete_nodes`, `batch_create_story_objects`, `batch_update_story_objects`, `batch_delete_story_objects`).
 
 Six writing skills are registered as **MCP Prompts** (discoverable via `list_prompts`, invocable via `get_prompt`).
 
@@ -184,6 +188,8 @@ The app supports three auth modes (controlled by environment variables):
 | **No auth** | `API_TOKEN` unset | All requests allowed (local dev only) |
 | **Token auth** | `API_TOKEN` set | Send `Authorization: Bearer <token>` header, or use session cookie from `/api/auth/login` |
 | **Google OAuth** | `GOOGLE_CLIENT_ID/SECRET` set | Full OAuth flow with invite-list control via `ALLOWED_EMAILS` |
+
+When `GOOGLE_CLIENT_ID` is set, every request must carry a user: `API_TOKEN` carries none, so it is accepted only as a bearer on `/api/metrics`, and token sign-in (`/api/auth/login`) is refused.
 
 When auth is enabled, signed-in users can also issue [personal API tokens](#personal-api-tokens) for other apps.
 
@@ -200,13 +206,15 @@ On logout and account deletion, both tokens' `jti` claims are written to the `Re
 
 Every refresh — both `/api/auth/refresh` paths and the `/oauth/token` refresh grant — re-loads the `User` row and re-applies `ALLOWED_EMAILS`, so deleted or de-invited accounts are cut off at their next renewal. Single-use refresh tokens are claimed atomically (`claimToken`) before new tokens are issued, and blocklist or user-lookup DB errors fail closed.
 
+Session, refresh and MCP tokens carry a `familyId` shared by everything minted from one login (Google sign-in or MCP `authorization_code` grant); tokens minted before this claim existed join a new family at their next rotation. Reusing a refresh token whose `jti` was claimed more than 30 seconds earlier (`REFRESH_REUSE_GRACE_MS`) means the chain has forked, so a `family:<id>` row is written to `RevokedToken` and the whole lineage stops working: `verifyRefreshToken`, `verifySessionTokenNode`, `/api/auth/refresh` and the `/oauth/token` refresh grant reject revoked families. A reuse inside that window is treated as a concurrent double-use (two tabs renewing together) and only that request is rejected. The Edge/proxy session check and MCP access tokens still rely on their 1-hour lifetime.
+
 ### Personal API Tokens
 
 A signed-in user can mint named personal API tokens in Settings (`/api/account/api-tokens`) so another app — for example a game's scene editor — can read or edit their scenes as them. Send `Authorization: Bearer annie_pat_…`.
 
 - **Storage**: 256 random bits behind the `annie_pat_` prefix. Only the SHA-256 hash and the last four characters (`ApiToken.tokenHash`, `hint`) are stored; the plaintext is returned once, at creation. Revoking deletes the row.
 - **Verification**: `src/proxy.ts` checks the bearer after `API_TOKEN` and before MCP OAuth, through `src/lib/personal-tokens.ts`. The token's user must still exist and pass `ALLOWED_EMAILS`. Unknown, revoked or unverifiable (DB error) tokens get 401. The proxy forwards `x-user-id`, `x-user-email` and the proxy-only `x-token-scope`.
-- **Scope and surface**: `read`, `write` (read + write scenes), `snapshots` (a game's build job posting location snapshots) or `mark-sent` (the story sync marking exported snapshot annotations sent). A `snapshots` token reaches only `POST /api/projects/:id/locations/:slug/snapshots`; anything else returns 403 `This API token can only post location snapshots`. A `mark-sent` token reaches only `POST /api/projects/:id/snapshot-annotations/sent`; anything else returns 403 `This API token can only mark snapshot annotations sent`. A `read` or `write` token reaches only `/api/nodes/**` and `/api/mcp`; anything else returns 403 `Personal API tokens can only access scenes`, and a `read` token writing to `/api/nodes/**` returns 403 `This API token is read-only`. On `/api/mcp`, `createServer({ tokenScope })` registers only the tools in `src/mcp/token-scopes.ts`.
+- **Scope and surface**: `read`, `write` (read + write scenes), `snapshots` (a game's build job posting location snapshots) or `mark-sent` (the story sync marking exported snapshot annotations sent). A `snapshots` token reaches only `POST /api/projects/:id/locations/:slug/snapshots`; anything else returns 403 `This API token can only post location snapshots`. A `mark-sent` token reaches only `POST /api/projects/:id/snapshot-annotations/sent`; anything else returns 403 `This API token can only mark snapshot annotations sent`. A `read` or `write` token reaches only `/api/nodes/**` and `/api/mcp`; anything else returns 403 `Personal API tokens can only access scenes`, and a `read` token writing to `/api/nodes/**` returns 403 `This API token is read-only`. On `/api/mcp`, `createServer({ tokenScope })` registers only the tools in `src/mcp/token-scopes.ts` and no prompts.
 - **Rate limits and usage**: each token has its own read/write buckets (key `pat:<tokenId>`), so a busy integration cannot exhaust the author's own editor quota. `lastUsedAt` is written at most once a minute and shown in Settings.
 
 **Module split**: Edge-safe functions (JWT create/verify without DB) live in `src/lib/auth.ts`. Node.js-only functions (blocklist-aware verification, refresh token operations) live in `src/lib/auth-server.ts`. `src/proxy.ts` runs on the Node.js runtime and reaches the database only to verify personal API tokens, through `src/lib/personal-tokens.ts`; it still does not import `auth-server.ts` or `token-blocklist.ts`, and neither may any Edge-compatible module.

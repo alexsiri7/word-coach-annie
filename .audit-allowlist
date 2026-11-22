@@ -11,7 +11,7 @@
 # Stale entries: scripts/audit-filter.mjs fails the gate on any entry that
 # `npm audit` no longer reports. Delete such entries rather than keeping them.
 #
-# Last reviewed: 2026-10-31
+# Last reviewed: 2026-11-20
 #
 # Source: glob (via @sentry/bundler-plugins, archiver-utils, workbox-build transitive chains)
 # Justification: AbortSignal cancellation bypass requires calling glob() with an

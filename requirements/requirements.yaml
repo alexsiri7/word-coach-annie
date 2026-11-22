@@ -474,15 +474,16 @@ requirements:
 
   - id: WCA-039
     title: Authentication on all non-public routes
-    statement: "When a request arrives for any path outside the public allowlist (health, login/logout/refresh, landing, privacy/terms, OAuth metadata/register/token, version.json), the middleware shall require a valid session cookie, API bearer token, or MCP OAuth token, and shall reject unauthenticated requests."
+    statement: "While API_TOKEN or GOOGLE_CLIENT_ID is configured, when a request arrives for any path outside the public allowlist (/api/health, /api/calendar, /api/auth/login, /api/auth/logout, /api/auth/google, /api/auth/me, /api/auth/refresh, /login, /landing, /privacy, /terms, /dmca, /.well-known/oauth-authorization-server, /oauth/register, /oauth/token, /version.json, each with its subpaths), the middleware shall require a session-cookie JWT, an MCP OAuth access token, a personal API token, the static API_TOKEN bearer, or the legacy API_TOKEN session cookie, and shall answer an unauthenticated request with 401 on /api routes (and on any route for a personal token bearer whose token fails verification) and a redirect to /login (from / to /landing) on other pages."
     category: non-functional
     priority: must
     status: active
-    source: src/proxy.ts, src/__tests__/proxy.test.ts
+    source: src/proxy.ts PUBLIC_PATHS/route, scripts/auth-configuration.mjs, src/__tests__/proxy.test.ts
     acceptance:
       - "Unauthenticated request to a protected /api route is rejected; public paths pass"
       - "/api/mcp accepts a verified MCP OAuth token (mcp-route-auth tests)"
-    notes: "Sign-in is Google OAuth; docs/ARCHITECTURE.md and SECURITY-AUDIT.md predate auth and describe a no-auth SQLite era — they are stale, not authoritative."
+      - "With neither API_TOKEN nor GOOGLE_CLIENT_ID set, every request passes through unauthenticated"
+    notes: "Each credential is narrowed by its own requirement: MCP OAuth tokens reach only /api/mcp (WCA-051), personal tokens only their scope's routes (WCA-072), and the static API_TOKEN bearer and legacy cookie act without a user and, with GOOGLE_CLIENT_ID set, the bearer reaches only /api/metrics and the cookie is ignored (WCA-060). /api/calendar is public because calendar clients cannot sign in; the feed's unguessable URL token is its credential. The auth-disabled pass-through is local dev mode; production refuses to start without either variable (migrate.mjs). Next.js internals and static assets (_next/static, _next/image, favicons, icons, manifest, service worker) bypass the middleware. Sign-in is Google OAuth; docs/ARCHITECTURE.md and SECURITY-AUDIT.md predate auth and describe a no-auth SQLite era — they are stale, not authoritative."
 
   - id: WCA-040
     title: Session lifetime and revocation
@@ -509,14 +510,14 @@ requirements:
 
   - id: WCA-042
     title: Per-project authorization
-    statement: "When any project-scoped operation executes (API or MCP), the system shall verify the requesting user owns or is shared on the project, returning 403 otherwise; when the MCP server runs with a null userId (single-user mode), ownership checks shall be bypassed."
+    statement: "When a project-scoped REST request carries a user, the system shall allow the project owner and users the project is shared with (reads for readers and editors, writes for editors), returning 403 otherwise; when an MCP tool call carries a user, the system shall allow only the owner of the project or universe, rejecting anyone else with an access-denied error. When a request carries no user (the single-user, no-auth deployment mode), ownership checks shall be bypassed for both REST and MCP."
     category: non-functional
     priority: must
     status: active
     source: src/__tests__/sharing.test.ts, mcp-destructive-gating.test.ts (ownership), null-userid-guard.test.ts
     acceptance:
-      - "MCP tool access with a non-owner userId is rejected; owner and null userId are allowed"
-      - "verifyProjectAccess/verifyProjectReadAccess gate project routes by role"
+      - "MCP tool access with a non-owner userId is rejected, including for users the project is shared with; owner and null userId are allowed"
+      - "verifyProjectAccess/verifyProjectReadAccess/verifyProjectWriteAccess gate project routes by role; shared readers and editors can GET a project's story objects, relationships, search, plot-thread status and graph"
 
   - id: WCA-043
     title: Per-user rate limiting
@@ -543,14 +544,16 @@ requirements:
 
   - id: WCA-045
     title: Security response headers
-    statement: "When any page is served, the middleware shall attach a Content-Security-Policy using a per-request script nonce (no unsafe-inline scripts), frame-ancestors 'none', and restricted connect/img/font sources."
+    statement: "When any page is served, the middleware shall attach a Content-Security-Policy whose script-src allows only 'self', a per-request nonce, and 'wasm-unsafe-eval' (no 'unsafe-inline' or 'unsafe-eval'), together with frame-ancestors 'none' and restricted connect/img/font sources."
     category: non-functional
     priority: should
     status: active
     source: src/proxy.ts buildCsp
     acceptance:
-      - "Responses carry a CSP whose script-src is 'self' plus a nonce"
+      - "Responses carry a CSP whose script-src is 'self' plus a nonce, with 'wasm-unsafe-eval' as the only eval exception"
+      - "Responses carry a CSP with frame-ancestors 'none'"
       - "The app functions with that CSP (no inline-script violations in normal use)"
+    notes: "'wasm-unsafe-eval' lets the harper.js spell-checker compile WebAssembly (#1158); it permits WebAssembly compilation only, not JavaScript eval."
 
   - id: WCA-046
     title: Secrets and manuscript privacy
@@ -736,7 +739,7 @@ requirements:
 
   - id: WCA-060
     title: Single-owner API_TOKEN authentication
-    statement: "While API_TOKEN is configured, the system shall authenticate the deployment owner by the API_TOKEN bearer header or by a token login that issues a signed session cookie, shall treat that owner as a caller without a user id who is unscoped over all projects, universes and tasks, and shall admit only the API_TOKEN bearer to the metrics endpoint."
+    statement: "While API_TOKEN is configured and GOOGLE_CLIENT_ID is not, the system shall authenticate the deployment owner by the API_TOKEN bearer header or by a token login that issues a signed session cookie, shall treat that owner as a caller without a user id who is unscoped over all projects, universes and tasks, and shall admit only the API_TOKEN bearer to the metrics endpoint."
     category: non-functional
     priority: must
     status: active
@@ -749,7 +752,8 @@ requirements:
       - "With no user id, project, universe and writing-task access checks grant every record, and project listing and export return every user's data"
       - "GET /api/metrics with auth enabled returns 401 for any credential other than the API_TOKEN bearer, including user sessions, token-login cookies and MCP access tokens"
       - "DELETE /api/auth/delete-account returns 403 when GOOGLE_CLIENT_ID is not set"
-    notes: "The audit draft scoped this to deployments without Google OAuth; the proxy accepts the API_TOKEN bearer and token-login cookie whether or not GOOGLE_CLIENT_ID is set. With GOOGLE_CLIENT_ID set, routes that create or export per-user records (for example POST /api/projects, POST /api/universes, project import, export-all, account data export, providers, opportunities and the writing-task dashboard) answer a caller without a user id with 401, but per-record access checks and GET /api/projects and /api/universes stay unscoped. With neither API_TOKEN nor GOOGLE_CLIENT_ID set, auth is disabled, every request including /api/metrics passes through without a user id, and production refuses to start. Per-user project limits do not apply to this caller (WCA-057); identity-header stripping is WCA-055's."
+      - "With GOOGLE_CLIENT_ID set, the proxy admits the API_TOKEN bearer only on /api/metrics and ignores the token-login cookie, POST /api/auth/login returns 403, and GET /api/auth/me reports the token-login cookie unauthenticated"
+    notes: "With GOOGLE_CLIENT_ID set every request must carry a user, so the userless API_TOKEN reaches only /api/metrics (DEC-022, #1561); routes that create or export per-user records also answer a caller without a user id with 401 as defence in depth. With neither API_TOKEN nor GOOGLE_CLIENT_ID set, auth is disabled, every request including /api/metrics passes through without a user id, and production refuses to start. Per-user project limits do not apply to this caller (WCA-057); identity-header stripping is WCA-055's."
 
   - id: WCA-061
     title: One sample project for new users
@@ -903,15 +907,43 @@ requirements:
 
   - id: WCA-072
     title: Personal API tokens
-    statement: "When a signed-in user creates a personal API token with a name and a read, read+write-scenes or post-snapshots scope, the system shall show the token once, store only its hash, and accept it as an Authorization bearer that acts as that user on the scene/node API routes and the MCP endpoint (a snapshots token: on the location snapshot upload only), refusing writes from a read-only token and any other route with 403 and a revoked or unknown token with 401."
+    statement: "When a signed-in user creates a personal API token with a name and a read, read+write-scenes, post-snapshots or mark-snapshot-annotations-sent scope, the system shall show the token once, store only its hash, and accept it as an Authorization bearer that acts as that user on the scene/node API routes and the MCP endpoint (a snapshots token: on the location snapshot upload only; a mark-sent token: on POST /api/projects/:id/snapshot-annotations/sent only), refusing writes from a read-only token and any other route with 403 and a revoked or unknown token with 401."
     category: functional
     priority: should
     status: active
-    source: src/lib/personal-tokens.ts, src/proxy.ts, src/mcp/token-scopes.ts, src/mcp/index.ts createServer tokenScope/delete_beat, src/app/api/account/api-tokens/route.ts, src/app/api/account/api-tokens/[id]/route.ts, src/components/api-tokens-card.tsx, src/__tests__/personal-tokens.test.ts, src/__tests__/api-tokens-route.test.ts, src/__tests__/proxy.test.ts
+    source: src/lib/personal-tokens.ts, src/proxy.ts, src/mcp/token-scopes.ts, src/mcp/index.ts createServer tokenScope/delete_beat, src/app/api/account/api-tokens/route.ts, src/app/api/account/api-tokens/[id]/route.ts, src/components/api-tokens-card.tsx, src/app/api/projects/[id]/snapshot-annotations/sent/route.ts, src/__tests__/personal-tokens.test.ts, src/__tests__/api-tokens-route.test.ts, src/__tests__/proxy.test.ts
     acceptance:
       - "A user can create a token, sees it once, can revoke it; a revoked or wrong token gets 401."
       - "With a read+write token, a script can read a scene's beats and replace one beat; the change shows in the editor and in the scene's version history."
       - "A read-only token cannot write (403)."
       - "Tokens are stored hashed; no token appears in logs."
       - "Existing browser and MCP OAuth auth keep working; tests cover token auth."
-    notes: "Read and write tokens reach only /api/nodes/** and /api/mcp; a snapshots token reaches only POST /api/projects/:id/locations/:slug/snapshots (#1486) and gets 403 'This API token can only post location snapshots' elsewhere, MCP included. Over MCP a read token sees list_projects, get_project, get_outline, read_scene_content and get_scene_versions, and a write token adds write_scene_content, update_paragraph, insert_beat, delete_beat and restore_scene_version. Each token has its own rate-limit buckets (pat:<tokenId>), and lastUsedAt is written at most once a minute. The token's user must still pass ALLOWED_EMAILS. Tokens do not expire. The shared API_TOKEN (WCA-060) is unchanged."
+    notes: "Read and write tokens reach only /api/nodes/** and /api/mcp; a snapshots token reaches only POST /api/projects/:id/locations/:slug/snapshots (#1486) and gets 403 'This API token can only post location snapshots' elsewhere, MCP included. A mark-sent token reaches only POST /api/projects/:id/snapshot-annotations/sent (#1498), which skips the CSRF header check for it, and gets 403 'This API token can only mark snapshot annotations sent' elsewhere, MCP included. Over MCP a read token sees list_projects, get_project, get_outline, read_scene_content and get_scene_versions, and a write token adds write_scene_content, update_paragraph, insert_beat, delete_beat and restore_scene_version. Each token has its own rate-limit buckets (pat:<tokenId>), and lastUsedAt is written at most once a minute. The token's user must still pass ALLOWED_EMAILS. Tokens do not expire. The shared API_TOKEN (WCA-060) is unchanged."
+
+  - id: WCA-073
+    title: Project annotations overview
+    statement: "When a user with read access opens a project's annotations page, the system shall list the project's unresolved annotations, newest first and grouped under their scene's title, each showing its note, its selected text when it has one and how long ago it was made, and shall open the project workspace on that annotation's scene when the user picks it."
+    category: functional
+    priority: may
+    status: active
+    source: src/app/project/[id]/annotations/page.tsx, src/app/api/annotations/route.ts, src/lib/controllers/structure.ts getOpenAnnotations, src/app/project/[id]/page.tsx Annotations header button, src/__tests__/reader-outline-scene-routes.test.ts
+    acceptance:
+      - "GET /api/annotations?projectId= returns the project's unresolved annotations with their scene id and title, note, selected text and creation time, newest first; without projectId it returns 400"
+      - "The page shows the count of open annotations and scenes, one section per scene, and \"No open annotations\" when there are none"
+      - "Picking an annotation opens /project/{id}?scene={sceneId}"
+      - "A READER does not see annotations on Outline scenes"
+    notes: "The audit draft said each annotation can be opened, resolved or deleted from this page; the page only lists and links, and resolving or deleting happens in the scene editor (WCA-015). Resolved annotations are not shown. Known gap: no test renders the page itself."
+
+  - id: WCA-074
+    title: Connect Claude Code setup page
+    statement: "When a signed-in user opens the Connect Claude Code page, the system shall show the command that adds Annie's MCP server to Claude Code with a control to copy it, explain that Claude Code then opens a Google sign-in to approve access to the user's projects, and list what a connected client can do."
+    category: functional
+    priority: may
+    status: active
+    source: src/app/setup/page.tsx, src/components/user-menu.tsx Connect AI item, src/proxy.ts PUBLIC_PATHS, src/lib/auth.ts ALLOWED_REDIRECT_PATTERNS
+    acceptance:
+      - "/setup is not a public path, so while auth is configured a visitor without a session is redirected to /login?from=/setup, and /setup is an allowed post-login redirect"
+      - "The page shows \"claude mcp add annie --transport http https://annie.interstellarai.net/api/mcp\", and the copy button puts it on the clipboard"
+      - "The page lists reading and writing scenes, managing characters and world-building, exporting manuscripts and story bibles, tracking relationships and managing universes"
+      - "The user menu's Connect AI item opens /setup"
+    notes: "The audit draft spoke of \"the instructions and endpoint needed to connect an MCP client\"; the page only covers Claude Code, and the endpoint in the command is hardcoded to the production host rather than the deployment's own URL. The page is static: it does not check whether a client is already connected. The approval it describes is the OAuth flow of \"Remote clients authorise with OAuth\". This is not the dashboard AI setup wizard (WCA-062). Known gap: no test renders the page."

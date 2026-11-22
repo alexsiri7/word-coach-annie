@@ -292,10 +292,13 @@ coverage:
   status: partial
   code_paths:
   - src/app/api/chat/route.ts
+  - src/lib/controllers/chat.ts
+  - src/lib/ai/chat-context.ts
   - src/lib/ai/chat-compression.ts
   - src/app/api/conversations
   test_paths:
   - src/__tests__/chat-route.test.ts
+  - src/__tests__/chat-context.test.ts
   - src/__tests__/chat-compression.test.ts
   - src/__tests__/conversations-route.test.ts
   notes: Disconnect mid-stream and assistant-turn persistence untested; reply is buffered then re-chunked, not streamed from the model.
@@ -358,7 +361,7 @@ coverage:
   status: covered
   code_paths:
   - src/mcp/index.ts
-  - src/mcp/annie-voice.ts
+  - src/lib/ai/annie-voice.ts
   test_paths:
   - src/__tests__/mcp-guardrails.test.ts
   notes: Every criterion checked, mostly by source-text inspection.
@@ -441,13 +444,15 @@ coverage:
   - src/__tests__/cache-reads.test.ts
   notes: Keep-server conflict resolution, header chip states and service-worker replay untested.
 - id: WCA-037
-  status: stale
+  status: covered
   code_paths:
   - src/hooks/use-version-check.ts
   - src/components/update-banner.tsx
   - next.config.ts
-  test_paths: []
-  notes: next-pwa 10.2.9 defaults reloadOnOnline to true and next.config.ts does not disable it, so the page reloads on every online event; no tests.
+  test_paths:
+  - src/__tests__/pwa-reload-policy.test.ts
+  - src/__tests__/update-banner-reload.test.tsx
+  notes: next.config.ts sets reloadOnOnline false so the PWA registration script never reloads on an online event; a service worker controllerchange only shows the update banner, and location.reload() is only reachable from its refresh action.
 - id: WCA-038
   status: covered
   code_paths:
@@ -516,12 +521,14 @@ coverage:
   - src/__tests__/rate-limit.test.ts
   notes: All six limits, headers, production bypass guard, Redis and in-memory paths tested.
 - id: WCA-044
-  status: stale
+  status: covered
   code_paths:
   - src/app/api/chat/route.ts
   - src/app/api/ai-inline/route.ts
   - src/app/api/feedback/route.ts
   - src/app/api/projects/import/route.ts
+  - src/app/api/projects/[id]/search/route.ts
+  - src/lib/request-validation.ts
   - src/lib/sanitize.ts
   - src/lib/sanitize-server.ts
   - src/lib/sanitize-display.ts
@@ -530,7 +537,11 @@ coverage:
   - src/__tests__/sanitize.test.ts
   - src/__tests__/mcp-tools.test.ts
   - src/__tests__/structure-controller.test.ts
-  notes: Statement claims Zod validation but listed routes use hand-written checks (Zod only in consent, ai-settings, import-json); limits and sanitization are implemented and tested.
+  - src/__tests__/chat-route.test.ts
+  - src/__tests__/ai-inline-route.test.ts
+  - src/__tests__/feedback-route.test.ts
+  - src/__tests__/search-route.test.ts
+  notes: chat, ai-inline, feedback and search validate bodies with Zod schemas (oversize → 413 via src/lib/request-validation.ts); import via import-json.ts; sanitization tested.
 - id: WCA-045
   status: stale
   code_paths:
