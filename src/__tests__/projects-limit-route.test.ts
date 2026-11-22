@@ -18,6 +18,7 @@ vi.mock("@/lib/logger", () => ({
 
 import { getCurrentUserId } from "@/lib/api-auth";
 import { prisma } from "@/lib/db";
+import { ActiveProjectLimitError } from "@/lib/project-limit";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -55,8 +56,7 @@ describe("POST /api/projects - active project limit (HTTP level)", () => {
 
     expect(res.status).toBe(403);
     const body = await res.json();
-    expect(body.error).toContain("3 active project limit");
-    expect(body.error).toContain("Archive a project");
+    expect(body.error).toBe(new ActiveProjectLimitError(3).message);
   });
 
   it("returns 201 when user is below the default limit", async () => {
@@ -193,6 +193,6 @@ describe("POST /api/projects - active project limit (HTTP level)", () => {
 
     expect(res.status).toBe(403);
     const body = await res.json();
-    expect(body.error).toContain("2 active project limit");
+    expect(body.error).toBe(new ActiveProjectLimitError(2).message);
   });
 });

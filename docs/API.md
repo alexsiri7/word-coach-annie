@@ -282,6 +282,27 @@ Delete a project and all its data.
 
 ---
 
+### `POST /api/projects/:id/archive`
+Archive a project. Archived projects do not count toward the active project limit.
+
+**Response**: `{ "status": "archived", "archivedAt": "ISO8601" }`
+
+**Errors**: `400` already archived, `403` not the owner, `404` not found
+
+---
+
+### `DELETE /api/projects/:id/archive`
+Unarchive a project. Subject to the same active project limit as `POST /api/projects`.
+
+**Response**: `{ "status": "unarchived" }`
+
+**Errors**:
+- `400` not archived, `404` not found
+- `403` not the owner, or active project limit reached — `{ "error": "You've reached your N active project limit. Archive a project to create a new one." }`
+- `409` conflicting concurrent request — retry
+
+---
+
 ### `GET /api/projects/:id/outline`
 Get the full hierarchical outline tree for a project.
 
