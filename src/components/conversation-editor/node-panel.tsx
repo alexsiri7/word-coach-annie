@@ -1,0 +1,434 @@
+"use client";
+
+import { useId, useState, type ReactNode } from "react";
+import { Plus, Trash2, X } from "lucide-react";
+import { z } from "zod";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+    ConditionSchema,
+    EffectSchema,
+    idProblem,
+    outcomeIdClash,
+    TurnLimit,
+    type Condition,
+    type DialogueNode,
+    type Effect,
+    type ImprovNode,
+} from "@/schemas/game-objects";
+import { TYPE_LABELS } from "./conversation-canvas";
+import { freshId } from "./graph";
+
+const Conditions = z.array(ConditionSchema);
+const Effects = z.array(EffectSchema);
+const END = "";
+
+interface NodePanelProps {
+    node: DialogueNode;
+    nodeIds: string[];
+    characterIds: string[];
+    isEntry: boolean;
+    problems: string[];
+    onChange: (node: DialogueNode) => void;
+    /** Renames the node, or returns why it cannot. */
+    onRename: (to: string) => string | null;
+    onSetEntry: () => void;
+    onDelete: () => void;
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <label className="block">
+            <span className="block text-xs font-medium text-text-muted mb-1">{label}</span>
+            {children}
+        </label>
+    );
+}
+
+/** Where a slot leads: a node, or the end of the conversation. A slot naming a node the conversation lacks still shows it. */
+function NextField({ label, value, nodeIds, onChange }: { label: string; value: string | null; nodeIds: string[]; onChange: (next: string | null) => void }) {
+    const missing = value !== null && !nodeIds.includes(value);
+    return (
+        <Field label={label}>
+            <select
+                value={value ?? END}
+                onChange={(e) => onChange(e.target.value === END ? null : e.target.value)}
+                className="h-8 w-full rounded-md border border-border bg-surface-raised px-2 text-sm text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+            >
+                <option value={END}>(end conversation)</option>
+                {missing && <option value={value}>{`${value} (missing)`}</option>}
+                {nodeIds.map((id) => (
+                    <option key={id} value={id}>{id}</option>
+                ))}
+            </select>
+        </Field>
+    );
+}
+
+/** A list of conditions or effects as JSON, committed on blur once it parses. */
+function JsonField<T>({ label, value, schema, onChange }: { label: string; value: T[]; schema: z.ZodType<T[]>; onChange: (value: T[]) => void }) {
+    const shown = JSON.stringify(value);
+    const [text, setText] = useState(shown);
+    const [error, setError] = useState<string | null>(null);
+    const [lastShown, setLastShown] = useState(shown);
+    const errorId = useId();
+    if (shown !== lastShown) {
+        setLastShown(shown);
+        setText(shown);
+        setError(null);
+    }
+    const commit = () => {
+        let json: unknown;
+        try {
+            json = JSON.parse(text.trim() || "[]");
+        } catch {
+            setError("This is not valid JSON");
+            return;
+        }
+        const parsed = schema.safeParse(json);
+        if (!parsed.success) {
+            const issue = parsed.error.issues[0];
+            setError(issue.path.length ? `[${issue.path.join("].[")}]: ${issue.message}` : issue.message);
+            return;
+        }
+        setError(null);
+        if (JSON.stringify(parsed.data) !== shown) onChange(parsed.data);
+    };
+    return (
+        <Field label={label}>
+            <Textarea
+                value={text}
+                rows={2}
+                spellCheck={false}
+                className="font-mono text-xs"
+                aria-invalid={error !== null || undefined}
+                aria-errormessage={error ? errorId : undefined}
+                onChange={(e) => setText(e.target.value)}
+                onBlur={commit}
+            />
+            {error && <span id={errorId} className="block mt-1 text-xs text-danger">{error}</span>}
+        </Field>
+    );
+}
+
+function IdField({ id, onRename }: { id: string; onRename: (to: string) => string | null }) {
+    const [text, setText] = useState(id);
+    const [error, setError] = useState<string | null>(null);
+    const errorId = useId();
+    const commit = () => {
+        if (text === id) return setError(null);
+        setError(onRename(text));
+    };
+    return (
+        <Field label="Node id">
+            <Input
+                value={text}
+                className="h-8"
+                aria-invalid={error !== null || undefined}
+                aria-errormessage={error ? errorId : undefined}
+                onChange={(e) => setText(e.target.value)}
+                onBlur={commit}
+                onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                }}
+            />
+            {error && <span id={errorId} className="block mt-1 text-xs text-danger">{error}</span>}
+        </Field>
+    );
+}
+
+/** The turn limit commits on blur once it is a whole number of at least 1; until then the refusal stays on show. */
+function TurnLimitField({ value, onChange }: { value: number | undefined; onChange: (value: number) => void }) {
+    const [text, setText] = useState(value === undefined ? "" : String(value));
+    const [error, setError] = useState<string | null>(null);
+    const errorId = useId();
+    const commit = () => {
+        const parsed = TurnLimit.safeParse(Number(text));
+        setError(parsed.success ? null : parsed.error.issues[0].message);
+        if (parsed.success && parsed.data !== value) onChange(parsed.data);
+    };
+    return (
+        <Field label="Turn limit">
+            <Input
+                type="number"
+                min={1}
+                step={1}
+                inputMode="numeric"
+                value={text}
+                className="h-8"
+                aria-invalid={error !== null || undefined}
+                aria-errormessage={error ? errorId : undefined}
+                onChange={(e) => setText(e.target.value)}
+                onBlur={commit}
+            />
+            {error && <span id={errorId} className="block mt-1 text-xs text-danger">{error}</span>}
+        </Field>
+    );
+}
+
+function ListHeading({ label, onAdd }: { label: string; onAdd: () => void }) {
+    return (
+        <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-text-muted">{label}</span>
+            <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={onAdd} aria-label={`Add ${label.toLowerCase().replace(/s$/, "")}`}>
+                <Plus className="h-3.5 w-3.5" />
+                Add
+            </Button>
+        </div>
+    );
+}
+
+function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
+    return (
+        <Button variant="ghost" size="icon" className="h-7 w-7 text-text-muted hover:text-danger" onClick={onClick} aria-label={label}>
+            <X className="h-3.5 w-3.5" />
+        </Button>
+    );
+}
+
+const replaceAt = <T,>(list: T[], index: number, value: T) => list.map((item, i) => (i === index ? value : item));
+const removeAt = <T,>(list: T[], index: number) => list.filter((_, i) => i !== index);
+
+function ImprovFields({ node, nodeIds, onChange }: { node: ImprovNode; nodeIds: string[]; onChange: (node: ImprovNode) => void }) {
+    const text = (field: "persona" | "knows" | "mustNotReveal" | "goal" | "canned") => ({
+        value: node[field],
+        onChange: (e: { target: { value: string } }) => onChange({ ...node, [field]: e.target.value }),
+    });
+    return (
+        <>
+            <Field label="Persona"><Textarea rows={3} {...text("persona")} /></Field>
+            <Field label="Knows"><Textarea rows={2} {...text("knows")} /></Field>
+            <Field label="Must not reveal"><Textarea rows={2} {...text("mustNotReveal")} /></Field>
+            <div className="space-y-2">
+                <ListHeading label="Must say" onAdd={() => onChange({ ...node, mustSay: [...node.mustSay, { text: "" }] })} />
+                {node.mustSay.map((line, i) => (
+                    <div key={i} className="flex items-end gap-1">
+                        <div className="flex-1 space-y-1">
+                            <Input
+                                aria-label={`Must say ${i + 1}`}
+                                value={line.text}
+                                className="h-8"
+                                onChange={(e) => onChange({ ...node, mustSay: replaceAt(node.mustSay, i, { ...line, text: e.target.value }) })}
+                            />
+                            <label className="flex items-center gap-2">
+                                <span className="shrink-0 text-[11px] text-text-muted">unless carrying</span>
+                                <Input
+                                    aria-label={`Must say ${i + 1} unless carrying`}
+                                    placeholder="item id"
+                                    value={line.unlessHas ?? ""}
+                                    className="h-7 text-xs"
+                                    onChange={(e) => {
+                                        const { unlessHas: _unlessHas, ...rest } = line;
+                                        onChange({ ...node, mustSay: replaceAt(node.mustSay, i, e.target.value ? { ...rest, unlessHas: e.target.value } : rest) });
+                                    }}
+                                />
+                            </label>
+                        </div>
+                        <RemoveButton label={`Remove must say ${i + 1}`} onClick={() => onChange({ ...node, mustSay: removeAt(node.mustSay, i) })} />
+                    </div>
+                ))}
+            </div>
+            <Field label="Goal"><Input className="h-8" {...text("goal")} /></Field>
+            <Field label="Escalation (one rung per line)">
+                <Textarea
+                    rows={3}
+                    value={node.escalation.join("\n")}
+                    onChange={(e) => onChange({ ...node, escalation: e.target.value === "" ? [] : e.target.value.split("\n") })}
+                />
+            </Field>
+            <div className="space-y-2">
+                <ListHeading
+                    label="Outcomes"
+                    onAdd={() => {
+                        const id = freshId("outcome", node.outcomes.map((o) => o.id));
+                        onChange({ ...node, outcomes: [...node.outcomes, { id, when: "", effects: [], next: null }] });
+                    }}
+                />
+                {node.outcomes.map((outcome, i) => {
+                    const set = (changed: ImprovNode["outcomes"][number]) => onChange({ ...node, outcomes: replaceAt(node.outcomes, i, changed) });
+                    return (
+                        <fieldset key={i} className="space-y-2 rounded-md border border-border p-2">
+                            <div className="flex items-end gap-1">
+                                <div className="flex-1">
+                                    <OutcomeIdField
+                                        id={outcome.id}
+                                        others={node.outcomes.filter((_, j) => j !== i).map((o) => o.id)}
+                                        onCommit={(id) => set({ ...outcome, id })}
+                                    />
+                                </div>
+                                <RemoveButton label={`Remove outcome ${outcome.id}`} onClick={() => onChange({ ...node, outcomes: removeAt(node.outcomes, i) })} />
+                            </div>
+                            <Field label="When"><Input className="h-8" value={outcome.when} onChange={(e) => set({ ...outcome, when: e.target.value })} /></Field>
+                            <JsonField<Effect> label="Effects" value={outcome.effects} schema={Effects} onChange={(effects) => set({ ...outcome, effects })} />
+                            <NextField label={`Outcome ${outcome.id} next`} value={outcome.next} nodeIds={nodeIds} onChange={(next) => set({ ...outcome, next })} />
+                        </fieldset>
+                    );
+                })}
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+                <input
+                    type="checkbox"
+                    checked={node.fallback !== undefined}
+                    onChange={(e) => {
+                        const { fallback: _fallback, ...rest } = node;
+                        onChange(e.target.checked ? { ...rest, fallback: { effects: [], next: null } } : rest);
+                    }}
+                />
+                Has a fallback outcome
+            </label>
+            {node.fallback && (
+                <fieldset className="space-y-2 rounded-md border border-border p-2">
+                    <JsonField<Effect>
+                        label="Fallback effects"
+                        value={node.fallback.effects}
+                        schema={Effects}
+                        onChange={(effects) => onChange({ ...node, fallback: { ...node.fallback!, effects } })}
+                    />
+                    <NextField
+                        label="Fallback next"
+                        value={node.fallback.next}
+                        nodeIds={nodeIds}
+                        onChange={(next) => onChange({ ...node, fallback: { ...node.fallback!, next } })}
+                    />
+                </fieldset>
+            )}
+            <Field label="Canned line"><Textarea rows={2} {...text("canned")} /></Field>
+            <TurnLimitField value={node.turnLimit} onChange={(turnLimit) => onChange({ ...node, turnLimit })} />
+        </>
+    );
+}
+
+/** An outcome's id commits on blur, so a half-typed id is not saved; the fallback's name and a sibling's id are refused. */
+function OutcomeIdField({ id, others, onCommit }: { id: string; others: string[]; onCommit: (id: string) => void }) {
+    const [text, setText] = useState(id);
+    const [lastId, setLastId] = useState(id);
+    const [error, setError] = useState<string | null>(null);
+    const errorId = useId();
+    if (id !== lastId) {
+        setLastId(id);
+        setText(id);
+        setError(null);
+    }
+    const commit = () => {
+        const problem = idProblem(text) ?? outcomeIdClash(text, others);
+        setError(problem);
+        if (!problem && text !== id) onCommit(text);
+    };
+    return (
+        <Field label="Outcome id">
+            <Input
+                value={text}
+                className="h-8"
+                aria-invalid={error !== null || undefined}
+                aria-errormessage={error ? errorId : undefined}
+                onChange={(e) => setText(e.target.value)}
+                onBlur={commit}
+            />
+            {error && <span id={errorId} className="block mt-1 text-xs text-danger">{error}</span>}
+        </Field>
+    );
+}
+
+/** The selected node's fields, keyed by its id; text commits as it is typed, ids and JSON when the field is left. */
+export function NodePanel({ node, nodeIds, characterIds, isEntry, problems, onChange, onRename, onSetEntry, onDelete }: NodePanelProps) {
+    const speakers = useId();
+
+    const fields = (() => {
+        switch (node.type) {
+            case "line":
+                return (
+                    <>
+                        <Field label="Speaker">
+                            <Input list={speakers} value={node.speaker} className="h-8" onChange={(e) => onChange({ ...node, speaker: e.target.value })} />
+                            <datalist id={speakers}>
+                                {characterIds.map((id) => <option key={id} value={id} />)}
+                            </datalist>
+                        </Field>
+                        <Field label="Text">
+                            <Textarea rows={3} value={node.text} onChange={(e) => onChange({ ...node, text: e.target.value })} />
+                            <span className="block mt-1 text-[11px] text-text-muted">{"{protagonist}"} stands for the protagonist&apos;s name.</span>
+                        </Field>
+                        <NextField label="Next" value={node.next} nodeIds={nodeIds} onChange={(next) => onChange({ ...node, next })} />
+                    </>
+                );
+            case "choice":
+                return (
+                    <div className="space-y-2">
+                        <ListHeading label="Options" onAdd={() => onChange({ ...node, options: [...node.options, { text: "", next: null }] })} />
+                        {node.options.map((option, i) => {
+                            const set = (changed: typeof option) => onChange({ ...node, options: replaceAt(node.options, i, changed) });
+                            return (
+                                <fieldset key={i} className="space-y-2 rounded-md border border-border p-2">
+                                    <div className="flex items-end gap-1">
+                                        <div className="flex-1">
+                                            <Field label={`Option ${i + 1}`}>
+                                                <Input className="h-8" value={option.text} onChange={(e) => set({ ...option, text: e.target.value })} />
+                                            </Field>
+                                        </div>
+                                        <RemoveButton label={`Remove option ${i + 1}`} onClick={() => onChange({ ...node, options: removeAt(node.options, i) })} />
+                                    </div>
+                                    <JsonField<Condition>
+                                        label="Shown when"
+                                        value={option.when ?? []}
+                                        schema={Conditions}
+                                        onChange={(when) => {
+                                            const { when: _when, ...rest } = option;
+                                            set(when.length ? { ...rest, when } : rest);
+                                        }}
+                                    />
+                                    <NextField label={`Option ${i + 1} next`} value={option.next} nodeIds={nodeIds} onChange={(next) => set({ ...option, next })} />
+                                </fieldset>
+                            );
+                        })}
+                    </div>
+                );
+            case "action":
+                return (
+                    <>
+                        <JsonField<Effect> label="Effects" value={node.effects} schema={Effects} onChange={(effects) => onChange({ ...node, effects })} />
+                        <NextField label="Next" value={node.next} nodeIds={nodeIds} onChange={(next) => onChange({ ...node, next })} />
+                    </>
+                );
+            case "branch":
+                return (
+                    <>
+                        <JsonField<Condition> label="If" value={node.if} schema={Conditions} onChange={(conditions) => onChange({ ...node, if: conditions })} />
+                        <NextField label="Then" value={node.then} nodeIds={nodeIds} onChange={(then) => onChange({ ...node, then })} />
+                        <NextField label="Else" value={node.else} nodeIds={nodeIds} onChange={(next) => onChange({ ...node, else: next })} />
+                    </>
+                );
+            case "improv":
+                return <ImprovFields node={node} nodeIds={nodeIds} onChange={onChange} />;
+        }
+    })();
+
+    return (
+        <div className="space-y-3 text-sm" data-testid="conversation-node-panel">
+            <div className="flex items-center justify-between gap-2">
+                <span className="tag-pill text-accent">{TYPE_LABELS[node.type]}</span>
+                {isEntry ? (
+                    <span className="text-xs text-text-muted">Entry node</span>
+                ) : (
+                    <Button variant="outline" size="sm" className="h-7 text-xs" onClick={onSetEntry}>Start here</Button>
+                )}
+            </div>
+            <IdField id={node.id} onRename={onRename} />
+            {problems.length > 0 && (
+                <ul role="alert" className="space-y-1 text-xs text-danger">
+                    {problems.map((problem) => <li key={problem}>{problem}</li>)}
+                </ul>
+            )}
+            {fields}
+            <Button
+                variant="ghost"
+                size="sm"
+                className="w-full text-danger hover:text-danger-hover hover:bg-danger/10"
+                onClick={onDelete}
+            >
+                <Trash2 className="h-4 w-4 mr-1.5" />
+                Delete node
+            </Button>
+        </div>
+    );
+}

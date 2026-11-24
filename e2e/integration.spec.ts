@@ -1,4 +1,4 @@
-import { test, expect, APIRequestContext } from '@playwright/test'
+import { test, expect, APIRequestContext, APIResponse } from '@playwright/test'
 import type { DialogueNode, GameObjectInput, Kind } from '../src/__tests__/game-acceptance'
 import { PROTAGONIST, model, room } from '../src/__tests__/game-fixtures'
 
@@ -1123,13 +1123,26 @@ test.describe('Integration tests — real server, real data', () => {
 })
 
 // ── Game dialogue editor — acceptance for #1501 ─────────────────────────
-// The visual editor's scenarios in openspec/specs/game-dialogue. Each is marked
-// test.fail() until #1505 makes it pass; then the mark comes off. The routes and
+// The visual editor's scenarios in openspec/specs/game-dialogue. The routes and
 // object shapes are the ones src/__tests__/game-acceptance.ts fixes. A node with a
 // problem is aria-invalid, with the problem as its error message (aria-errormessage).
 
 const GAME_WRITE_HEADERS = { ...AUTH_HEADERS, 'x-csrf-protection': '1' }
 const SOON = { timeout: 5_000 }
+
+/**
+ * This block's writes share the suite's global per-user write budget, and running
+ * right after the rest of the file can trip the 60/min limit. Retry on 429,
+ * honoring Retry-After, instead of spacing out requests or weakening the limit.
+ */
+async function withRateLimitRetry(send: () => Promise<APIResponse>): Promise<APIResponse> {
+  for (;;) {
+    const res = await send()
+    if (res.status() !== 429) return res
+    const retryAfterSec = Number(res.headers()['retry-after'] ?? '1')
+    await new Promise((resolve) => setTimeout(resolve, retryAfterSec * 1000))
+  }
+}
 
 const line = (id: string, text: string, next: string | null): DialogueNode => ({
   id,
@@ -1144,10 +1157,12 @@ const line = (id: string, text: string, next: string | null): DialogueNode => ({
  * Saved in the order seedGame keeps: nothing names an object saved after it.
  */
 async function createGameProject(request: APIRequestContext): Promise<string> {
-  const res = await request.post('/api/projects', {
-    headers: AUTH_HEADERS,
-    data: { title: `E2E Game ${Date.now()}`, projectType: 'GAME' },
-  })
+  const res = await withRateLimitRetry(() =>
+    request.post('/api/projects', {
+      headers: AUTH_HEADERS,
+      data: { title: `E2E Game ${Date.now()}`, projectType: 'GAME' },
+    }),
+  )
   expect(res.status()).toBe(201)
   return (await res.json()).id
 }
@@ -1159,9 +1174,11 @@ async function seedConversation(
   nodes: DialogueNode[],
 ): Promise<void> {
   const save = async <K extends Kind>(kind: K, object: GameObjectInput[K]) => {
-    const put = await request.put(
-      `/api/projects/${projectId}/game/objects/${kind}/${encodeURIComponent(object.id)}`,
-      { headers: GAME_WRITE_HEADERS, data: object },
+    const put = await withRateLimitRetry(() =>
+      request.put(
+        `/api/projects/${projectId}/game/objects/${kind}/${encodeURIComponent(object.id)}`,
+        { headers: GAME_WRITE_HEADERS, data: object },
+      ),
     )
     expect(put.status()).toBe(200)
   }
@@ -1180,12 +1197,15 @@ async function seedConversation(
 }
 
 test.describe('Game dialogue editor — acceptance for #1501', () => {
+  // Each test's several seeding writes can land withRateLimitRetry waits on top of
+  // the default 30s, if the suite's shared write budget is tight when this runs.
+  test.describe.configure({ timeout: 90_000 })
+
   test.beforeEach(async ({ page }) => {
     await page.setExtraHTTPHeaders(AUTH_HEADERS)
   })
 
   test('Editing a conversation', async ({ page, request }) => {
-    test.fail()
     let projectId: string | undefined
     try {
       projectId = await createGameProject(request)
@@ -1210,7 +1230,6 @@ test.describe('Game dialogue editor — acceptance for #1501', () => {
   })
 
   test('Previewing a path', async ({ page, request }) => {
-    test.fail()
     let projectId: string | undefined
     try {
       projectId = await createGameProject(request)
@@ -1246,7 +1265,6 @@ test.describe('Game dialogue editor — acceptance for #1501', () => {
   })
 
   test('A node that leads nowhere', async ({ page, request }) => {
-    test.fail()
     let projectId: string | undefined
     try {
       projectId = await createGameProject(request)
@@ -1268,7 +1286,6 @@ test.describe('Game dialogue editor — acceptance for #1501', () => {
   })
 
   test("The protagonist's name", async ({ page, request }) => {
-    test.fail()
     let projectId: string | undefined
     try {
       projectId = await createGameProject(request)

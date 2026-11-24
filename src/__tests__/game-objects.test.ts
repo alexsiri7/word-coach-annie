@@ -151,7 +151,7 @@ describe("save_game_object", () => {
 describe("a conversation's nodes", () => {
     const line = (id: string, next: string | null) => ({ id, type: "line" as const, speaker: "bartender", text: id, next });
 
-    it("refuses two nodes with one id, and an outcome named like the fallback", async () => {
+    it("refuses two nodes with one id, an outcome named like the fallback, and two outcomes of a node with one id", async () => {
         const { game, projectId } = await seededGame();
 
         expect(await game.saveRefusal(projectId, "conversation", {
@@ -161,6 +161,10 @@ describe("a conversation's nodes", () => {
             id: "named", character: "bartender", entry: "improv",
             nodes: [improvNode({ outcomes: [{ id: "fallback", when: "never", effects: [], next: null }] })],
         })).toBe('nodes[improv].outcomes[0].id: "fallback" names the node\'s fallback, so no outcome can have it as its id');
+        const outcome = { id: "won", when: "", effects: [], next: null };
+        expect(await game.saveRefusal(projectId, "conversation", {
+            id: "twins", character: "bartender", entry: "improv", nodes: [improvNode({ outcomes: [outcome, outcome] })],
+        })).toBe('nodes[improv].outcomes[1].id: another outcome of this node has the id "won"');
     });
 
     it("previews {protagonist} as the protagonist's name, and refuses a step the node does not offer", async () => {

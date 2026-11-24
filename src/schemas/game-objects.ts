@@ -18,6 +18,14 @@ const Id = z
   .min(1, "An id is required")
   .refine((id) => id.trim() === id, "An id cannot start or end with a space");
 const Name = z.string().min(1, "A name is required");
+
+export const TurnLimit = z.number().int("A turn limit is a whole number").positive("A turn limit is at least 1");
+
+/** Why `id` cannot be a game object's id, or null when it can. */
+export function idProblem(id: string): string | null {
+  const parsed = Id.safeParse(id);
+  return parsed.success ? null : parsed.error.issues[0].message;
+}
 const FloorPoint = z.strictObject({ x: z.number(), y: z.number() });
 const FlagValue = z.union([z.boolean(), z.number(), z.string()]);
 
@@ -275,33 +283,38 @@ const DialogueNode = z.discriminatedUnion("type", [
     ),
     fallback: z.strictObject({ effects: Effects, next: Next }).optional(),
     canned: z.string(),
-    turnLimit: z.number().int().positive().optional(),
+    turnLimit: TurnLimit.optional(),
   }),
 ]);
 
 const Conversation = z.strictObject({ id: Id, character: Id, entry: Id, nodes: z.array(DialogueNode) });
 
+/** Why a node cannot have `id` beside nodes with the ids `others`, or null when it can. */
+export function nodeIdClash(id: string, others: readonly string[]): string | null {
+  return others.includes(id) ? `another node in this conversation has the id "${id}"` : null;
+}
+
+/** Why an improv node's outcome cannot have `id` beside outcomes with the ids `others`, or null when it can. */
+export function outcomeIdClash(id: string, others: readonly string[]): string | null {
+  if (id === FALLBACK) return `"${FALLBACK}" names the node's fallback, so no outcome can have it as its id`;
+  return others.includes(id) ? `another outcome of this node has the id "${id}"` : null;
+}
+
 /**
  * Rules a conversation is saved under that conversations stored before them may break, so a
- * read does not apply them: an improv node has a turn limit, node ids are unique, and no
- * outcome is named for the fallback.
+ * read does not apply them: an improv node has a turn limit, node ids are unique, and an
+ * outcome's id is unique within its node and not the fallback's name.
  */
 function checkSavedConversation(conversation: Conversation, ctx: z.RefinementCtx) {
-  const seen = new Set<string>();
   conversation.nodes.forEach((node, i) => {
     const at = ["object", "nodes", i];
-    if (seen.has(node.id)) ctx.addIssue({ code: "custom", message: `another node in this conversation has the id "${node.id}"`, path: [...at, "id"] });
-    seen.add(node.id);
+    const nodeClash = nodeIdClash(node.id, conversation.nodes.slice(0, i).map((n) => n.id));
+    if (nodeClash) ctx.addIssue({ code: "custom", message: nodeClash, path: [...at, "id"] });
     if (node.type !== "improv") return;
     if (node.turnLimit === undefined) ctx.addIssue({ code: "custom", message: "an improv node needs a turn limit", path: [...at, "turnLimit"] });
     node.outcomes.forEach((outcome, j) => {
-      if (outcome.id === FALLBACK) {
-        ctx.addIssue({
-          code: "custom",
-          message: `"${FALLBACK}" names the node's fallback, so no outcome can have it as its id`,
-          path: [...at, "outcomes", j, "id"],
-        });
-      }
+      const clash = outcomeIdClash(outcome.id, node.outcomes.slice(0, j).map((o) => o.id));
+      if (clash) ctx.addIssue({ code: "custom", message: clash, path: [...at, "outcomes", j, "id"] });
     });
   });
 }

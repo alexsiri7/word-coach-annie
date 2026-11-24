@@ -107,3 +107,72 @@ export function previewConversation(conversation: Conversation, steps: PreviewSt
 function protagonistIn(text: string, protagonist: string | undefined): string {
     return protagonist === undefined ? text : text.replaceAll("{protagonist}", protagonist);
 }
+
+/** A place in a node that names the node that follows; `key` addresses it for an edit. */
+export interface NextSlot {
+    key: string;
+    label: string;
+    next: string | null;
+}
+
+const OPTION_LABEL_MAX = 24;
+
+export function nextSlots(node: DialogueNode): NextSlot[] {
+    switch (node.type) {
+        case "line":
+        case "action":
+            return [{ key: "next", label: "next", next: node.next }];
+        case "branch":
+            return [
+                { key: "then", label: "then", next: node.then },
+                { key: "else", label: "else", next: node.else },
+            ];
+        case "choice":
+            return node.options.map((option, i) => ({
+                key: `options.${i}`,
+                label: option.text ? `option "${truncate(option.text, OPTION_LABEL_MAX)}"` : `option ${i + 1}`,
+                next: option.next,
+            }));
+        case "improv":
+            return [
+                ...node.outcomes.map((outcome, i) => ({ key: `outcomes.${i}`, label: `outcome "${outcome.id}"`, next: outcome.next })),
+                ...(node.fallback ? [{ key: FALLBACK, label: FALLBACK, next: node.fallback.next }] : []),
+            ];
+    }
+}
+
+function truncate(text: string, max: number): string {
+    return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/** A structural problem the editor reports as the author edits; `nodeId` is null for the entry. */
+export interface ConversationProblem {
+    nodeId: string | null;
+    message: string;
+}
+
+/**
+ * The problems the editor reports: a node nothing else leads to, a node that leads to a node
+ * the conversation does not have, and an improv node without a fallback. A save does not
+ * refuse them, so the author can save a graph part-way through building it.
+ */
+export function conversationProblems(conversation: Conversation): ConversationProblem[] {
+    const ids = new Set(conversation.nodes.map((node) => node.id));
+    const problems: ConversationProblem[] = [];
+    if (!ids.has(conversation.entry)) {
+        problems.push({ nodeId: null, message: `the entry names node "${conversation.entry}", which this conversation does not have` });
+    }
+    const ledTo = new Set<string>();
+    for (const node of conversation.nodes) {
+        for (const slot of nextSlots(node)) {
+            if (slot.next === null) continue;
+            if (slot.next !== node.id) ledTo.add(slot.next);
+            if (!ids.has(slot.next)) problems.push({ nodeId: node.id, message: `${slot.label} leads to node "${slot.next}", which this conversation does not have` });
+        }
+    }
+    for (const node of conversation.nodes) {
+        if (node.id !== conversation.entry && !ledTo.has(node.id)) problems.push({ nodeId: node.id, message: "nothing leads to this node" });
+        if (node.type === "improv" && !node.fallback) problems.push({ nodeId: node.id, message: "this improv node has no fallback outcome" });
+    }
+    return problems;
+}
