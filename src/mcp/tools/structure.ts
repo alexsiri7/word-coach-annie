@@ -151,7 +151,7 @@ export async function insertBeat(
     nodeId: string,
     afterParagraphIndex: number,
     beatContent: string,
-    sceneContentHash?: string,
+    sceneContentHash: string,
 ) {
     return writeScene(nodeId, () => StructureController.editScene(
         nodeId,

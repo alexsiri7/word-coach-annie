@@ -523,13 +523,18 @@ export class StructureController {
      * carries the hashes the writer read: `sceneContentHash` follows
      * writeSceneContent's rules, and `paragraph` must match that paragraph's
      * current hash (an out-of-range index is left for `edit` to reject).
-     * Either mismatch throws ConflictError.
+     * Either mismatch throws ConflictError. At least one of the two must be
+     * given — an `expected` with neither is a caller bug, not an unchecked
+     * write, and throws UserFacingError.
      */
     static async editScene(
         nodeId: string,
         edit: (blocks: SceneBlock[]) => SceneBlock[],
         expected: { sceneContentHash?: string; paragraph?: { index: number; contentHash: string } } = {},
     ) {
+        if (expected.sceneContentHash === undefined && !expected.paragraph) {
+            throw new UserFacingError("editScene requires a sceneContentHash or paragraph hash to check against");
+        }
         const node = await findSceneNode(nodeId);
 
         const { version, content, wordCount } = await prisma.$transaction(async (tx) => {

@@ -210,26 +210,52 @@ describe("MCP Structure Tools", () => {
     });
 
     describe.each([
-        ["updateParagraph", (id: string) => structureTools.updateParagraph(id, 0, "<p>Edited</p>")],
-        ["insertBeat", (id: string) => structureTools.insertBeat(id, 0, "New beat")],
-        ["deleteBeat", (id: string) => structureTools.deleteBeat(id, 1)],
-    ])("%s racing an editor autosave", (_name, edit) => {
-        it("rejects instead of overwriting the autosave that landed after its read", async () => {
+        [
+            "updateParagraph",
+            async (nodeId: string) => {
+                await StructureController.writeSceneContent(nodeId, "<p>Draft</p>");
+                const { paragraphs } = await structureTools.readSceneContent(nodeId);
+                const hash = paragraphs[0].contentHash;
+                return [
+                    () => structureTools.updateParagraph(nodeId, 0, "<p>A</p>", hash),
+                    () => structureTools.updateParagraph(nodeId, 0, "<p>B</p>", hash),
+                ];
+            },
+        ],
+        [
+            "insertBeat",
+            async (nodeId: string) => {
+                await StructureController.writeSceneContent(nodeId, "<p>Draft</p>");
+                const { contentHash } = await structureTools.readSceneContent(nodeId);
+                return [
+                    () => structureTools.insertBeat(nodeId, 0, "Beat A", contentHash),
+                    () => structureTools.insertBeat(nodeId, 0, "Beat B", contentHash),
+                ];
+            },
+        ],
+        [
+            "deleteBeat",
+            async (nodeId: string) => {
+                await StructureController.writeSceneContent(nodeId, "<p>Before</p><!-- beat: Doomed --><p>After</p>");
+                const { paragraphs } = await structureTools.readSceneContent(nodeId);
+                const hash = paragraphs[1].contentHash;
+                return [
+                    () => structureTools.deleteBeat(nodeId, 1, hash),
+                    () => structureTools.deleteBeat(nodeId, 1, hash),
+                ];
+            },
+        ],
+    ] as const)("%s racing a concurrent edit on the same scene", (_name, setup) => {
+        it("rejects one of two edits built from the same snapshot instead of letting both land", async () => {
             const scene = await structureTools.createNode({ projectId, type: "SCENE", title: "S1" });
-            await StructureController.writeSceneContent(scene.id, "<p>Draft</p><!-- beat: Beat -->");
-            const autosave = "<p>Autosaved</p><!-- beat: Beat -->";
-            const realRead = StructureController.readSceneContent.bind(StructureController);
-            const readSpy = vi.spyOn(StructureController, "readSceneContent").mockImplementationOnce(async (id) => {
-                const seen = await realRead(id);
-                await StructureController.writeSceneContent(id, autosave);
-                return seen;
-            });
-            try {
-                await expect(edit(scene.id)).rejects.toThrow(StaleWriteError);
-            } finally {
-                readSpy.mockRestore();
-            }
-            expect((await StructureController.readSceneContent(scene.id)).content).toBe(autosave);
+            const [callA, callB] = await setup(scene.id);
+
+            const results = await Promise.allSettled([callA(), callB()]);
+
+            expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+            const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+            expect(rejected).toHaveLength(1);
+            expect(rejected[0].reason).toBeInstanceOf(StaleWriteError);
         });
     });
 

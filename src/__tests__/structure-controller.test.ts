@@ -424,12 +424,10 @@ describe("StructureController", () => {
         describe("insertBeat", () => {
             it("inserts beat after given index", async () => {
                 const scene = await StructureController.createNode({ projectId, type: "SCENE", title: "S1" });
-                await StructureController.writeSceneContent(
-                    scene.id,
-                    "<p>Before</p><!-- beat: Existing --><p>After</p>"
-                );
+                const content = "<p>Before</p><!-- beat: Existing --><p>After</p>";
+                await StructureController.writeSceneContent(scene.id, content);
 
-                const result = await insertBeat(scene.id, 0, "New beat");
+                const result = await insertBeat(scene.id, 0, "New beat", computeContentHash(content));
                 expect(result.nodeId).toBe(scene.id);
 
                 const read = await StructureController.readSceneContent(scene.id);
@@ -444,7 +442,7 @@ describe("StructureController", () => {
                 const scene = await StructureController.createNode({ projectId, type: "SCENE", title: "S1" });
                 await StructureController.writeSceneContent(scene.id, "<p>Existing</p>");
 
-                await insertBeat(scene.id, -1, "First beat");
+                await insertBeat(scene.id, -1, "First beat", computeContentHash("<p>Existing</p>"));
 
                 const read = await StructureController.readSceneContent(scene.id);
                 expect(read.blocks).toHaveLength(2);
@@ -455,9 +453,10 @@ describe("StructureController", () => {
             it("throws if afterParagraphIndex is out of range", async () => {
                 const scene = await StructureController.createNode({ projectId, type: "SCENE", title: "S1" });
                 await StructureController.writeSceneContent(scene.id, "<p>Only</p>");
+                const hash = computeContentHash("<p>Only</p>");
 
-                await expect(insertBeat(scene.id, 99, "Bad")).rejects.toThrow("out of range");
-                await expect(insertBeat(scene.id, -2, "Bad")).rejects.toThrow("out of range");
+                await expect(insertBeat(scene.id, 99, "Bad", hash)).rejects.toThrow("out of range");
+                await expect(insertBeat(scene.id, -2, "Bad", hash)).rejects.toThrow("out of range");
             });
 
             it("shifts existing blocks correctly", async () => {
@@ -467,8 +466,9 @@ describe("StructureController", () => {
                     { type: "BEAT", content: "Existing beat" },
                     { type: "CONTENT", content: "<p>C</p>" },
                 ]);
+                const { contentHash } = await readSceneContent(scene.id);
 
-                await insertBeat(scene.id, 1, "Between beat and C");
+                await insertBeat(scene.id, 1, "Between beat and C", contentHash);
 
                 const read = await StructureController.readSceneContent(scene.id);
                 expect(read.blocks).toHaveLength(4);
@@ -482,7 +482,7 @@ describe("StructureController", () => {
                 const scene = await StructureController.createNode({ projectId, type: "SCENE", title: "S1" });
                 await StructureController.writeSceneContent(scene.id, "<p>Hello</p>");
 
-                const result = await insertBeat(scene.id, 0, "A beat");
+                const result = await insertBeat(scene.id, 0, "A beat", computeContentHash("<p>Hello</p>"));
                 expect(result.nodeId).toBe(scene.id);
                 expect(result.versionId).toBeDefined();
                 expect(result.wordCount).toBeDefined();
@@ -510,7 +510,7 @@ describe("StructureController", () => {
                 const scene = await StructureController.createNode({ projectId, type: "SCENE", title: "S1" });
                 await StructureController.writeSceneContent(scene.id, "<p>P1</p><p>P2</p><p>P3</p>");
 
-                await insertBeat(scene.id, 0, "After P1");
+                await insertBeat(scene.id, 0, "After P1", computeContentHash("<p>P1</p><p>P2</p><p>P3</p>"));
 
                 const read = await StructureController.readSceneContent(scene.id);
                 expect(read.blocks).toHaveLength(3);
@@ -523,7 +523,7 @@ describe("StructureController", () => {
                 const scene = await StructureController.createNode({ projectId, type: "SCENE", title: "S1" });
                 await StructureController.writeSceneContent(scene.id, "<p>P1</p><p>P2</p><p>P3</p>");
 
-                await insertBeat(scene.id, 1, "After P2");
+                await insertBeat(scene.id, 1, "After P2", computeContentHash("<p>P1</p><p>P2</p><p>P3</p>"));
 
                 const read = await StructureController.readSceneContent(scene.id);
                 expect(read.blocks).toHaveLength(3);
@@ -536,7 +536,7 @@ describe("StructureController", () => {
                 const scene = await StructureController.createNode({ projectId, type: "SCENE", title: "S1" });
                 await StructureController.writeSceneContent(scene.id, "<p>P1</p><p>P2</p><p>P3</p>");
 
-                await insertBeat(scene.id, 2, "After last");
+                await insertBeat(scene.id, 2, "After last", computeContentHash("<p>P1</p><p>P2</p><p>P3</p>"));
 
                 const read = await StructureController.readSceneContent(scene.id);
                 expect(read.blocks).toHaveLength(2);
@@ -549,7 +549,8 @@ describe("StructureController", () => {
                 await StructureController.writeSceneContentFromBlocks(scene.id, [
                     { type: "CONTENT", content: "raw text without p tags" },
                 ]);
-                await insertBeat(scene.id, 0, "After raw");
+                const { contentHash } = await readSceneContent(scene.id);
+                await insertBeat(scene.id, 0, "After raw", contentHash);
                 const read = await StructureController.readSceneContent(scene.id);
                 expect(read.blocks).toHaveLength(2);
                 expect(read.blocks[0]).toEqual({ type: "CONTENT", content: "raw text without p tags" });
@@ -562,7 +563,7 @@ describe("StructureController", () => {
                     scene.id,
                     '<p class="a">First</p><p class="b">Second</p>',
                 );
-                await insertBeat(scene.id, 0, "Mid beat");
+                await insertBeat(scene.id, 0, "Mid beat", computeContentHash('<p class="a">First</p><p class="b">Second</p>'));
                 const read = await StructureController.readSceneContent(scene.id);
                 expect(read.blocks).toHaveLength(3);
                 expect(read.blocks[0]).toEqual({ type: "CONTENT", content: '<p class="a">First</p>' });
@@ -573,9 +574,10 @@ describe("StructureController", () => {
             it("out-of-range uses total paragraph count not block count", async () => {
                 const scene = await StructureController.createNode({ projectId, type: "SCENE", title: "S1" });
                 await StructureController.writeSceneContent(scene.id, "<p>A</p><p>B</p><p>C</p>");
+                const hash = computeContentHash("<p>A</p><p>B</p><p>C</p>");
 
-                await expect(insertBeat(scene.id, 3, "Bad")).rejects.toThrow("out of range");
-                await expect(insertBeat(scene.id, -2, "Bad")).rejects.toThrow("out of range");
+                await expect(insertBeat(scene.id, 3, "Bad", hash)).rejects.toThrow("out of range");
+                await expect(insertBeat(scene.id, -2, "Bad", hash)).rejects.toThrow("out of range");
             });
 
             it("rejects an edit that makes the scene too large, leaving it unchanged", async () => {
@@ -583,7 +585,7 @@ describe("StructureController", () => {
                 await StructureController.writeSceneContent(scene.id, "<p>Hello</p>");
                 const before = await StructureController.getSceneVersions(scene.id);
 
-                await expect(insertBeat(scene.id, 0, "x".repeat(MAX_SCENE_CONTENT_LENGTH + 1))).rejects.toThrow(InputTooLargeError);
+                await expect(insertBeat(scene.id, 0, "x".repeat(MAX_SCENE_CONTENT_LENGTH + 1), computeContentHash("<p>Hello</p>"))).rejects.toThrow(InputTooLargeError);
 
                 expect((await StructureController.readSceneContent(scene.id)).content).toBe("<p>Hello</p>");
                 expect((await StructureController.getSceneVersions(scene.id)).versions).toHaveLength(before.versions.length);
@@ -594,7 +596,7 @@ describe("StructureController", () => {
                 await StructureController.writeSceneContent(scene.id, "<p>Hello</p>");
                 const before = await StructureController.getSceneVersions(scene.id);
 
-                await expect(insertBeat(scene.id, 0, "evil <!-- nested")).rejects.toThrow("Malformed scene content");
+                await expect(insertBeat(scene.id, 0, "evil <!-- nested", computeContentHash("<p>Hello</p>"))).rejects.toThrow("Malformed scene content");
 
                 expect((await StructureController.readSceneContent(scene.id)).content).toBe("<p>Hello</p>");
                 expect((await StructureController.getSceneVersions(scene.id)).versions).toHaveLength(before.versions.length);

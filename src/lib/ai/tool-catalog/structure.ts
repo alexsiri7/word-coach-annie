@@ -110,8 +110,7 @@ export const insertBeatSpec = defineTool({
         beatContent: z.string().describe("The beat text to insert (structural waypoint — not prose)"),
         sceneContentHash: z
             .string()
-            .optional()
-            .describe("Optional scene-level contentHash from read_scene_content. The whole scene is always re-checked against what this tool read before writing; this hash only adds an earlier check against the version you read"),
+            .describe("The scene-level contentHash from read_scene_content. Rejects the write if the scene changed after this tool read it — insert_beat has no paragraph-level hash of its own, so this is its only staleness check."),
     }),
 });
 
