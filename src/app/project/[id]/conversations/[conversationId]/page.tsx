@@ -1,18 +1,57 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, MessagesSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConversationEditor } from "@/components/conversation-editor/conversation-editor";
 
+const LEAVE_UNSAVED = "The last save failed, so your recent edits are not saved. Leave and lose them?";
+
+/**
+ * Makes the browser's own Back ask first while `unsaved`. A client-side history traversal fires no
+ * `beforeunload` and cannot be cancelled, so an extra entry for this page is pushed and a Back off it
+ * either restores it or carries on back.
+ */
+function useConfirmBrowserBack(unsaved: boolean) {
+  const unsavedNow = useRef(unsaved);
+  // Whether the current history entry is the extra one this page pushed.
+  const guarding = useRef(false);
+
+  useEffect(() => {
+    unsavedNow.current = unsaved;
+    if (unsaved && !guarding.current) {
+      window.history.pushState(null, "");
+      guarding.current = true;
+    }
+  }, [unsaved]);
+
+  useEffect(() => {
+    const page = window.location.pathname;
+    const onPopState = () => {
+      if (!guarding.current) return;
+      guarding.current = false;
+      if (window.location.pathname !== page) return;
+      if (unsavedNow.current && !window.confirm(LEAVE_UNSAVED)) {
+        window.history.pushState(null, "");
+        guarding.current = true;
+      } else {
+        window.history.back();
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+}
+
 export default function ConversationPage({ params }: { params: Promise<{ id: string; conversationId: string }> }) {
   const { id: projectId, conversationId } = use(params);
   const router = useRouter();
-  const [refused, setRefused] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  useConfirmBrowserBack(saveFailed);
 
   const back = () => {
-    if (refused && !window.confirm("The last save was refused, so your recent edits are not saved. Leave and lose them?")) return;
+    if (saveFailed && !window.confirm(LEAVE_UNSAVED)) return;
     router.push(`/project/${projectId}/conversations`);
   };
 
@@ -34,7 +73,7 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
         </div>
       </header>
       <div className="flex-1 overflow-hidden">
-        <ConversationEditor projectId={projectId} conversationId={conversationId} onRefusedChange={setRefused} />
+        <ConversationEditor projectId={projectId} conversationId={conversationId} onFailedSaveChange={setSaveFailed} />
       </div>
     </div>
   );

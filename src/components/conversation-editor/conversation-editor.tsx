@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
 import { conversationProblems, nextSlots } from "@/lib/game/dialogue";
@@ -25,13 +26,24 @@ const SAVE_LABELS: Record<SaveState, string> = {
     saving: "Saving…",
 };
 
+/** Why the last save failed; a refusal (400) recurs on every later save until the author fixes what it names. */
+interface SaveFailure {
+    reason: string;
+    refused: boolean;
+}
+
+async function saveFailure(res: Response | null): Promise<SaveFailure> {
+    if (!res) return { reason: "could not reach the server", refused: false };
+    return { reason: await errorMessage(res, `the server answered ${res.status}`), refused: res.status === 400 };
+}
+
 type Load = { state: "loading" } | { state: "failed"; message: string } | { state: "missing" } | { state: "loaded" };
 
 interface ConversationEditorProps {
     projectId: string;
     conversationId: string;
-    /** Told whether the server has refused a save no later save has made good, so leaving the page would lose edits. */
-    onRefusedChange?: (refused: boolean) => void;
+    /** Told whether a save has failed that no later save has made good, so leaving the page would lose edits. */
+    onFailedSaveChange?: (failed: boolean) => void;
 }
 
 async function listOf<T>(projectId: string, kind: string): Promise<T[]> {
@@ -45,10 +57,10 @@ const sameLinks = (a: DialogueNode, b: DialogueNode) => linksOf(a) === linksOf(b
 
 /**
  * A conversation's graph beside the selected node's fields, or beside a preview that plays it.
- * Changes to the graph's links save at once and other edits shortly after; a refused save stays on show
- * until the next one succeeds, since the author has to fix what it names.
+ * Changes to the graph's links save at once and other edits shortly after; a failed save stays on show
+ * until the next one succeeds, and one that fails after the editor is closed is reported in a toast.
  */
-export function ConversationEditor({ projectId, conversationId, onRefusedChange }: ConversationEditorProps) {
+export function ConversationEditor({ projectId, conversationId, onFailedSaveChange }: ConversationEditorProps) {
     const [load, setLoad] = useState<Load>({ state: "loading" });
     const [conversation, setConversation] = useState<Conversation | null>(null);
     const [characters, setCharacters] = useState<Character[]>([]);
@@ -57,8 +69,9 @@ export function ConversationEditor({ projectId, conversationId, onRefusedChange 
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [previewing, setPreviewing] = useState(false);
     const [saveState, setSaveState] = useState<SaveState>("saved");
-    const [saveError, setSaveError] = useState<string | null>(null);
+    const [saveError, setSaveError] = useState<SaveFailure | null>(null);
     const problemsId = useId();
+    const { error: toastError } = useToast();
 
     // What the server holds, the last conversation handed to save(), and the last one whose PUT was sent.
     const saved = useRef<Conversation | null>(null);
@@ -67,6 +80,7 @@ export function ConversationEditor({ projectId, conversationId, onRefusedChange 
     const latest = useRef<Conversation | null>(null);
     const saving = useRef<Promise<void>>(Promise.resolve());
     const autosave = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const closed = useRef(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -108,6 +122,13 @@ export function ConversationEditor({ projectId, conversationId, onRefusedChange 
         });
     }, [projectId]);
 
+    const failed = useCallback(async (doc: Conversation, res: Response | null) => {
+        if (queued.current === doc) queued.current = saved.current;
+        const failure = await saveFailure(res);
+        if (closed.current) toastError(`Your last edits to conversation "${doc.id}" were not saved: ${failure.reason}.`);
+        else setSaveError(failure);
+    }, [toastError]);
+
     // One save at a time, in order, so an older conversation never lands after a newer one.
     const save = useCallback((doc: Conversation) => {
         clearTimeout(autosave.current);
@@ -122,12 +143,11 @@ export function ConversationEditor({ projectId, conversationId, onRefusedChange 
                 setSaveError(null);
                 setSaveState(latest.current === doc ? "saved" : "unsaved");
             } else {
-                if (queued.current === doc) queued.current = saved.current;
-                setSaveError(res ? await errorMessage(res, "Could not save the conversation") : "Could not save the conversation");
+                await failed(doc, res);
                 setSaveState("unsaved");
             }
         });
-    }, [put]);
+    }, [put, failed]);
 
     useEffect(() => {
         if (!conversation || conversation === queued.current) return;
@@ -144,26 +164,30 @@ export function ConversationEditor({ projectId, conversationId, onRefusedChange 
             if (doc && doc !== sent.current) {
                 queued.current = doc;
                 sent.current = doc;
-                void put(doc, true).catch(() => {});
+                put(doc, true).then(
+                    (res) => (res.ok ? undefined : failed(doc, res)),
+                    () => failed(doc, null),
+                );
             }
         };
+        closed.current = false;
         window.addEventListener("pagehide", flush);
         return () => {
             window.removeEventListener("pagehide", flush);
+            closed.current = true;
             flush();
         };
-    }, [put]);
+    }, [put, failed]);
 
-    // Every save resends the whole conversation, so after a refusal later edits are refused too until
-    // the author fixes what it names; leaving before then would lose them.
-    const refused = saveError !== null;
+    // A failed save's edits are only sent again with the next edit, so leaving before then would lose them.
+    const failing = saveError !== null;
     useEffect(() => {
-        onRefusedChange?.(refused);
-        if (!refused) return;
+        onFailedSaveChange?.(failing);
+        if (!failing) return;
         const warn = (e: BeforeUnloadEvent) => e.preventDefault();
         window.addEventListener("beforeunload", warn);
         return () => window.removeEventListener("beforeunload", warn);
-    }, [refused, onRefusedChange]);
+    }, [failing, onFailedSaveChange]);
 
     /** A change to where nodes lead is saved at once; anything else, typing included, waits for the debounce. */
     const edit = useCallback((change: (doc: Conversation) => Conversation, now: boolean) => {
@@ -268,8 +292,10 @@ export function ConversationEditor({ projectId, conversationId, onRefusedChange 
                     <Play className="h-3.5 w-3.5" />
                     Preview
                 </Button>
-                <span className={cn("ml-auto text-xs", refused ? "text-danger" : "text-text-muted")} role="status" aria-live="polite">
-                    {refused ? `Not saved: ${saveError}. Edits will not save until this is fixed.` : SAVE_LABELS[saveState]}
+                <span className={cn("ml-auto text-xs", saveError ? "text-danger" : "text-text-muted")} role="status" aria-live="polite">
+                    {saveError
+                        ? `Not saved: ${saveError.reason}. ${saveError.refused ? "Edits will not save until this is fixed." : "Your next edit will try again."}`
+                        : SAVE_LABELS[saveState]}
                 </span>
             </div>
 

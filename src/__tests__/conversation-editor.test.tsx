@@ -5,6 +5,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { ConversationEditor } from "@/components/conversation-editor/conversation-editor";
 import type { Conversation, DialogueNode, ImprovNode } from "@/schemas/game-objects";
 
+const toastError = vi.fn();
+const toasts = { error: toastError };
+vi.mock("@/components/ui/toast", () => ({ useToast: () => toasts }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const PUT_URL = "/api/projects/proj-1/game/objects/conversation/talk";
@@ -19,9 +23,10 @@ describe("ConversationEditor", () => {
     let container: HTMLDivElement;
     let puts: Conversation[];
     let refuse: string | null;
+    let offline: boolean;
     // While set, each PUT waits until the test calls its release.
     let held: (() => void)[] | null;
-    let refused: boolean[];
+    let failing: boolean[];
 
     function serve(conversation: Conversation) {
         vi.stubGlobal(
@@ -29,6 +34,7 @@ describe("ConversationEditor", () => {
             vi.fn(async (url: string, init?: RequestInit) => {
                 if (url === PUT_URL && init?.method === "PUT") {
                     puts.push(JSON.parse(init.body as string));
+                    if (offline) throw new TypeError("Failed to fetch");
                     const response = refuse ? json({ error: refuse }, 400) : json({ object: JSON.parse(init.body as string) });
                     if (held) await new Promise<void>((release) => held!.push(release));
                     return response;
@@ -45,7 +51,7 @@ describe("ConversationEditor", () => {
     async function open(conversation: Conversation) {
         serve(conversation);
         await act(async () => {
-            root.render(<ConversationEditor projectId="proj-1" conversationId="talk" onRefusedChange={(r) => refused.push(r)} />);
+            root.render(<ConversationEditor projectId="proj-1" conversationId="talk" onFailedSaveChange={(f) => failing.push(f)} />);
         });
         await act(async () => {
             await vi.waitFor(() => expect(container.querySelector("[data-node-id]")).not.toBeNull(), { timeout: 2_000, interval: 10 });
@@ -106,8 +112,10 @@ describe("ConversationEditor", () => {
         root = createRoot(container);
         puts = [];
         refuse = null;
+        offline = false;
         held = null;
-        refused = [];
+        failing = [];
+        toastError.mockClear();
     });
 
     afterEach(() => {
@@ -135,6 +143,32 @@ describe("ConversationEditor", () => {
             await vi.waitFor(() => expect(puts.at(-1)?.nodes.find((n) => n.id === "start")).toMatchObject({ next: "line-1" }), { timeout: 2_000, interval: 10 });
         });
         expect(puts.at(-1)!.nodes.map((n) => n.id)).toEqual(["start", "line-1"]);
+    });
+
+    it("scrolls the graph by a drag on its background, and deselects on a tap there", async () => {
+        await open(talk([line("start", "Hello.", null)]));
+        await tap(node("start"));
+        const panel = () => container.querySelector('[data-testid="conversation-node-panel"]');
+        const svg = node("start").closest("svg")!;
+        const scrollBy = vi.fn();
+        svg.parentElement!.scrollBy = scrollBy;
+        const pointer = (type: string, x: number, y: number) => svg.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y }));
+
+        await act(async () => {
+            pointer("pointerdown", 100, 100);
+            pointer("pointermove", 102, 101);
+            pointer("pointermove", 60, 70);
+            pointer("pointermove", 50, 70);
+            pointer("pointerup", 50, 70);
+        });
+        expect(scrollBy.mock.calls).toEqual([[40, 30], [10, 0]]);
+        expect(panel()).not.toBeNull();
+
+        await act(async () => {
+            pointer("pointerdown", 100, 100);
+            pointer("pointerup", 100, 100);
+        });
+        expect(panel()).toBeNull();
     });
 
     it("marks a node whose next node was deleted, and says what is missing", async () => {
@@ -221,7 +255,7 @@ describe("ConversationEditor", () => {
         refuse = 'nodes[line-1].speaker: there is no character "x"';
 
         await click(button("Add line"));
-        await settle(() => expect(refused.at(-1)).toBe(true));
+        await settle(() => expect(failing.at(-1)).toBe(true));
         expect(leave()).toBe(true);
 
         await tap(node("start"));
@@ -230,9 +264,35 @@ describe("ConversationEditor", () => {
 
         refuse = null;
         await click(button("Add line"));
-        await settle(() => expect(refused.at(-1)).toBe(false));
+        await settle(() => expect(failing.at(-1)).toBe(false));
         expect(leave()).toBe(false);
         expect(container.querySelector('[role="status"]')?.textContent).toBe("Saved");
+    });
+
+    it("says a save that could not reach the server will be tried again with the next edit", async () => {
+        await open(talk([line("start", "Hello.", null)]));
+        offline = true;
+
+        await click(button("Add line"));
+        await settle(() => expect(failing.at(-1)).toBe(true));
+        expect(container.querySelector('[role="status"]')?.textContent).toBe("Not saved: could not reach the server. Your next edit will try again.");
+
+        offline = false;
+        await click(button("Add line"));
+        await settle(() => expect(container.querySelector('[role="status"]')?.textContent).toBe("Saved"));
+        expect(puts.at(-1)!.nodes.map((n) => n.id)).toEqual(["start", "line-1", "line-2"]);
+    });
+
+    it("reports in a toast an edit refused after the editor closed", async () => {
+        await open(talk([line("start", "Hello.", null)]));
+        await tap(node("start"));
+        await type(field("Text"), "Hello, changed.");
+        refuse = "text is too long";
+
+        await act(async () => root.unmount());
+        root = createRoot(container);
+
+        await settle(() => expect(toastError).toHaveBeenCalledWith('Your last edits to conversation "talk" were not saved: text is too long.'));
     });
 
     it("gives an added outcome an id no other outcome of the node has, and refuses a sibling's id", async () => {
