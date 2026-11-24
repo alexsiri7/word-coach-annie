@@ -74,7 +74,7 @@ export function storedObject(row: { key: string; data: Prisma.JsonValue }): Pris
     return { ...data, id: row.key };
 }
 
-/** Rows are written only through parseGameObject, so a stored object is read with the same schema. */
+/** Rows are written only through parseGameObject, so a stored object is read with its schema, less the rules it adds on a save. */
 function entryOf(row: Row): GameObjectEntry {
     return GameObjectEntrySchema.parse({ kind: row.kind, object: storedObject(row) });
 }

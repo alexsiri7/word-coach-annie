@@ -267,7 +267,7 @@ const DialogueNode = z.discriminatedUnion("type", [
     escalation: z.array(z.string()),
     outcomes: z.array(
       z.strictObject({
-        id: Id.refine((id) => id !== FALLBACK, `"${FALLBACK}" names the node's fallback, so no outcome can have it as its id`),
+        id: Id,
         when: z.string(),
         effects: Effects,
         next: Next,
@@ -275,21 +275,36 @@ const DialogueNode = z.discriminatedUnion("type", [
     ),
     fallback: z.strictObject({ effects: Effects, next: Next }).optional(),
     canned: z.string(),
-    turnLimit: z.number({ error: (issue) => (issue.input === undefined ? "an improv node needs a turn limit" : undefined) }).int().positive(),
+    turnLimit: z.number().int().positive().optional(),
   }),
 ]);
 
-const Conversation = z
-  .strictObject({ id: Id, character: Id, entry: Id, nodes: z.array(DialogueNode) })
-  .superRefine((conversation, ctx) => {
-    const seen = new Set<string>();
-    conversation.nodes.forEach((node, i) => {
-      if (seen.has(node.id)) {
-        ctx.addIssue({ code: "custom", message: `another node in this conversation has the id "${node.id}"`, path: ["nodes", i, "id"] });
+const Conversation = z.strictObject({ id: Id, character: Id, entry: Id, nodes: z.array(DialogueNode) });
+
+/**
+ * Rules a conversation is saved under that conversations stored before them may break, so a
+ * read does not apply them: an improv node has a turn limit, node ids are unique, and no
+ * outcome is named for the fallback.
+ */
+function checkSavedConversation(conversation: Conversation, ctx: z.RefinementCtx) {
+  const seen = new Set<string>();
+  conversation.nodes.forEach((node, i) => {
+    const at = ["object", "nodes", i];
+    if (seen.has(node.id)) ctx.addIssue({ code: "custom", message: `another node in this conversation has the id "${node.id}"`, path: [...at, "id"] });
+    seen.add(node.id);
+    if (node.type !== "improv") return;
+    if (node.turnLimit === undefined) ctx.addIssue({ code: "custom", message: "an improv node needs a turn limit", path: [...at, "turnLimit"] });
+    node.outcomes.forEach((outcome, j) => {
+      if (outcome.id === FALLBACK) {
+        ctx.addIssue({
+          code: "custom",
+          message: `"${FALLBACK}" names the node's fallback, so no outcome can have it as its id`,
+          path: [...at, "outcomes", j, "id"],
+        });
       }
-      seen.add(node.id);
     });
   });
+}
 
 function entry<K extends string, S extends z.ZodType>(kind: K, object: S) {
   return z.object({ kind: z.literal(kind), object });
@@ -312,6 +327,10 @@ export const GameObjectEntrySchema = z.discriminatedUnion("kind", [
 ]);
 
 export type GameObjectEntry = z.infer<typeof GameObjectEntrySchema>;
+
+const SavedEntrySchema = GameObjectEntrySchema.superRefine((entry, ctx) => {
+  if (entry.kind === "conversation") checkSavedConversation(entry.object, ctx);
+});
 export type GameObjectKind = GameObjectEntry["kind"];
 
 export const GAME_OBJECT_KINDS: readonly GameObjectKind[] = GameObjectEntrySchema.options.map((option) => option.shape.kind.value);
@@ -373,7 +392,7 @@ export type ParsedGameObject = { success: true; entry: GameObjectEntry } | { suc
 
 /** Validates an object of a kind; a refusal names the first problem as `field: message`. */
 export function parseGameObject(kind: GameObjectKind, object: unknown): ParsedGameObject {
-  const parsed = GameObjectEntrySchema.safeParse({ kind, object });
+  const parsed = SavedEntrySchema.safeParse({ kind, object });
   if (parsed.success) return { success: true, entry: parsed.data };
   const issue = parsed.error.issues[0];
   if (!issue) return { success: false, error: "Invalid game object" };

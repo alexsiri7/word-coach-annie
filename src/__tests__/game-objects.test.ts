@@ -186,6 +186,44 @@ describe("a conversation's nodes", () => {
         expect(await game.refusal("preview_conversation", { projectId, conversationId: "loop", steps: [] }))
             .toMatch(/is on a loop that never waits for the player$/);
     });
+
+    it("previews an option gated on not carrying an item only while the player lacks it", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "conversation", {
+            id: "pocket", character: "bartender", entry: "c",
+            nodes: [{ id: "c", type: "choice", options: [{ text: "Ask for a map", when: [{ not: { has: "map" } }], next: null }, { text: "Leave", next: null }] }],
+        });
+        const offered = async (items: string[]) =>
+            (await game.call<{ awaiting: { options: { text: string }[] } }>("preview_conversation", { projectId, conversationId: "pocket", steps: [], state: { items } }))
+                .awaiting.options.map((option) => option.text);
+
+        expect(await offered([])).toEqual(["Ask for a map", "Leave"]);
+        expect(await offered(["map"])).toEqual(["Leave"]);
+    });
+
+    it("refuses to preview steps left after the conversation ends", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "conversation", { id: "short", character: "bartender", entry: "a", nodes: [line("a", null)] });
+
+        expect(await game.refusal("preview_conversation", { projectId, conversationId: "short", steps: [{ choose: 0 }, { choose: 1 }] }))
+            .toBe('the conversation ended at node "a" with 2 step(s) left');
+    });
+
+    it("still reads a conversation stored before its save rules, and refuses to save it unchanged", async () => {
+        const { game, projectId } = await seededGame();
+        const { turnLimit: _, ...noLimit } = improvNode({ outcomes: [{ id: "fallback", when: "never", effects: [], next: null }] });
+        const legacy = { character: "bartender", entry: "improv", nodes: [noLimit, line("a", null), line("a", null)] };
+        await testPrisma.gameObject.create({ data: { projectId, kind: "conversation", key: "legacy", data: legacy } });
+
+        expect((await game.list(projectId, "conversation")).map((c) => c.id)).toContain("legacy");
+        expect((await game.get(projectId, "conversation", "legacy")).nodes).toHaveLength(3);
+        expect((await game.call<{ awaiting: unknown }>("preview_conversation", { projectId, conversationId: "legacy", steps: [] })).awaiting)
+            .toEqual({ nodeId: "improv", kind: "improv", outcomes: ["fallback", "fallback"] });
+        await game.save(projectId, "item", { id: "coin", name: "Coin", noUse: "Not here." });
+        expect(await game.call("delete_game_object", { projectId, kind: "item", id: "coin" })).toEqual({ deleted: true, usedBy: [] });
+        expect(await game.saveRefusal(projectId, "conversation", { id: "legacy", ...legacy }))
+            .toBe("nodes[improv].turnLimit: an improv node needs a turn limit");
+    });
 });
 
 describe("delete_game_object", () => {
