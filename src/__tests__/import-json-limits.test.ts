@@ -39,6 +39,7 @@ describe("importProjectJson input limits", () => {
     ["storyObjects", 5_000],
     ["annotations", 20_000],
     ["relationships", 20_000],
+    ["gameObjects", 20_000],
   ] as const)("rejects more than the maximum %s (%i) before opening the transaction", async (key, max) => {
     await expectRejected(exportWith({ [key]: new Array(max + 1).fill({}) }), `${key} exceeds the maximum of ${max}`);
   });
@@ -50,7 +51,7 @@ describe("importProjectJson input limits", () => {
     );
   });
 
-  it.each(["structureNodes", "contentVersions", "storyObjects", "annotations", "relationships"] as const)(
+  it.each(["structureNodes", "contentVersions", "storyObjects", "annotations", "relationships", "gameObjects"] as const)(
     "rejects %s entries that are not objects",
     async (key) => {
       for (const entry of [null, "x", []]) {
@@ -58,6 +59,13 @@ describe("importProjectJson input limits", () => {
       }
     }
   );
+
+  it("rejects game objects in a project that is not a game", async () => {
+    await expectRejected(
+      exportWith({ gameObjects: [{ kind: "flag", object: { id: "lamp-on" } }] }),
+      "Only a GAME project has game objects"
+    );
+  });
 
   it("rejects an unknown structure node type", async () => {
     await expectRejected(exportWith({ structureNodes: [node({ type: "BOOK" })] }), "Invalid structure node type");
