@@ -11,13 +11,16 @@ vi.mock("@/lib/storage/object-storage", async (importOriginal) =>
     (await import("./game-acceptance")).fakeStorage(await importOriginal()));
 
 import { NextRequest } from "next/server";
-import { CONDITION_NAMES, GAME_OBJECT_KINDS, unknownKindMessage } from "@/schemas/game-objects";
+import { CONDITION_NAMES, GAME_OBJECT_KINDS, unknownKindMessage, type GameObjectKind } from "@/schemas/game-objects";
 import { exportProjectJson } from "@/lib/export-json";
 import { importProjectJson } from "@/lib/import-json";
 import { GET } from "@/app/api/projects/[id]/game/objects/route";
 import { DELETE, PUT } from "@/app/api/projects/[id]/game/objects/[kind]/[objectId]/route";
 import { ProjectsController } from "@/lib/controllers/projects";
-import { DOOR, FLYER, PROTAGONIST, improvNode, room, seededGame, type Condition, type Hotspot } from "./game-acceptance";
+import {
+    DOOR, FLYER, PROTAGONIST, improvNode, model, room, seededGame, type Condition, type GameClient, type GameObjectOutput, type Hotspot,
+} from "./game-acceptance";
+import { testPrisma } from "./setup";
 
 function sign(interaction: Hotspot["interactions"][number]): Hotspot {
     return { id: "sign", name: "Sign", verb: "Look at", target: { node: "sign" }, walkTo: { x: 640, y: 600 }, interactions: [interaction] };
@@ -114,6 +117,34 @@ describe("save_game_object", () => {
 
         expect(await game.save(projectId, "act", act)).toEqual(act);
         expect(await game.save(projectId, "puzzle", puzzle)).toEqual(puzzle);
+    });
+
+    it("refuses a start point off the floor, and a floor whose edges cross", async () => {
+        const { game, projectId } = await seededGame();
+        const star = [{ x: 640, y: 560 }, { x: 664, y: 632 }, { x: 602, y: 588 }, { x: 678, y: 588 }, { x: 616, y: 632 }];
+
+        expect(await game.saveRefusal(projectId, "room", room("street", [], { start: { x: 10, y: 10 } })))
+            .toBe("start: (10, 10) is off the floor");
+        expect(await game.saveRefusal(projectId, "room", room("street", [], { walkable: star, start: { x: 640, y: 600 } })))
+            .toBe("walkable: the floor's edges cross each other");
+    });
+
+    it("refuses a floor that would leave another room's arrival off it", async () => {
+        const { game, projectId } = await seededGame();
+        const narrow = [{ x: 700, y: 560 }, { x: 1180, y: 560 }, { x: 1180, y: 630 }, { x: 700, y: 630 }];
+
+        expect(await game.saveRefusal(projectId, "room", room("shop", [], { walkable: narrow, start: { x: 900, y: 600 } }))).toBe(
+            'walkable: room "street" arrives at (600, 600) at hotspots[door].interactions[0].effects[0].at, which is off this floor',
+        );
+    });
+
+    it("refuses a model the registry does not have, and one saved as another kind while it is used", async () => {
+        const { game, projectId } = await seededGame();
+
+        expect(await game.saveRefusal(projectId, "object", { id: "crate", name: "Crate", model: "object/crate" }))
+            .toBe('model: there is no model "object/crate" in this game');
+        expect(await game.saveRefusal(projectId, "model", model("scene/shop", { kind: "object" })))
+            .toBe('kind: model "scene/shop" is used as a scene model by room "shop" at model');
     });
 });
 
@@ -274,11 +305,22 @@ describe("changing a project's type", () => {
 });
 
 describe("project JSON export and import", () => {
+    /** A project's objects of a kind; a room's location is the project's own, so it is checked, then left out. */
+    async function objects(game: GameClient, projectId: string, kind: GameObjectKind): Promise<unknown[]> {
+        const listed = await game.list(projectId, kind);
+        if (kind !== "room") return listed;
+        const locations = await testPrisma.storyObject.findMany({ where: { projectId, type: "LOCATION" }, select: { id: true, name: true } });
+        return (listed as GameObjectOutput["room"][]).map(({ storyObjectId, ...room }) => {
+            expect(locations).toContainEqual({ id: storyObjectId, name: room.id });
+            return room;
+        });
+    }
+
     it("carries a game's objects to the imported project", async () => {
         const { game, projectId } = await seededGame();
         const { projectId: imported } = await importProjectJson(await exportProjectJson(projectId), { userId: "game-author" });
 
-        for (const kind of GAME_OBJECT_KINDS) expect(await game.list(imported, kind)).toEqual(await game.list(projectId, kind));
+        for (const kind of GAME_OBJECT_KINDS) expect(await objects(game, imported, kind)).toEqual(await objects(game, projectId, kind));
     });
 
     it("restores a game whose rules still name an object a confirmed delete removed", async () => {
@@ -288,7 +330,7 @@ describe("project JSON export and import", () => {
         const { projectId: imported } = await importProjectJson(await exportProjectJson(projectId), { userId: "game-author" });
 
         expect(await game.list(imported, "flag")).toEqual([]);
-        expect(await game.list(imported, "room")).toEqual(await game.list(projectId, "room"));
+        expect(await objects(game, imported, "room")).toEqual(await objects(game, projectId, "room"));
     });
 
     it("refuses to import an object twice, or a goal in two acts", async () => {

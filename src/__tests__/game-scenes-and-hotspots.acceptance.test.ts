@@ -69,7 +69,7 @@ describe("game-scenes-and-hotspots", () => {
             expect(street.hotspots.find((h) => h.id === "stairs")?.interactions).toEqual(stairs.interactions);
         });
 
-        it.fails("A floor that is not convex", async () => {
+        it("A floor that is not convex", async () => {
             const { game, projectId } = await seededGame();
             const dented = [FLOOR[0], { x: 640, y: 600 }, ...FLOOR.slice(1)];
 
@@ -106,7 +106,7 @@ describe("game-scenes-and-hotspots", () => {
             expect(saved?.target).toEqual({ node: "window" });
         });
 
-        it.fails("A duplicate id", async () => {
+        it("A duplicate id", async () => {
             const { game, projectId } = await seededGame();
 
             const rear: Hotspot = {
@@ -136,7 +136,7 @@ describe("game-scenes-and-hotspots", () => {
             expect(exit?.interactions).toEqual(out.interactions);
         });
 
-        it.fails("An arrival off the floor", async () => {
+        it("An arrival off the floor", async () => {
             const { game, projectId } = await seededGame();
             const offFloor: Hotspot = { ...DOOR, interactions: [{ verb: "go", effects: [{ goTo: "shop", at: { x: 10, y: 10 } }] }] };
 
@@ -148,7 +148,7 @@ describe("game-scenes-and-hotspots", () => {
     });
 
     describe("Requirement: Model registry", () => {
-        it.fails("Adding a model", async () => {
+        it("Adding a model", async () => {
             const { game, projectId } = await seededGame();
             const artSpec = { prompt: "A crow in a police cap", notes: "Stern, but tired.", referenceImages: [] };
 
@@ -161,7 +161,7 @@ describe("game-scenes-and-hotspots", () => {
             expect(await game.get(projectId, "character", "cop")).toMatchObject({ model: "character/cop" });
         });
 
-        it.fails("Replacing a placeholder", async () => {
+        it("Replacing a placeholder", async () => {
             const { game, projectId } = await seededGame();
             await game.save(projectId, "model", model("scene/cellar", { status: "placeholder" }));
             await game.save(projectId, "room", room("cellar", []));
@@ -173,7 +173,7 @@ describe("game-scenes-and-hotspots", () => {
             expect(await game.get(projectId, "room", "cellar")).toEqual(before);
         });
 
-        it.fails("A model of the wrong kind", async () => {
+        it("A model of the wrong kind", async () => {
             const { game, projectId } = await seededGame();
 
             const reason = await game.saveRefusal(projectId, "room", room("street", [FLYER, DOOR], { model: "character/bartender" }));
@@ -183,7 +183,7 @@ describe("game-scenes-and-hotspots", () => {
     });
 
     describe("Requirement: Map and snapshots", () => {
-        it.fails("A requested rename", async () => {
+        it("A requested rename", async () => {
             const { game, projectId } = await seededGame();
             const { storyObjectId } = await game.get(projectId, "room", "street");
             const first = await snapshot(projectId, storyObjectId, 1, "Shop door");
@@ -206,7 +206,7 @@ describe("game-scenes-and-hotspots", () => {
     });
 
     describe("Requirement: Agent access", () => {
-        it.fails("An agent adds a hotspot", async () => {
+        it("An agent adds a hotspot", async () => {
             const { game, projectId } = await seededGame();
 
             await game.save(projectId, "room", streetWith(hotspot("bench", { node: "bench" })));

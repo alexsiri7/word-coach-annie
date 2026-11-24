@@ -13,6 +13,7 @@ import {
     getLocationSnapshot,
     addSnapshotAnnotation,
     updateSnapshotAnnotation,
+    applySnapshotAnnotation,
 } from "@/mcp/tools/location-snapshots";
 import {
     getLocationMap,
@@ -44,6 +45,7 @@ import {
     getLocationSnapshotSpec,
     addSnapshotAnnotationSpec,
     updateSnapshotAnnotationSpec,
+    applySnapshotAnnotationSpec,
 } from "@/lib/ai/tool-catalog/location-snapshots";
 import { registerTool, type RegisterContext } from "./register-tool";
 
@@ -131,5 +133,11 @@ export function registerLocationTools(ctx: RegisterContext): void {
         mcpRun("update_snapshot_annotation", "Error updating snapshot annotation", async () => {
             await verifyProjectOwnership(await projectIdForSnapshotAnnotation(annotationId), userId);
             return updateSnapshotAnnotation(annotationId, changes);
+        }));
+
+    registerTool(ctx, applySnapshotAnnotationSpec, async ({ annotationId }) =>
+        mcpRun("apply_snapshot_annotation", "Error applying snapshot annotation", async () => {
+            await verifyProjectOwnership(await projectIdForSnapshotAnnotation(annotationId), userId);
+            return applySnapshotAnnotation(annotationId);
         }));
 }

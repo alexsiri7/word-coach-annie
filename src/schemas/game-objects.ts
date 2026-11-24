@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { floorProblem, isOnFloor, pointLabel } from "@/lib/game/floor";
 
 /**
  * The objects of a GAME project's world model (#1502), in the shapes of the Punland engine
@@ -204,19 +205,36 @@ const Model = z.strictObject({
   status: z.enum(["placeholder", "in progress", "final"]),
 });
 
-const Room = z.strictObject({
-  id: Id,
-  world: Id,
-  model: Id,
-  label: z.string(),
-  place: z.strictObject({ verb: z.string(), name: z.string() }),
-  hint: z.string(),
-  start: FloorPoint,
-  /** The floor: a convex polygon. */
-  walkable: z.array(FloorPoint),
-  hotspots: z.array(Hotspot),
-  onStart: z.array(Reaction).optional(),
-});
+const Room = z
+  .strictObject({
+    id: Id,
+    world: Id,
+    model: Id,
+    label: z.string(),
+    place: z.strictObject({ verb: z.string(), name: z.string() }),
+    hint: z.string(),
+    start: FloorPoint,
+    /** The floor: a convex polygon. */
+    walkable: z.array(FloorPoint),
+    hotspots: z.array(Hotspot),
+    onStart: z.array(Reaction).optional(),
+  })
+  .superRefine((room, ctx) => {
+    const problem = floorProblem(room.walkable);
+    if (problem) {
+      const path = problem.corner === undefined ? ["walkable"] : ["walkable", problem.corner];
+      ctx.addIssue({ code: "custom", message: problem.message, path });
+    } else if (!isOnFloor(room.start, room.walkable)) {
+      ctx.addIssue({ code: "custom", message: `${pointLabel(room.start)} is off the floor`, path: ["start"] });
+    }
+    const seen = new Set<string>();
+    room.hotspots.forEach((hotspot, i) => {
+      if (seen.has(hotspot.id)) {
+        ctx.addIssue({ code: "custom", message: `another hotspot in this room has the id "${hotspot.id}"`, path: ["hotspots", i, "id"] });
+      }
+      seen.add(hotspot.id);
+    });
+  });
 
 /** A node id, or null to end the conversation. */
 const Next = Id.nullable();

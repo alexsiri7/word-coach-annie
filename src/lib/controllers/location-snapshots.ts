@@ -4,6 +4,8 @@ import { prisma, type DbClient } from "@/lib/db";
 import { sanitizeInput } from "@/lib/sanitize-server";
 import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
 import { runSerializable } from "@/lib/controllers/serializable";
+import { GameObjectsController } from "@/lib/controllers/game-objects";
+import { decodeHtmlEntities } from "@/lib/scene-text";
 import { SIGNED_URL_TTL_SECONDS } from "@/lib/controllers/location-images";
 import { processLocationImage } from "@/lib/location-images/process";
 import { purgeImageFiles } from "@/lib/location-images/files";
@@ -257,6 +259,21 @@ export class LocationSnapshotController {
             if (open) return tx.snapshotAnnotation.update({ where: { id: open.id }, data: { text, snapshotId } });
             return tx.snapshotAnnotation.create({ data: { locationId, snapshotId, kind: input.kind, thingKey, text } });
         });
+    }
+
+    /**
+     * Applies a name request to the hotspot it names in the room this location holds. The
+     * request is then sent: it closes, as any request does, once a snapshot carries the name.
+     */
+    static async applyAnnotation(annotationId: string): Promise<SnapshotAnnotation> {
+        const annotation = await prisma.snapshotAnnotation.findUnique({ where: { id: annotationId } });
+        if (!annotation) throw new NotFoundError("Snapshot annotation not found");
+        if (annotation.kind === "description") throw new UserFacingError("A hotspot has no description; only a name request can be applied");
+        if (annotation.kind !== "name" || annotation.thingKey === null) throw new UserFacingError("Only a name request can be applied");
+
+        await GameObjectsController.editHotspot(annotation.locationId, annotation.thingKey, { name: decodeHtmlEntities(annotation.text) });
+        if (annotation.status !== "open") return annotation;
+        return prisma.snapshotAnnotation.update({ where: { id: annotationId }, data: { status: "sent" } });
     }
 
     static async updateAnnotation(annotationId: string, changes: SnapshotAnnotationUpdateInput): Promise<SnapshotAnnotation> {
