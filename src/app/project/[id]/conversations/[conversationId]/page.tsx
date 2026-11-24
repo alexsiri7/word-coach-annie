@@ -11,7 +11,7 @@ const LEAVE_UNSAVED = "The last save failed, so your recent edits are not saved.
 /**
  * Makes the browser's own Back ask first while `unsaved`. A client-side history traversal fires no
  * `beforeunload` and cannot be cancelled, so an extra entry for this page is pushed and a Back off it
- * either restores it or carries on back.
+ * either restores it or carries on back. Returns whether the current entry is that extra one.
  */
 function useConfirmBrowserBack(unsaved: boolean) {
   const unsavedNow = useRef(unsaved);
@@ -42,17 +42,22 @@ function useConfirmBrowserBack(unsaved: boolean) {
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
+
+  return guarding;
 }
 
 export default function ConversationPage({ params }: { params: Promise<{ id: string; conversationId: string }> }) {
   const { id: projectId, conversationId } = use(params);
   const router = useRouter();
   const [saveFailed, setSaveFailed] = useState(false);
-  useConfirmBrowserBack(saveFailed);
+  const guarding = useConfirmBrowserBack(saveFailed);
 
   const back = () => {
     if (saveFailed && !window.confirm(LEAVE_UNSAVED)) return;
-    router.push(`/project/${projectId}/conversations`);
+    // Taking the extra entry's place keeps it from turning a later Back into a dead press.
+    const list = `/project/${projectId}/conversations`;
+    if (guarding.current) router.replace(list);
+    else router.push(list);
   };
 
   return (

@@ -5,7 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import ConversationPage from "@/app/project/[id]/conversations/[conversationId]/page";
 
 const push = vi.fn();
-const router = { push };
+const replace = vi.fn();
+const router = { push, replace };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 // The editor reports a failed save through onFailedSaveChange; these buttons stand in for it.
@@ -32,6 +33,7 @@ describe("leaving a conversation", () => {
         document.body.appendChild(container);
         root = createRoot(container);
         push.mockClear();
+        replace.mockClear();
         confirm = vi.fn(() => false);
         vi.stubGlobal("confirm", confirm);
         pushState = vi.spyOn(window.history, "pushState");
@@ -76,7 +78,18 @@ describe("leaving a conversation", () => {
 
         confirm.mockReturnValue(true);
         await click("Back to conversations");
-        expect(push).toHaveBeenCalledWith("/project/proj-1/conversations");
+        expect(replace).toHaveBeenCalledWith("/project/proj-1/conversations");
+        expect(push).not.toHaveBeenCalled();
+    });
+
+    it("leaves through the back button in place of the extra entry, even once a later save succeeds", async () => {
+        await click("save fails");
+        await click("save succeeds");
+
+        await click("Back to conversations");
+        expect(confirm).not.toHaveBeenCalled();
+        expect(replace).toHaveBeenCalledWith("/project/proj-1/conversations");
+        expect(push).not.toHaveBeenCalled();
     });
 
     it("asks before the browser's Back leaves edits a failed save did not keep", async () => {

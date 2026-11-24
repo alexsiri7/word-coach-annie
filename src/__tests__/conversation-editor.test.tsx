@@ -5,8 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { ConversationEditor } from "@/components/conversation-editor/conversation-editor";
 import type { Conversation, DialogueNode, ImprovNode } from "@/schemas/game-objects";
 
-const toastError = vi.fn();
-const toasts = { error: toastError };
+const toast = vi.fn();
+const toasts = { toast };
 vi.mock("@/components/ui/toast", () => ({ useToast: () => toasts }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -23,6 +23,7 @@ describe("ConversationEditor", () => {
     let container: HTMLDivElement;
     let puts: Conversation[];
     let refuse: string | null;
+    let refuseStatus: number;
     let offline: boolean;
     // While set, each PUT waits until the test calls its release.
     let held: (() => void)[] | null;
@@ -35,7 +36,7 @@ describe("ConversationEditor", () => {
                 if (url === PUT_URL && init?.method === "PUT") {
                     puts.push(JSON.parse(init.body as string));
                     if (offline) throw new TypeError("Failed to fetch");
-                    const response = refuse ? json({ error: refuse }, 400) : json({ object: JSON.parse(init.body as string) });
+                    const response = refuse ? json({ error: refuse }, refuseStatus) : json({ object: JSON.parse(init.body as string) });
                     if (held) await new Promise<void>((release) => held!.push(release));
                     return response;
                 }
@@ -115,7 +116,8 @@ describe("ConversationEditor", () => {
         offline = false;
         held = null;
         failing = [];
-        toastError.mockClear();
+        toast.mockClear();
+        refuseStatus = 400;
     });
 
     afterEach(() => {
@@ -292,7 +294,30 @@ describe("ConversationEditor", () => {
         await act(async () => root.unmount());
         root = createRoot(container);
 
-        await settle(() => expect(toastError).toHaveBeenCalledWith('Your last edits to conversation "talk" were not saved: text is too long.'));
+        await settle(() => expect(toast).toHaveBeenCalledWith('Your last edits to conversation "talk" were not saved: text is too long.', "error", 0));
+    });
+
+    it("shows a save that fails on leaving the page in the status line while the editor stays open", async () => {
+        await open(talk([line("start", "Hello.", null)]));
+        await tap(node("start"));
+        await type(field("Text"), "Hello, changed.");
+        refuse = "text is too long";
+
+        await act(async () => {
+            window.dispatchEvent(new Event("pagehide"));
+        });
+
+        await settle(() => expect(container.querySelector('[role="status"]')?.textContent).toBe("Not saved: text is too long. Edits will not save until this is fixed."));
+        expect(toast).not.toHaveBeenCalled();
+    });
+
+    it.each([401, 403, 404])("says edits will not save while the server answers %i", async (status) => {
+        await open(talk([line("start", "Hello.", null)]));
+        refuse = "no access";
+        refuseStatus = status;
+
+        await click(button("Add line"));
+        await settle(() => expect(container.querySelector('[role="status"]')?.textContent).toBe("Not saved: no access. Edits will not save until this is fixed."));
     });
 
     it("gives an added outcome an id no other outcome of the node has, and refuses a sibling's id", async () => {

@@ -26,7 +26,10 @@ const SAVE_LABELS: Record<SaveState, string> = {
     saving: "Saving…",
 };
 
-/** Why the last save failed; a refusal (400) recurs on every later save until the author fixes what it names. */
+/**
+ * Why the last save failed. A refusal (any 4xx but a rate limit: invalid content, an expired session,
+ * no access, a deleted project) recurs on every later save until something outside the next edit changes.
+ */
 interface SaveFailure {
     reason: string;
     refused: boolean;
@@ -34,7 +37,7 @@ interface SaveFailure {
 
 async function saveFailure(res: Response | null): Promise<SaveFailure> {
     if (!res) return { reason: "could not reach the server", refused: false };
-    return { reason: await errorMessage(res, `the server answered ${res.status}`), refused: res.status === 400 };
+    return { reason: await errorMessage(res, `the server answered ${res.status}`), refused: res.status < 500 && res.status !== 429 };
 }
 
 type Load = { state: "loading" } | { state: "failed"; message: string } | { state: "missing" } | { state: "loaded" };
@@ -71,7 +74,7 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
     const [saveState, setSaveState] = useState<SaveState>("saved");
     const [saveError, setSaveError] = useState<SaveFailure | null>(null);
     const problemsId = useId();
-    const { error: toastError } = useToast();
+    const { toast } = useToast();
 
     // What the server holds, the last conversation handed to save(), and the last one whose PUT was sent.
     const saved = useRef<Conversation | null>(null);
@@ -125,9 +128,10 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
     const failed = useCallback(async (doc: Conversation, res: Response | null) => {
         if (queued.current === doc) queued.current = saved.current;
         const failure = await saveFailure(res);
-        if (closed.current) toastError(`Your last edits to conversation "${doc.id}" were not saved: ${failure.reason}.`);
+        // Stays until dismissed: it is the only record that these edits were lost.
+        if (closed.current) toast(`Your last edits to conversation "${doc.id}" were not saved: ${failure.reason}.`, "error", 0);
         else setSaveError(failure);
-    }, [toastError]);
+    }, [toast]);
 
     // One save at a time, in order, so an older conversation never lands after a newer one.
     const save = useCallback((doc: Conversation) => {
