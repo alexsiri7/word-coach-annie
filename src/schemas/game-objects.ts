@@ -239,6 +239,9 @@ const Room = z
 /** A node id, or null to end the conversation. */
 const Next = Id.nullable();
 
+/** What a preview step names to take an improv node's fallback, so no outcome may have it as its id. */
+export const FALLBACK = "fallback";
+
 /**
  * The spec's action node is two shapes, so each has its own tag: `action` applies effects,
  * `branch` branches on a condition. An improv node's fallback is not one of its `outcomes`:
@@ -262,14 +265,31 @@ const DialogueNode = z.discriminatedUnion("type", [
     mustSay: z.array(z.strictObject({ text: z.string(), unlessHas: Id.optional() })),
     goal: z.string(),
     escalation: z.array(z.string()),
-    outcomes: z.array(z.strictObject({ id: Id, when: z.string(), effects: Effects, next: Next })),
+    outcomes: z.array(
+      z.strictObject({
+        id: Id.refine((id) => id !== FALLBACK, `"${FALLBACK}" names the node's fallback, so no outcome can have it as its id`),
+        when: z.string(),
+        effects: Effects,
+        next: Next,
+      }),
+    ),
     fallback: z.strictObject({ effects: Effects, next: Next }).optional(),
     canned: z.string(),
-    turnLimit: z.number().int().positive().optional(),
+    turnLimit: z.number({ error: (issue) => (issue.input === undefined ? "an improv node needs a turn limit" : undefined) }).int().positive(),
   }),
 ]);
 
-const Conversation = z.strictObject({ id: Id, character: Id, entry: Id, nodes: z.array(DialogueNode) });
+const Conversation = z
+  .strictObject({ id: Id, character: Id, entry: Id, nodes: z.array(DialogueNode) })
+  .superRefine((conversation, ctx) => {
+    const seen = new Set<string>();
+    conversation.nodes.forEach((node, i) => {
+      if (seen.has(node.id)) {
+        ctx.addIssue({ code: "custom", message: `another node in this conversation has the id "${node.id}"`, path: ["nodes", i, "id"] });
+      }
+      seen.add(node.id);
+    });
+  });
 
 function entry<K extends string, S extends z.ZodType>(kind: K, object: S) {
   return z.object({ kind: z.literal(kind), object });
@@ -325,9 +345,12 @@ export type Conversation = z.infer<typeof Conversation>;
 
 export type Path = readonly (string | number)[];
 
+/** The lists whose members a path names by id rather than by index. */
+const LISTS_BY_ID = new Set(["hotspots", "nodes"]);
+
 /**
- * A path in an object as `a.b[0].c`, with a hotspot's index replaced by its id
- * (`hotspots[door].interactions[0]`) so the author can find it.
+ * A path in an object as `a.b[0].c`, with a hotspot's or a dialogue node's index replaced by
+ * its id (`hotspots[door].interactions[0]`, `nodes[pitch].turnLimit`) so the author can find it.
  */
 export function formatPath(path: Path, object: unknown): string {
   let at: unknown = object;
@@ -335,14 +358,14 @@ export function formatPath(path: Path, object: unknown): string {
   path.forEach((segment, i) => {
     const next: unknown = typeof at === "object" && at !== null ? Reflect.get(at, segment) : undefined;
     if (typeof segment === "string") out += out ? `.${segment}` : segment;
-    else out += `[${path[i - 1] === "hotspots" ? hotspotLabel(next, segment) : segment}]`;
+    else out += `[${LISTS_BY_ID.has(String(path[i - 1])) ? idLabel(next, segment) : segment}]`;
     at = next;
   });
   return out;
 }
 
-function hotspotLabel(hotspot: unknown, index: number): string | number {
-  const id = typeof hotspot === "object" && hotspot !== null ? Reflect.get(hotspot, "id") : undefined;
+function idLabel(member: unknown, index: number): string | number {
+  const id = typeof member === "object" && member !== null ? Reflect.get(member, "id") : undefined;
   return typeof id === "string" && id ? id : index;
 }
 

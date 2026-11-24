@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma, type DbClient } from "@/lib/db";
 import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
 import { runSerializable } from "@/lib/controllers/serializable";
+import { previewConversation, type PreviewResult, type PreviewStep } from "@/lib/game/dialogue";
 import { isOnFloor, pointLabel } from "@/lib/game/floor";
 import { linksOf, modelLinksOf, puzzleDependencies, referencesOf, type ReferenceKind } from "@/lib/game/references";
 import {
@@ -331,6 +332,19 @@ export class GameObjectsController {
         return runSerializable("game object save conflict", CONFLICT, { projectId, kind: checked, id: entry.object.id }, (tx) =>
             write(tx, projectId, entry),
         );
+    }
+
+    /** Plays a conversation without the AI, as the preview does, for the items the player carries. */
+    static async preview(projectId: string, conversationId: string, steps: PreviewStep[], items: string[] = []): Promise<PreviewResult> {
+        const rows = await prisma.gameObject.findMany({
+            where: { projectId, OR: [{ kind: "conversation", key: conversationId }, { kind: "game", key: "game" }] },
+            select: { kind: true, key: true, data: true },
+        });
+        const entries = rows.map(entryOf);
+        const conversation = entries.find((e) => e.kind === "conversation");
+        const game = entries.find((e) => e.kind === "game");
+        if (!conversation) throw new NotFoundError(`There is no conversation "${conversationId}" in this game`);
+        return previewConversation(conversation.object, steps, { items, protagonist: game?.object.protagonist.name });
     }
 
     /** Changes a hotspot of the room a LOCATION holds, as a snapshot's request asks. */

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CONDITION_NAMES, EFFECT_NAMES, GAME_OBJECT_KINDS } from "@/schemas/game-objects";
+import { CONDITION_NAMES, EFFECT_NAMES, FALLBACK, GAME_OBJECT_KINDS } from "@/schemas/game-objects";
 import { defineTool } from "./types";
 
 const GAME_OBJECT_KIND = z.enum(GAME_OBJECT_KINDS).describe(`The object's kind: ${GAME_OBJECT_KINDS.join(", ")}`);
@@ -46,5 +46,19 @@ export const deleteGameObjectSpec = defineTool({
         kind: GAME_OBJECT_KIND,
         id: z.string().describe("The object's id"),
         confirm: z.boolean().optional().describe("Delete even though other objects use it"),
+    }),
+});
+
+export const previewConversationSpec = defineTool({
+    name: "preview_conversation",
+    description: `Play a GAME project's conversation from its entry node without the AI, as the editor's preview does. Each step picks at the next choice or improv node: { choose: <option index> } or { outcome: <outcome id> } ("${FALLBACK}" takes the node's fallback). Returns { transcript: [{ speaker, text }] (lines, with the protagonist's name for {protagonist}), awaiting (null, or the node the steps ran out at with the options or outcomes it offers), effects (those applied, in order), ended }. An option whose conditions do not hold is not offered; a has condition holds for the items in state, and conditions on other game state do not.`,
+    destructive: false,
+    parameters: z.object({
+        projectId: z.string().describe("The GAME project ID"),
+        conversationId: z.string().describe("The conversation's id"),
+        steps: z
+            .array(z.union([z.strictObject({ choose: z.number().int().min(0) }), z.strictObject({ outcome: z.string() })]))
+            .describe("The picks to make, in order"),
+        state: z.strictObject({ items: z.array(z.string()).optional().describe("The items the player carries") }).optional(),
     }),
 });

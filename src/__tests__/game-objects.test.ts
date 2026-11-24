@@ -97,7 +97,7 @@ describe("save_game_object", () => {
         expect(await game.saveRefusal(projectId, "conversation", {
             id: "bartender-talk", character: "bartender", entry: "improv",
             nodes: [improvNode({ fallback: { effects: setNope, next: null } })],
-        })).toBe('nodes[0].fallback.effects[0].set: there is no flag "nope" in this game');
+        })).toBe('nodes[improv].fallback.effects[0].set: there is no flag "nope" in this game');
     });
 
     it("refuses game objects in a project that is not a game", async () => {
@@ -145,6 +145,46 @@ describe("save_game_object", () => {
             .toBe('model: there is no model "object/crate" in this game');
         expect(await game.saveRefusal(projectId, "model", model("scene/shop", { kind: "object" })))
             .toBe('kind: model "scene/shop" is used as a scene model by room "shop" at model');
+    });
+});
+
+describe("a conversation's nodes", () => {
+    const line = (id: string, next: string | null) => ({ id, type: "line" as const, speaker: "bartender", text: id, next });
+
+    it("refuses two nodes with one id, and an outcome named like the fallback", async () => {
+        const { game, projectId } = await seededGame();
+
+        expect(await game.saveRefusal(projectId, "conversation", {
+            id: "twice", character: "bartender", entry: "a", nodes: [line("a", null), line("a", null)],
+        })).toBe('nodes[a].id: another node in this conversation has the id "a"');
+        expect(await game.saveRefusal(projectId, "conversation", {
+            id: "named", character: "bartender", entry: "improv",
+            nodes: [improvNode({ outcomes: [{ id: "fallback", when: "never", effects: [], next: null }] })],
+        })).toBe('nodes[improv].outcomes[0].id: "fallback" names the node\'s fallback, so no outcome can have it as its id');
+    });
+
+    it("previews {protagonist} as the protagonist's name, and refuses a step the node does not offer", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "conversation", {
+            id: "hi", character: "bartender", entry: "a",
+            nodes: [{ ...line("a", "improv"), text: "Hi, {protagonist}." }, improvNode()],
+        });
+
+        const played = await game.call<{ transcript: { text: string }[] }>("preview_conversation", { projectId, conversationId: "hi", steps: [] });
+        expect(played.transcript).toEqual([{ speaker: "bartender", text: `Hi, ${PROTAGONIST}.` }]);
+        expect(await game.refusal("preview_conversation", { projectId, conversationId: "hi", steps: [{ choose: 0 }] }))
+            .toBe('node "improv" is an improv node with the outcomes promised, fallback; pick one with { outcome: <id> }');
+    });
+
+    it("refuses to preview a node that leads to a missing node, or a loop that never waits for the player", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "conversation", { id: "gap", character: "bartender", entry: "a", nodes: [line("a", "gone")] });
+        await game.save(projectId, "conversation", { id: "loop", character: "bartender", entry: "a", nodes: [line("a", "b"), line("b", "a")] });
+
+        expect(await game.refusal("preview_conversation", { projectId, conversationId: "gap", steps: [] }))
+            .toBe('node "a" leads to node "gone", which this conversation does not have');
+        expect(await game.refusal("preview_conversation", { projectId, conversationId: "loop", steps: [] }))
+            .toMatch(/is on a loop that never waits for the player$/);
     });
 });
 
@@ -214,10 +254,10 @@ describe("delete_game_object", () => {
             { kind: "room", id: "street", field: "world" },
         ]);
         expect(await usedBy("model", "scene/shop")).toEqual([{ kind: "room", id: "shop", field: "model" }]);
-        expect(await usedBy("character", "regular")).toEqual([{ kind: "conversation", id: "regular-talk", field: "nodes[0].speaker" }]);
+        expect(await usedBy("character", "regular")).toEqual([{ kind: "conversation", id: "regular-talk", field: "nodes[hello].speaker" }]);
         expect(await usedBy("item", "badge")).toEqual([
             { kind: "game", id: "game", field: "start.items[0]" },
-            { kind: "conversation", id: "regular-talk", field: "nodes[1].mustSay[0].unlessHas" },
+            { kind: "conversation", id: "regular-talk", field: "nodes[improv].mustSay[0].unlessHas" },
         ]);
     });
 
