@@ -33,7 +33,7 @@ describe("conversation editor graph", () => {
     });
 
     it("gives a new node the lowest free id of its type, and an improv node a turn limit", () => {
-        expect(freshId(talk("line-1", [line("line-1", null), line("line-3", null)]), "line")).toBe("line-2");
+        expect(freshId("line", ["line-1", "line-3"])).toBe("line-2");
         expect(newNode("improv", "improv-1", "barb")).toMatchObject({ turnLimit: 10, outcomes: [] });
     });
 

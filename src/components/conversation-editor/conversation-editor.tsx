@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
 import { conversationProblems, nextSlots } from "@/lib/game/dialogue";
-import type { Character, Conversation, DialogueNode, GameSettings } from "@/schemas/game-objects";
+import { idProblem, nodeIdClash, type Character, type Conversation, type DialogueNode, type GameSettings } from "@/schemas/game-objects";
 import { ConversationCanvas, TYPE_LABELS } from "./conversation-canvas";
 import { NodePanel } from "./node-panel";
 import { PreviewPanel } from "./preview-panel";
@@ -18,12 +18,11 @@ const AUTOSAVE_MS = 800;
 const KEEPALIVE_MAX_BYTES = 64 * 1024;
 const NODE_TYPES = Object.keys(TYPE_LABELS) as NodeType[];
 
-type SaveState = "saved" | "unsaved" | "saving" | "failed";
+type SaveState = "saved" | "unsaved" | "saving";
 const SAVE_LABELS: Record<SaveState, string> = {
     saved: "Saved",
     unsaved: "Unsaved changes",
     saving: "Saving…",
-    failed: "Not saved",
 };
 
 type Load = { state: "loading" } | { state: "failed"; message: string } | { state: "missing" } | { state: "loaded" };
@@ -31,6 +30,8 @@ type Load = { state: "loading" } | { state: "failed"; message: string } | { stat
 interface ConversationEditorProps {
     projectId: string;
     conversationId: string;
+    /** Told whether the server has refused a save no later save has made good, so leaving the page would lose edits. */
+    onRefusedChange?: (refused: boolean) => void;
 }
 
 async function listOf<T>(projectId: string, kind: string): Promise<T[]> {
@@ -47,7 +48,7 @@ const sameLinks = (a: DialogueNode, b: DialogueNode) => linksOf(a) === linksOf(b
  * Changes to the graph's links save at once and other edits shortly after; a refused save stays on show
  * until the next one succeeds, since the author has to fix what it names.
  */
-export function ConversationEditor({ projectId, conversationId }: ConversationEditorProps) {
+export function ConversationEditor({ projectId, conversationId, onRefusedChange }: ConversationEditorProps) {
     const [load, setLoad] = useState<Load>({ state: "loading" });
     const [conversation, setConversation] = useState<Conversation | null>(null);
     const [characters, setCharacters] = useState<Character[]>([]);
@@ -59,9 +60,10 @@ export function ConversationEditor({ projectId, conversationId }: ConversationEd
     const [saveError, setSaveError] = useState<string | null>(null);
     const problemsId = useId();
 
-    // What the server holds, and the last conversation handed to save(): the same unless a save is pending.
+    // What the server holds, the last conversation handed to save(), and the last one whose PUT was sent.
     const saved = useRef<Conversation | null>(null);
     const queued = useRef<Conversation | null>(null);
+    const sent = useRef<Conversation | null>(null);
     const latest = useRef<Conversation | null>(null);
     const saving = useRef<Promise<void>>(Promise.resolve());
     const autosave = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -81,6 +83,7 @@ export function ConversationEditor({ projectId, conversationId }: ConversationEd
                 if (!found) return setLoad({ state: "missing" });
                 saved.current = found;
                 queued.current = found;
+                sent.current = found;
                 latest.current = found;
                 setConversation(found);
                 setPositions(layoutConversation(found));
@@ -111,6 +114,7 @@ export function ConversationEditor({ projectId, conversationId }: ConversationEd
         queued.current = doc;
         saving.current = saving.current.then(async () => {
             setSaveState("saving");
+            sent.current = doc;
             // keepalive lets a save already sent finish when the author leaves the page.
             const res = await put(doc, true).catch(() => null);
             if (res?.ok) {
@@ -120,7 +124,7 @@ export function ConversationEditor({ projectId, conversationId }: ConversationEd
             } else {
                 if (queued.current === doc) queued.current = saved.current;
                 setSaveError(res ? await errorMessage(res, "Could not save the conversation") : "Could not save the conversation");
-                setSaveState("failed");
+                setSaveState("unsaved");
             }
         });
     }, [put]);
@@ -133,12 +137,13 @@ export function ConversationEditor({ projectId, conversationId }: ConversationEd
     }, [conversation, save]);
 
     // Leaving mid-debounce must not lose the last change. A save chained after one in flight
-    // would not run once the page is gone, so the page's last save is sent directly.
+    // would not run once the page is gone, so the page's last change is sent directly.
     useEffect(() => {
         const flush = () => {
             const doc = latest.current;
-            if (doc && doc !== queued.current) {
+            if (doc && doc !== sent.current) {
                 queued.current = doc;
+                sent.current = doc;
                 void put(doc, true).catch(() => {});
             }
         };
@@ -148,6 +153,17 @@ export function ConversationEditor({ projectId, conversationId }: ConversationEd
             flush();
         };
     }, [put]);
+
+    // Every save resends the whole conversation, so after a refusal later edits are refused too until
+    // the author fixes what it names; leaving before then would lose them.
+    const refused = saveError !== null;
+    useEffect(() => {
+        onRefusedChange?.(refused);
+        if (!refused) return;
+        const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+        window.addEventListener("beforeunload", warn);
+        return () => window.removeEventListener("beforeunload", warn);
+    }, [refused, onRefusedChange]);
 
     /** A change to where nodes lead is saved at once; anything else, typing included, waits for the debounce. */
     const edit = useCallback((change: (doc: Conversation) => Conversation, now: boolean) => {
@@ -167,7 +183,7 @@ export function ConversationEditor({ projectId, conversationId }: ConversationEd
     const addNode = (type: NodeType) => {
         const current = latest.current;
         if (!current) return;
-        const node = newNode(type, freshId(current, type), current.character);
+        const node = newNode(type, freshId(type, current.nodes.map((n) => n.id)), current.character);
         setPositions((p) => new Map(p).set(node.id, placeNew(p, selectedId ? p.get(selectedId) : undefined)));
         edit((doc) => ({ ...doc, nodes: [...doc.nodes, node] }), true);
         setSelectedId(node.id);
@@ -177,9 +193,8 @@ export function ConversationEditor({ projectId, conversationId }: ConversationEd
     const rename = (from: string, to: string): string | null => {
         const current = latest.current;
         if (!current) return null;
-        if (to === "") return "An id is required";
-        if (to.trim() !== to) return "An id cannot start or end with a space";
-        if (current.nodes.some((n) => n.id === to)) return `another node in this conversation has the id "${to}"`;
+        const problem = idProblem(to) ?? nodeIdClash(to, current.nodes.map((n) => n.id));
+        if (problem) return problem;
         setPositions((p) => {
             const moved = new Map(p);
             const at = moved.get(from);
@@ -253,13 +268,8 @@ export function ConversationEditor({ projectId, conversationId }: ConversationEd
                     <Play className="h-3.5 w-3.5" />
                     Preview
                 </Button>
-                <span
-                    className={cn("ml-auto text-xs", saveState === "failed" ? "text-danger" : "text-text-muted")}
-                    role="status"
-                    aria-live="polite"
-                >
-                    {SAVE_LABELS[saveState]}
-                    {saveState === "failed" && saveError ? `: ${saveError}` : ""}
+                <span className={cn("ml-auto text-xs", refused ? "text-danger" : "text-text-muted")} role="status" aria-live="polite">
+                    {refused ? `Not saved: ${saveError}. Edits will not save until this is fixed.` : SAVE_LABELS[saveState]}
                 </span>
             </div>
 
@@ -285,7 +295,10 @@ export function ConversationEditor({ projectId, conversationId }: ConversationEd
                         selectedId={selectedId}
                         problemsByNode={problemsByNode}
                         problemsIdOf={problemsIdOf}
-                        onSelect={setSelectedId}
+                        onSelect={(id) => {
+                            setSelectedId(id);
+                            if (id) setPreviewing(false);
+                        }}
                         onMove={(id, position) => setPositions((p) => new Map(p).set(id, position))}
                         onConnect={connect}
                     />

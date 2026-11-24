@@ -1,6 +1,6 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, MessagesSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,12 @@ import { ConversationEditor } from "@/components/conversation-editor/conversatio
 export default function ConversationPage({ params }: { params: Promise<{ id: string; conversationId: string }> }) {
   const { id: projectId, conversationId } = use(params);
   const router = useRouter();
+  const [refused, setRefused] = useState(false);
+
+  const back = () => {
+    if (refused && !window.confirm("The last save was refused, so your recent edits are not saved. Leave and lose them?")) return;
+    router.push(`/project/${projectId}/conversations`);
+  };
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -17,7 +23,7 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
           variant="ghost"
           size="icon"
           className="h-8 w-8"
-          onClick={() => router.push(`/project/${projectId}/conversations`)}
+          onClick={back}
           aria-label="Back to conversations"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -28,7 +34,7 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
         </div>
       </header>
       <div className="flex-1 overflow-hidden">
-        <ConversationEditor projectId={projectId} conversationId={conversationId} />
+        <ConversationEditor projectId={projectId} conversationId={conversationId} onRefusedChange={setRefused} />
       </div>
     </div>
   );

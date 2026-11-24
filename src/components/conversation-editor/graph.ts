@@ -85,12 +85,11 @@ export function newNode(type: NodeType, id: string, speaker: string): DialogueNo
     }
 }
 
-/** `<type>-<n>` with the lowest n no node has. */
-export function freshId(conversation: Conversation, type: NodeType): string {
-    const taken = new Set(conversation.nodes.map((node) => node.id));
+/** `<prefix>-<n>` with the lowest n no id in `taken` has. */
+export function freshId(prefix: string, taken: readonly string[]): string {
     let n = 1;
-    while (taken.has(`${type}-${n}`)) n++;
-    return `${type}-${n}`;
+    while (taken.includes(`${prefix}-${n}`)) n++;
+    return `${prefix}-${n}`;
 }
 
 /** The node with the slot `key` (a key of `nextSlots`) leading to `next`. */

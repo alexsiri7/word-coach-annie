@@ -6,12 +6,22 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ConditionSchema, EffectSchema, FALLBACK, type Condition, type DialogueNode, type Effect, type ImprovNode } from "@/schemas/game-objects";
+import {
+    ConditionSchema,
+    EffectSchema,
+    idProblem,
+    outcomeIdClash,
+    TurnLimit,
+    type Condition,
+    type DialogueNode,
+    type Effect,
+    type ImprovNode,
+} from "@/schemas/game-objects";
 import { TYPE_LABELS } from "./conversation-canvas";
+import { freshId } from "./graph";
 
 const Conditions = z.array(ConditionSchema);
 const Effects = z.array(EffectSchema);
-const FALLBACK_ID_MESSAGE = `"${FALLBACK}" names the node's fallback, so no outcome can have it as its id`;
 const END = "";
 
 interface NodePanelProps {
@@ -128,24 +138,31 @@ function IdField({ id, onRename }: { id: string; onRename: (to: string) => strin
     );
 }
 
+/** The turn limit commits on blur once it is a whole number of at least 1; until then the refusal stays on show. */
 function TurnLimitField({ value, onChange }: { value: number | undefined; onChange: (value: number) => void }) {
+    const [text, setText] = useState(value === undefined ? "" : String(value));
+    const [error, setError] = useState<string | null>(null);
+    const errorId = useId();
+    const commit = () => {
+        const parsed = TurnLimit.safeParse(Number(text));
+        setError(parsed.success ? null : parsed.error.issues[0].message);
+        if (parsed.success && parsed.data !== value) onChange(parsed.data);
+    };
     return (
         <Field label="Turn limit">
             <Input
-                key={value}
                 type="number"
                 min={1}
                 step={1}
                 inputMode="numeric"
-                defaultValue={value}
+                value={text}
                 className="h-8"
-                onBlur={(e) => {
-                    const next = Number(e.target.value);
-                    if (Number.isInteger(next) && next > 0) {
-                        if (next !== value) onChange(next);
-                    } else e.target.value = value === undefined ? "" : String(value);
-                }}
+                aria-invalid={error !== null || undefined}
+                aria-errormessage={error ? errorId : undefined}
+                onChange={(e) => setText(e.target.value)}
+                onBlur={commit}
             />
+            {error && <span id={errorId} className="block mt-1 text-xs text-danger">{error}</span>}
         </Field>
     );
 }
@@ -223,7 +240,10 @@ function ImprovFields({ node, nodeIds, onChange }: { node: ImprovNode; nodeIds: 
             <div className="space-y-2">
                 <ListHeading
                     label="Outcomes"
-                    onAdd={() => onChange({ ...node, outcomes: [...node.outcomes, { id: `outcome-${node.outcomes.length + 1}`, when: "", effects: [], next: null }] })}
+                    onAdd={() => {
+                        const id = freshId("outcome", node.outcomes.map((o) => o.id));
+                        onChange({ ...node, outcomes: [...node.outcomes, { id, when: "", effects: [], next: null }] });
+                    }}
                 />
                 {node.outcomes.map((outcome, i) => {
                     const set = (changed: ImprovNode["outcomes"][number]) => onChange({ ...node, outcomes: replaceAt(node.outcomes, i, changed) });
@@ -231,7 +251,11 @@ function ImprovFields({ node, nodeIds, onChange }: { node: ImprovNode; nodeIds: 
                         <fieldset key={i} className="space-y-2 rounded-md border border-border p-2">
                             <div className="flex items-end gap-1">
                                 <div className="flex-1">
-                                    <OutcomeIdField id={outcome.id} onCommit={(id) => set({ ...outcome, id })} />
+                                    <OutcomeIdField
+                                        id={outcome.id}
+                                        others={node.outcomes.filter((_, j) => j !== i).map((o) => o.id)}
+                                        onCommit={(id) => set({ ...outcome, id })}
+                                    />
                                 </div>
                                 <RemoveButton label={`Remove outcome ${outcome.id}`} onClick={() => onChange({ ...node, outcomes: removeAt(node.outcomes, i) })} />
                             </div>
@@ -275,8 +299,8 @@ function ImprovFields({ node, nodeIds, onChange }: { node: ImprovNode; nodeIds: 
     );
 }
 
-/** An outcome's id commits on blur, so a half-typed id is not saved, and the fallback's name is refused. */
-function OutcomeIdField({ id, onCommit }: { id: string; onCommit: (id: string) => void }) {
+/** An outcome's id commits on blur, so a half-typed id is not saved; the fallback's name and a sibling's id are refused. */
+function OutcomeIdField({ id, others, onCommit }: { id: string; others: string[]; onCommit: (id: string) => void }) {
     const [text, setText] = useState(id);
     const [lastId, setLastId] = useState(id);
     const [error, setError] = useState<string | null>(null);
@@ -287,7 +311,7 @@ function OutcomeIdField({ id, onCommit }: { id: string; onCommit: (id: string) =
         setError(null);
     }
     const commit = () => {
-        const problem = text === FALLBACK ? FALLBACK_ID_MESSAGE : text === "" ? "An id is required" : text.trim() !== text ? "An id cannot start or end with a space" : null;
+        const problem = idProblem(text) ?? outcomeIdClash(text, others);
         setError(problem);
         if (!problem && text !== id) onCommit(text);
     };

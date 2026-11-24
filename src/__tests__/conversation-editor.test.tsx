@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ConversationEditor } from "@/components/conversation-editor/conversation-editor";
-import type { Conversation, DialogueNode } from "@/schemas/game-objects";
+import type { Conversation, DialogueNode, ImprovNode } from "@/schemas/game-objects";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -19,6 +19,9 @@ describe("ConversationEditor", () => {
     let container: HTMLDivElement;
     let puts: Conversation[];
     let refuse: string | null;
+    // While set, each PUT waits until the test calls its release.
+    let held: (() => void)[] | null;
+    let refused: boolean[];
 
     function serve(conversation: Conversation) {
         vi.stubGlobal(
@@ -26,7 +29,9 @@ describe("ConversationEditor", () => {
             vi.fn(async (url: string, init?: RequestInit) => {
                 if (url === PUT_URL && init?.method === "PUT") {
                     puts.push(JSON.parse(init.body as string));
-                    return refuse ? json({ error: refuse }, 400) : json({ object: JSON.parse(init.body as string) });
+                    const response = refuse ? json({ error: refuse }, 400) : json({ object: JSON.parse(init.body as string) });
+                    if (held) await new Promise<void>((release) => held!.push(release));
+                    return response;
                 }
                 const kind = new URL(url, "http://x").searchParams.get("kind");
                 if (kind === "conversation") return json({ objects: [conversation] });
@@ -40,7 +45,7 @@ describe("ConversationEditor", () => {
     async function open(conversation: Conversation) {
         serve(conversation);
         await act(async () => {
-            root.render(<ConversationEditor projectId="proj-1" conversationId="talk" />);
+            root.render(<ConversationEditor projectId="proj-1" conversationId="talk" onRefusedChange={(r) => refused.push(r)} />);
         });
         await act(async () => {
             await vi.waitFor(() => expect(container.querySelector("[data-node-id]")).not.toBeNull(), { timeout: 2_000, interval: 10 });
@@ -64,16 +69,50 @@ describe("ConversationEditor", () => {
         });
     }
 
+    /** Sets a field's value as typing would, then leaves it. */
+    async function type(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
+        await act(async () => {
+            const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+            Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(field, value);
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+            field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+        });
+    }
+
+    const field = (label: string) =>
+        [...container.querySelectorAll("label")].find((l) => l.firstElementChild?.textContent === label)!.querySelector<HTMLInputElement | HTMLTextAreaElement>("input, textarea")!;
+
+    async function connectStartTo(target: string) {
+        await tap(node("start"));
+        const next = container.querySelector<HTMLSelectElement>('[data-testid="conversation-node-panel"] select')!;
+        await act(async () => {
+            next.value = target;
+            next.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+    }
+
+    const settle = (check: () => void) => act(async () => {
+        await vi.waitFor(check, { timeout: 2_000, interval: 10 });
+    });
+
+    const improv = (outcomes: string[]): DialogueNode => ({
+        id: "pitch", type: "improv", persona: "", knows: "", mustNotReveal: "", mustSay: [], goal: "", escalation: [],
+        outcomes: outcomes.map((id) => ({ id, when: "", effects: [], next: null })), canned: "", turnLimit: 5,
+    });
+
     beforeEach(() => {
         container = document.createElement("div");
         document.body.appendChild(container);
         root = createRoot(container);
         puts = [];
         refuse = null;
+        held = null;
+        refused = [];
     });
 
     afterEach(() => {
         act(() => root.unmount());
+        held?.forEach((release) => release());
         container.remove();
         vi.unstubAllGlobals();
     });
@@ -132,13 +171,97 @@ describe("ConversationEditor", () => {
         expect(preview.textContent).not.toContain("Off you go.");
     });
 
-    it("shows why a save was refused", async () => {
+    it("sends one save at a time, in order", async () => {
         await open(talk([line("start", "Hello.", null)]));
+        held = [];
+
+        await click(button("Add line"));
+        await connectStartTo("line-1");
+        expect(puts).toHaveLength(1);
+
+        await act(async () => held!.shift()!());
+        await settle(() => expect(puts).toHaveLength(2));
+        expect(puts[1].nodes.find((n) => n.id === "start")).toMatchObject({ next: "line-1" });
+    });
+
+    it("sends a save still waiting behind one in flight when the page is left", async () => {
+        await open(talk([line("start", "Hello.", null)]));
+        held = [];
+
+        await click(button("Add line"));
+        await connectStartTo("line-1");
+        await act(async () => {
+            window.dispatchEvent(new Event("pagehide"));
+        });
+
+        expect(puts).toHaveLength(2);
+        expect(puts[1].nodes.find((n) => n.id === "start")).toMatchObject({ next: "line-1" });
+    });
+
+    it("sends an edit still waiting for the autosave when the editor closes", async () => {
+        await open(talk([line("start", "Hello.", null)]));
+        await tap(node("start"));
+
+        await type(field("Text"), "Hello, changed.");
+        expect(puts).toHaveLength(0);
+        await act(async () => root.unmount());
+
+        expect(puts).toHaveLength(1);
+        expect(puts[0].nodes[0]).toMatchObject({ text: "Hello, changed." });
+        root = createRoot(container);
+    });
+
+    it("warns before leaving while a refused save is not made good, and says later edits will not save", async () => {
+        await open(talk([line("start", "Hello.", null)]));
+        const leave = () => {
+            const event = new Event("beforeunload", { cancelable: true });
+            window.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
         refuse = 'nodes[line-1].speaker: there is no character "x"';
 
         await click(button("Add line"));
-        await act(async () => {
-            await vi.waitFor(() => expect(container.querySelector('[role="status"]')?.textContent).toBe(`Not saved: ${refuse}`), { timeout: 2_000, interval: 10 });
-        });
+        await settle(() => expect(refused.at(-1)).toBe(true));
+        expect(leave()).toBe(true);
+
+        await tap(node("start"));
+        await type(field("Text"), "Still refused.");
+        expect(container.querySelector('[role="status"]')?.textContent).toBe(`Not saved: ${refuse}. Edits will not save until this is fixed.`);
+
+        refuse = null;
+        await click(button("Add line"));
+        await settle(() => expect(refused.at(-1)).toBe(false));
+        expect(leave()).toBe(false);
+        expect(container.querySelector('[role="status"]')?.textContent).toBe("Saved");
+    });
+
+    it("gives an added outcome an id no other outcome of the node has, and refuses a sibling's id", async () => {
+        await open(talk([line("start", "Hello.", "pitch"), improv(["outcome-1", "outcome-2"])]));
+        await tap(node("pitch"));
+
+        await click(button("Remove outcome outcome-1"));
+        await click(button("Add outcome"));
+        await settle(() => expect((puts.at(-1)?.nodes[1] as ImprovNode | undefined)?.outcomes.map((o) => o.id)).toEqual(["outcome-2", "outcome-1"]));
+
+        const saves = puts.length;
+        const outcomeIds = [...container.querySelectorAll("label")].filter((l) => l.firstElementChild?.textContent === "Outcome id");
+        const second = outcomeIds[1].querySelector("input")!;
+        await type(second, "outcome-2");
+        expect(second.getAttribute("aria-invalid")).toBe("true");
+        expect(document.getElementById(second.getAttribute("aria-errormessage")!)?.textContent).toBe('another outcome of this node has the id "outcome-2"');
+        expect(puts).toHaveLength(saves);
+    });
+
+    it("says why a turn limit is refused instead of dropping it", async () => {
+        await open(talk([line("start", "Hello.", "pitch"), improv([])]));
+        await tap(node("pitch"));
+
+        const limit = field("Turn limit") as HTMLInputElement;
+        await type(limit, "0");
+
+        expect(limit.value).toBe("0");
+        expect(limit.getAttribute("aria-invalid")).toBe("true");
+        expect(document.getElementById(limit.getAttribute("aria-errormessage")!)?.textContent).toBe("A turn limit is at least 1");
+        expect(puts).toHaveLength(0);
     });
 });
