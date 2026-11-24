@@ -1,6 +1,6 @@
 # MCP Server Reference
 
-Annie exposes a Model Context Protocol (MCP) server with **114 tools** and **17 prompts** for full read/write access to all project data.
+Annie exposes a Model Context Protocol (MCP) server with **115 tools** and **17 prompts** for full read/write access to all project data.
 
 ## Connection
 
@@ -611,6 +611,15 @@ Change an annotation's text or status, or a note's region or linked story object
 
 ---
 
+#### `apply_snapshot_annotation`
+In a `GAME` project, apply a `name` request to the hotspot of the location's room whose id is the request's `thingKey`, validated as `save_game_object` validates the room. An `open` request becomes `sent`, and `done` once a later snapshot carries the name. A hotspot has no description, so a `description` request is refused. Returns the annotation.
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `annotationId` | string | The name request's annotation ID |
+
+---
+
 ### Game Objects
 
 A `GAME` project's world model: the objects an adventure game for the Punland engine is made of, in the engine's shapes plus an `id`. Owner only. Ids are unique per kind, so a world and a room may share one.
@@ -635,9 +644,11 @@ Rules use only the engine's vocabulary, each condition or effect an object keyed
 - **Conditions**: `has`, `pickedUp`, `gathered`, `flag` (with optional `is`), `stat` (with `atLeast`), `act`, `goal`, `visited`, `world`, `not`.
 - **Effects**: `say` (optional `by`), `goTo` (optional `at` floor point), `goBack`, `wait`, `pickUp`, `give`, `take`, `gather`, `set` (with `to`), `talk`, `changeStat` (with `by`), `reachGoal`.
 
-A save is refused, with the field and the problem, when an object has an unknown or misspelt field, a condition or effect outside the vocabulary, or a rule naming an item, flag, stat, act, goal, room, world or character the game does not have. Also refused: an interaction whose verb is not `look`, `use`, `talk`, `pickup` or `go`; an item on any verb but `use`, or none on `use`; a goal id another act already has, or one listed twice; an act saved without a goal that a rule still names; an act whose last `next` entry has a condition (it could get stuck); `unlockWhen` on a world that is not `locked`; any object in a project that is not a `GAME`. A world's start room and the models objects use are not checked on save.
+A save is refused, with the field and the problem, when an object has an unknown or misspelt field, a condition or effect outside the vocabulary, or a rule naming an item, flag, stat, act, goal, room, world or character the game does not have. Also refused: an interaction whose verb is not `look`, `use`, `talk`, `pickup` or `go`; an item on any verb but `use`, or none on `use`; a goal id another act already has, or one listed twice; an act saved without a goal that a rule still names; an act whose last `next` entry has a condition (it could get stuck); `unlockWhen` on a world that is not `locked`; any object in a project that is not a `GAME`.
 
-Reads add fields Annie derives; writes ignore them: an act's `final` (it has no `next` entries — an ending), and a puzzle's `dependsOn` and `unlocks` (puzzle ids, through the flags one's `grants` set and another's `requires` read).
+Rooms, exits and models are refused too: a `walkable` floor that is not a convex polygon (naming the corner that breaks it), a `start` off the floor, two hotspots with the same id in one room, a `goTo` whose `at` is off the floor of the room it goes to, a room's floor that would leave such an arrival off it, a room, character, object or protagonist naming a model the registry does not have or one of the wrong kind (a room needs a `scene` model, a character or the protagonist a `character` one, an object an `object` one), and a model saved as another kind while objects use it as its old one. A world's start room and a hotspot's entity are not checked on save.
+
+Reads add fields Annie derives; writes ignore them: an act's `final` (it has no `next` entries — an ending), a puzzle's `dependsOn` and `unlocks` (puzzle ids, through the flags one's `grants` set and another's `requires` read), a model's `placeholder` (its `status` is not `final`), and a room's `storyObjectId`: the `LOCATION` that holds the room, named with its id, which a save of the room makes when the project has none. Its map is the room's overview, and the game's snapshots of the room arrive at it, their things keyed by hotspot id.
 
 #### `list_game_objects`
 List a project's objects of one kind, in the order they were added (objects added in the same millisecond by id).

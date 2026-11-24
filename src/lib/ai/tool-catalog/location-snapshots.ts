@@ -51,3 +51,12 @@ export const updateSnapshotAnnotationSpec = defineTool({
         storyObjectId: z.string().nullable().optional().describe("Notes only: story object to link, or null to unlink"),
     }),
 });
+
+export const applySnapshotAnnotationSpec = defineTool({
+    name: "apply_snapshot_annotation",
+    description: "In a GAME project, apply a snapshot's name request to the room's hotspot whose id is the request's thingKey, validated as save_game_object validates the room. An open request becomes sent, and is done once a later snapshot carries the name. A hotspot has no description, so a description request cannot be applied.",
+    destructive: false,
+    parameters: z.object({
+        annotationId: z.string().describe("The name request's annotation ID"),
+    }),
+});

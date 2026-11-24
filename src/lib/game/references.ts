@@ -1,4 +1,4 @@
-import type { Condition, Effect, GameObjectEntry, Path, Puzzle } from "@/schemas/game-objects";
+import type { Condition, Effect, FloorPoint, GameObjectEntry, Model, Path, Puzzle } from "@/schemas/game-objects";
 
 /** What an object can name: an object of one of these kinds, or a goal of any act. */
 export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model";
@@ -7,6 +7,14 @@ export interface Reference {
     kind: ReferenceKind;
     id: string;
     path: Path;
+    /** A goTo's floor point in the room it names. */
+    arrival?: { point: FloorPoint; path: Path };
+}
+
+/** A model an object uses, with the kind its use needs. */
+export interface ModelLink extends Reference {
+    kind: "model";
+    modelKind: Model["kind"];
 }
 
 type Reaction = { when?: Condition[]; effects: Effect[] };
@@ -29,7 +37,10 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
 function effectRefs(effect: Effect, path: Path): Reference[] {
     const ref = (kind: ReferenceKind, id: string, name: string): Reference[] => [{ kind, id, path: [...path, name] }];
     if ("say" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
-    if ("goTo" in effect) return ref("room", effect.goTo, "goTo");
+    if ("goTo" in effect) {
+        const arrival = effect.at && { point: effect.at, path: [...path, "at"] };
+        return [{ kind: "room", id: effect.goTo, path: [...path, "goTo"], ...(arrival && { arrival }) }];
+    }
     if ("pickUp" in effect) return ref("item", effect.pickUp, "pickUp");
     if ("give" in effect) return ref("item", effect.give, "give");
     if ("take" in effect) return ref("item", effect.take, "take");
@@ -124,28 +135,47 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
     }
 }
 
+/** The models an object uses; a save checks each is in the registry and of the kind its use needs. */
+export function modelLinksOf(entry: GameObjectEntry): ModelLink[] {
+    const link = (modelKind: Model["kind"], id: string, ...path: Path): ModelLink[] => [{ kind: "model", id, path, modelKind }];
+    switch (entry.kind) {
+        case "game":
+            return link("character", entry.object.protagonist.model, "protagonist", "model");
+        case "character":
+            return link("character", entry.object.model, "model");
+        case "object":
+            return link("object", entry.object.model, "model");
+        case "room":
+            return link("scene", entry.object.model, "model");
+        default:
+            return [];
+    }
+}
+
 /**
  * Every object a game object names outside its rules, with where it names it. A save does
- * not check these, since the linter reports a missing one; a delete lists them as uses.
+ * not check these but its models, since the linter reports a missing one; a delete lists
+ * them as uses.
  */
-export function linksOf({ kind, object }: GameObjectEntry): Reference[] {
+export function linksOf(entry: GameObjectEntry): Reference[] {
     const link = (kind: ReferenceKind, id: string, ...path: Path): Reference => ({ kind, id, path });
+    const { kind, object } = entry;
     switch (kind) {
         case "game":
             return [
                 link("room", object.start.room, "start", "room"),
                 ...object.start.items.map((item, i) => link("item", item, "start", "items", i)),
-                link("model", object.protagonist.model, "protagonist", "model"),
+                ...modelLinksOf(entry),
             ];
         case "world":
             return [link("room", object.start, "start")];
         case "character":
         case "object":
-            return [link("model", object.model, "model")];
+            return modelLinksOf(entry);
         case "room":
             return [
                 link("world", object.world, "world"),
-                link("model", object.model, "model"),
+                ...modelLinksOf(entry),
                 // A hotspot's entity is a character or a prop in the room.
                 ...object.hotspots.flatMap((hotspot, h) => {
                     if (!("entity" in hotspot.target)) return [];

@@ -35,3 +35,7 @@ export async function addSnapshotAnnotation(snapshotId: string, input: unknown) 
 export async function updateSnapshotAnnotation(annotationId: string, changes: unknown) {
     return LocationSnapshotController.updateAnnotation(annotationId, parseOrThrow(SnapshotAnnotationUpdateSchema.safeParse(changes)));
 }
+
+export async function applySnapshotAnnotation(annotationId: string) {
+    return LocationSnapshotController.applyAnnotation(annotationId);
+}
