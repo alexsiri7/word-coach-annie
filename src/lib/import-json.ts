@@ -11,7 +11,7 @@ import { ProjectType } from "@/schemas/projects";
 import { hasExactlyOneEndpoint } from "@/schemas/relationships";
 import { checkGame } from "@/lib/controllers/game-objects";
 import { UserFacingError } from "@/lib/controllers/errors";
-import { isGameObjectKind, parseGameObject, unknownKindMessage, type GameObjectEntry } from "@/schemas/game-objects";
+import { isGameObjectKind, parseStoredGameObject, unknownKindMessage, type GameObjectEntry } from "@/schemas/game-objects";
 
 interface ExportData {
   exportVersion: number;
@@ -128,7 +128,7 @@ function assertImportable(data: ExportData) {
   }
 }
 
-/** Validates game objects with the schema every save uses; they keep their ids, which rules name. */
+/** Validates game objects as the app reads stored ones; they keep their ids, which rules name. */
 function importableGameObjects(data: ExportData): { entry: GameObjectEntry; createdAt?: Date }[] {
   const gameObjects = data.gameObjects ?? [];
   if (!Array.isArray(gameObjects)) throw new ImportValidationError("gameObjects must be an array");
@@ -143,7 +143,7 @@ function importableGameObjects(data: ExportData): { entry: GameObjectEntry; crea
   }
   const imported = gameObjects.map(({ kind, object, createdAt }) => {
     if (!isGameObjectKind(kind)) throw new ImportValidationError(unknownKindMessage(String(kind)));
-    const parsed = parseGameObject(kind, object);
+    const parsed = parseStoredGameObject(kind, object);
     if (!parsed.success) throw new ImportValidationError(`Invalid ${kind}: ${parsed.error}`);
     const time = Date.parse(createdAt ?? "");
     return { entry: parsed.entry, ...(!Number.isNaN(time) && { createdAt: new Date(time) }) };

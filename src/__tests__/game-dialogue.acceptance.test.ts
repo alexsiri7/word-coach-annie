@@ -1,6 +1,5 @@
-// Acceptance tests for openspec/specs/game-dialogue (#1501), one per scenario. Each is `it.fails`
-// until #1504 (or #1502, which stores conversations) makes it pass; then it becomes `it`. The
-// visual editor's scenarios are in e2e/integration.spec.ts (#1505).
+// Acceptance tests for openspec/specs/game-dialogue (#1501), one per scenario. The visual
+// editor's scenarios are in e2e/integration.spec.ts (#1505).
 import { describe, it, expect, vi } from "vitest";
 
 vi.mock("@/lib/api-auth", async (importOriginal) => {
@@ -36,7 +35,7 @@ function preview(game: GameClient, projectId: string, conversationId: string, st
 
 describe("game-dialogue", () => {
     describe("Requirement: Dialogue graphs", () => {
-        it.fails("A scripted exchange", async () => {
+        it("A scripted exchange", async () => {
             const { game, projectId } = await seededGame();
             await game.save(projectId, "conversation", drinks());
 
@@ -46,7 +45,7 @@ describe("game-dialogue", () => {
             expect(played.ended).toBe(true);
         });
 
-        it.fails("A choice with a condition", async () => {
+        it("A choice with a condition", async () => {
             const { game, projectId } = await seededGame();
             await game.save(projectId, "conversation", drinks([{ has: "map" }]));
 
@@ -57,7 +56,7 @@ describe("game-dialogue", () => {
     });
 
     describe("Requirement: Improv nodes", () => {
-        it.fails("Defining an improv goal", async () => {
+        it("Defining an improv goal", async () => {
             const { game, projectId } = await seededGame();
             await game.save(projectId, "flag", { id: "staying" });
             await game.save(projectId, "conversation", {
@@ -76,7 +75,7 @@ describe("game-dialogue", () => {
             expect(done.ended).toBe(true);
         });
 
-        it.fails("A conversation that cannot get stuck", async () => {
+        it("A conversation that cannot get stuck", async () => {
             const { game, projectId } = await seededGame();
             await game.save(projectId, "conversation", {
                 id: "later", character: "bartender", entry: "improv",

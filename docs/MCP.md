@@ -1,6 +1,6 @@
 # MCP Server Reference
 
-Annie exposes a Model Context Protocol (MCP) server with **115 tools** and **17 prompts** for full read/write access to all project data.
+Annie exposes a Model Context Protocol (MCP) server with **116 tools** and **17 prompts** for full read/write access to all project data.
 
 ## Connection
 
@@ -644,7 +644,7 @@ Rules use only the engine's vocabulary, each condition or effect an object keyed
 - **Conditions**: `has`, `pickedUp`, `gathered`, `flag` (with optional `is`), `stat` (with `atLeast`), `act`, `goal`, `visited`, `world`, `not`.
 - **Effects**: `say` (optional `by`), `goTo` (optional `at` floor point), `goBack`, `wait`, `pickUp`, `give`, `take`, `gather`, `set` (with `to`), `talk`, `changeStat` (with `by`), `reachGoal`.
 
-A save is refused, with the field and the problem, when an object has an unknown or misspelt field, a condition or effect outside the vocabulary, or a rule naming an item, flag, stat, act, goal, room, world or character the game does not have. Also refused: an interaction whose verb is not `look`, `use`, `talk`, `pickup` or `go`; an item on any verb but `use`, or none on `use`; a goal id another act already has, or one listed twice; an act saved without a goal that a rule still names; an act whose last `next` entry has a condition (it could get stuck); `unlockWhen` on a world that is not `locked`; any object in a project that is not a `GAME`.
+A save is refused, with the field and the problem, when an object has an unknown or misspelt field, a condition or effect outside the vocabulary, or a rule naming an item, flag, stat, act, goal, room, world or character the game does not have. Also refused: an interaction whose verb is not `look`, `use`, `talk`, `pickup` or `go`; an item on any verb but `use`, or none on `use`; a goal id another act already has, or one listed twice; an act saved without a goal that a rule still names; an act whose last `next` entry has a condition (it could get stuck); `unlockWhen` on a world that is not `locked`; any object in a project that is not a `GAME`. In a conversation: two nodes with the same id, an improv node without a `turnLimit`, and an improv outcome with the id `fallback` (a preview step uses it to take the node's fallback). A path names a hotspot or a dialogue node by its id, e.g. `nodes[pitch].turnLimit`.
 
 Rooms, exits and models are refused too: a `walkable` floor that is not a convex polygon (naming the corner that breaks it), a `start` off the floor, two hotspots with the same id in one room, a `goTo` whose `at` is off the floor of the room it goes to, a room's floor that would leave such an arrival off it, a room, character, object or protagonist naming a model the registry does not have or one of the wrong kind (a room needs a `scene` model, a character or the protagonist a `character` one, an object an `object` one), and a model saved as another kind while objects use it as its old one. A world's start room and a hotspot's entity are not checked on save.
 
@@ -693,6 +693,18 @@ Delete an object. When other objects name it (in a rule, or as a world's start r
 | `kind` | string | The object's kind |
 | `id` | string | The object's id |
 | `confirm` | boolean? | Delete even though other objects use it |
+
+---
+
+#### `preview_conversation`
+Play a conversation from its entry node without the AI, as the editor's preview does. Each step picks at the next choice or improv node it reaches: `{ choose: <option index> }`, or `{ outcome: <outcome id> }` (`fallback` takes the node's fallback). Returns `{ transcript: [{ speaker, text }], awaiting, effects, ended }`: the lines said (with the protagonist's name for `{protagonist}`), the node the steps ran out at with what it offers (`{ nodeId, kind: "choice", options: [{ index, text }] }` or `{ nodeId, kind: "improv", outcomes }`, else `null`), the effects applied in order, and whether the conversation ended. An option whose conditions do not hold is not offered: a `has` condition holds for the items in `state`, and conditions on other game state do not. Refused when a step is not one the node offers, steps are left when the conversation ends, a node leads to one the conversation does not have, or lines, actions and branches loop without waiting for the player.
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `projectId` | string | The GAME project ID |
+| `conversationId` | string | The conversation's id |
+| `steps` | array | The picks to make, in order |
+| `state` | object? | `{ items?: string[] }`: the items the player carries |
 
 ---
 

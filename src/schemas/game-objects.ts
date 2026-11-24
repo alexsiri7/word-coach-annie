@@ -239,6 +239,9 @@ const Room = z
 /** A node id, or null to end the conversation. */
 const Next = Id.nullable();
 
+/** What a preview step names to take an improv node's fallback, so no outcome may have it as its id. */
+export const FALLBACK = "fallback";
+
 /**
  * The spec's action node is two shapes, so each has its own tag: `action` applies effects,
  * `branch` branches on a condition. An improv node's fallback is not one of its `outcomes`:
@@ -262,7 +265,14 @@ const DialogueNode = z.discriminatedUnion("type", [
     mustSay: z.array(z.strictObject({ text: z.string(), unlessHas: Id.optional() })),
     goal: z.string(),
     escalation: z.array(z.string()),
-    outcomes: z.array(z.strictObject({ id: Id, when: z.string(), effects: Effects, next: Next })),
+    outcomes: z.array(
+      z.strictObject({
+        id: Id,
+        when: z.string(),
+        effects: Effects,
+        next: Next,
+      }),
+    ),
     fallback: z.strictObject({ effects: Effects, next: Next }).optional(),
     canned: z.string(),
     turnLimit: z.number().int().positive().optional(),
@@ -270,6 +280,31 @@ const DialogueNode = z.discriminatedUnion("type", [
 ]);
 
 const Conversation = z.strictObject({ id: Id, character: Id, entry: Id, nodes: z.array(DialogueNode) });
+
+/**
+ * Rules a conversation is saved under that conversations stored before them may break, so a
+ * read does not apply them: an improv node has a turn limit, node ids are unique, and no
+ * outcome is named for the fallback.
+ */
+function checkSavedConversation(conversation: Conversation, ctx: z.RefinementCtx) {
+  const seen = new Set<string>();
+  conversation.nodes.forEach((node, i) => {
+    const at = ["object", "nodes", i];
+    if (seen.has(node.id)) ctx.addIssue({ code: "custom", message: `another node in this conversation has the id "${node.id}"`, path: [...at, "id"] });
+    seen.add(node.id);
+    if (node.type !== "improv") return;
+    if (node.turnLimit === undefined) ctx.addIssue({ code: "custom", message: "an improv node needs a turn limit", path: [...at, "turnLimit"] });
+    node.outcomes.forEach((outcome, j) => {
+      if (outcome.id === FALLBACK) {
+        ctx.addIssue({
+          code: "custom",
+          message: `"${FALLBACK}" names the node's fallback, so no outcome can have it as its id`,
+          path: [...at, "outcomes", j, "id"],
+        });
+      }
+    });
+  });
+}
 
 function entry<K extends string, S extends z.ZodType>(kind: K, object: S) {
   return z.object({ kind: z.literal(kind), object });
@@ -292,6 +327,10 @@ export const GameObjectEntrySchema = z.discriminatedUnion("kind", [
 ]);
 
 export type GameObjectEntry = z.infer<typeof GameObjectEntrySchema>;
+
+const SavedEntrySchema = GameObjectEntrySchema.superRefine((entry, ctx) => {
+  if (entry.kind === "conversation") checkSavedConversation(entry.object, ctx);
+});
 export type GameObjectKind = GameObjectEntry["kind"];
 
 export const GAME_OBJECT_KINDS: readonly GameObjectKind[] = GameObjectEntrySchema.options.map((option) => option.shape.kind.value);
@@ -325,9 +364,12 @@ export type Conversation = z.infer<typeof Conversation>;
 
 export type Path = readonly (string | number)[];
 
+/** The lists whose members a path names by id rather than by index. */
+const LISTS_BY_ID = new Set(["hotspots", "nodes"]);
+
 /**
- * A path in an object as `a.b[0].c`, with a hotspot's index replaced by its id
- * (`hotspots[door].interactions[0]`) so the author can find it.
+ * A path in an object as `a.b[0].c`, with a hotspot's or a dialogue node's index replaced by
+ * its id (`hotspots[door].interactions[0]`, `nodes[pitch].turnLimit`) so the author can find it.
  */
 export function formatPath(path: Path, object: unknown): string {
   let at: unknown = object;
@@ -335,22 +377,31 @@ export function formatPath(path: Path, object: unknown): string {
   path.forEach((segment, i) => {
     const next: unknown = typeof at === "object" && at !== null ? Reflect.get(at, segment) : undefined;
     if (typeof segment === "string") out += out ? `.${segment}` : segment;
-    else out += `[${path[i - 1] === "hotspots" ? hotspotLabel(next, segment) : segment}]`;
+    else out += `[${LISTS_BY_ID.has(String(path[i - 1])) ? idLabel(next, segment) : segment}]`;
     at = next;
   });
   return out;
 }
 
-function hotspotLabel(hotspot: unknown, index: number): string | number {
-  const id = typeof hotspot === "object" && hotspot !== null ? Reflect.get(hotspot, "id") : undefined;
+function idLabel(member: unknown, index: number): string | number {
+  const id = typeof member === "object" && member !== null ? Reflect.get(member, "id") : undefined;
   return typeof id === "string" && id ? id : index;
 }
 
 export type ParsedGameObject = { success: true; entry: GameObjectEntry } | { success: false; error: string };
 
-/** Validates an object of a kind; a refusal names the first problem as `field: message`. */
+/** Validates an object of a kind for a save; a refusal names the first problem as `field: message`. */
 export function parseGameObject(kind: GameObjectKind, object: unknown): ParsedGameObject {
-  const parsed = GameObjectEntrySchema.safeParse({ kind, object });
+  return parseWith(SavedEntrySchema, kind, object);
+}
+
+/** Validates an object as one the app may have stored: without the rules a save adds, as an exported game holds it. */
+export function parseStoredGameObject(kind: GameObjectKind, object: unknown): ParsedGameObject {
+  return parseWith(GameObjectEntrySchema, kind, object);
+}
+
+function parseWith(schema: z.ZodType<GameObjectEntry>, kind: GameObjectKind, object: unknown): ParsedGameObject {
+  const parsed = schema.safeParse({ kind, object });
   if (parsed.success) return { success: true, entry: parsed.data };
   const issue = parsed.error.issues[0];
   if (!issue) return { success: false, error: "Invalid game object" };
