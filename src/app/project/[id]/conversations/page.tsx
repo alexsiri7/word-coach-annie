@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { errorMessage } from "@/lib/response-error";
-import type { Character, Conversation } from "@/schemas/game-objects";
+import { idProblem, type Character, type Conversation } from "@/schemas/game-objects";
 
 type Loaded = { conversations: Conversation[]; characters: Character[] };
 
@@ -96,6 +96,7 @@ export default function ConversationsPage({ params }: { params: Promise<{ id: st
           onOpenChange={setCreating}
           projectId={projectId}
           characters={loaded.characters}
+          takenIds={loaded.conversations.map((c) => c.id)}
           onCreated={(id) => router.push(`/project/${projectId}/conversations/${encodeURIComponent(id)}`)}
         />
       )}
@@ -108,18 +109,23 @@ function NewConversationDialog({
   onOpenChange,
   projectId,
   characters,
+  takenIds,
   onCreated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
   characters: Character[];
+  /** Saving a conversation replaces any with its id, so these are refused. */
+  takenIds: string[];
   onCreated: (id: string) => void;
 }) {
   const [id, setId] = useState("");
   const [character, setCharacter] = useState(characters[0]?.id ?? "");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const idError = id === "" ? null : (idProblem(id) ?? (takenIds.includes(id) ? `A conversation called "${id}" already exists` : null));
+  const idErrorId = "conversation-id-error";
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -153,7 +159,16 @@ function NewConversationDialog({
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="conversation-id" className="text-sm font-medium text-text-secondary">Id</label>
-              <Input id="conversation-id" value={id} onChange={(e) => setId(e.target.value)} required autoFocus />
+              <Input
+                id="conversation-id"
+                value={id}
+                onChange={(e) => setId(e.target.value)}
+                required
+                autoFocus
+                aria-invalid={idError !== null || undefined}
+                aria-errormessage={idError ? idErrorId : undefined}
+              />
+              {idError && <p id={idErrorId} className="mt-1 text-sm text-danger">{idError}</p>}
             </div>
             <div>
               <label className="text-sm font-medium text-text-secondary">Character</label>
@@ -172,7 +187,7 @@ function NewConversationDialog({
             </div>
             {formError && <p className="text-sm text-danger">{formError}</p>}
             <DialogFooter>
-              <Button type="submit" disabled={saving || !id.trim()}>
+              <Button type="submit" disabled={saving || id === "" || idError !== null}>
                 {saving ? "Creating…" : "Create conversation"}
               </Button>
             </DialogFooter>
