@@ -1,0 +1,318 @@
+"use client";
+
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { Play } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/response-error";
+import { conversationProblems, nextSlots } from "@/lib/game/dialogue";
+import type { Character, Conversation, DialogueNode, GameSettings } from "@/schemas/game-objects";
+import { ConversationCanvas, TYPE_LABELS } from "./conversation-canvas";
+import { NodePanel } from "./node-panel";
+import { PreviewPanel } from "./preview-panel";
+import { deleteNode, freshId, layoutConversation, newNode, placeNew, renameNode, setSlot, type NodeType, type Position } from "./graph";
+
+const AUTOSAVE_MS = 800;
+// Browsers refuse a keepalive request whose body is over 64 KiB.
+const KEEPALIVE_MAX_BYTES = 64 * 1024;
+const NODE_TYPES = Object.keys(TYPE_LABELS) as NodeType[];
+
+type SaveState = "saved" | "unsaved" | "saving" | "failed";
+const SAVE_LABELS: Record<SaveState, string> = {
+    saved: "Saved",
+    unsaved: "Unsaved changes",
+    saving: "Saving…",
+    failed: "Not saved",
+};
+
+type Load = { state: "loading" } | { state: "failed"; message: string } | { state: "missing" } | { state: "loaded" };
+
+interface ConversationEditorProps {
+    projectId: string;
+    conversationId: string;
+}
+
+async function listOf<T>(projectId: string, kind: string): Promise<T[]> {
+    const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
+    if (!res.ok) throw new Error(await errorMessage(res, `Could not load the game's ${kind}s`));
+    return ((await res.json()) as { objects: T[] }).objects;
+}
+
+const linksOf = (node: DialogueNode) => JSON.stringify(nextSlots(node).map(({ key, next }) => [key, next]));
+const sameLinks = (a: DialogueNode, b: DialogueNode) => linksOf(a) === linksOf(b);
+
+/**
+ * A conversation's graph beside the selected node's fields, or beside a preview that plays it.
+ * Changes to the graph's links save at once and other edits shortly after; a refused save stays on show
+ * until the next one succeeds, since the author has to fix what it names.
+ */
+export function ConversationEditor({ projectId, conversationId }: ConversationEditorProps) {
+    const [load, setLoad] = useState<Load>({ state: "loading" });
+    const [conversation, setConversation] = useState<Conversation | null>(null);
+    const [characters, setCharacters] = useState<Character[]>([]);
+    const [protagonist, setProtagonist] = useState<string | undefined>(undefined);
+    const [positions, setPositions] = useState<Map<string, Position>>(new Map());
+    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [previewing, setPreviewing] = useState(false);
+    const [saveState, setSaveState] = useState<SaveState>("saved");
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const problemsId = useId();
+
+    // What the server holds, and the last conversation handed to save(): the same unless a save is pending.
+    const saved = useRef<Conversation | null>(null);
+    const queued = useRef<Conversation | null>(null);
+    const latest = useRef<Conversation | null>(null);
+    const saving = useRef<Promise<void>>(Promise.resolve());
+    const autosave = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+    useEffect(() => {
+        let cancelled = false;
+        Promise.all([
+            listOf<Conversation>(projectId, "conversation"),
+            listOf<Character>(projectId, "character"),
+            listOf<GameSettings>(projectId, "game"),
+        ]).then(
+            ([conversations, characterList, games]) => {
+                if (cancelled) return;
+                const found = conversations.find((c) => c.id === conversationId);
+                setCharacters(characterList);
+                setProtagonist(games[0]?.protagonist.name);
+                if (!found) return setLoad({ state: "missing" });
+                saved.current = found;
+                queued.current = found;
+                latest.current = found;
+                setConversation(found);
+                setPositions(layoutConversation(found));
+                setLoad({ state: "loaded" });
+            },
+            (error: Error) => {
+                if (!cancelled) setLoad({ state: "failed", message: error.message });
+            },
+        );
+        return () => {
+            cancelled = true;
+        };
+    }, [projectId, conversationId]);
+
+    const put = useCallback((doc: Conversation, keepalive: boolean) => {
+        const body = JSON.stringify(doc);
+        return fetch(`/api/projects/${projectId}/game/objects/conversation/${encodeURIComponent(doc.id)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body,
+            keepalive: keepalive && new Blob([body]).size < KEEPALIVE_MAX_BYTES,
+        });
+    }, [projectId]);
+
+    // One save at a time, in order, so an older conversation never lands after a newer one.
+    const save = useCallback((doc: Conversation) => {
+        clearTimeout(autosave.current);
+        queued.current = doc;
+        saving.current = saving.current.then(async () => {
+            setSaveState("saving");
+            // keepalive lets a save already sent finish when the author leaves the page.
+            const res = await put(doc, true).catch(() => null);
+            if (res?.ok) {
+                saved.current = doc;
+                setSaveError(null);
+                setSaveState(latest.current === doc ? "saved" : "unsaved");
+            } else {
+                if (queued.current === doc) queued.current = saved.current;
+                setSaveError(res ? await errorMessage(res, "Could not save the conversation") : "Could not save the conversation");
+                setSaveState("failed");
+            }
+        });
+    }, [put]);
+
+    useEffect(() => {
+        if (!conversation || conversation === queued.current) return;
+        setSaveState("unsaved");
+        autosave.current = setTimeout(() => save(conversation), AUTOSAVE_MS);
+        return () => clearTimeout(autosave.current);
+    }, [conversation, save]);
+
+    // Leaving mid-debounce must not lose the last change. A save chained after one in flight
+    // would not run once the page is gone, so the page's last save is sent directly.
+    useEffect(() => {
+        const flush = () => {
+            const doc = latest.current;
+            if (doc && doc !== queued.current) {
+                queued.current = doc;
+                void put(doc, true).catch(() => {});
+            }
+        };
+        window.addEventListener("pagehide", flush);
+        return () => {
+            window.removeEventListener("pagehide", flush);
+            flush();
+        };
+    }, [put]);
+
+    /** A change to where nodes lead is saved at once; anything else, typing included, waits for the debounce. */
+    const edit = useCallback((change: (doc: Conversation) => Conversation, now: boolean) => {
+        const current = latest.current;
+        if (!current) return;
+        const next = change(current);
+        latest.current = next;
+        setConversation(next);
+        if (now) save(next);
+    }, [save]);
+
+    const replaceNode = (id: string, node: DialogueNode) => {
+        const before = latest.current?.nodes.find((n) => n.id === id);
+        edit((doc) => ({ ...doc, nodes: doc.nodes.map((n) => (n.id === id ? node : n)) }), !before || !sameLinks(before, node));
+    };
+
+    const addNode = (type: NodeType) => {
+        const current = latest.current;
+        if (!current) return;
+        const node = newNode(type, freshId(current, type), current.character);
+        setPositions((p) => new Map(p).set(node.id, placeNew(p, selectedId ? p.get(selectedId) : undefined)));
+        edit((doc) => ({ ...doc, nodes: [...doc.nodes, node] }), true);
+        setSelectedId(node.id);
+        setPreviewing(false);
+    };
+
+    const rename = (from: string, to: string): string | null => {
+        const current = latest.current;
+        if (!current) return null;
+        if (to === "") return "An id is required";
+        if (to.trim() !== to) return "An id cannot start or end with a space";
+        if (current.nodes.some((n) => n.id === to)) return `another node in this conversation has the id "${to}"`;
+        setPositions((p) => {
+            const moved = new Map(p);
+            const at = moved.get(from);
+            moved.delete(from);
+            if (at) moved.set(to, at);
+            return moved;
+        });
+        edit((doc) => renameNode(doc, from, to), true);
+        setSelectedId(to);
+        return null;
+    };
+
+    const removeNode = (id: string) => {
+        edit((doc) => deleteNode(doc, id), true);
+        setPositions((p) => {
+            const rest = new Map(p);
+            rest.delete(id);
+            return rest;
+        });
+        setSelectedId(null);
+    };
+
+    const connect = (nodeId: string, slotKey: string, targetId: string) => {
+        edit((doc) => ({ ...doc, nodes: doc.nodes.map((n) => (n.id === nodeId ? setSlot(n, slotKey, targetId) : n)) }), true);
+    };
+
+    const problems = useMemo(() => (conversation ? conversationProblems(conversation) : []), [conversation]);
+    const problemsByNode = useMemo(() => {
+        const byNode = new Map<string, string[]>();
+        for (const p of problems) if (p.nodeId !== null) byNode.set(p.nodeId, [...(byNode.get(p.nodeId) ?? []), p.message]);
+        return byNode;
+    }, [problems]);
+    const characterNames = useMemo(() => new Map(characters.map((c) => [c.id, c.name])), [characters]);
+
+    if (load.state === "loading") {
+        return (
+            <div className="flex items-center justify-center h-full text-text-muted">
+                <div className="h-6 w-6 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+            </div>
+        );
+    }
+    if (load.state !== "loaded" || !conversation) {
+        return (
+            <div className="flex flex-col items-center justify-center gap-3 h-full p-8 text-center text-sm text-text-muted">
+                <p>{load.state === "failed" ? load.message : `There is no conversation "${conversationId}" in this game.`}</p>
+                <Link href={`/project/${projectId}/conversations`} className="text-accent underline">Back to conversations</Link>
+            </div>
+        );
+    }
+
+    const nodeIds = conversation.nodes.map((n) => n.id);
+    const problemsIdOf = (nodeId: string) => `${problemsId}-${nodeIds.indexOf(nodeId)}`;
+    const selected = conversation.nodes.find((n) => n.id === selectedId) ?? null;
+
+    return (
+        <div className="flex flex-col h-full min-h-0">
+            <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-border" role="toolbar" aria-label="Conversation tools">
+                {NODE_TYPES.map((type) => (
+                    <Button key={type} variant="outline" size="sm" className="h-8 px-2" onClick={() => addNode(type)} aria-label={`Add ${type}`}>
+                        + {TYPE_LABELS[type]}
+                    </Button>
+                ))}
+                <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+                <Button
+                    variant={previewing ? "default" : "outline"}
+                    size="sm"
+                    className="h-8 gap-1 px-2"
+                    onClick={() => setPreviewing((p) => !p)}
+                    aria-pressed={previewing}
+                >
+                    <Play className="h-3.5 w-3.5" />
+                    Preview
+                </Button>
+                <span
+                    className={cn("ml-auto text-xs", saveState === "failed" ? "text-danger" : "text-text-muted")}
+                    role="status"
+                    aria-live="polite"
+                >
+                    {SAVE_LABELS[saveState]}
+                    {saveState === "failed" && saveError ? `: ${saveError}` : ""}
+                </span>
+            </div>
+
+            <ul className="flex flex-wrap gap-x-3 gap-y-1 px-3 py-1.5 border-b border-border text-xs" aria-label="Problems">
+                {problems.length === 0 && <li className="text-text-muted">No problems</li>}
+                {problems.some((p) => p.nodeId === null) && (
+                    <li className="text-danger">Entry: {problems.filter((p) => p.nodeId === null).map((p) => p.message).join("; ")}</li>
+                )}
+                {[...problemsByNode].map(([nodeId, messages]) => (
+                    <li key={nodeId} id={problemsIdOf(nodeId)}>
+                        <button type="button" className="text-danger hover:underline text-left" onClick={() => setSelectedId(nodeId)}>
+                            {nodeId}: {messages.join("; ")}
+                        </button>
+                    </li>
+                ))}
+            </ul>
+
+            <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden flex flex-col md:flex-row">
+                <div className="h-[50vh] flex-shrink-0 overflow-auto bg-surface-sunken md:h-auto md:flex-1 md:min-h-0">
+                    <ConversationCanvas
+                        conversation={conversation}
+                        positions={positions}
+                        selectedId={selectedId}
+                        problemsByNode={problemsByNode}
+                        problemsIdOf={problemsIdOf}
+                        onSelect={setSelectedId}
+                        onMove={(id, position) => setPositions((p) => new Map(p).set(id, position))}
+                        onConnect={connect}
+                    />
+                </div>
+                <aside className="md:w-96 md:flex-shrink-0 md:overflow-y-auto border-t md:border-t-0 md:border-l border-border p-4">
+                    {previewing ? (
+                        <PreviewPanel conversation={conversation} protagonist={protagonist} characterNames={characterNames} />
+                    ) : selected ? (
+                        <NodePanel
+                            key={selected.id}
+                            node={selected}
+                            nodeIds={nodeIds}
+                            characterIds={characters.map((c) => c.id)}
+                            isEntry={selected.id === conversation.entry}
+                            problems={problemsByNode.get(selected.id) ?? []}
+                            onChange={(node) => replaceNode(selected.id, node)}
+                            onRename={(to) => rename(selected.id, to)}
+                            onSetEntry={() => edit((doc) => ({ ...doc, entry: selected.id }), true)}
+                            onDelete={() => removeNode(selected.id)}
+                        />
+                    ) : (
+                        <p className="text-xs text-text-muted">
+                            Select a node to edit it, or add one from the toolbar. Drag a node to move it; drag from a dot under a node to the node it leads to.
+                        </p>
+                    )}
+                </aside>
+            </div>
+        </div>
+    );
+}

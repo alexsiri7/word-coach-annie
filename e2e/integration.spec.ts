@@ -1123,8 +1123,7 @@ test.describe('Integration tests — real server, real data', () => {
 })
 
 // ── Game dialogue editor — acceptance for #1501 ─────────────────────────
-// The visual editor's scenarios in openspec/specs/game-dialogue. Each is marked
-// test.fail() until #1505 makes it pass; then the mark comes off. The routes and
+// The visual editor's scenarios in openspec/specs/game-dialogue. The routes and
 // object shapes are the ones src/__tests__/game-acceptance.ts fixes. A node with a
 // problem is aria-invalid, with the problem as its error message (aria-errormessage).
 
@@ -1185,7 +1184,6 @@ test.describe('Game dialogue editor — acceptance for #1501', () => {
   })
 
   test('Editing a conversation', async ({ page, request }) => {
-    test.fail()
     let projectId: string | undefined
     try {
       projectId = await createGameProject(request)
@@ -1210,7 +1208,6 @@ test.describe('Game dialogue editor — acceptance for #1501', () => {
   })
 
   test('Previewing a path', async ({ page, request }) => {
-    test.fail()
     let projectId: string | undefined
     try {
       projectId = await createGameProject(request)
@@ -1246,7 +1243,6 @@ test.describe('Game dialogue editor — acceptance for #1501', () => {
   })
 
   test('A node that leads nowhere', async ({ page, request }) => {
-    test.fail()
     let projectId: string | undefined
     try {
       projectId = await createGameProject(request)
@@ -1268,7 +1264,6 @@ test.describe('Game dialogue editor — acceptance for #1501', () => {
   })
 
   test("The protagonist's name", async ({ page, request }) => {
-    test.fail()
     let projectId: string | undefined
     try {
       projectId = await createGameProject(request)

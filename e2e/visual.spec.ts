@@ -984,6 +984,58 @@ const MOCK_TASK_DASHBOARD = {
   ],
 }
 
+/**
+ * Intercept a GAME project's objects: the bartender's conversation (one node naming a
+ * node it lacks, so a problem shows), its character and the game. Saves echo the body.
+ */
+async function mockGameConversationsApi(page: Page) {
+  const conversation = {
+    id: 'bartender',
+    character: 'barb',
+    entry: 'greet',
+    nodes: [
+      { id: 'greet', type: 'line', speaker: 'barb', text: 'Evening, {protagonist}.', next: 'ask' },
+      {
+        id: 'ask',
+        type: 'choice',
+        options: [
+          { text: 'Pour me a drink', next: 'coin' },
+          { text: 'Can I stay?', next: 'pitch' },
+        ],
+      },
+      { id: 'coin', type: 'branch', if: [{ has: 'coin' }], then: 'serve', else: 'broke' },
+      {
+        id: 'pitch',
+        type: 'improv',
+        persona: 'A dry, kind crow who tends the bar.',
+        knows: 'Everyone who has played here.',
+        mustNotReveal: 'That the kitchen is hiring.',
+        mustSay: [{ text: 'The kitchen always needs a pair of paws.', unlessHas: 'map' }],
+        goal: 'convince her I am staying',
+        escalation: ['polite', 'pushy', 'desperate'],
+        outcomes: [{ id: 'stays', when: 'she believes he is staying', effects: [{ set: 'staying', to: true }], next: 'serve' }],
+        fallback: { effects: [], next: null },
+        canned: 'Busy night, kid.',
+        turnLimit: 8,
+      },
+      { id: 'serve', type: 'line', speaker: 'barb', text: 'On the house.', next: null },
+      { id: 'broke', type: 'line', speaker: 'barb', text: 'Come back with a coin.', next: 'gone' },
+    ],
+  }
+  const objects: Record<string, unknown[]> = {
+    conversation: [conversation],
+    character: [{ id: 'barb', name: 'Barb', model: 'character/barb' }],
+    game: [{ id: 'game', name: 'Tune Street', start: { room: 'street', items: [] }, protagonist: { name: 'Ann', model: 'character/ann' } }],
+  }
+  await page.route('**/api/projects/proj-1/game/objects?*', route => {
+    const kind = new URL(route.request().url()).searchParams.get('kind') ?? ''
+    return route.fulfill({ json: { objects: objects[kind] ?? [] }, status: 200 })
+  })
+  await page.route('**/api/projects/proj-1/game/objects/conversation/*', route =>
+    route.fulfill({ json: { object: route.request().postDataJSON() }, status: 200 })
+  )
+}
+
 // ── Tests ──────────────────────────────────────────────────────────────────
 
 test.describe('Visual regression – Annie', () => {
@@ -1447,6 +1499,30 @@ test.describe('Visual regression – Annie', () => {
     await expect(page).toHaveScreenshot('settings.png', {
       animations: 'disabled',
       fullPage: true,
+    })
+  })
+  test('conversation list', async ({ page }) => {
+    await mockGameConversationsApi(page)
+    await page.goto('/project/proj-1/conversations')
+    await page.getByRole('link', { name: /bartender/ }).waitFor({ state: 'visible', timeout: 20_000 })
+    await disableAnimations(page)
+
+    await expect(page).toHaveScreenshot('conversations.png', {
+      animations: 'disabled',
+    })
+  })
+
+  test('conversation editor with an improv node selected', async ({ page }) => {
+    await mockGameConversationsApi(page)
+    await page.goto('/project/proj-1/conversations/bartender')
+    await page.locator('[data-node-id="pitch"]').waitFor({ state: 'visible', timeout: 20_000 })
+    await disableAnimations(page)
+    await page.locator('[data-node-id="pitch"]').click()
+    await page.getByTestId('conversation-node-panel').waitFor({ state: 'visible', timeout: 5_000 })
+
+    await expect(page).toHaveScreenshot('conversation-editor.png', {
+      animations: 'disabled',
+      maxDiffPixelRatio: 0.01,
     })
   })
 })
