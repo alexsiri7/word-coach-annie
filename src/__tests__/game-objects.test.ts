@@ -411,6 +411,17 @@ describe("project JSON export and import", () => {
         expect(await objects(game, imported, "room")).toEqual(await objects(game, projectId, "room"));
     });
 
+    it("restores a game holding a conversation stored before its save rules", async () => {
+        const { game, projectId } = await seededGame();
+        const { turnLimit: _, ...noLimit } = improvNode();
+        const legacy = { character: "bartender", entry: "improv", nodes: [noLimit] };
+        await testPrisma.gameObject.create({ data: { projectId, kind: "conversation", key: "legacy", data: legacy } });
+
+        const { projectId: imported } = await importProjectJson(await exportProjectJson(projectId), { userId: "game-author" });
+
+        expect(await game.get(imported, "conversation", "legacy")).toEqual({ id: "legacy", ...legacy });
+    });
+
     it("refuses to import an object twice, or a goal in two acts", async () => {
         const { projectId } = await seededGame();
         const data = await exportProjectJson(projectId);

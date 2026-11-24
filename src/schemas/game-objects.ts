@@ -390,9 +390,18 @@ function idLabel(member: unknown, index: number): string | number {
 
 export type ParsedGameObject = { success: true; entry: GameObjectEntry } | { success: false; error: string };
 
-/** Validates an object of a kind; a refusal names the first problem as `field: message`. */
+/** Validates an object of a kind for a save; a refusal names the first problem as `field: message`. */
 export function parseGameObject(kind: GameObjectKind, object: unknown): ParsedGameObject {
-  const parsed = SavedEntrySchema.safeParse({ kind, object });
+  return parseWith(SavedEntrySchema, kind, object);
+}
+
+/** Validates an object as one the app may have stored: without the rules a save adds, as an exported game holds it. */
+export function parseStoredGameObject(kind: GameObjectKind, object: unknown): ParsedGameObject {
+  return parseWith(GameObjectEntrySchema, kind, object);
+}
+
+function parseWith(schema: z.ZodType<GameObjectEntry>, kind: GameObjectKind, object: unknown): ParsedGameObject {
+  const parsed = schema.safeParse({ kind, object });
   if (parsed.success) return { success: true, entry: parsed.data };
   const issue = parsed.error.issues[0];
   if (!issue) return { success: false, error: "Invalid game object" };
