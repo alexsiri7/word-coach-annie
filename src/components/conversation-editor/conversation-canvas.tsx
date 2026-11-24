@@ -31,7 +31,7 @@ const TYPE_CLASSES: Record<DialogueNode["type"], string> = {
 type Gesture =
     | { type: "move"; pointerId: number; id: string; origin: Position; start: Position; latest: Position | null }
     | { type: "connect"; pointerId: number; id: string; slot: string }
-    | { type: "background"; pointerId: number };
+    | { type: "background"; pointerId: number; last: { x: number; y: number }; panned: boolean };
 
 interface ConversationCanvasProps {
     conversation: Conversation;
@@ -119,12 +119,23 @@ export function ConversationCanvas({
             gesture.current = { type: "move", pointerId: e.pointerId, id: nodeId, origin: at(nodeId), start: pointOf(e), latest: null };
             return;
         }
-        gesture.current = { type: "background", pointerId: e.pointerId };
+        gesture.current = { type: "background", pointerId: e.pointerId, last: { x: e.clientX, y: e.clientY }, panned: false };
     };
 
     const onPointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
         const g = gesture.current;
         if (!g || g.pointerId !== e.pointerId) return;
+        if (g.type === "background") {
+            // The graph is touch-none so a touch drag moves a node rather than scrolling, and browsers ignore
+            // touch-action on an SVG's shapes, so a drag on the background scrolls the graph's pane by hand.
+            const dx = g.last.x - e.clientX;
+            const dy = g.last.y - e.clientY;
+            if (!g.panned && Math.hypot(dx, dy) <= TAP_SLOP_PX) return;
+            g.panned = true;
+            g.last = { x: e.clientX, y: e.clientY };
+            svgRef.current?.parentElement?.scrollBy(dx, dy);
+            return;
+        }
         const p = pointOf(e);
         if (g.type === "move") {
             if (!g.latest && Math.hypot(p.x - g.start.x, p.y - g.start.y) <= TAP_SLOP_PX) return;
@@ -147,7 +158,7 @@ export function ConversationCanvas({
         setWire(null);
         setDragged(null);
         if (e.type === "pointercancel") return;
-        if (g.type === "background") onSelect(null);
+        if (g.type === "background" && !g.panned) onSelect(null);
         else if (g.type === "move" && g.latest) onMove(g.id, g.latest);
         else if (g.type === "connect") {
             const target = nodeAtPoint(pointOf(e));
