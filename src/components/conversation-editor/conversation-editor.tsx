@@ -17,6 +17,8 @@ import { deleteNode, freshId, layoutConversation, newNode, placeNew, renameNode,
 const AUTOSAVE_MS = 800;
 // Browsers refuse a keepalive request whose body is over 64 KiB.
 const KEEPALIVE_MAX_BYTES = 64 * 1024;
+// A rate-limited save is sent again on its own: a structural edit may be the last one before the author leaves.
+const RATE_LIMIT_RETRIES = 3;
 const NODE_TYPES = Object.keys(TYPE_LABELS) as NodeType[];
 
 type SaveState = "saved" | "unsaved" | "saving";
@@ -38,6 +40,12 @@ interface SaveFailure {
 async function saveFailure(res: Response | null): Promise<SaveFailure> {
     if (!res) return { reason: "could not reach the server", refused: false };
     return { reason: await errorMessage(res, `the server answered ${res.status}`), refused: res.status < 500 && res.status !== 429 };
+}
+
+/** How long a 429 asks the client to wait, in milliseconds; a second when it does not say. */
+function retryAfterMs(res: Response): number {
+    const seconds = Number(res.headers.get("Retry-After") ?? undefined);
+    return (Number.isFinite(seconds) && seconds >= 0 ? seconds : 1) * 1000;
 }
 
 type Load = { state: "loading" } | { state: "failed"; message: string } | { state: "missing" } | { state: "loaded" };
@@ -141,7 +149,14 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
             setSaveState("saving");
             sent.current = doc;
             // keepalive lets a save already sent finish when the author leaves the page.
-            const res = await put(doc, true).catch(() => null);
+            let res = await put(doc, true).catch(() => null);
+            for (let retry = 0; res?.status === 429 && retry < RATE_LIMIT_RETRIES; retry++) {
+                const wait = retryAfterMs(res);
+                await new Promise((resolve) => setTimeout(resolve, wait));
+                // A later save sends the whole conversation, this edit included.
+                if (queued.current !== doc) return;
+                res = await put(doc, true).catch(() => null);
+            }
             if (res?.ok) {
                 saved.current = doc;
                 setSaveError(null);

@@ -1221,6 +1221,8 @@ test.describe('Game dialogue editor — acceptance for #1501', () => {
 
       const edge = page.locator(`[data-edge="l1->${addedId}"]`)
       await expect(edge).toBeVisible(SOON)
+      // A rate-limited save is retried after its Retry-After, up to the write window's minute.
+      await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible({ timeout: 65_000 })
       await page.reload()
       await expect(added).toBeVisible(SOON)
       await expect(edge).toBeVisible(SOON)
