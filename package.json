@@ -36,7 +36,7 @@
     "@opentelemetry/exporter-trace-otlp-proto": "^0.301.1",
     "@opentelemetry/resources": "^3.0.0",
     "@opentelemetry/sdk-node": "^0.301.2",
-    "@opentelemetry/semantic-conventions": "^1.43.0",
+    "@opentelemetry/semantic-conventions": "^1.45.0",
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
     "@prisma/driver-adapter-utils": "^7.10.0",
