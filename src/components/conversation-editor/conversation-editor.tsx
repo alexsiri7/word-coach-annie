@@ -21,11 +21,12 @@ const KEEPALIVE_MAX_BYTES = 64 * 1024;
 const RATE_LIMIT_RETRIES = 3;
 const NODE_TYPES = Object.keys(TYPE_LABELS) as NodeType[];
 
-type SaveState = "saved" | "unsaved" | "saving";
+type SaveState = "saved" | "unsaved" | "saving" | "retrying";
 const SAVE_LABELS: Record<SaveState, string> = {
     saved: "Saved",
     unsaved: "Unsaved changes",
     saving: "Saving…",
+    retrying: "Rate limited, saving again shortly…",
 };
 
 /**
@@ -152,6 +153,7 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
             let res = await put(doc, true).catch(() => null);
             for (let retry = 0; res?.status === 429 && retry < RATE_LIMIT_RETRIES; retry++) {
                 const wait = retryAfterMs(res);
+                setSaveState("retrying");
                 await new Promise((resolve) => setTimeout(resolve, wait));
                 // A later save sends the whole conversation, this edit included.
                 if (queued.current !== doc) return;
@@ -198,8 +200,9 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
         };
     }, [put, failed]);
 
-    // A failed save's edits are only sent again with the next edit, so leaving before then would lose them.
-    const failing = saveError !== null;
+    // A failed save's edits are only sent again with the next edit, and a rate-limited one only once its wait
+    // is over, so leaving before then would lose them.
+    const failing = saveError !== null || saveState === "retrying";
     useEffect(() => {
         onFailedSaveChange?.(failing);
         if (!failing) return;

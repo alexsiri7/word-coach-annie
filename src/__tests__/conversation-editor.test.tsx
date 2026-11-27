@@ -105,6 +105,12 @@ describe("ConversationEditor", () => {
         });
     }
 
+    const leave = () => {
+        const event = new Event("beforeunload", { cancelable: true });
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+    };
+
     const settle = (check: () => void) => act(async () => {
         await vi.waitFor(check, { timeout: 2_000, interval: 10 });
     });
@@ -258,11 +264,6 @@ describe("ConversationEditor", () => {
 
     it("warns before leaving while a refused save is not made good, and says later edits will not save", async () => {
         await open(talk([line("start", "Hello.", null)]));
-        const leave = () => {
-            const event = new Event("beforeunload", { cancelable: true });
-            window.dispatchEvent(event);
-            return event.defaultPrevented;
-        };
         refuse = 'nodes[line-1].speaker: there is no character "x"';
 
         await click(button("Add line"));
@@ -294,15 +295,20 @@ describe("ConversationEditor", () => {
         expect(puts.at(-1)!.nodes.map((n) => n.id)).toEqual(["start", "line-1", "line-2"]);
     });
 
-    it("sends a rate-limited save again without waiting for the next edit", async () => {
+    it("sends a rate-limited save again without waiting for the next edit, warning before leaving until it lands", async () => {
         await open(talk([line("start", "Hello.", null)]));
         rateLimited = 1;
+        retryAfter = "1";
 
         await click(button("Add line"));
+        await settle(() => expect(container.querySelector('[role="status"]')?.textContent).toBe("Rate limited, saving again shortly…"));
+        expect(failing.at(-1)).toBe(true);
+        expect(leave()).toBe(true);
         await settle(() => expect(puts).toHaveLength(2));
         await settle(() => expect(container.querySelector('[role="status"]')?.textContent).toBe("Saved"));
         expect(puts[1].nodes.map((n) => n.id)).toEqual(["start", "line-1"]);
-        expect(failing).not.toContain(true);
+        expect(failing.at(-1)).toBe(false);
+        expect(leave()).toBe(false);
     });
 
     it("gives up on a save still rate limited after its retries, until the next edit", async () => {
