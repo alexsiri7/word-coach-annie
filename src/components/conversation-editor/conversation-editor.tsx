@@ -200,16 +200,20 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
         };
     }, [put, failed]);
 
-    // A failed save's edits are only sent again with the next edit, and a rate-limited one only once its wait
-    // is over, so leaving before then would lose them.
-    const failing = saveError !== null || saveState === "retrying";
+    // A failed save's edits are only sent again with the next edit, so leaving before then would lose them.
+    const failing = saveError !== null;
     useEffect(() => {
         onFailedSaveChange?.(failing);
-        if (!failing) return;
+    }, [failing, onFailedSaveChange]);
+
+    // A rate-limited save waiting to be sent again outlives navigating within the app, but not unloading the page.
+    const unloadWouldLose = failing || saveState === "retrying";
+    useEffect(() => {
+        if (!unloadWouldLose) return;
         const warn = (e: BeforeUnloadEvent) => e.preventDefault();
         window.addEventListener("beforeunload", warn);
         return () => window.removeEventListener("beforeunload", warn);
-    }, [failing, onFailedSaveChange]);
+    }, [unloadWouldLose]);
 
     /** A change to where nodes lead is saved at once; anything else, typing included, waits for the debounce. */
     const edit = useCallback((change: (doc: Conversation) => Conversation, now: boolean) => {
