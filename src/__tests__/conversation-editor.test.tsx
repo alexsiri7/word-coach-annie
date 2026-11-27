@@ -16,7 +16,7 @@ const PUT_URL = "/api/projects/proj-1/game/objects/conversation/talk";
 const line = (id: string, text: string, next: string | null): DialogueNode => ({ id, type: "line", speaker: "barb", text, next });
 const talk = (nodes: DialogueNode[]): Conversation => ({ id: "talk", character: "barb", entry: nodes[0].id, nodes });
 
-const json = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => ({ ok: status < 400, status, headers: new Headers(headers), json: async () => body });
 
 describe("ConversationEditor", () => {
     let root: Root;
@@ -25,6 +25,9 @@ describe("ConversationEditor", () => {
     let refuse: string | null;
     let refuseStatus: number;
     let offline: boolean;
+    // How many PUTs to come are answered as rate limited.
+    let rateLimited: number;
+    let retryAfter: string;
     // While set, each PUT waits until the test calls its release.
     let held: (() => void)[] | null;
     let failing: boolean[];
@@ -36,6 +39,10 @@ describe("ConversationEditor", () => {
                 if (url === PUT_URL && init?.method === "PUT") {
                     puts.push(JSON.parse(init.body as string));
                     if (offline) throw new TypeError("Failed to fetch");
+                    if (rateLimited > 0) {
+                        rateLimited--;
+                        return json({ error: "Too many requests. Please try again later." }, 429, { "Retry-After": retryAfter });
+                    }
                     const response = refuse ? json({ error: refuse }, refuseStatus) : json({ object: JSON.parse(init.body as string) });
                     if (held) await new Promise<void>((release) => held!.push(release));
                     return response;
@@ -98,6 +105,12 @@ describe("ConversationEditor", () => {
         });
     }
 
+    const leave = () => {
+        const event = new Event("beforeunload", { cancelable: true });
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+    };
+
     const settle = (check: () => void) => act(async () => {
         await vi.waitFor(check, { timeout: 2_000, interval: 10 });
     });
@@ -114,6 +127,8 @@ describe("ConversationEditor", () => {
         puts = [];
         refuse = null;
         offline = false;
+        rateLimited = 0;
+        retryAfter = "0";
         held = null;
         failing = [];
         toast.mockClear();
@@ -249,11 +264,6 @@ describe("ConversationEditor", () => {
 
     it("warns before leaving while a refused save is not made good, and says later edits will not save", async () => {
         await open(talk([line("start", "Hello.", null)]));
-        const leave = () => {
-            const event = new Event("beforeunload", { cancelable: true });
-            window.dispatchEvent(event);
-            return event.defaultPrevented;
-        };
         refuse = 'nodes[line-1].speaker: there is no character "x"';
 
         await click(button("Add line"));
@@ -283,6 +293,46 @@ describe("ConversationEditor", () => {
         await click(button("Add line"));
         await settle(() => expect(container.querySelector('[role="status"]')?.textContent).toBe("Saved"));
         expect(puts.at(-1)!.nodes.map((n) => n.id)).toEqual(["start", "line-1", "line-2"]);
+    });
+
+    it("sends a rate-limited save again without waiting for the next edit, warning before unloading until it lands", async () => {
+        await open(talk([line("start", "Hello.", null)]));
+        rateLimited = 1;
+        retryAfter = "1";
+
+        await click(button("Add line"));
+        await settle(() => expect(container.querySelector('[role="status"]')?.textContent).toBe("Rate limited, saving again shortly…"));
+        expect(failing.at(-1)).toBe(false);
+        expect(leave()).toBe(true);
+        await settle(() => expect(puts).toHaveLength(2));
+        await settle(() => expect(container.querySelector('[role="status"]')?.textContent).toBe("Saved"));
+        expect(puts[1].nodes.map((n) => n.id)).toEqual(["start", "line-1"]);
+        expect(failing).not.toContain(true);
+        expect(leave()).toBe(false);
+    });
+
+    it("gives up on a save still rate limited after its retries, until the next edit", async () => {
+        await open(talk([line("start", "Hello.", null)]));
+        rateLimited = Infinity;
+
+        await click(button("Add line"));
+        await settle(() => expect(puts).toHaveLength(4));
+        await settle(() => expect(failing.at(-1)).toBe(true));
+        expect(puts).toHaveLength(4);
+        expect(container.querySelector('[role="status"]')?.textContent).toContain("Your next edit will try again.");
+    });
+
+    it("drops a rate-limited save's retry once a later save is waiting to send the whole conversation", async () => {
+        await open(talk([line("start", "Hello.", null)]));
+        rateLimited = 1;
+        retryAfter = "1";
+
+        await click(button("Add line"));
+        await connectStartTo("line-1");
+        await settle(() => expect(puts).toHaveLength(2));
+        await settle(() => expect(container.querySelector('[role="status"]')?.textContent).toBe("Saved"));
+        expect(puts).toHaveLength(2);
+        expect(puts[1].nodes.find((n) => n.id === "start")).toMatchObject({ next: "line-1" });
     });
 
     it("reports in a toast an edit refused after the editor closed", async () => {
