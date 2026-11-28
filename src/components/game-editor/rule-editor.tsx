@@ -85,7 +85,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
     switch (name) {
         case "say": return { say: "" };
         case "goBack": return { goBack: true };
-        case "wait": return { wait: 1 };
+        case "wait": return { wait: 1000 };
         case "gather": return { gather: "" };
         case "set": return { set: first("flags"), to: true };
         case "changeStat": return { changeStat: first("stats"), by: 1 };
@@ -276,7 +276,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
             )}
             {name === "wait" && (
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">
-                    <NumberInput label={`${label}: seconds`} min={0} value={Number(v.wait)} onChange={(wait) => onChange({ wait })} /> s
+                    <NumberInput label={`${label}: milliseconds`} min={0} value={Number(v.wait)} onChange={(wait) => onChange({ wait })} /> ms
                 </span>
             )}
             {name === "gather" && <TextInput label={`${label}: what`} value={String(v.gather ?? "")} onChange={(gather) => onChange({ gather })} />}
