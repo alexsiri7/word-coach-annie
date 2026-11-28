@@ -169,15 +169,15 @@ export function PuzzleEditor({ projectId }: { projectId: string }) {
     if (load.state === "failed") return <p role="alert" className="p-6 text-sm text-danger">{load.message}</p>;
 
     return (
-        <div className="flex flex-col md:flex-row h-full overflow-hidden">
-            <div className="flex-1 min-h-[45%] overflow-auto bg-surface" data-testid="puzzle-chart-pane">
+        <div className="flex flex-1 min-h-0 flex-col md:flex-row overflow-hidden">
+            <div className="h-[45dvh] md:h-auto md:flex-1 flex-shrink-0 overflow-auto bg-surface" data-testid="puzzle-chart-pane">
                 {puzzles.length === 0 && goals.length === 0 ? (
                     <p className="p-6 text-sm text-text-muted">No puzzles yet. Add the first one to start the chart.</p>
                 ) : (
                     <PuzzleCanvas puzzles={puzzles} goals={goals} chart={chart} selectedId={selectedId} onSelect={setSelectedId} />
                 )}
             </div>
-            <aside className="md:w-96 w-full border-t md:border-t-0 md:border-l border-border bg-surface-raised overflow-y-auto p-4 space-y-4 text-sm">
+            <aside className="flex-1 md:flex-none md:w-96 w-full min-h-0 border-t md:border-t-0 md:border-l border-border bg-surface-raised overflow-y-auto p-4 space-y-4 text-sm">
                 <div className="flex items-center justify-between gap-2">
                     <span className={cn("text-xs", saveError ? "text-danger" : "text-text-muted")} role="status">{SAVE_LABELS[saveState]}</span>
                     <span className="text-xs text-text-muted">{puzzles.length} puzzles</span>

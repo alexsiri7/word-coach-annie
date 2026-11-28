@@ -10,7 +10,7 @@ export default function PuzzlesPage({ params }: { params: Promise<{ id: string }
   const { id: projectId } = use(params);
   const router = useRouter();
   return (
-    <div className="flex flex-col h-full overflow-hidden">
+    <div className="flex flex-col h-dvh overflow-hidden">
       <header className="flex items-center gap-3 px-4 py-2.5 border-b border-border bg-surface-raised flex-shrink-0">
         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => router.push(`/project/${projectId}`)} aria-label="Back to project">
           <ArrowLeft className="h-4 w-4" />
@@ -20,7 +20,7 @@ export default function PuzzlesPage({ params }: { params: Promise<{ id: string }
           <h1 className="text-sm font-medium">Puzzle chart</h1>
         </div>
       </header>
-      <div className="flex-1 overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         <PuzzleEditor projectId={projectId} />
       </div>
     </div>

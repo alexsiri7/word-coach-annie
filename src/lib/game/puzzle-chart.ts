@@ -104,7 +104,7 @@ export function effectText(e: Effect): string {
     if ("say" in e) return "a line";
     if ("goTo" in e) return `go to ${e.goTo}`;
     if ("goBack" in e) return "go back";
-    if ("wait" in e) return `wait ${e.wait}s`;
+    if ("wait" in e) return `wait ${e.wait} ms`;
     if ("pickUp" in e) return `pick up ${e.pickUp}`;
     if ("give" in e) return `give ${e.give}`;
     if ("take" in e) return `take ${e.take}`;

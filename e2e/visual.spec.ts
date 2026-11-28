@@ -1038,6 +1038,33 @@ async function mockGameConversationsApi(page: Page) {
   )
 }
 
+/** A GAME project's Act 1 puzzle chart, Tune Story style, for the puzzle editor. */
+async function mockGamePuzzlesApi(page: Page) {
+  const p = (id: string, name: string, requires: unknown[], solvedWhen: unknown, grants: unknown[]) => ({ id, name, requires, solvedWhen, grants })
+  const objects: Record<string, unknown[]> = {
+    puzzle: [
+      p('get-map', 'Take a free map', [], { has: 'map' }, [{ set: 'arrived', to: true }]),
+      p('song-lesson', 'Book a song lesson', [{ flag: 'arrived' }], { has: 'lesson-flyer' }, [{ set: 'song-lesson', to: true }]),
+      p('mane-string', 'Ask for a mane string', [{ flag: 'arrived' }], { flag: 'mane-given' }, [{ set: 'mane-given', to: true }]),
+      p('fix-guitar', 'Fix the guitar', [{ flag: 'mane-given' }], { has: 'guitar' }, [{ reachGoal: 'working-guitar' }]),
+      p('write-song', 'Write my own song', [{ flag: 'song-lesson' }], { flag: 'wrote-song' }, [{ set: 'wrote-song', to: true }, { reachGoal: 'own-song' }]),
+      p('kitchen-job', 'Get the kitchen job', [{ flag: 'wrote-song' }], { flag: 'kitchen-job' }, [{ set: 'kitchen-job', to: true }, { reachGoal: 'lives-here' }]),
+    ],
+    act: [{ id: '1', name: 'Act 1: The first show', goals: [
+      { id: 'working-guitar', name: 'A working guitar' }, { id: 'own-song', name: 'A song of my own' }, { id: 'lives-here', name: 'Someone who lives here' },
+    ] }],
+    item: [{ id: 'map', name: 'Map', noUse: 'No.' }, { id: 'guitar', name: 'Guitar', noUse: 'No.' }, { id: 'lesson-flyer', name: 'Flyer', noUse: 'No.' }],
+    flag: ['arrived', 'song-lesson', 'mane-given', 'wrote-song', 'kitchen-job'].map(id => ({ id })),
+  }
+  await page.route('**/api/projects/proj-1/game/objects?*', route => {
+    const kind = new URL(route.request().url()).searchParams.get('kind') ?? ''
+    return route.fulfill({ json: { objects: objects[kind] ?? [] }, status: 200 })
+  })
+  await page.route('**/api/projects/proj-1/game/objects/puzzle/*', route =>
+    route.fulfill({ json: { object: route.request().postDataJSON() }, status: 200 })
+  )
+}
+
 // ── Tests ──────────────────────────────────────────────────────────────────
 
 test.describe('Visual regression – Annie', () => {
@@ -1523,6 +1550,20 @@ test.describe('Visual regression – Annie', () => {
     await page.getByTestId('conversation-node-panel').waitFor({ state: 'visible', timeout: 5_000 })
 
     await expect(page).toHaveScreenshot('conversation-editor.png', {
+      animations: 'disabled',
+      maxDiffPixelRatio: 0.01,
+    })
+  })
+
+  test('puzzle chart with a puzzle selected', async ({ page }) => {
+    await mockGamePuzzlesApi(page)
+    await page.goto('/project/proj-1/puzzles')
+    await page.locator('[data-puzzle-id="fix-guitar"]').waitFor({ state: 'visible', timeout: 20_000 })
+    await disableAnimations(page)
+    await page.locator('[data-puzzle-id="fix-guitar"]').click()
+    await page.getByTestId('puzzle-panel').waitFor({ state: 'visible', timeout: 5_000 })
+
+    await expect(page).toHaveScreenshot('puzzle-chart.png', {
       animations: 'disabled',
       maxDiffPixelRatio: 0.01,
     })
