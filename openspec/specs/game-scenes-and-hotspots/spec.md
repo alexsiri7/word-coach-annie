@@ -65,6 +65,17 @@ Annie's top-down location map SHALL stay available for the rooms of a game as th
 - WHEN a snapshot annotation asks for a hotspot to be renamed
 - THEN the hotspot's name changes once the request is applied, and the request closes when a later snapshot carries the new name
 
+### Requirement: Room editor
+Annie SHALL let the author edit a room visually: its floor, start point and each hotspot's points drawn in the room's scene space over the latest snapshot of the location it depicts (or a grid without one), dragged with a pointer or nudged with the keyboard, and the room's and the selected hotspot's fields, conditions and interactions edited beside it without JSON. A snapshot of the whole game canvas SHALL be placed from its top at the scene's width, so the scene's pixels line up and the UI bar below falls outside the scene. The editor SHALL show a floor that is not convex, naming the corner, and a start point off the floor, and SHALL not save the room until they are fixed.
+
+#### Scenario: Dragging a floor corner
+- WHEN the author drags a corner of the floor to a new point
+- THEN the room's floor has that corner there once it saves
+
+#### Scenario: A dent in the floor
+- WHEN a drag leaves the floor not convex
+- THEN the editor marks the corner, says why, and does not save until it is fixed
+
 ### Requirement: Agent access
 Rooms, hotspots, exits and the registry SHALL be readable and writable through Annie's MCP tools, with the same validation as in the app.
 

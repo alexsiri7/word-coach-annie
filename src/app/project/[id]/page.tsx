@@ -2,30 +2,7 @@
 
 import { useEffect, useState, useCallback, useMemo, use } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  Plus,
-  Settings,
-  Users,
-  MapPin,
-  GitBranch,
-  Globe,
-  StickyNote,
-  PenLine,
-  Search,
-  Activity,
-  Network,
-  Menu,
-  X as XIcon,
-  MessageSquare,
-  MessagesSquare,
-  BookOpen,
-  TrendingUp,
-  Eye,
-  ClipboardList,
-  ListTodo,
-  SendHorizontal,
-  Trophy,
-} from "lucide-react";
+import { Activity, BookOpen, ClipboardList, DoorOpen, Eye, GitBranch, Globe, ListTodo, MapPin, Menu, MessageSquare, MessagesSquare, Network, PenLine, Plus, Search, SendHorizontal, Settings, StickyNote, TrendingUp, Trophy, Users, X as XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { offlineFetch } from "@/lib/offline/sync-queue";
@@ -499,6 +476,18 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             aria-label="Conversations"
           >
             <MessagesSquare className="h-4 w-4" />
+          </Button>
+        )}
+        {project.projectType === "GAME" && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/project/${projectId}/rooms`)}
+            aria-label="Rooms"
+            title="Rooms"
+          >
+            <DoorOpen className="h-4 w-4" />
           </Button>
         )}
         <Button

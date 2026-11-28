@@ -1,0 +1,342 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useGameRefs } from "@/components/game-editor/use-game-refs";
+import { errorMessage } from "@/lib/response-error";
+import { floorProblem, isOnFloor, pointLabel } from "@/lib/game/floor";
+import { locationSlugs } from "@/lib/location-snapshots/slug";
+import { parseGameObject, type Hotspot, type Model, type Room } from "@/schemas/game-objects";
+import { RoomCanvas, type Background, type Handle } from "./room-canvas";
+import { HotspotFields, RoomFields } from "./room-panel";
+import { exitsOf, insertCorner, locationGuesses, newHotspot, removeCorner, replaceAt } from "./geometry";
+
+const AUTOSAVE_MS = 800;
+const RATE_LIMIT_RETRIES = 3;
+
+type SaveState = "saved" | "unsaved" | "saving" | "invalid";
+const SAVE_LABELS: Record<SaveState, string> = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…", invalid: "Not saved: fix the problem" };
+
+type Load = { state: "loading" } | { state: "failed"; message: string } | { state: "missing" } | { state: "loaded" };
+
+interface Location {
+    id: string;
+    name: string;
+}
+
+const backgroundKey = (projectId: string, roomId: string) => `annie.roomBackground.${projectId}.${roomId}`;
+
+function readStored(key: string): string | null {
+    try {
+        return window.localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+function writeStored(key: string, value: string) {
+    try {
+        window.localStorage.setItem(key, value);
+    } catch {
+        // A per-viewer convenience only.
+    }
+}
+
+/** What is wrong with the room as it stands, checked as the app saves it: the floor's corner first, then the schema's. */
+export function roomProblem(room: Room): { message: string; corner?: number } | null {
+    const floor = floorProblem(room.walkable);
+    if (floor) return floor;
+    if (!isOnFloor(room.start, room.walkable)) return { message: `the start point ${pointLabel(room.start)} is off the floor` };
+    const parsed = parseGameObject("room", room);
+    return parsed.success ? null : { message: parsed.error };
+}
+
+interface RoomEditorProps {
+    projectId: string;
+    roomId: string;
+    onFailedSaveChange?: (failed: boolean) => void;
+}
+
+/**
+ * A game room drawn over its latest snapshot: drag the floor, the start point and the hotspots'
+ * points, and edit the room's and the selected hotspot's fields beside it. Edits save shortly
+ * after they are made, once the room is valid; a refusal from the server stays on show.
+ */
+export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditorProps) {
+    const [load, setLoad] = useState<Load>({ state: "loading" });
+    const [room, setRoom] = useState<Room | null>(null);
+    const [sceneModels, setSceneModels] = useState<string[]>([]);
+    const [locations, setLocations] = useState<Location[]>([]);
+    const [locationId, setLocationId] = useState<string | null>(null);
+    const [background, setBackground] = useState<Background | null>(null);
+    const [selected, setSelected] = useState<string | null>(null);
+    const [saveState, setSaveState] = useState<SaveState>("saved");
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const { refs } = useGameRefs(projectId);
+
+    const latest = useRef<Room | null>(null);
+    const autosave = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const queue = useRef<Promise<void>>(Promise.resolve());
+
+    useEffect(() => {
+        onFailedSaveChange?.(saveError !== null);
+    }, [saveError, onFailedSaveChange]);
+
+    useEffect(() => {
+        let cancelled = false;
+        const list = async <T,>(kind: string): Promise<T[]> => {
+            const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
+            if (!res.ok) throw new Error(await errorMessage(res, `Could not load the game's ${kind}s`));
+            return ((await res.json()) as { objects: T[] }).objects;
+        };
+        Promise.all([list<Room>("room"), list<Model>("model")]).then(
+            ([rooms, models]) => {
+                if (cancelled) return;
+                const found = rooms.find((r) => r.id === roomId);
+                setSceneModels(models.filter((m) => m.kind === "scene").map((m) => m.id));
+                if (!found) return setLoad({ state: "missing" });
+                latest.current = found;
+                setRoom(found);
+                setLoad({ state: "loaded" });
+            },
+            (error: Error) => {
+                if (!cancelled) setLoad({ state: "failed", message: error.message });
+            },
+        );
+        return () => {
+            cancelled = true;
+        };
+    }, [projectId, roomId]);
+
+    // The locations a background can come from, and the one this room depicts: the viewer's choice, else a guess from its place.
+    useEffect(() => {
+        const room = latest.current;
+        if (load.state !== "loaded" || !room) return;
+        let cancelled = false;
+        (async () => {
+            const res = await fetch(`/api/projects/${projectId}/story-objects?type=LOCATION&limit=200`).catch(() => null);
+            if (!res?.ok || cancelled) return;
+            const body = (await res.json()) as { data?: Location[] };
+            const all = Array.isArray(body?.data) ? body.data : [];
+            setLocations(all);
+            const stored = readStored(backgroundKey(projectId, roomId));
+            if (stored !== null && (stored === "" || all.some((l) => l.id === stored))) return setLocationId(stored || null);
+            const slugs = locationSlugs(all);
+            const guess = locationGuesses(room).map((slug) => slugs.get(slug)).find(Boolean);
+            setLocationId(guess ?? null);
+        })();
+        return () => {
+            cancelled = true;
+        };
+        // The guess is made once, from the room as loaded.
+    }, [projectId, roomId, load.state]);
+
+    useEffect(() => {
+        setBackground(null);
+        if (!locationId) return;
+        let cancelled = false;
+        (async () => {
+            const res = await fetch(`/api/story-objects/${locationId}/snapshots`).catch(() => null);
+            if (!res?.ok || cancelled) return;
+            const body = (await res.json()) as { data?: { id: string; width: number; height: number }[] };
+            const newest = body?.data?.[0];
+            if (!newest || cancelled) return;
+            setBackground({ url: `/api/location-snapshots/${newest.id}/file`, width: newest.width, height: newest.height });
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [locationId]);
+
+    const put = useCallback(
+        (doc: Room) =>
+            fetch(`/api/projects/${projectId}/game/objects/room/${encodeURIComponent(doc.id)}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(doc),
+                keepalive: true,
+            }),
+        [projectId],
+    );
+
+    // One save at a time, in order; a save sends the whole room, so only the newest queued one goes.
+    const save = useCallback(
+        (doc: Room) => {
+            queue.current = queue.current.then(async () => {
+                if (latest.current !== doc) return;
+                setSaveState("saving");
+                let res = await put(doc).catch(() => null);
+                for (let retry = 0; res?.status === 429 && retry < RATE_LIMIT_RETRIES; retry++) {
+                    const seconds = Number(res.headers.get("Retry-After") ?? undefined);
+                    await new Promise((r) => setTimeout(r, (Number.isFinite(seconds) ? seconds : 1) * 1000));
+                    if (latest.current !== doc) return;
+                    res = await put(doc).catch(() => null);
+                }
+                if (res?.ok) {
+                    setSaveError(null);
+                    setSaveState(latest.current === doc ? "saved" : "unsaved");
+                } else {
+                    setSaveError(res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server");
+                    setSaveState("unsaved");
+                }
+            });
+        },
+        [put],
+    );
+
+    useEffect(() => () => clearTimeout(autosave.current), []);
+
+    const problem = useMemo(() => (room ? roomProblem(room) : null), [room]);
+
+    const update = useCallback(
+        (next: Room) => {
+            latest.current = next;
+            setRoom(next);
+            clearTimeout(autosave.current);
+            if (roomProblem(next)) return setSaveState("invalid");
+            setSaveState("unsaved");
+            autosave.current = setTimeout(() => save(next), AUTOSAVE_MS);
+        },
+        [save],
+    );
+
+    const move = useCallback(
+        (handle: Handle, to: { x: number; y: number }) => {
+            const r = latest.current;
+            if (!r) return;
+            const withHotspot = (id: string, change: (h: Hotspot) => Hotspot) =>
+                update({ ...r, hotspots: r.hotspots.map((h) => (h.id === id ? change(h) : h)) });
+            switch (handle.type) {
+                case "corner": return update({ ...r, walkable: replaceAt(r.walkable, handle.index, to) });
+                case "start": return update({ ...r, start: to });
+                case "walkTo": return withHotspot(handle.hotspot, (h) => ({ ...h, walkTo: to }));
+                case "at": return withHotspot(handle.hotspot, (h) => ("entity" in h.target ? { ...h, target: { ...h.target, at: to } } : h));
+            }
+        },
+        [update],
+    );
+
+    if (load.state === "loading") {
+        return (
+            <div className="flex justify-center p-8 text-text-muted">
+                <div className="h-6 w-6 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+            </div>
+        );
+    }
+    if (load.state === "failed") return <p className="p-4 text-sm text-danger">{load.message}</p>;
+    if (load.state === "missing" || !room) return <p className="p-4 text-sm text-text-muted">This game has no room &quot;{roomId}&quot;.</p>;
+
+    const hotspot = room.hotspots.find((h) => h.id === selected) ?? null;
+    const exits = exitsOf(room);
+
+    return (
+        <div className="flex flex-col lg:flex-row h-full overflow-hidden">
+            <div className="flex-1 min-w-0 overflow-y-auto p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className={saveState === "saved" ? "text-text-muted" : saveState === "invalid" ? "text-danger" : "text-text-secondary"} data-testid="room-save-state">
+                        {SAVE_LABELS[saveState]}
+                    </span>
+                    <label className="ml-auto inline-flex items-center gap-1 text-text-muted">
+                        Picture from
+                        <select
+                            aria-label="Background location"
+                            value={locationId ?? ""}
+                            onChange={(e) => {
+                                setLocationId(e.target.value || null);
+                                writeStored(backgroundKey(projectId, roomId), e.target.value);
+                            }}
+                            className="h-7 max-w-48 rounded-md border border-border bg-surface-raised px-2 text-xs text-text-primary"
+                        >
+                            <option value="">(no picture: grid)</option>
+                            {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                        </select>
+                    </label>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs gap-1"
+                        onClick={() => {
+                            const h = newHotspot(room);
+                            update({ ...room, hotspots: [...room.hotspots, h] });
+                            setSelected(h.id);
+                        }}
+                    >
+                        <Plus className="h-3.5 w-3.5" /> Hotspot
+                    </Button>
+                </div>
+                {(problem || saveError) && (
+                    <p role="alert" className="text-xs text-danger" data-testid="room-problem">
+                        {problem ? problem.message : `Not saved: ${saveError}`}
+                    </p>
+                )}
+                <RoomCanvas
+                    room={room}
+                    background={background}
+                    selectedHotspot={selected}
+                    badCorner={problem?.corner}
+                    onMove={move}
+                    onSelectHotspot={setSelected}
+                    onSplitEdge={(i) => update({ ...room, walkable: insertCorner(room.walkable, i) })}
+                />
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-text-muted">
+                    <span><span className="inline-block h-2 w-2 rounded-full bg-[#34d399] mr-1" />floor</span>
+                    <span><span className="inline-block h-2 w-2 rounded-full bg-[#f472b6] mr-1" />start</span>
+                    <span><span className="inline-block h-2 w-2 rounded-full bg-[#fbbf24] mr-1" />hotspot (circle: walk to, diamond: character)</span>
+                    <span><span className="inline-block h-2 w-2 rounded-full bg-[#60a5fa] mr-1" />exit</span>
+                </div>
+                {room.walkable.length > 3 && (
+                    <div className="flex flex-wrap items-center gap-1 text-xs text-text-muted">
+                        Remove a corner:
+                        {room.walkable.map((p, i) => (
+                            <button
+                                key={i}
+                                type="button"
+                                className="rounded border border-border px-1.5 py-0.5 hover:border-danger hover:text-danger"
+                                aria-label={`Remove floor corner ${i + 1}`}
+                                onClick={() => update({ ...room, walkable: removeCorner(room.walkable, i) })}
+                            >
+                                {i + 1}
+                            </button>
+                        ))}
+                    </div>
+                )}
+                <ul className="flex flex-wrap gap-1.5" aria-label="Hotspots">
+                    {room.hotspots.map((h) => (
+                        <li key={h.id}>
+                            <button
+                                type="button"
+                                onClick={() => setSelected(h.id === selected ? null : h.id)}
+                                aria-pressed={h.id === selected}
+                                className={`rounded-full border px-2.5 py-0.5 text-xs ${h.id === selected ? "border-accent bg-accent/10 text-accent" : "border-border text-text-secondary hover:border-accent"}`}
+                            >
+                                {h.name}
+                                {exits.find((e) => e.hotspot === h.id) && <span className="text-text-muted"> → {exits.find((e) => e.hotspot === h.id)!.to}</span>}
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            </div>
+            <aside className="lg:w-[26rem] lg:border-l border-t lg:border-t-0 border-border overflow-y-auto p-3 bg-surface" data-testid="room-panel">
+                {hotspot ? (
+                    <HotspotFields
+                        hotspot={hotspot}
+                        room={room}
+                        refs={refs}
+                        onChange={(h) => update({ ...room, hotspots: room.hotspots.map((old) => (old.id === hotspot.id ? h : old)) })}
+                        onRename={(id) => {
+                            update({ ...room, hotspots: room.hotspots.map((old) => (old.id === hotspot.id ? { ...old, id } : old)) });
+                            setSelected(id);
+                        }}
+                        onDelete={() => {
+                            update({ ...room, hotspots: room.hotspots.filter((old) => old.id !== hotspot.id) });
+                            setSelected(null);
+                        }}
+                    />
+                ) : (
+                    <RoomFields room={room} refs={refs} sceneModels={sceneModels} onChange={update} />
+                )}
+            </aside>
+        </div>
+    );
+}
