@@ -46,8 +46,8 @@ The linter SHALL warn about flags that are set but never read, items nothing use
 Each finding SHALL be an error or a warning. Errors MUST block an export and warnings MUST NOT.
 
 #### Scenario: Only warnings
-- WHEN the linter finds warnings and no errors
-- THEN the game can be exported, and the warnings are listed with it
+- WHEN a game has problems that are warnings and none that are errors
+- THEN the linter lists the warnings and no errors, so nothing it found blocks an export
 
 ### Requirement: Where it runs
 The linter SHALL run in the app, where its findings link to the objects, and through Annie's MCP tools, returning the same findings.

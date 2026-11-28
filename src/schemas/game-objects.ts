@@ -401,7 +401,10 @@ function idLabel(member: unknown, index: number): string | number {
   return typeof id === "string" && id ? id : index;
 }
 
-export type ParsedGameObject = { success: true; entry: GameObjectEntry } | { success: false; error: string };
+/** A refusal's `error` is `field: message`, or the message alone when the problem is the whole object. */
+export type ParsedGameObject =
+  | { success: true; entry: GameObjectEntry }
+  | { success: false; error: string; field: string; message: string };
 
 /** Validates an object of a kind for a save; a refusal names the first problem as `field: message`. */
 export function parseGameObject(kind: GameObjectKind, object: unknown): ParsedGameObject {
@@ -417,9 +420,9 @@ function parseWith(schema: z.ZodType<GameObjectEntry>, kind: GameObjectKind, obj
   const parsed = schema.safeParse({ kind, object });
   if (parsed.success) return { success: true, entry: parsed.data };
   const issue = parsed.error.issues[0];
-  if (!issue) return { success: false, error: "Invalid game object" };
+  if (!issue) return { success: false, error: "Invalid game object", field: "", message: "Invalid game object" };
   // The entry's own path starts at `object`.
   const path = issue.path.slice(1).filter((segment) => typeof segment !== "symbol");
   const where = formatPath(path, object);
-  return { success: false, error: where ? `${where}: ${issue.message}` : issue.message };
+  return { success: false, error: where ? `${where}: ${issue.message}` : issue.message, field: where, message: issue.message };
 }

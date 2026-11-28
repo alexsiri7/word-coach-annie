@@ -3,6 +3,7 @@ import { prisma, type DbClient } from "@/lib/db";
 import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
 import { runSerializable } from "@/lib/controllers/serializable";
 import { previewConversation, type PreviewResult, type PreviewStep } from "@/lib/game/dialogue";
+import { lintGame, type LintResult } from "@/lib/game/lint";
 import { isOnFloor, pointLabel } from "@/lib/game/floor";
 import { linksOf, modelLinksOf, puzzleDependencies, referencesOf, type ReferenceKind } from "@/lib/game/references";
 import {
@@ -271,13 +272,17 @@ export function checkGame(entries: GameObjectEntry[]) {
     });
 }
 
-/** Saves an object into its game, after the checks that need the rest of the game. */
-async function write(tx: DbClient, projectId: string, entry: GameObjectEntry): Promise<GameObjectView> {
-    const project = await tx.project.findUnique({ where: { id: projectId }, select: { projectType: true } });
+async function checkGameProject(db: DbClient, projectId: string) {
+    const project = await db.project.findUnique({ where: { id: projectId }, select: { projectType: true } });
     if (!project) throw new NotFoundError("Project not found");
     if (project.projectType !== "GAME") {
         throw new UserFacingError(`Game objects belong to game projects; this is a ${project.projectType} project`);
     }
+}
+
+/** Saves an object into its game, after the checks that need the rest of the game. */
+async function write(tx: DbClient, projectId: string, entry: GameObjectEntry): Promise<GameObjectView> {
+    await checkGameProject(tx, projectId);
     const { kind } = entry;
     const { id, ...data } = entry.object;
     const entries = await projectEntries(tx, projectId);
@@ -332,6 +337,16 @@ export class GameObjectsController {
         return runSerializable("game object save conflict", CONFLICT, { projectId, kind: checked, id: entry.object.id }, (tx) =>
             write(tx, projectId, entry),
         );
+    }
+
+    /** The linter's findings on the game, the same for the app and the MCP tools. */
+    static async lint(projectId: string): Promise<LintResult> {
+        await checkGameProject(prisma, projectId);
+        const rows = await prisma.gameObject.findMany({
+            where: { projectId },
+            select: { kind: true, key: true, data: true, createdAt: true },
+        });
+        return lintGame(rows.sort(rowOrder).flatMap((row) => (isGameObjectKind(row.kind) ? [{ kind: row.kind, id: row.key, object: storedObject(row) }] : [])));
     }
 
     /** Plays a conversation without the AI, as the preview does, for the items the player carries. */

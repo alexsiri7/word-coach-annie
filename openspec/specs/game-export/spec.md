@@ -28,11 +28,15 @@ Exporting the same game twice SHALL give byte-identical bundles: stable ordering
 - THEN the two bundles are identical
 
 ### Requirement: Lint gate
-Annie MUST refuse to export a game that has linter errors, and list them.
+Annie MUST refuse to export a game that has linter errors, and list them. A game with linter warnings and no errors SHALL export, with the warnings listed with the bundle.
 
 #### Scenario: Exporting a broken game
 - WHEN the author exports a game with an unreachable ending
 - THEN no bundle is made and the linter's errors are shown
+
+#### Scenario: Exporting a game with only warnings
+- WHEN the author exports a game in which the linter finds warnings and no errors
+- THEN the bundle is made, and the warnings are listed with it
 
 ### Requirement: Engine compatibility
 The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. Until the schema version allows it, an improv node with more than one outcome is such a case.

@@ -23,6 +23,7 @@ import {
   Eye,
   ClipboardList,
   ListTodo,
+  ListChecks,
   SendHorizontal,
   Trophy,
 } from "lucide-react";
@@ -226,6 +227,17 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
       setSelectedNodeId(sceneId);
       setSelectedObjectId(null);
       setActiveTab("outline");
+    }
+  }, [searchParams]);
+
+  // Handle ?object= query param (e.g., from a linter finding on a game's room)
+  useEffect(() => {
+    const objectId = searchParams.get("object");
+    if (objectId) {
+      setSelectedObjectId(objectId);
+      setSelectedObjectSource("project");
+      setSelectedObjectTab("details");
+      setSelectedNodeId(null);
     }
   }, [searchParams]);
 
@@ -499,6 +511,17 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             aria-label="Conversations"
           >
             <MessagesSquare className="h-4 w-4" />
+          </Button>
+        )}
+        {project.projectType === "GAME" && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/project/${projectId}/lint`)}
+            aria-label="Linter"
+          >
+            <ListChecks className="h-4 w-4" />
           </Button>
         )}
         <Button

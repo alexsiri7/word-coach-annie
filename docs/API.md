@@ -360,6 +360,13 @@ Delete an object. Owner only. When other objects name it (in a rule, or as a wor
 
 ---
 
+### `GET /api/projects/:id/game/lint`
+The linter's findings on a `GAME` project, the same as `lint_game` returns (see [MCP.md](MCP.md#lint_game)). Owner only.
+
+**Response**: `{ "errors": [...], "warnings": [...] }`, each finding `{ "severity", "message", "object": { "kind", "id" }, "field", "related"? }`; 400 `{ error }` for a project that is not a `GAME`.
+
+---
+
 ### `GET /api/projects/:id/relationships`
 List all relationships in a project, including edges touching a world object of the project's linked universe.
 

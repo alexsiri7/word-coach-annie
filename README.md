@@ -38,6 +38,7 @@ A local-first, AI-powered writing assistant for novelists and article writers. M
 
 ### Adventure Games
 - **Game world model**: a GAME project's story bible holds items, flags, stats, acts with goals, worlds, puzzles and hotspot interactions, with conditions and effects limited to the Punland engine's vocabulary — through the `*_game_object` MCP tools and `/api/projects/[id]/game/objects` (see [docs/MCP.md](docs/MCP.md))
+- **Game linter**: checks a game as a whole — schema breaks and dangling references, rooms, puzzles and endings the player can never reach, softlocks, and unused flags, unused items, unfinished models and improv nodes without a fallback — from the project's Linter page (findings link to rooms and conversations) and the `lint_game` MCP tool, with the same findings
 
 ## Tech Stack
 

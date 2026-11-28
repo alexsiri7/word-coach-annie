@@ -1036,6 +1036,45 @@ async function mockGameConversationsApi(page: Page) {
   )
 }
 
+/** A GAME project's linter findings, and its rooms for the links to their locations. */
+async function mockGameLintApi(page: Page) {
+  const lint = {
+    errors: [
+      {
+        severity: 'error',
+        message: 'room "cellar" can never be reached: no exit, effect or world the player can get to leads to it',
+        object: { kind: 'room', id: 'cellar' },
+        field: '',
+      },
+      {
+        severity: 'error',
+        message: 'ending "ending-a" can never be reached: act "1" leads to it only when stat "followers" is at least 10, which never holds when its goals are reached',
+        object: { kind: 'act', id: 'ending-a' },
+        field: '',
+        related: [{ object: { kind: 'act', id: '1' }, field: 'next[0].when[0]' }],
+      },
+      {
+        severity: 'error',
+        message: 'After this runs, the game can no longer be finished: it takes item "ticket", which room "street" at hotspots[booth].interactions[0] still needs',
+        object: { kind: 'room', id: 'street' },
+        field: 'hotspots[gate].interactions[0]',
+        related: [{ object: { kind: 'room', id: 'street' }, field: 'hotspots[booth].interactions[0]' }],
+      },
+    ],
+    warnings: [
+      { severity: 'warning', message: 'flag "lamp-on" is set, but no condition reads it', object: { kind: 'flag', id: 'lamp-on' }, field: '', related: [{ object: { kind: 'room', id: 'street' }, field: 'hotspots[lamp].interactions[0].effects[0]' }] },
+      { severity: 'warning', message: 'model "scene/shop" is still in progress', object: { kind: 'model', id: 'scene/shop' }, field: 'status' },
+      { severity: 'warning', message: 'improv node "pitch" has no fallback for when the turn limit is reached or the AI is unavailable', object: { kind: 'conversation', id: 'bartender' }, field: 'nodes[pitch].fallback' },
+    ],
+  }
+  const rooms = [
+    { id: 'street', storyObjectId: 'loc-street' },
+    { id: 'cellar', storyObjectId: 'loc-cellar' },
+  ]
+  await page.route('**/api/projects/proj-1/game/lint', route => route.fulfill({ json: lint, status: 200 }))
+  await page.route('**/api/projects/proj-1/game/objects?kind=room', route => route.fulfill({ json: { objects: rooms }, status: 200 }))
+}
+
 // ── Tests ──────────────────────────────────────────────────────────────────
 
 test.describe('Visual regression – Annie', () => {
@@ -1508,6 +1547,17 @@ test.describe('Visual regression – Annie', () => {
     await disableAnimations(page)
 
     await expect(page).toHaveScreenshot('conversations.png', {
+      animations: 'disabled',
+    })
+  })
+
+  test('game linter findings', async ({ page }) => {
+    await mockGameLintApi(page)
+    await page.goto('/project/proj-1/lint')
+    await page.getByText('3 errors and 3 warnings', { exact: false }).waitFor({ state: 'visible', timeout: 20_000 })
+    await disableAnimations(page)
+
+    await expect(page).toHaveScreenshot('game-lint.png', {
       animations: 'disabled',
     })
   })

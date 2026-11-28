@@ -11,7 +11,7 @@ vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: 
 vi.mock("@/lib/storage/object-storage", async (importOriginal) =>
     (await import("./game-acceptance")).fakeStorage(await importOriginal()));
 
-import { CONTENT, COUNTER, DOOR, FLYER, app, improvNode, json, room, seededGame, unreachableEnding, type Hotspot, type Room } from "./game-acceptance";
+import { CONTENT, COUNTER, DOOR, FLYER, app, improvNode, json, model, room, seededGame, unreachableEnding, type Hotspot, type Room } from "./game-acceptance";
 
 describe("game-export", () => {
     describe("Requirement: The bundle", () => {
@@ -110,6 +110,17 @@ describe("game-export", () => {
             const reason = await game.refusal("export_game", { projectId });
 
             expect(reason).toContain("ending-a");
+        });
+
+        it.fails("Exporting a game with only warnings", async () => {
+            const { game, projectId } = await seededGame();
+            await game.save(projectId, "model", model("scene/shop", { status: "in progress" }));
+            const lint = await game.lint(projectId);
+
+            const bundle = await game.exportGame(projectId);
+
+            expect(bundle.files).not.toEqual([]);
+            expect(bundle.warnings).toEqual(lint.warnings);
         });
     });
 

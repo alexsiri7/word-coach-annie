@@ -56,71 +56,76 @@ const conditionsRefs = (conditions: Condition[] | undefined, path: Path) =>
 
 const effectsRefs = (effects: Effect[], path: Path) => effects.flatMap((e, i) => effectRefs(e, [...path, i]));
 
-const reactionRefs = (reaction: Reaction, path: Path) => [
-    ...conditionsRefs(reaction.when, [...path, "when"]),
-    ...effectsRefs(reaction.effects, [...path, "effects"]),
+/** A piece of an object's rules: a condition, an effect, or a name outside both (a use's item, an act's next act). */
+export type RulePart = { condition: Condition; path: Path } | { effect: Effect; path: Path } | { ref: Reference };
+
+const conditionParts = (conditions: Condition[] | undefined, path: Path): RulePart[] =>
+    (conditions ?? []).map((condition, i) => ({ condition, path: [...path, i] }));
+
+const effectParts = (effects: Effect[], path: Path): RulePart[] => effects.map((effect, i) => ({ effect, path: [...path, i] }));
+
+const reactionParts = (reaction: Reaction, path: Path) => [
+    ...conditionParts(reaction.when, [...path, "when"]),
+    ...effectParts(reaction.effects, [...path, "effects"]),
 ];
 
-const reactionsRefs = (reactions: Reaction[] | undefined, path: Path) =>
-    (reactions ?? []).flatMap((r, i) => reactionRefs(r, [...path, i]));
+const reactionsParts = (reactions: Reaction[] | undefined, path: Path) =>
+    (reactions ?? []).flatMap((r, i) => reactionParts(r, [...path, i]));
 
-/**
- * Every object a game object's rules name, with where it names it. Its other links (a
- * world's start room, a room's model…) are `linksOf`'s.
- */
-export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
+/** Every condition and effect of a game object's rules, with the names its rules hold outside them, in the object's order. */
+export function rulesOf({ kind, object }: GameObjectEntry): RulePart[] {
     switch (kind) {
         case "item":
             return [
-                ...(object.uses ?? []).flatMap((use, i) => [
-                    { kind: "item" as const, id: use.item, path: ["uses", i, "item"] },
-                    ...reactionRefs(use, ["uses", i]),
+                ...(object.uses ?? []).flatMap((use, i): RulePart[] => [
+                    { ref: { kind: "item", id: use.item, path: ["uses", i, "item"] } },
+                    ...reactionParts(use, ["uses", i]),
                 ]),
-                ...reactionsRefs(object.onUse, ["onUse"]),
+                ...reactionsParts(object.onUse, ["onUse"]),
             ];
         case "act":
-            return (object.next ?? []).flatMap((next, i) => [
-                { kind: "act" as const, id: next.act, path: ["next", i, "act"] },
-                ...conditionsRefs(next.when, ["next", i, "when"]),
+            return (object.next ?? []).flatMap((next, i): RulePart[] => [
+                { ref: { kind: "act", id: next.act, path: ["next", i, "act"] } },
+                ...conditionParts(next.when, ["next", i, "when"]),
             ]);
         case "world":
-            return conditionsRefs(object.unlockWhen, ["unlockWhen"]);
+            return conditionParts(object.unlockWhen, ["unlockWhen"]);
         case "puzzle":
             return [
-                ...conditionsRefs(object.requires, ["requires"]),
-                ...conditionRefs(object.solvedWhen, ["solvedWhen"]),
-                ...effectsRefs(object.grants, ["grants"]),
+                ...conditionParts(object.requires, ["requires"]),
+                { condition: object.solvedWhen, path: ["solvedWhen"] },
+                ...effectParts(object.grants, ["grants"]),
             ];
         case "character":
-            return reactionsRefs(object.onGoal, ["onGoal"]);
+            return reactionsParts(object.onGoal, ["onGoal"]);
         case "room":
             return [
                 ...object.hotspots.flatMap((hotspot, h) => [
-                    ...hotspot.interactions.flatMap((interaction, i) => {
+                    ...hotspot.interactions.flatMap((interaction, i): RulePart[] => {
                         const path = ["hotspots", h, "interactions", i];
                         return [
-                            ...(interaction.item === undefined ? [] : [{ kind: "item" as const, id: interaction.item, path: [...path, "item"] }]),
-                            ...reactionRefs(interaction, path),
+                            ...(interaction.item === undefined ? [] : [{ ref: { kind: "item" as const, id: interaction.item, path: [...path, "item"] } }]),
+                            ...reactionParts(interaction, path),
                         ];
                     }),
-                    ...conditionsRefs(hotspot.presentWhen, ["hotspots", h, "presentWhen"]),
+                    ...conditionParts(hotspot.presentWhen, ["hotspots", h, "presentWhen"]),
                 ]),
-                ...reactionsRefs(object.onStart, ["onStart"]),
+                ...reactionsParts(object.onStart, ["onStart"]),
             ];
         case "conversation":
             return object.nodes.flatMap((node, n) => {
                 const path = ["nodes", n];
                 switch (node.type) {
                     case "choice":
-                        return node.options.flatMap((option, i) => conditionsRefs(option.when, [...path, "options", i, "when"]));
+                        return node.options.flatMap((option, i) => conditionParts(option.when, [...path, "options", i, "when"]));
                     case "action":
-                        return effectsRefs(node.effects, [...path, "effects"]);
+                        return effectParts(node.effects, [...path, "effects"]);
                     case "branch":
-                        return conditionsRefs(node.if, [...path, "if"]);
+                        return conditionParts(node.if, [...path, "if"]);
                     case "improv":
                         return [
-                            ...node.outcomes.flatMap((outcome, i) => effectsRefs(outcome.effects, [...path, "outcomes", i, "effects"])),
-                            ...(node.fallback ? effectsRefs(node.fallback.effects, [...path, "fallback", "effects"]) : []),
+                            ...node.outcomes.flatMap((outcome, i) => effectParts(outcome.effects, [...path, "outcomes", i, "effects"])),
+                            ...(node.fallback ? effectParts(node.fallback.effects, [...path, "fallback", "effects"]) : []),
                         ];
                     case "line":
                         return [];
@@ -133,6 +138,18 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
         case "model":
             return [];
     }
+}
+
+/**
+ * Every object a game object's rules name, with where it names it. Its other links (a
+ * world's start room, a room's model…) are `linksOf`'s.
+ */
+export function referencesOf(entry: GameObjectEntry): Reference[] {
+    return rulesOf(entry).flatMap((part) => {
+        if ("ref" in part) return [part.ref];
+        if ("condition" in part) return conditionRefs(part.condition, part.path);
+        return effectRefs(part.effect, part.path);
+    });
 }
 
 /** The models an object uses; a save checks each is in the registry and of the kind its use needs. */

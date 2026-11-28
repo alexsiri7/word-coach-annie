@@ -49,6 +49,15 @@ export const deleteGameObjectSpec = defineTool({
     }),
 });
 
+export const lintGameSpec = defineTool({
+    name: "lint_game",
+    description: "Check a GAME project as a whole, as the app's linter does, returning the same findings: { errors, warnings }, each finding { severity, message, object: { kind, id }, field (a path in the object, empty for the whole object), related?: [{ object, field }] }. Errors: objects that break the schema, names of objects the game does not have, rooms, puzzles and endings the player can never reach (playing from the start as the engine does), and softlocks (a move after which the game can no longer be finished, with the moves that still needed what it took). Warnings: flags set but never read, items nothing uses, models not final, improv nodes without a fallback. Errors block an export; warnings do not.",
+    destructive: false,
+    parameters: z.object({
+        projectId: z.string().describe("The GAME project ID"),
+    }),
+});
+
 export const previewConversationSpec = defineTool({
     name: "preview_conversation",
     description: `Play a GAME project's conversation from its entry node without the AI, as the editor's preview does. Each step picks at the next choice or improv node: { choose: <option index> } or { outcome: <outcome id> } ("${FALLBACK}" takes the node's fallback). Returns { transcript: [{ speaker, text }] (lines, with the protagonist's name for {protagonist}), awaiting (null, or the node the steps ran out at with the options or outcomes it offers), effects (those applied, in order), ended }. An option whose conditions do not hold is not offered; a has condition holds for the items in state, and conditions on other game state do not.`,

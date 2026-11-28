@@ -696,6 +696,20 @@ Delete an object. When other objects name it (in a rule, or as a world's start r
 
 ---
 
+#### `lint_game`
+Check the game as a whole, as the app's Linter page does; both return the same findings, `{ errors, warnings }`. Each finding is `{ severity, message, object: { kind, id }, field, related? }`: `field` is a path in the object (empty when the finding is about the whole object), and `related` lists the other places it is about as `{ object, field }`. Errors block an export; warnings do not.
+
+- **Errors**: an object that breaks a rule a save holds it to (as an import can bring); a name of an item, flag, stat, act, goal, room, world, character, object or model the game does not have, or a model of the wrong kind; no `game` settings or no act; a room, puzzle or ending the player can never reach; and softlocks: a move after which the game can no longer be finished, with what it took and the moves that still needed it.
+- **Warnings**: a flag that is set but that no condition reads, an item nothing uses, a model whose `status` is not `final`, and an improv node without a `fallback`.
+
+Reachability and softlocks come from playing the game as the Punland engine does: from the `game`'s start room and items, in the first act, by every hotspot interaction (with or without a carried item), item use and combination, world entry, room `onStart` and a conversation reaching its character's `onGoal`. The game is finished in a final act with all its goals reached. When a player could bring the game to more than 20,000 states, these checks are skipped with a warning.
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `projectId` | string | The GAME project ID |
+
+---
+
 #### `preview_conversation`
 Play a conversation from its entry node without the AI, as the editor's preview does. Each step picks at the next choice or improv node it reaches: `{ choose: <option index> }`, or `{ outcome: <outcome id> }` (`fallback` takes the node's fallback). Returns `{ transcript: [{ speaker, text }], awaiting, effects, ended }`: the lines said (with the protagonist's name for `{protagonist}`), the node the steps ran out at with what it offers (`{ nodeId, kind: "choice", options: [{ index, text }] }` or `{ nodeId, kind: "improv", outcomes }`, else `null`), the effects applied in order, and whether the conversation ended. An option whose conditions do not hold is not offered: a `has` condition holds for the items in `state`, and conditions on other game state do not. Refused when a step is not one the node offers, steps are left when the conversation ends, a node leads to one the conversation does not have, or lines, actions and branches loop without waiting for the player.
 
