@@ -1,0 +1,131 @@
+import type { Condition, Effect, Puzzle } from "@/schemas/game-objects";
+import { puzzleDependencies } from "@/lib/game/references";
+
+export const PUZZLE_W = 220;
+export const PUZZLE_H = 84;
+export const GOAL_W = 180;
+export const GOAL_H = 48;
+const GAP_X = 80;
+const GAP_Y = 24;
+const STEP_X = PUZZLE_W + GAP_X;
+
+export interface Position {
+    x: number;
+    y: number;
+}
+
+/** An act's goal, as the chart shows it: a goal node at the right that puzzles' grants reach. */
+export interface ChartGoal {
+    id: string;
+    name: string;
+    act: string;
+}
+
+export interface PuzzleChart {
+    puzzles: Map<string, Position>;
+    goals: Map<string, Position>;
+    /** dependsOn edges: from the puzzle that sets a flag to the puzzle that reads it. */
+    edges: { from: string; to: string }[];
+    /** reachGoal edges: from a puzzle to the goal its grants reach. */
+    goalEdges: { from: string; goal: string }[];
+    width: number;
+    height: number;
+}
+
+/** The goals a puzzle's grants reach, in the order they are granted. */
+export function goalsGranted(puzzle: Pick<Puzzle, "grants">): string[] {
+    return puzzle.grants.flatMap((e) => ("reachGoal" in e ? [e.reachGoal] : []));
+}
+
+/**
+ * Lays the puzzles out left to right by dependency depth: a puzzle with no dependencies is in
+ * column 0, others one column right of the deepest puzzle they depend on (a cycle is broken where
+ * it is found, so every puzzle is placed once). Goals go in a last column, grouped by act.
+ */
+export function layoutPuzzleChart(puzzles: Puzzle[], goals: ChartGoal[]): PuzzleChart {
+    const deps = puzzleDependencies(puzzles);
+    const depth = new Map<string, number>();
+    const visiting = new Set<string>();
+    const depthOf = (id: string): number => {
+        const known = depth.get(id);
+        if (known !== undefined) return known;
+        if (visiting.has(id)) return 0;
+        visiting.add(id);
+        const parents = deps.get(id)?.dependsOn ?? [];
+        const d = parents.length === 0 ? 0 : 1 + Math.max(...parents.map(depthOf));
+        visiting.delete(id);
+        depth.set(id, d);
+        return d;
+    };
+    puzzles.forEach((p) => depthOf(p.id));
+
+    const columns: string[][] = [];
+    for (const p of puzzles) (columns[depth.get(p.id)!] ??= []).push(p.id);
+    const positions = new Map<string, Position>();
+    columns.forEach((col, c) => col?.forEach((id, r) => positions.set(id, { x: c * STEP_X, y: r * (PUZZLE_H + GAP_Y) })));
+
+    const goalX = Math.max(1, columns.length) * STEP_X;
+    const goalPositions = new Map<string, Position>();
+    let y = 0;
+    let lastAct: string | null = null;
+    for (const goal of goals) {
+        if (lastAct !== null && goal.act !== lastAct) y += GAP_Y;
+        goalPositions.set(goal.id, { x: goalX, y });
+        y += GOAL_H + GAP_Y;
+        lastAct = goal.act;
+    }
+
+    const edges = puzzles.flatMap((p) => (deps.get(p.id)?.dependsOn ?? []).map((from) => ({ from, to: p.id })));
+    const goalIds = new Set(goals.map((g) => g.id));
+    const goalEdges = puzzles.flatMap((p) => goalsGranted(p).filter((g) => goalIds.has(g)).map((goal) => ({ from: p.id, goal })));
+
+    const all = [...positions.values()];
+    const width = Math.max(goalX + (goals.length ? GOAL_W : 0), ...all.map((p) => p.x + PUZZLE_W));
+    const height = Math.max(PUZZLE_H, y - GAP_Y, ...all.map((p) => p.y + PUZZLE_H));
+    return { puzzles: positions, goals: goalPositions, edges, goalEdges, width, height };
+}
+
+/** One condition in a few words, for a puzzle card. */
+export function conditionText(c: Condition): string {
+    if ("not" in c) return `not ${conditionText(c.not)}`;
+    if ("has" in c) return `has ${c.has}`;
+    if ("pickedUp" in c) return `picked up ${c.pickedUp}`;
+    if ("gathered" in c) return `gathered ${c.gathered}`;
+    if ("flag" in c) return c.is === undefined || c.is === true ? c.flag : `${c.flag} = ${String(c.is)}`;
+    if ("stat" in c) return `${c.stat} ≥ ${c.atLeast}`;
+    if ("act" in c) return `act ${c.act}`;
+    if ("goal" in c) return `goal ${c.goal}`;
+    if ("visited" in c) return `visited ${c.visited}`;
+    return `in ${c.world}`;
+}
+
+/** One effect in a few words, for a puzzle card. */
+export function effectText(e: Effect): string {
+    if ("say" in e) return "a line";
+    if ("goTo" in e) return `go to ${e.goTo}`;
+    if ("goBack" in e) return "go back";
+    if ("wait" in e) return `wait ${e.wait}s`;
+    if ("pickUp" in e) return `pick up ${e.pickUp}`;
+    if ("give" in e) return `give ${e.give}`;
+    if ("take" in e) return `take ${e.take}`;
+    if ("gather" in e) return `gather ${e.gather}`;
+    if ("set" in e) return e.to === true ? `set ${e.set}` : `${e.set} = ${String(e.to)}`;
+    if ("talk" in e) return `talk to ${e.talk}`;
+    if ("changeStat" in e) return `${e.changeStat} ${e.by >= 0 ? "+" : ""}${e.by}`;
+    return `goal ${e.reachGoal}`;
+}
+
+/** A list in a few words, cut to `max` characters. */
+export function summary(parts: string[], empty: string, max = 34): string {
+    const text = parts.length ? parts.join(", ") : empty;
+    return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/** A fresh puzzle id that is not taken: puzzle, puzzle-2, … */
+export function freshPuzzleId(taken: Iterable<string>): string {
+    const ids = new Set(taken);
+    if (!ids.has("puzzle")) return "puzzle";
+    let n = 2;
+    while (ids.has(`puzzle-${n}`)) n++;
+    return `puzzle-${n}`;
+}

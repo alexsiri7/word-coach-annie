@@ -50,6 +50,24 @@ A puzzle SHALL have a name and three parts: requires (conditions that make it av
 - WHEN a puzzle's requires names a flag that another puzzle grants
 - THEN both puzzles show the dependency
 
+### Requirement: Puzzle chart
+Annie SHALL show a game's puzzles as a chart: a card per puzzle with what it needs, when it is done and what it grants; an arrow to each puzzle it unlocks; and the acts' goals, with an arrow from each puzzle that reaches one. A goal no puzzle reaches SHALL be marked.
+
+#### Scenario: One puzzle unlocks another
+- WHEN one puzzle grants a flag and another needs it
+- THEN the chart puts the second puzzle after the first, with an arrow between them
+
+### Requirement: Editing puzzles in the chart
+Picking a puzzle in the chart SHALL let the author edit its name, conditions, done-when condition and grants as rows picked from the game's objects, and add and delete puzzles. The chart's arrows SHALL follow the edits as they are made.
+
+#### Scenario: Linking a puzzle to a goal
+- WHEN the author gives a puzzle the grant "reach goal" with one of the acts' goals
+- THEN the puzzle is saved with that grant and the chart draws an arrow from it to the goal
+
+#### Scenario: A refused edit
+- WHEN a puzzle's edit is refused by the server
+- THEN the editor shows the server's reason and the edit is not reported as saved
+
 ### Requirement: Acts, goals and endings
 An act SHALL list its goals and its next entries in order. Annie MUST require the last next entry of an act that is not final to have no condition, so an act always leads somewhere.
 
