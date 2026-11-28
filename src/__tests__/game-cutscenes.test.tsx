@@ -20,7 +20,8 @@ describe("screenplay", () => {
             { say: "My first show!" },
             { changeStat: "followers", by: 10 },
             { give: "guitar" },
-            { wait: 2 },
+            { wait: 2000 },
+            { wait: 800 },
             { reachGoal: "lives-here" },
         ], names)).toEqual([
             { type: "line", speaker: "Third crow", text: "I'll vouch for Paws." },
@@ -28,6 +29,7 @@ describe("screenplay", () => {
             { type: "direction", text: "Followers +10." },
             { type: "direction", text: "Gets Guitar." },
             { type: "direction", text: "A pause of 2 s." },
+            { type: "direction", text: "A pause of 800 ms." },
             { type: "direction", text: "Goal reached: Someone who lives here." },
         ]);
     });

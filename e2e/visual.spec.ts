@@ -1044,7 +1044,7 @@ async function mockGameCutscenesApi(page: Page) {
   const objects: Record<string, unknown[]> = {
     room: [
       { id: 'coach-station', world: 'street', model: 'scene/coach-station', label: 'PUNLAND · COACH STATION', place: { verb: 'At', name: 'the coach station' }, hint: '', start: { x: 640, y: 600 }, walkable: [], hotspots: [],
-        onStart: [{ when: [{ not: { visited: 'pub' } }], effects: [{ say: 'Punland. The big city. Somewhere here is my first show.' }, { wait: 1 }, { say: 'Move along, son. Move along.', by: 'cop' }] }] },
+        onStart: [{ when: [{ not: { visited: 'pub' } }], effects: [{ say: 'Punland. The big city. Somewhere here is my first show.' }, { wait: 800 }, { say: 'Move along, son. Move along.', by: 'cop' }] }] },
       { id: 'pub', world: 'street', model: 'scene/pub', label: 'PUNLAND · THE THREE CROWS', place: { verb: 'Inside', name: 'The Three Crows' }, hint: '', start: { x: 250, y: 585 }, walkable: [], hotspots: [] },
     ],
     character: [

@@ -12,6 +12,11 @@ export interface CutsceneReaction {
 
 export type CutsceneOwner = { kind: "room"; id: string } | { kind: "character"; id: string };
 
+/** A wait, given in milliseconds as the engine plays it, as a reader would say it. */
+export function formatPause(ms: number): string {
+    return ms < 1000 ? `${ms} ms` : `${Number((ms / 1000).toFixed(1))} s`;
+}
+
 /** One beat of a cutscene read as a screenplay: a spoken line, or a stage direction. */
 export type ScreenplayStep =
     | { type: "line"; speaker: string; text: string }
@@ -36,7 +41,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         }
         if ("goTo" in effect) return direction(`Goes to ${names.room(effect.goTo)}${effect.at ? ` (at ${effect.at.x}, ${effect.at.y})` : ""}.`);
         if ("goBack" in effect) return direction("Goes back to the previous room.");
-        if ("wait" in effect) return direction(`A pause of ${effect.wait} s.`);
+        if ("wait" in effect) return direction(`A pause of ${formatPause(effect.wait)}.`);
         if ("pickUp" in effect) return direction(`Picks up ${names.item(effect.pickUp)}.`);
         if ("give" in effect) return direction(`Gets ${names.item(effect.give)}.`);
         if ("take" in effect) return direction(`Loses ${names.item(effect.take)}.`);
