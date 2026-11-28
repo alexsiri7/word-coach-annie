@@ -40,7 +40,7 @@ export const createProjectSpec = defineTool({
 
 export const updateProjectSpec = defineTool({
     name: "update_project",
-    description: "Update a project's metadata (title, author, synopsis, genre). Requires contentHash from get_project to prevent stale overwrites.",
+    description: "Update a project's metadata (title, author, synopsis, genre) or its type, e.g. turn a FICTION project into a GAME project so it can hold game objects next to its story bible. A GAME project keeps its type while it has game objects. Requires contentHash from get_project to prevent stale overwrites.",
     destructive: false,
     category: "admin",
     parameters: z.object({
@@ -50,5 +50,6 @@ export const updateProjectSpec = defineTool({
         author: z.string().optional().describe("New author name"),
         synopsis: z.string().optional().describe("New synopsis"),
         genre: z.string().optional().describe("New genre"),
+        projectType: ProjectType.optional().describe("New type: FICTION, ARTICLE_COLLECTION, GENERAL or GAME"),
     }),
 });
