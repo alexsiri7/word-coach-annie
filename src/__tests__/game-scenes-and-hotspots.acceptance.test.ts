@@ -1,6 +1,6 @@
 // Acceptance tests for openspec/specs/game-scenes-and-hotspots (#1501), one per scenario. Each is
-// `it.fails` until #1503 (or #1502, which stores rooms; and, for exported behavior, #1507) makes
-// it pass; then it becomes `it`.
+// `it.fails` until #1503 (or #1502, which stores rooms) makes it pass; then it becomes `it`.
+// Exported behavior lives in game-export's tests (#1507), so this issue does not wait on export.
 import { describe, it, expect, vi } from "vitest";
 import { NextRequest } from "next/server";
 import sharp from "sharp";
@@ -17,8 +17,8 @@ import { POST as ingestRoute } from "@/app/api/projects/[id]/locations/[slug]/sn
 import { locationSlugs } from "@/lib/location-snapshots/slug";
 import { testPrisma } from "./setup";
 import {
-    CONTENT, COUNTER, DOOR, FLOOR, FLYER, app, appRefusal, json, model, room, seededGame,
-    type Hotspot, type Room,
+    COUNTER, DOOR, FLOOR, FLYER, app, appRefusal, model, room, seededGame,
+    type Hotspot,
 } from "./game-acceptance";
 
 const streetWith = (...extra: Hotspot[]) => room("street", [FLYER, DOOR, ...extra]);
@@ -81,7 +81,7 @@ describe("game-scenes-and-hotspots", () => {
     });
 
     describe("Requirement: Hotspots", () => {
-        it.fails("Placing a character", async () => {
+        it("Placing a character", async () => {
             const { game, projectId } = await seededGame();
             const bar: Hotspot = {
                 ...hotspot("bar", { entity: "bartender", at: { x: 500, y: 600 } }),
@@ -92,9 +92,7 @@ describe("game-scenes-and-hotspots", () => {
 
             const saved = (await game.get(projectId, "room", "street")).hotspots.find((h) => h.id === "bar");
             expect(saved).toEqual(bar);
-            const { files } = await game.exportGame(projectId);
-            const exported = json<Omit<Room, "id">>(files, `${CONTENT}/rooms/street.json`).hotspots.find((h) => h.id === "bar");
-            expect(exported).toEqual(bar);
+            // The bundle carrying it unchanged is game-export's "Exporting rooms with a character and an exit".
         });
 
         it("A part of the scene", async () => {
@@ -122,7 +120,7 @@ describe("game-scenes-and-hotspots", () => {
     });
 
     describe("Requirement: Exits", () => {
-        it.fails("Linking two rooms", async () => {
+        it("Linking two rooms", async () => {
             const { game, projectId } = await seededGame();
             const out: Hotspot = {
                 ...hotspot("out", { node: "out" }),
@@ -131,9 +129,9 @@ describe("game-scenes-and-hotspots", () => {
 
             await game.save(projectId, "room", room("shop", [COUNTER, out]));
 
-            const { files } = await game.exportGame(projectId);
-            const exit = json<Omit<Room, "id">>(files, `${CONTENT}/rooms/shop.json`).hotspots.find((h) => h.id === "out");
+            const exit = (await game.get(projectId, "room", "shop")).hotspots.find((h) => h.id === "out");
             expect(exit?.interactions).toEqual(out.interactions);
+            // The bundle carrying it unchanged is game-export's "Exporting rooms with a character and an exit".
         });
 
         it("An arrival off the floor", async () => {

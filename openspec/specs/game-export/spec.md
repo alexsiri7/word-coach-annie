@@ -13,6 +13,13 @@ Annie SHALL export a game as one bundle: a manifest that names the game, its sch
 - WHEN the author exports a game that passes the linter
 - THEN the bundle holds the manifest, the content files, the registry and the character sheets, and no model file
 
+### Requirement: Rooms as authored
+Each room's content file SHALL carry its hotspots and exits exactly as the author saved them in Annie: targets, floor points, interactions and arrival points unchanged.
+
+#### Scenario: Exporting rooms with a character and an exit
+- WHEN a room has a hotspot that places a character at a floor point, and another room has an exit with an arrival point
+- THEN each room's file in the bundle holds that hotspot and that exit unchanged
+
 ### Requirement: Deterministic output
 Exporting the same game twice SHALL give byte-identical bundles: stable ordering, no timestamps and no random ids, so that a bundle kept in git shows only real changes.
 

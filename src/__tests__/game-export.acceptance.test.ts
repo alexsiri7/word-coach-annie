@@ -11,7 +11,7 @@ vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: 
 vi.mock("@/lib/storage/object-storage", async (importOriginal) =>
     (await import("./game-acceptance")).fakeStorage(await importOriginal()));
 
-import { CONTENT, app, improvNode, json, seededGame, unreachableEnding } from "./game-acceptance";
+import { CONTENT, COUNTER, DOOR, FLYER, app, improvNode, json, room, seededGame, unreachableEnding, type Hotspot, type Room } from "./game-acceptance";
 
 describe("game-export", () => {
     describe("Requirement: The bundle", () => {
@@ -63,6 +63,29 @@ describe("game-export", () => {
             expect(sheet.sheet).toEqual(expect.stringContaining(improv.knows));
             // The model files stay in the engine's repository: the registry names them, the bundle holds none.
             expect(files.filter((f) => f.path.startsWith("frontend/public/") || f.encoding === "base64")).toEqual([]);
+        });
+    });
+
+    describe("Requirement: Rooms as authored", () => {
+        it.fails("Exporting rooms with a character and an exit", async () => {
+            const { game, projectId } = await seededGame();
+            const bar: Hotspot = {
+                id: "bar", name: "bar", verb: "Look at", target: { entity: "bartender", at: { x: 500, y: 600 } }, walkTo: { x: 640, y: 600 },
+                interactions: [{ verb: "talk", effects: [{ say: "Hello.", by: "bartender" }] }],
+            };
+            const out: Hotspot = {
+                id: "out", name: "out", verb: "Look at", target: { node: "out" }, walkTo: { x: 640, y: 600 },
+                interactions: [{ verb: "go", effects: [{ goTo: "street", at: { x: 1000, y: 600 } }] }],
+            };
+            await game.save(projectId, "room", room("street", [FLYER, DOOR, bar]));
+            await game.save(projectId, "room", room("shop", [COUNTER, out]));
+
+            const { files } = await game.exportGame(projectId);
+
+            const street = json<Omit<Room, "id">>(files, `${CONTENT}/rooms/street.json`);
+            expect(street.hotspots.find((h) => h.id === "bar")).toEqual(bar);
+            const shop = json<Omit<Room, "id">>(files, `${CONTENT}/rooms/shop.json`);
+            expect(shop.hotspots.find((h) => h.id === "out")?.interactions).toEqual(out.interactions);
         });
     });
 
