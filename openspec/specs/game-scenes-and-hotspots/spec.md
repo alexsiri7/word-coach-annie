@@ -59,7 +59,7 @@ The registry SHALL list every model by id and kind (scene, character or object),
 - THEN Annie refuses it
 
 ### Requirement: Map and snapshots
-Annie's top-down location map SHALL stay available for the rooms of a game as the author's overview of the layout. Game snapshots SHALL stay the review loop: the things in a snapshot are the room's hotspots, and a requested change to a thing's name or description SHALL apply to that hotspot.
+Annie's top-down location map SHALL stay available for the rooms of a game as the author's overview of the layout. Game snapshots SHALL stay the review loop: the things in a snapshot are the room's hotspots, and a requested change to a thing's name SHALL apply to that hotspot. Hotspots have no description of their own (the engine's hotspot has none), so a requested description change applies to the room's location, not to a hotspot.
 
 #### Scenario: A requested rename
 - WHEN a snapshot annotation asks for a hotspot to be renamed
