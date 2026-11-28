@@ -21,7 +21,7 @@ export function registerProjectTools(ctx: RegisterContext): void {
         return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     });
 
-    registerTool(ctx, updateProjectSpec, async ({ projectId, contentHash, title, author, synopsis, genre }) =>
+    registerTool(ctx, updateProjectSpec, async ({ projectId, contentHash, title, author, synopsis, genre, projectType }) =>
         mcpRun("update_project", "Error updating project", () =>
-            updateProject(userId, projectId, { title, author, synopsis, genre }, contentHash)));
+            updateProject(userId, projectId, { title, author, synopsis, genre, projectType }, contentHash)));
 }
