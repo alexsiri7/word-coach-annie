@@ -74,3 +74,18 @@ Everything above SHALL be readable and writable through Annie's MCP tools, with 
 #### Scenario: An agent adds a flag
 - WHEN an agent creates a flag through the MCP tools
 - THEN it appears in the app's game objects, and an invalid one is refused with the same message the app gives
+
+### Requirement: Editing in the app
+Annie SHALL give a GAME project a game objects page where the author edits the game's settings, items, flags, stats, acts, worlds, characters, props and models with forms, never written JSON, with the rules inside them (an item's uses, a world's unlock conditions, an act's next acts, a character's goal reactions) edited as structured rows. An edit SHALL be saved shortly after it is made, and a refused save SHALL show Annie's reason until a later save succeeds. Deleting an object that others use SHALL list where it is used and delete it only once the author confirms.
+
+#### Scenario: Editing an item
+- WHEN the author changes an item's line for when it does not fit
+- THEN the item is saved with the new line
+
+#### Scenario: Deleting an object in use
+- WHEN the author deletes an item a room's hotspot uses
+- THEN the page lists that hotspot and keeps the item until the author deletes it anyway
+
+#### Scenario: A final act
+- WHEN an act has no next act
+- THEN the page shows it as an ending

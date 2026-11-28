@@ -1,0 +1,687 @@
+"use client";
+
+/**
+ * The game objects page: every simple kind of a GAME project's objects (the game's settings, items,
+ * flags, stats, acts, worlds, characters, props and models) as forms, never JSON. Edits save shortly
+ * after they are made; a refusal stays on show with the server's reason until a later save succeeds.
+ * Ids are fixed once an object exists: rules name objects by id, and the API has no rename.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Plus, Trash2, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/response-error";
+import { idProblem, type Act, type Character, type Flag, type GameSettings, type Item, type Model, type Prop, type Stat, type World } from "@/schemas/game-objects";
+import { ConditionList, EffectList, ReactionList, RefSelect, refsFrom, type GameRefs } from "./rule-editor";
+
+const AUTOSAVE_MS = 800;
+
+export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "object", "model"] as const;
+export type EditableKind = (typeof KINDS)[number];
+
+export const KIND_LABELS: Record<EditableKind, string> = {
+    game: "Game", item: "Items", flag: "Flags", stat: "Stats", act: "Acts", world: "Worlds",
+    character: "Characters", object: "Props", model: "Models",
+};
+
+const KIND_HINTS: Record<EditableKind, string> = {
+    game: "The game's name, where it starts and who the player is.",
+    item: "What the player can carry, and what using it does.",
+    flag: "Facts about the world that rules set and check.",
+    stat: "Numbers that grow as the player plays, such as followers.",
+    act: "The acts, their goals, and which act comes next.",
+    world: "The worlds rooms belong to, and when a locked one opens.",
+    character: "Who the player meets, and what happens when their goal is reached.",
+    object: "Things placed in rooms that are not characters.",
+    model: "The 3D model files the engine draws, by their path.",
+};
+
+type AnyObject = { id: string } & Record<string, unknown>;
+type Objects = Record<EditableKind | "room", AnyObject[]>;
+
+const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], object: [], model: [], room: [] };
+
+/** Fields a read adds that a write ignores; kept out of the editor's copy so saves send only the object. */
+const DERIVED: Partial<Record<EditableKind, string[]>> = { act: ["final"], model: ["placeholder"] };
+
+function withoutDerived(kind: EditableKind, object: AnyObject): AnyObject {
+    const drop = DERIVED[kind];
+    if (!drop) return object;
+    return Object.fromEntries(Object.entries(object).filter(([key]) => !drop.includes(key))) as AnyObject;
+}
+
+/** A new object of a kind, valid as far as the editor can tell, named after its id. */
+export function newObject(kind: EditableKind, id: string, objects: Objects): AnyObject {
+    const firstModel = (k: Model["kind"]) => objects.model.find((m) => m.kind === k)?.id ?? "";
+    const firstRoom = objects.room[0]?.id ?? "start";
+    switch (kind) {
+        case "game":
+            return { id: "game", name: "Untitled game", start: { room: firstRoom, items: [] }, protagonist: { name: "The hero", model: firstModel("character") } };
+        case "item": return { id, name: id, noUse: "That won't help." };
+        case "flag": return { id };
+        case "stat": return { id, name: id, start: 0 };
+        case "act": return { id, name: id, goals: [] };
+        case "world": return { id, name: id, start: firstRoom };
+        case "character": return { id, name: id, model: firstModel("character") };
+        case "object": return { id, name: id, model: firstModel("object") };
+        case "model": return { id, kind: "object", file: `models/objects/${id}.glb`, artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "placeholder" };
+    }
+}
+
+function objectLabel(kind: EditableKind, object: AnyObject): string {
+    if (kind === "game") return String(object.name ?? "Game");
+    if (kind === "flag" || kind === "model") return object.id;
+    return typeof object.name === "string" && object.name !== object.id ? `${object.name}` : object.id;
+}
+
+// ─── Fields ──────────────────────────────────────────────────────────────────
+
+function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+    return (
+        <label className="block">
+            <span className="block text-xs font-medium text-text-muted mb-1">{label}</span>
+            {children}
+            {hint && <span className="block mt-1 text-[11px] text-text-muted">{hint}</span>}
+        </label>
+    );
+}
+
+function Group({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <fieldset className="space-y-2 rounded-lg border border-border p-3">
+            <legend className="px-1 text-xs font-medium text-text-secondary">{label}</legend>
+            {children}
+        </fieldset>
+    );
+}
+
+function TextField({ label, value, onChange, hint }: { label: string; value: string; onChange: (v: string) => void; hint?: string }) {
+    return (
+        <Field label={label} hint={hint}>
+            <Input className="h-8" value={value} onChange={(e) => onChange(e.target.value)} />
+        </Field>
+    );
+}
+
+function NumberField({ label, value, onChange }: { label: string; value: number | undefined; onChange: (v: number | undefined) => void }) {
+    return (
+        <Field label={label}>
+            <Input
+                className="h-8 w-32"
+                type="number"
+                value={value ?? ""}
+                onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
+            />
+        </Field>
+    );
+}
+
+function SelectField<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void }) {
+    return (
+        <Field label={label}>
+            <select
+                value={value}
+                onChange={(e) => onChange(e.target.value as T)}
+                className="h-8 rounded-md border border-border bg-surface-raised px-2 text-sm text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+            >
+                {options.map((o) => <option key={o} value={o}>{o}</option>)}
+            </select>
+        </Field>
+    );
+}
+
+function RefField({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
+    return (
+        <Field label={label}>
+            <RefSelect label={label} value={value} options={options} onChange={(v) => onChange(v ?? "")} />
+        </Field>
+    );
+}
+
+function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
+    return (
+        <button type="button" onClick={onClick} className="inline-flex items-center gap-1 text-xs text-accent hover:underline">
+            <Plus className="h-3 w-3" /> {label}
+        </button>
+    );
+}
+
+function RemoveRow({ label, onClick }: { label: string; onClick: () => void }) {
+    return (
+        <button type="button" aria-label={label} onClick={onClick} className="p-1 text-text-muted hover:text-danger">
+            <X className="h-3.5 w-3.5" />
+        </button>
+    );
+}
+
+const replaceAt = <T,>(list: T[], i: number, v: T) => list.map((x, j) => (j === i ? v : x));
+const removeAt = <T,>(list: T[], i: number) => list.filter((_, j) => j !== i);
+
+/** `object` without `key` when `value` is empty, else with it. */
+function optional<O extends object, K extends string, V>(object: O, key: K, value: V | undefined, empty: (v: V) => boolean = () => false): O {
+    const { [key]: _old, ...rest } = object as Record<string, unknown>;
+    return (value === undefined || empty(value) ? rest : { ...rest, [key]: value }) as O;
+}
+
+// ─── Forms by kind ───────────────────────────────────────────────────────────
+
+interface FormProps<T> {
+    value: T;
+    refs: GameRefs;
+    models: Model[];
+    onChange: (value: T) => void;
+}
+
+const modelIds = (models: Model[], kind: Model["kind"]) => models.filter((m) => m.kind === kind).map((m) => m.id);
+
+function GameForm({ value, refs, models, onChange }: FormProps<GameSettings>) {
+    return (
+        <>
+            <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
+            <Group label="Start">
+                <RefField label="Start room" value={value.start.room} options={refs.rooms} onChange={(room) => onChange({ ...value, start: { ...value.start, room } })} />
+                <Field label="Start items">
+                    <div className="space-y-1">
+                        {value.start.items.length === 0 && <p className="text-xs italic text-text-muted">The player starts empty-handed</p>}
+                        {value.start.items.map((item, i) => (
+                            <div key={i} className="flex items-center gap-1">
+                                <RefSelect label={`Start item ${i + 1}`} value={item} options={refs.items} onChange={(v) => onChange({ ...value, start: { ...value.start, items: replaceAt(value.start.items, i, v ?? "") } })} />
+                                <RemoveRow label={`Remove start item ${i + 1}`} onClick={() => onChange({ ...value, start: { ...value.start, items: removeAt(value.start.items, i) } })} />
+                            </div>
+                        ))}
+                        <AddRow label="Add start item" onClick={() => onChange({ ...value, start: { ...value.start, items: [...value.start.items, refs.items[0] ?? ""] } })} />
+                    </div>
+                </Field>
+            </Group>
+            <Group label="Protagonist">
+                <TextField label="Protagonist name" value={value.protagonist.name} onChange={(name) => onChange({ ...value, protagonist: { ...value.protagonist, name } })} />
+                <RefField label="Protagonist model" value={value.protagonist.model} options={modelIds(models, "character")} onChange={(model) => onChange({ ...value, protagonist: { ...value.protagonist, model } })} />
+            </Group>
+        </>
+    );
+}
+
+function ItemForm({ value, refs, onChange }: FormProps<Item>) {
+    const uses = value.uses ?? [];
+    return (
+        <>
+            <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
+            <TextField label="Said when it doesn't fit" value={value.noUse} onChange={(noUse) => onChange({ ...value, noUse })} hint="The line when the player uses it on something it has no use for." />
+            <Group label="Used with another item">
+                {uses.length === 0 && <p className="text-xs italic text-text-muted">No combinations</p>}
+                {uses.map((use, i) => {
+                    const set = (u: typeof use) => onChange(optional(value, "uses", replaceAt(uses, i, u)));
+                    return (
+                        <section key={i} aria-label={`Use ${i + 1}`} className="space-y-2 rounded-md border border-border p-2">
+                            <div className="flex items-center gap-2 text-xs">
+                                <span className="text-text-muted">With</span>
+                                <RefSelect label={`Use ${i + 1}: item`} value={use.item} options={refs.items} onChange={(item) => set({ ...use, item: item ?? "" })} />
+                                <span className="ml-auto"><RemoveRow label={`Remove use ${i + 1}`} onClick={() => onChange(optional(value, "uses", removeAt(uses, i), (l) => l.length === 0))} /></span>
+                            </div>
+                            <div className="text-[11px] uppercase tracking-wide text-text-muted">When</div>
+                            <ConditionList value={use.when ?? []} refs={refs} onChange={(when) => set(optional(use, "when", when, (l) => l.length === 0))} />
+                            <div className="text-[11px] uppercase tracking-wide text-text-muted">Then</div>
+                            <EffectList value={use.effects} refs={refs} onChange={(effects) => set({ ...use, effects })} />
+                        </section>
+                    );
+                })}
+                <AddRow label="Add combination" onClick={() => onChange({ ...value, uses: [...uses, { item: refs.items.find((id) => id !== value.id) ?? "", effects: [] }] })} />
+            </Group>
+            <Group label="Used on its own">
+                <ReactionList value={value.onUse ?? []} refs={refs} label="Use" onChange={(onUse) => onChange(optional(value, "onUse", onUse, (l) => l.length === 0))} />
+            </Group>
+        </>
+    );
+}
+
+function FlagForm({ value, onChange }: FormProps<Flag>) {
+    return (
+        <Field label="Description" hint="What it means when this flag is set. Only authors see it.">
+            <Textarea rows={3} value={value.description ?? ""} onChange={(e) => onChange(optional(value, "description", e.target.value, (s) => s === ""))} />
+        </Field>
+    );
+}
+
+function StatForm({ value, onChange }: FormProps<Stat>) {
+    return (
+        <>
+            <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
+            <NumberField label="Starts at" value={value.start} onChange={(start) => onChange({ ...value, start: start ?? 0 })} />
+        </>
+    );
+}
+
+function ActForm({ value, refs, onChange }: FormProps<Act>) {
+    const next = value.next ?? [];
+    return (
+        <>
+            <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
+            <Group label="Goals">
+                {value.goals.length === 0 && <p className="text-xs italic text-text-muted">No goals</p>}
+                {value.goals.map((goal, i) => (
+                    <div key={i} className="flex items-end gap-2">
+                        <div className="w-36"><TextField label={`Goal ${i + 1} id`} value={goal.id} onChange={(id) => onChange({ ...value, goals: replaceAt(value.goals, i, { ...goal, id }) })} /></div>
+                        <div className="flex-1"><TextField label={`Goal ${i + 1} name`} value={goal.name} onChange={(name) => onChange({ ...value, goals: replaceAt(value.goals, i, { ...goal, name }) })} /></div>
+                        <RemoveRow label={`Remove goal ${i + 1}`} onClick={() => onChange({ ...value, goals: removeAt(value.goals, i) })} />
+                    </div>
+                ))}
+                <AddRow label="Add goal" onClick={() => onChange({ ...value, goals: [...value.goals, { id: `goal-${value.goals.length + 1}`, name: "A new goal" }] })} />
+            </Group>
+            <Group label="Next act">
+                {next.length === 0 ? (
+                    <p className="text-xs text-text-muted"><span className="tag-pill text-accent mr-1">Final</span>This act is an ending.</p>
+                ) : (
+                    <p className="text-[11px] text-text-muted">The first entry whose conditions hold is next; the last one must have none.</p>
+                )}
+                {next.map((entry, i) => (
+                    <section key={i} aria-label={`Next ${i + 1}`} className="space-y-2 rounded-md border border-border p-2">
+                        <div className="flex items-center gap-2 text-xs">
+                            <span className="text-text-muted">Go to</span>
+                            <RefSelect label={`Next ${i + 1}: act`} value={entry.act} options={refs.acts.filter((a) => a !== value.id)} onChange={(act) => onChange({ ...value, next: replaceAt(next, i, { ...entry, act: act ?? "" }) })} />
+                            <span className="ml-auto"><RemoveRow label={`Remove next ${i + 1}`} onClick={() => onChange(optional(value, "next", removeAt(next, i), (l) => l.length === 0))} /></span>
+                        </div>
+                        <ConditionList value={entry.when ?? []} refs={refs} emptyText="Otherwise" onChange={(when) => onChange({ ...value, next: replaceAt(next, i, optional(entry, "when", when, (l) => l.length === 0)) })} />
+                    </section>
+                ))}
+                <AddRow label="Add next act" onClick={() => onChange({ ...value, next: [...next, { act: refs.acts.find((a) => a !== value.id) ?? "" }] })} />
+            </Group>
+        </>
+    );
+}
+
+function WorldForm({ value, refs, onChange }: FormProps<World>) {
+    const locked = value.locked !== undefined;
+    return (
+        <>
+            <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
+            <RefField label="Start room" value={value.start} options={refs.rooms} onChange={(start) => onChange({ ...value, start })} />
+            <label className="flex items-center gap-2 text-sm">
+                <input
+                    type="checkbox"
+                    checked={locked}
+                    onChange={(e) => {
+                        const { locked: _l, unlockWhen: _u, ...rest } = value;
+                        onChange(e.target.checked ? { ...rest, locked: "This world is locked." } : rest);
+                    }}
+                />
+                Locked at the start
+            </label>
+            {locked && (
+                <Group label="Locked">
+                    <TextField label="Said while locked" value={value.locked ?? ""} onChange={(text) => onChange({ ...value, locked: text })} />
+                    <Field label="Opens when">
+                        <ConditionList value={value.unlockWhen ?? []} refs={refs} emptyText="Never opens by itself" onChange={(when) => onChange(optional(value, "unlockWhen", when, (l) => l.length === 0))} />
+                    </Field>
+                </Group>
+            )}
+        </>
+    );
+}
+
+function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) {
+    return (
+        <>
+            <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
+            <RefField label="Model" value={value.model} options={modelIds(models, "character")} onChange={(model) => onChange({ ...value, model })} />
+            <Group label="When their conversation's goal is reached">
+                <ReactionList value={value.onGoal ?? []} refs={refs} label="Reaction" onChange={(onGoal) => onChange(optional(value, "onGoal", onGoal, (l) => l.length === 0))} />
+            </Group>
+        </>
+    );
+}
+
+function PropForm({ value, models, onChange }: FormProps<Prop>) {
+    return (
+        <>
+            <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
+            <RefField label="Model" value={value.model} options={modelIds(models, "object")} onChange={(model) => onChange({ ...value, model })} />
+        </>
+    );
+}
+
+function ModelForm({ value, onChange }: FormProps<Model>) {
+    const images = value.artSpec.referenceImages;
+    return (
+        <>
+            <div className="flex flex-wrap gap-3">
+                <SelectField label="Kind" value={value.kind} options={["scene", "character", "object"] as const} onChange={(kind) => onChange({ ...value, kind })} />
+                <SelectField label="Status" value={value.status} options={["placeholder", "in progress", "final"] as const} onChange={(status) => onChange({ ...value, status })} />
+                <NumberField label="Height (m)" value={value.height} onChange={(height) => onChange(optional(value, "height", height))} />
+            </div>
+            <TextField label="File" value={value.file} onChange={(file) => onChange({ ...value, file })} hint="Its path under the engine's frontend/public/. Annie never holds the file." />
+            <Group label="Art spec">
+                <Field label="Prompt"><Textarea rows={3} value={value.artSpec.prompt} onChange={(e) => onChange({ ...value, artSpec: { ...value.artSpec, prompt: e.target.value } })} /></Field>
+                <Field label="Notes"><Textarea rows={2} value={value.artSpec.notes} onChange={(e) => onChange({ ...value, artSpec: { ...value.artSpec, notes: e.target.value } })} /></Field>
+                <Field label="Reference images" hint="One per line.">
+                    <Textarea
+                        rows={2}
+                        value={images.join("\n")}
+                        onChange={(e) => onChange({ ...value, artSpec: { ...value.artSpec, referenceImages: e.target.value.split("\n").filter((l, i, all) => l !== "" || i === all.length - 1) } })}
+                    />
+                </Field>
+            </Group>
+        </>
+    );
+}
+
+function KindForm({ kind, ...props }: { kind: EditableKind } & FormProps<AnyObject>) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each form narrows the object to its kind
+    const p = props as unknown as FormProps<any>;
+    switch (kind) {
+        case "game": return <GameForm {...p} />;
+        case "item": return <ItemForm {...p} />;
+        case "flag": return <FlagForm {...p} />;
+        case "stat": return <StatForm {...p} />;
+        case "act": return <ActForm {...p} />;
+        case "world": return <WorldForm {...p} />;
+        case "character": return <CharacterForm {...p} />;
+        case "object": return <PropForm {...p} />;
+        case "model": return <ModelForm {...p} />;
+    }
+}
+
+// ─── The editor ──────────────────────────────────────────────────────────────
+
+type SaveState = { state: "saved" } | { state: "unsaved" } | { state: "saving" } | { state: "failed"; reason: string };
+
+interface UsedBy { kind: string; id: string; field: string }
+
+const keyOf = (kind: EditableKind, id: string) => `${kind}/${id}`;
+const objectUrl = (projectId: string, kind: string, id: string) => `/api/projects/${projectId}/game/objects/${kind}/${encodeURIComponent(id)}`;
+
+export function GameObjectsEditor({ projectId, initialKind = "item" }: { projectId: string; initialKind?: EditableKind }) {
+    const [objects, setObjects] = useState<Objects | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [kind, setKind] = useState<EditableKind>(initialKind);
+    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [save, setSave] = useState<SaveState>({ state: "saved" });
+    const [newId, setNewId] = useState("");
+    const [createError, setCreateError] = useState<string | null>(null);
+    const [blocked, setBlocked] = useState<{ kind: EditableKind; id: string; usedBy: UsedBy[] } | null>(null);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
+    // Objects edited since their last save, by kind/id; a timer flushes them.
+    const pending = useRef(new Map<string, { kind: EditableKind; object: AnyObject }>());
+    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+        let live = true;
+        Promise.all(
+            [...KINDS, "room" as const].map(async (k) => {
+                const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${k}`);
+                if (!res.ok) throw new Error(await errorMessage(res, "Could not load the game's objects"));
+                const list = ((await res.json()) as { objects: AnyObject[] }).objects;
+                return [k, k === "room" ? list : list.map((o) => withoutDerived(k, o))] as const;
+            }),
+        ).then(
+            (lists) => {
+                if (live) setObjects({ ...EMPTY_OBJECTS, ...Object.fromEntries(lists) });
+            },
+            (error: Error) => {
+                if (live) setLoadError(error.message);
+            },
+        );
+        return () => {
+            live = false;
+        };
+    }, [projectId]);
+
+    const flush = useCallback(async () => {
+        timer.current = null;
+        const batch = [...pending.current.values()];
+        pending.current.clear();
+        if (batch.length === 0) return;
+        setSave({ state: "saving" });
+        for (const { kind: k, object } of batch) {
+            const res = await fetch(objectUrl(projectId, k, object.id), {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(object),
+                keepalive: JSON.stringify(object).length < 60_000,
+            }).catch(() => null);
+            if (!res?.ok) {
+                const reason = res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server";
+                // Kept, so the next edit or flush sends it again.
+                if (!pending.current.has(keyOf(k, object.id))) pending.current.set(keyOf(k, object.id), { kind: k, object });
+                setSave({ state: "failed", reason: `${KIND_LABELS[k].replace(/s$/, "")} "${object.id}" was not saved: ${reason}` });
+                return;
+            }
+        }
+        setSave(pending.current.size ? { state: "unsaved" } : { state: "saved" });
+    }, [projectId]);
+
+    useEffect(() => () => {
+        if (timer.current) clearTimeout(timer.current);
+        void flush();
+    }, [flush]);
+
+    const edit = (k: EditableKind, object: AnyObject) => {
+        setObjects((all) => (all ? { ...all, [k]: all[k].map((o) => (o.id === object.id ? object : o)) } : all));
+        pending.current.set(keyOf(k, object.id), { kind: k, object });
+        setSave((s) => (s.state === "failed" ? s : { state: "unsaved" }));
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => void flush(), AUTOSAVE_MS);
+    };
+
+    const refs = useMemo(() => (objects ? refsFrom(objects as never) : refsFrom({})), [objects]);
+    const models = (objects?.model ?? []) as unknown as Model[];
+    const list = objects?.[kind] ?? [];
+    const selected = kind === "game" ? list[0] : list.find((o) => o.id === selectedId) ?? null;
+
+    const chooseKind = (k: EditableKind) => {
+        setKind(k);
+        setSelectedId(null);
+        setNewId("");
+        setCreateError(null);
+        setBlocked(null);
+        setDeleteError(null);
+    };
+
+    const create = async (id: string) => {
+        if (!objects) return;
+        const problem = kind === "game" ? null : idProblem(id) ?? (list.some((o) => o.id === id) ? `There is already a ${kind} "${id}"` : null);
+        if (problem) return setCreateError(problem);
+        const object = newObject(kind, id, objects);
+        const res = await fetch(objectUrl(projectId, kind, object.id), {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(object),
+        }).catch(() => null);
+        if (!res?.ok) return setCreateError(res ? await errorMessage(res, "Could not create it") : "Could not reach the server");
+        setObjects((all) => (all ? { ...all, [kind]: [...all[kind], object] } : all));
+        setSelectedId(object.id);
+        setNewId("");
+        setCreateError(null);
+    };
+
+    const remove = async (k: EditableKind, id: string, confirm: boolean) => {
+        setDeleteError(null);
+        const res = await fetch(`${objectUrl(projectId, k, id)}${confirm ? "?confirm=true" : ""}`, { method: "DELETE" }).catch(() => null);
+        if (!res?.ok) return setDeleteError(res ? await errorMessage(res, "Could not delete it") : "Could not reach the server");
+        const body = (await res.json()) as { deleted: boolean; usedBy: UsedBy[] };
+        if (!body.deleted) return setBlocked({ kind: k, id, usedBy: body.usedBy });
+        pending.current.delete(keyOf(k, id));
+        setBlocked(null);
+        setObjects((all) => (all ? { ...all, [k]: all[k].filter((o) => o.id !== id) } : all));
+        setSelectedId(null);
+    };
+
+    if (loadError) return <p className="p-4 text-sm text-danger">{loadError}</p>;
+    if (!objects) {
+        return (
+            <div className="flex justify-center p-6 text-text-muted">
+                <div className="h-6 w-6 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex flex-col md:flex-row h-full min-h-0" data-testid="game-objects-editor">
+            <nav aria-label="Game object kinds" className="md:w-60 flex-shrink-0 border-b md:border-b-0 md:border-r border-border bg-surface-raised md:overflow-y-auto">
+                <div className="md:hidden p-3">
+                    <label className="block text-xs font-medium text-text-muted mb-1" htmlFor="game-kind">Kind</label>
+                    <select
+                        id="game-kind"
+                        value={kind}
+                        onChange={(e) => chooseKind(e.target.value as EditableKind)}
+                        className="h-9 w-full rounded-md border border-border bg-surface px-2 text-sm"
+                    >
+                        {KINDS.map((k) => <option key={k} value={k}>{`${KIND_LABELS[k]} (${k === "game" ? (objects.game.length ? "set" : "not set") : objects[k].length})`}</option>)}
+                    </select>
+                </div>
+                <ul className="hidden md:block p-2 space-y-0.5">
+                    {KINDS.map((k) => (
+                        <li key={k}>
+                            <button
+                                type="button"
+                                onClick={() => chooseKind(k)}
+                                aria-current={k === kind ? "page" : undefined}
+                                className={cn(
+                                    "flex w-full items-center justify-between rounded-md px-3 py-1.5 text-sm",
+                                    k === kind ? "bg-accent/10 text-accent font-medium" : "text-text-secondary hover:bg-surface-sunken",
+                                )}
+                            >
+                                {KIND_LABELS[k]}
+                                <span className="text-xs tabular-nums text-text-muted">{k === "game" ? (objects.game.length ? "" : "not set") : objects[k].length}</span>
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            </nav>
+
+            <div className="flex-1 min-h-0 overflow-y-auto">
+                <div className="max-w-4xl p-4 space-y-4">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <div>
+                            <h2 className="text-base font-medium">{KIND_LABELS[kind]}</h2>
+                            <p className="text-xs text-text-muted">{KIND_HINTS[kind]}</p>
+                        </div>
+                        <SaveIndicator save={save} />
+                    </div>
+                    {save.state === "failed" && <p role="alert" className="rounded-md border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger">{save.reason}</p>}
+
+                    {kind !== "game" && (
+                        <div className="grid gap-4 lg:grid-cols-[14rem_1fr]">
+                            <div className="space-y-2">
+                                {list.length === 0 && <p className="text-sm text-text-muted">None yet.</p>}
+                                <ul aria-label={KIND_LABELS[kind]} className="flex gap-1 overflow-x-auto lg:block lg:space-y-0.5 lg:overflow-visible pb-1">
+                                    {list.map((o) => (
+                                        <li key={o.id} className="flex-shrink-0">
+                                            <button
+                                                type="button"
+                                                onClick={() => { setSelectedId(o.id); setBlocked(null); setDeleteError(null); }}
+                                                aria-current={o.id === selectedId ? "true" : undefined}
+                                                className={cn(
+                                                    "w-full rounded-md border px-3 py-1.5 text-left text-sm whitespace-nowrap lg:whitespace-normal",
+                                                    o.id === selectedId ? "border-accent bg-accent/10 text-accent" : "border-transparent hover:bg-surface-sunken",
+                                                )}
+                                            >
+                                                <span className="block font-medium">{objectLabel(kind, o)}</span>
+                                                {objectLabel(kind, o) !== o.id && <span className="block text-[11px] text-text-muted">{o.id}</span>}
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                                <form
+                                    className="flex items-start gap-1"
+                                    onSubmit={(e) => { e.preventDefault(); void create(newId.trim()); }}
+                                >
+                                    <div className="flex-1">
+                                        <Input
+                                            aria-label={`New ${kind} id`}
+                                            placeholder={`New ${KIND_LABELS[kind].toLowerCase().replace(/s$/, "")} id`}
+                                            className="h-8"
+                                            value={newId}
+                                            onChange={(e) => { setNewId(e.target.value); setCreateError(null); }}
+                                        />
+                                        {createError && <p className="mt-1 text-xs text-danger">{createError}</p>}
+                                    </div>
+                                    <Button type="submit" size="sm" className="h-8" disabled={newId.trim() === ""} aria-label={`Add ${kind}`}>
+                                        <Plus className="h-4 w-4" />
+                                    </Button>
+                                </form>
+                            </div>
+                            <div>
+                                {selected ? (
+                                    <ObjectPanel
+                                        kind={kind}
+                                        object={selected}
+                                        refs={refs}
+                                        models={models}
+                                        onChange={(o) => edit(kind, o)}
+                                        onDelete={() => void remove(kind, selected.id, false)}
+                                        blocked={blocked?.kind === kind && blocked.id === selected.id ? blocked.usedBy : null}
+                                        onDeleteAnyway={() => void remove(kind, selected.id, true)}
+                                        deleteError={deleteError}
+                                    />
+                                ) : (
+                                    list.length > 0 && <p className="text-sm text-text-muted">Pick one to edit it.</p>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {kind === "game" && (
+                        selected ? (
+                            <div className="space-y-3 max-w-2xl">
+                                <KindForm kind="game" value={selected} refs={refs} models={models} onChange={(o) => edit("game", o)} />
+                            </div>
+                        ) : (
+                            <div className="space-y-2">
+                                <p className="text-sm text-text-muted">This game has no settings yet.</p>
+                                <Button size="sm" onClick={() => void create("game")}>Set up the game</Button>
+                                {createError && <p className="text-xs text-danger">{createError}</p>}
+                            </div>
+                        )
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function SaveIndicator({ save }: { save: SaveState }) {
+    const label = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…", failed: "Not saved" }[save.state];
+    return (
+        <span role="status" className={cn("text-xs", save.state === "failed" ? "text-danger" : "text-text-muted")}>
+            {label}
+        </span>
+    );
+}
+
+function ObjectPanel({ kind, object, refs, models, onChange, onDelete, blocked, onDeleteAnyway, deleteError }: {
+    kind: EditableKind;
+    object: AnyObject;
+    refs: GameRefs;
+    models: Model[];
+    onChange: (o: AnyObject) => void;
+    onDelete: () => void;
+    blocked: UsedBy[] | null;
+    onDeleteAnyway: () => void;
+    deleteError: string | null;
+}) {
+    return (
+        <section aria-label={`${kind} ${object.id}`} className="space-y-3" data-testid="game-object-panel">
+            <div className="flex items-center gap-2">
+                <span className="tag-pill text-accent">{KIND_LABELS[kind].replace(/s$/, "")}</span>
+                <code className="text-sm">{object.id}</code>
+                <Button variant="ghost" size="sm" className="ml-auto h-7 text-danger hover:text-danger-hover hover:bg-danger/10" onClick={onDelete}>
+                    <Trash2 className="h-4 w-4 mr-1" /> Delete
+                </Button>
+            </div>
+            {deleteError && <p role="alert" className="text-xs text-danger">{deleteError}</p>}
+            {blocked && (
+                <div role="alert" className="space-y-2 rounded-md border border-danger/40 bg-danger/5 p-3 text-sm">
+                    <p className="text-danger">{`"${object.id}" is still used here:`}</p>
+                    <ul className="list-disc pl-5 text-xs text-text-secondary">
+                        {blocked.map((u, i) => <li key={i}>{`${u.kind} "${u.id}": ${u.field}`}</li>)}
+                    </ul>
+                    <Button size="sm" variant="outline" className="h-7 text-danger" onClick={onDeleteAnyway}>Delete anyway</Button>
+                </div>
+            )}
+            <KindForm kind={kind} value={object} refs={refs} models={models} onChange={onChange} />
+        </section>
+    );
+}

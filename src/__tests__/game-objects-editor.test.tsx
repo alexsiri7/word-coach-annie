@@ -1,0 +1,136 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { GameObjectsEditor, newObject } from "@/components/game-editor/game-objects-editor";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const json = (body: unknown, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body });
+
+const OBJECTS: Record<string, unknown[]> = {
+    item: [
+        { id: "map", name: "Map", noUse: "The map won't help with that." },
+        { id: "guitar", name: "Guitar", noUse: "It plays now." },
+    ],
+    act: [{ id: "1", name: "Act 1", goals: [{ id: "own-song", name: "A song of my own" }], final: true }],
+    room: [{ id: "pub" }],
+    model: [{ id: "character/crow", kind: "character", file: "models/characters/crow.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final", placeholder: false }],
+};
+
+describe("GameObjectsEditor", () => {
+    let root: Root;
+    let container: HTMLDivElement;
+    let puts: { url: string; body: Record<string, unknown> }[];
+    let deletes: string[];
+    let refuse: string | null;
+    let usedBy: unknown[];
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        puts = [];
+        deletes = [];
+        refuse = null;
+        usedBy = [];
+        vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+            if (init?.method === "PUT") {
+                const body = JSON.parse(init.body as string);
+                puts.push({ url, body });
+                return refuse ? json({ error: refuse }, 400) : json({ object: body });
+            }
+            if (init?.method === "DELETE") {
+                deletes.push(url);
+                const confirmed = url.endsWith("?confirm=true");
+                return json({ deleted: confirmed || usedBy.length === 0, usedBy });
+            }
+            const kind = new URL(url, "http://x").searchParams.get("kind") ?? "";
+            return json({ objects: OBJECTS[kind] ?? [] });
+        }));
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+
+    afterEach(() => {
+        act(() => root.unmount());
+        document.body.innerHTML = "";
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+
+    async function mount() {
+        await act(async () => root.render(<GameObjectsEditor projectId="p1" />));
+        await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+    }
+
+    const button = (text: string) => [...container.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith(text))!;
+
+    function typeInto(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
+        const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(input, value);
+        act(() => { input.dispatchEvent(new Event("input", { bubbles: true })); });
+    }
+
+    function labelled(text: string): HTMLInputElement {
+        const label = [...container.querySelectorAll("label")].find((l) => l.querySelector("span")?.textContent === text);
+        if (!label) throw new Error(`no field ${text}`);
+        return label.querySelector("input, textarea") as HTMLInputElement;
+    }
+
+    it("lists a kind's objects and saves an edit shortly after it", async () => {
+        await mount();
+        expect(container.textContent).toContain("Map");
+        act(() => button("Map").click());
+        typeInto(labelled("Said when it doesn't fit"), "Not here.");
+        expect(puts).toHaveLength(0);
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(puts).toEqual([{ url: "/api/projects/p1/game/objects/item/map", body: { id: "map", name: "Map", noUse: "Not here." } }]);
+        expect(container.textContent).toContain("Saved");
+    });
+
+    it("shows the server's refusal", async () => {
+        await mount();
+        refuse = "A name is required";
+        act(() => button("Map").click());
+        typeInto(labelled("Name"), "");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(container.querySelector('[role="alert"]')?.textContent).toContain('"map" was not saved: A name is required');
+    });
+
+    it("never sends the fields a read derives", async () => {
+        await mount();
+        act(() => button("Acts").click());
+        act(() => button("Act 1").click());
+        expect(container.textContent).toContain("This act is an ending.");
+        typeInto(labelled("Name"), "The first show");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(puts[0].body).not.toHaveProperty("final");
+    });
+
+    it("lists where an object is used before deleting it", async () => {
+        usedBy = [{ kind: "room", id: "pub", field: "hotspots[0].interactions[0].item" }];
+        await mount();
+        act(() => button("Guitar").click());
+        await act(async () => { button("Delete").click(); });
+        expect(container.textContent).toContain('room "pub": hotspots[0].interactions[0].item');
+        expect(container.textContent).toContain("Guitar");
+        await act(async () => { button("Delete anyway").click(); });
+        expect(deletes).toEqual(["/api/projects/p1/game/objects/item/guitar", "/api/projects/p1/game/objects/item/guitar?confirm=true"]);
+        expect([...container.querySelectorAll('ul[aria-label="Items"] li')].map((li) => li.querySelector("span")?.textContent)).toEqual(["Map"]);
+    });
+
+    it("creates an object from its id", async () => {
+        await mount();
+        act(() => button("Flags").click());
+        typeInto(container.querySelector('input[aria-label="New flag id"]')!, "door-open");
+        await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="Add flag"]')!.click(); });
+        expect(puts).toEqual([{ url: "/api/projects/p1/game/objects/flag/door-open", body: { id: "door-open" } }]);
+        expect(container.querySelector('[data-testid="game-object-panel"]')?.textContent).toContain("door-open");
+    });
+
+    it("makes new objects from the game's own models and rooms", () => {
+        const objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], object: [], room: [{ id: "pub" }], model: [{ id: "character/crow", kind: "character" }] } as never;
+        expect(newObject("character", "barb", objects)).toEqual({ id: "barb", name: "barb", model: "character/crow" });
+        expect(newObject("world", "street", objects)).toEqual({ id: "street", name: "street", start: "pub" });
+    });
+});
