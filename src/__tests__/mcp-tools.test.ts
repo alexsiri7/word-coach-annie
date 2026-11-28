@@ -417,6 +417,15 @@ describe("MCP Project Tools", () => {
         expect(updated.title).toBe("Updated");
     });
 
+    it("updateProject turns a fiction project into a game project, keeping its story bible", async () => {
+        const p = await projectTools.createProject({ title: "Tune Story" });
+        await storyObjectTools.createStoryObject({ projectId: p.id, type: "LOCATION", name: "The Three Crows" });
+        const { contentHash } = await projectTools.getProject(null, p.id);
+        const updated = await projectTools.updateProject(null, p.id, { projectType: "GAME" }, contentHash);
+        expect(updated.projectType).toBe("GAME");
+        expect((await storyObjectTools.listStoryObjects({ projectId: p.id })).objects).toHaveLength(1);
+    });
+
     it("updateProject rejects stale contentHash", async () => {
         const p = await projectTools.createProject({ title: "Original" });
         await expect(

@@ -55,7 +55,7 @@ export async function createProject(params: {
 export async function updateProject(
     userId: string | null,
     projectId: string,
-    data: { title?: string; author?: string; synopsis?: string; genre?: string },
+    data: { title?: string; author?: string; synopsis?: string; genre?: string; projectType?: ProjectType },
     contentHash?: string
 ) {
     if (userId) {
