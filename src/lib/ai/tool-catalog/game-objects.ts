@@ -62,3 +62,12 @@ export const previewConversationSpec = defineTool({
         state: z.strictObject({ items: z.array(z.string()).optional().describe("The items the player carries") }).optional(),
     }),
 });
+
+export const lintGameSpec = defineTool({
+    name: "lint_game",
+    description: "Check a whole GAME project as the app's linter does. Returns { errors, warnings }: each finding has severity, message, object { kind, id }, field (a path in the object, e.g. hotspots[door].interactions[0].effects[0].goTo) and, for a softlock, related [{ object, field }]. Errors: references to objects the game lacks, rooms no exit leads to, acts or endings that can never be reached, puzzles that can never be solved, items taken before another interaction needs them. Warnings: flags set but never read, items with no use, models not final, improv nodes without a fallback. Errors block an export; warnings do not.",
+    destructive: false,
+    parameters: z.object({
+        projectId: z.string().describe("The GAME project ID"),
+    }),
+});

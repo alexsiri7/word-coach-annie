@@ -26,7 +26,7 @@ const mentions = (finding: Finding, text: string) => JSON.stringify(finding).inc
 
 describe("game-linter", () => {
     describe("Requirement: Schema and references", () => {
-        it.fails("A dangling exit", async () => {
+        it("A dangling exit", async () => {
             const { game, projectId } = await seededGame();
             await confirmDelete(game, projectId, "room", "shop");
 
@@ -39,7 +39,7 @@ describe("game-linter", () => {
             }));
         });
 
-        it.fails("A missing item", async () => {
+        it("A missing item", async () => {
             const { game, projectId } = await seededGame();
             await confirmDelete(game, projectId, "item", "map");
 
@@ -54,7 +54,7 @@ describe("game-linter", () => {
     });
 
     describe("Requirement: Reachability", () => {
-        it.fails("An unreachable room", async () => {
+        it("An unreachable room", async () => {
             const { game, projectId } = await seededGame();
             await game.save(projectId, "model", model("scene/cellar"));
             await game.save(projectId, "room", room("cellar", []));
@@ -64,7 +64,7 @@ describe("game-linter", () => {
             expect(errors).toContainEqual(expect.objectContaining({ object: { kind: "room", id: "cellar" } }));
         });
 
-        it.fails("An ending that cannot be reached", async () => {
+        it("An ending that cannot be reached", async () => {
             const { game, projectId } = await seededGame();
             await unreachableEnding(game, projectId);
 
@@ -78,7 +78,7 @@ describe("game-linter", () => {
     });
 
     describe("Requirement: Softlocks", () => {
-        it.fails("An item used up too early", async () => {
+        it("An item used up too early", async () => {
             const { game, projectId } = await seededGame();
             await game.save(projectId, "item", { id: "ticket", name: "Ticket", noUse: "Not here." });
             await game.save(projectId, "game", {
@@ -101,10 +101,10 @@ describe("game-linter", () => {
     });
 
     describe("Requirement: Unused and incomplete", () => {
-        it.fails("A flag nothing reads", async () => {
+        it("A flag nothing reads", async () => {
             const { game, projectId } = await seededGame();
             await game.save(projectId, "flag", { id: "lamp-on" });
-            const lamp = hotspot("lamp", [{ verb: "use", effects: [{ set: "lamp-on", to: true }] }]);
+            const lamp = hotspot("lamp", [{ verb: "look", effects: [{ set: "lamp-on", to: true }] }]);
             await game.save(projectId, "room", room("street", [FLYER, DOOR, lamp]));
 
             const { warnings } = await game.lint(projectId);
@@ -130,7 +130,7 @@ describe("game-linter", () => {
     });
 
     describe("Requirement: Where it runs", () => {
-        it.fails("An agent lints a game", async () => {
+        it("An agent lints a game", async () => {
             const { game, projectId } = await seededGame();
             await game.save(projectId, "model", model("scene/cellar", { status: "placeholder" }));
             await game.save(projectId, "room", room("cellar", []));

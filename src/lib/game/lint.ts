@@ -1,0 +1,345 @@
+import { linksOf, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
+import {
+    formatPath,
+    type Act,
+    type Condition,
+    type Effect,
+    type GameObjectEntry,
+    type GameObjectKind,
+    type Path,
+} from "@/schemas/game-objects";
+
+/**
+ * The game linter (openspec/specs/game-linter): checks a whole game's data and reports what a
+ * player would trip over. A pure function of the game's objects, so the app, the MCP tools and
+ * the export all report the same findings.
+ */
+
+export interface ObjectRef {
+    kind: GameObjectKind;
+    id: string;
+}
+
+export interface Finding {
+    severity: "error" | "warning";
+    message: string;
+    object: ObjectRef;
+    /** A path in the object, e.g. `hotspots[door].interactions[0].effects[0].goTo`. */
+    field: string;
+    related?: { object: ObjectRef; field: string }[];
+}
+
+export interface LintResult {
+    errors: Finding[];
+    warnings: Finding[];
+}
+
+type Reaction = { when?: Condition[]; effects: Effect[] };
+
+/** A place in the game where effects run: an interaction, a reaction, an outcome… */
+interface Trigger {
+    object: ObjectRef;
+    entry: GameObjectEntry;
+    path: Path;
+    /** The room the trigger is in, if it is in one. */
+    room?: string;
+    when: Condition[];
+    effects: Effect[];
+    /** The item a use interaction uses, or an item combination's other item. */
+    uses?: string;
+    /** The hotspot the trigger belongs to, for messages. */
+    label: string;
+}
+
+const refOf = (entry: GameObjectEntry): ObjectRef => ({ kind: entry.kind, id: entry.object.id });
+
+function triggersOf(entry: GameObjectEntry): Trigger[] {
+    const object = refOf(entry);
+    const reactions = (list: Reaction[] | undefined, path: Path, label: string, room?: string): Trigger[] =>
+        (list ?? []).map((r, i) => ({ object, entry, path: [...path, i], room, when: r.when ?? [], effects: r.effects, label }));
+    switch (entry.kind) {
+        case "room": {
+            const room = entry.object;
+            return [
+                ...room.hotspots.flatMap((hotspot, h) =>
+                    hotspot.interactions.map((interaction, i): Trigger => ({
+                        object,
+                        entry,
+                        path: ["hotspots", h, "interactions", i],
+                        room: room.id,
+                        when: [...(hotspot.presentWhen ?? []), ...(interaction.when ?? [])],
+                        effects: interaction.effects,
+                        uses: interaction.item,
+                        label: hotspot.id,
+                    })),
+                ),
+                ...reactions(room.onStart, ["onStart"], `${room.id} on entering`, room.id),
+            ];
+        }
+        case "item":
+            return [
+                ...(entry.object.uses ?? []).map((use, i): Trigger => ({
+                    object,
+                    entry,
+                    path: ["uses", i],
+                    when: use.when ?? [],
+                    effects: use.effects,
+                    uses: use.item,
+                    label: `${entry.object.id} with ${use.item}`,
+                })),
+                ...reactions(entry.object.onUse, ["onUse"], `using ${entry.object.id}`),
+            ];
+        case "character":
+            return reactions(entry.object.onGoal, ["onGoal"], `${entry.object.id} reaching the goal`);
+        case "puzzle":
+            return [{ object, entry, path: ["grants"], when: entry.object.requires, effects: entry.object.grants, label: entry.object.id }];
+        case "conversation":
+            return entry.object.nodes.flatMap((node, n): Trigger[] => {
+                const at = (path: Path, effects: Effect[]): Trigger => ({ object, entry, path: ["nodes", n, ...path], when: [], effects, label: `${entry.object.id} ${node.id}` });
+                if (node.type === "action") return [at([], node.effects)];
+                if (node.type === "improv") {
+                    return [
+                        ...node.outcomes.map((o, i) => at(["outcomes", i], o.effects)),
+                        ...(node.fallback ? [at(["fallback"], node.fallback.effects)] : []),
+                    ];
+                }
+                return [];
+            });
+        default:
+            return [];
+    }
+}
+
+/** Every condition in the game, with where it is. */
+function conditionsOf(entries: GameObjectEntry[]): Condition[] {
+    const out: Condition[] = [];
+    const walk = (c: Condition) => {
+        out.push(c);
+        if ("not" in c) walk(c.not);
+    };
+    for (const entry of entries) {
+        for (const t of triggersOf(entry)) t.when.forEach(walk);
+        if (entry.kind === "act") (entry.object.next ?? []).forEach((n) => (n.when ?? []).forEach(walk));
+        if (entry.kind === "world") (entry.object.unlockWhen ?? []).forEach(walk);
+        if (entry.kind === "room") entry.object.hotspots.forEach((h) => (h.presentWhen ?? []).forEach(walk));
+        if (entry.kind === "puzzle") walk(entry.object.solvedWhen);
+        if (entry.kind === "conversation") {
+            for (const node of entry.object.nodes) {
+                if (node.type === "choice") node.options.forEach((o) => (o.when ?? []).forEach(walk));
+                if (node.type === "branch") node.if.forEach(walk);
+            }
+        }
+    }
+    return out;
+}
+
+function existing(entries: GameObjectEntry[]): Map<ReferenceKind, Set<string>> {
+    const ids = new Map<ReferenceKind, Set<string>>();
+    const add = (kind: ReferenceKind, id: string) => {
+        if (!ids.has(kind)) ids.set(kind, new Set());
+        ids.get(kind)!.add(id);
+    };
+    for (const entry of entries) {
+        if (entry.kind !== "game" && entry.kind !== "puzzle" && entry.kind !== "conversation") add(entry.kind, entry.object.id);
+        if (entry.kind === "act") entry.object.goals.forEach((g) => add("goal", g.id));
+    }
+    return ids;
+}
+
+const sortFindings = (list: Finding[]) =>
+    list.sort((a, b) => `${a.object.kind}/${a.object.id}/${a.field}/${a.message}`.localeCompare(`${b.object.kind}/${b.object.id}/${b.field}/${b.message}`));
+
+export function lintGame(entries: GameObjectEntry[]): LintResult {
+    const errors: Finding[] = [];
+    const warnings: Finding[] = [];
+    const error = (entry: GameObjectEntry, path: Path, message: string, related?: Finding["related"]) =>
+        errors.push({ severity: "error", message, object: refOf(entry), field: formatPath(path, entry.object), ...(related && { related }) });
+    const warn = (entry: GameObjectEntry, path: Path, message: string) =>
+        warnings.push({ severity: "warning", message, object: refOf(entry), field: formatPath(path, entry.object) });
+
+    const ids = existing(entries);
+    const has = (kind: ReferenceKind, id: string) => ids.get(kind)?.has(id) ?? false;
+    const game = entries.find((e) => e.kind === "game");
+    const triggers = entries.flatMap(triggersOf);
+    const allEffects = triggers.flatMap((t) => t.effects);
+    const conditions = conditionsOf(entries);
+
+    // ── Schema and references ─────────────────────────────────────────────────
+    if (!game) {
+        errors.push({ severity: "error", message: "The game has no settings: a start room, start items and a protagonist", object: { kind: "game", id: "game" }, field: "" });
+    }
+    for (const entry of entries) {
+        const refs: Reference[] = [...referencesOf(entry), ...linksOf(entry)];
+        // A hotspot's entity is a character or a prop: linksOf names both, one is enough.
+        const entityPaths = new Set<string>();
+        for (const ref of refs) {
+            const key = JSON.stringify(ref.path);
+            const isEntity = ref.path.includes("entity");
+            if (isEntity) {
+                if (entityPaths.has(key)) continue;
+                entityPaths.add(key);
+                if (has("character", ref.id) || has("object", ref.id)) continue;
+                error(entry, ref.path, `no character or prop "${ref.id}" exists`);
+                continue;
+            }
+            if (!has(ref.kind, ref.id)) error(entry, ref.path, `no ${ref.kind} "${ref.id}" exists`);
+        }
+    }
+
+    // ── Reachability ──────────────────────────────────────────────────────────
+    const rooms = entries.filter((e) => e.kind === "room");
+    const reached = new Set<string>();
+    const queue: string[] = [];
+    const visit = (id: string | undefined) => {
+        if (id && has("room", id) && !reached.has(id)) {
+            reached.add(id);
+            queue.push(id);
+        }
+    };
+    if (game?.kind === "game") visit(game.object.start.room);
+    for (const e of entries) if (e.kind === "world") visit(e.object.start);
+    // Effects outside rooms (items, characters, conversations, puzzles) can run from anywhere.
+    for (const t of triggers) if (!t.room) t.effects.forEach((eff) => "goTo" in eff && visit(eff.goTo));
+    while (queue.length) {
+        const id = queue.shift()!;
+        for (const t of triggers) if (t.room === id) t.effects.forEach((eff) => "goTo" in eff && visit(eff.goTo));
+    }
+    for (const room of rooms) {
+        if (!reached.has(room.object.id)) error(room, [], `room "${room.object.id}" can never be reached: no exit or effect leads to it from the start`);
+    }
+
+    // What the game can ever make true, as an upper bound: each effect counted once.
+    const statStart = new Map(entries.filter((e) => e.kind === "stat").map((e) => [e.object.id, e.kind === "stat" ? e.object.start : 0]));
+    const statGain = new Map<string, number>();
+    const flagValues = new Map<string, unknown[]>();
+    const obtainable = new Set<string>(game?.kind === "game" ? game.object.start.items : []);
+    const goalsReached = new Set<string>();
+    const gathered = new Set<string>();
+    for (const eff of allEffects) {
+        if ("changeStat" in eff && eff.by > 0) statGain.set(eff.changeStat, (statGain.get(eff.changeStat) ?? 0) + eff.by);
+        if ("set" in eff) flagValues.set(eff.set, [...(flagValues.get(eff.set) ?? []), eff.to]);
+        if ("give" in eff) obtainable.add(eff.give);
+        if ("pickUp" in eff) obtainable.add(eff.pickUp);
+        if ("reachGoal" in eff) goalsReached.add(eff.reachGoal);
+        if ("gather" in eff) gathered.add(eff.gather);
+    }
+
+    const acts = entries.filter((e): e is Extract<GameObjectEntry, { kind: "act" }> => e.kind === "act");
+    const actsReached = new Set<string>();
+    /** Why a condition can never hold, or null when it might. */
+    const never = (c: Condition): string | null => {
+        if ("stat" in c) {
+            const best = (statStart.get(c.stat) ?? 0) + (statGain.get(c.stat) ?? 0);
+            return best >= c.atLeast ? null : `${c.stat} can reach at most ${best}, not ${c.atLeast}`;
+        }
+        if ("flag" in c) {
+            const values = flagValues.get(c.flag);
+            if (!values) return `nothing sets flag ${c.flag}`;
+            if (c.is !== undefined && !values.some((v) => v === c.is)) return `nothing sets flag ${c.flag} to ${String(c.is)}`;
+            return null;
+        }
+        if ("has" in c) return obtainable.has(c.has) ? null : `the player can never get ${c.has}`;
+        if ("pickedUp" in c) return obtainable.has(c.pickedUp) ? null : `the player can never pick up ${c.pickedUp}`;
+        if ("goal" in c) return goalsReached.has(c.goal) ? null : `nothing reaches goal ${c.goal}`;
+        if ("visited" in c) return reached.has(c.visited) ? null : `room ${c.visited} can never be reached`;
+        if ("gathered" in c) return gathered.has(c.gathered) ? null : `nothing gathers ${c.gathered}`;
+        if ("act" in c) return null; // checked by the act chain below
+        return null;
+    };
+
+    // Acts: the first is the one no act leads to; an act moves on once all its goals are reached.
+    const targeted = new Set(acts.flatMap((a) => (a.object.next ?? []).map((n) => n.act)));
+    const roots = acts.filter((a) => !targeted.has(a.object.id));
+    const actQueue = roots.map((a) => a.object.id);
+    roots.forEach((a) => actsReached.add(a.object.id));
+    const why = new Map<string, string>();
+    while (actQueue.length) {
+        const id = actQueue.shift();
+        const act = acts.find((a) => a.object.id === id);
+        if (!act) continue;
+        const stuck = act.object.goals.find((g) => !goalsReached.has(g.id));
+        if (stuck) {
+            error(act, ["goals"], `act "${act.object.id}" can never end: nothing reaches its goal ${stuck.id}`);
+            (act.object.next ?? []).forEach((n) => why.set(n.act, `act "${act.object.id}" never ends (goal ${stuck.id})`));
+            continue;
+        }
+        for (const next of act.object.next ?? []) {
+            const blocked = (next.when ?? []).map(never).find((r) => r !== null);
+            if (blocked) {
+                if (!why.has(next.act)) why.set(next.act, blocked);
+                continue;
+            }
+            if (!actsReached.has(next.act)) {
+                actsReached.add(next.act);
+                actQueue.push(next.act);
+            }
+        }
+    }
+    for (const act of acts) {
+        if (actsReached.has(act.object.id)) continue;
+        const final = !(act.object as Act).next?.length;
+        const from = acts.find((a) => (a.object.next ?? []).some((n) => n.act === act.object.id));
+        const reason = why.get(act.object.id) ?? (from ? `act "${from.object.id}", which leads to it, is never reached` : "no act leads to it");
+        error(act, [], `${final ? "ending" : "act"} "${act.object.id}" can never be reached: ${reason}`);
+    }
+
+    for (const puzzle of entries) {
+        if (puzzle.kind !== "puzzle") continue;
+        const blocked = [...puzzle.object.requires, puzzle.object.solvedWhen].map(never).find((r) => r !== null);
+        if (blocked) error(puzzle, ["solvedWhen"], `puzzle "${puzzle.object.id}" can never be solved: ${blocked}`);
+    }
+
+    // ── Softlocks ─────────────────────────────────────────────────────────────
+    const regained = (item: string) => allEffects.some((e) => ("give" in e && e.give === item) || ("pickUp" in e && e.pickUp === item));
+    const needs = (t: Trigger, item: string) => t.uses === item || t.when.some((c) => "has" in c && c.has === item);
+    const after = (later: Trigger, earlier: Trigger) =>
+        later.when.some((c) =>
+            earlier.effects.some(
+                (e) => ("goal" in c && "reachGoal" in e && e.reachGoal === c.goal) || ("flag" in c && "set" in e && e.set === c.flag && (c.is === undefined || c.is === e.to)),
+            ),
+        );
+    for (const taker of triggers) {
+        taker.effects.forEach((eff, k) => {
+            if (!("take" in eff) || regained(eff.take)) return;
+            const item = eff.take;
+            // An item combination consumes its own parts: that is its last use.
+            if (taker.entry.kind === "item" && (taker.uses === item || taker.entry.object.id === item)) return;
+            for (const other of triggers) {
+                if (other === taker || !needs(other, item) || after(taker, other)) continue;
+                error(
+                    taker.entry,
+                    [...taker.path, "effects", k, "take"],
+                    `"${taker.label}" takes ${item}, and can run before "${other.label}" needs it`,
+                    [{ object: other.object, field: formatPath(other.path, other.entry.object) }],
+                );
+            }
+        });
+    }
+
+    // ── Unused and incomplete ─────────────────────────────────────────────────
+    const flagsRead = new Set(conditions.flatMap((c) => ("flag" in c ? [c.flag] : [])));
+    for (const entry of entries) {
+        if (entry.kind === "flag" && flagValues.has(entry.object.id) && !flagsRead.has(entry.object.id)) {
+            warn(entry, [], `flag "${entry.object.id}" is set but nothing reads it`);
+        }
+    }
+    const itemsNeeded = new Set<string>([
+        ...triggers.flatMap((t) => (t.uses ? [t.uses] : [])),
+        ...conditions.flatMap((c) => ("has" in c ? [c.has] : "pickedUp" in c ? [c.pickedUp] : [])),
+    ]);
+    for (const entry of entries) {
+        if (entry.kind !== "item") continue;
+        const usable = (entry.object.uses?.length ?? 0) > 0 || (entry.object.onUse?.length ?? 0) > 0;
+        if (!usable && !itemsNeeded.has(entry.object.id)) warn(entry, [], `item "${entry.object.id}" has no use: nothing needs it and it does nothing`);
+    }
+    for (const entry of entries) {
+        if (entry.kind === "model" && entry.object.status !== "final") warn(entry, ["status"], `model "${entry.object.id}" is still ${entry.object.status}`);
+        if (entry.kind === "conversation") {
+            entry.object.nodes.forEach((node, n) => {
+                if (node.type === "improv" && !node.fallback) warn(entry, ["nodes", n, "fallback"], `improv node "${node.id}" has no fallback outcome`);
+            });
+        }
+    }
+
+    return { errors: sortFindings(errors), warnings: sortFindings(warnings) };
+}

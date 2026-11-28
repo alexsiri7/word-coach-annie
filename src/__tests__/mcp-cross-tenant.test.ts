@@ -477,6 +477,7 @@ describe("MCP cross-tenant access (SEC-02)", () => {
                 ["save_game_object", { projectId: project.id, kind: "flag", object: { id: "hijacked" } }],
                 ["delete_game_object", { projectId: project.id, kind: "flag", id: "door-open", confirm: true }],
                 ["preview_conversation", { projectId: project.id, conversationId: "talk", steps: [] }],
+                ["lint_game", { projectId: project.id }],
             ] as const) {
                 const result = await callTool("owner-b", tool, args);
                 expect(result.isError, tool).toBe(true);

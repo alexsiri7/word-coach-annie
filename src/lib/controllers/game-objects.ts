@@ -4,6 +4,7 @@ import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
 import { runSerializable } from "@/lib/controllers/serializable";
 import { previewConversation, type PreviewResult, type PreviewStep } from "@/lib/game/dialogue";
 import { isOnFloor, pointLabel } from "@/lib/game/floor";
+import { lintGame, type LintResult } from "@/lib/game/lint";
 import { linksOf, modelLinksOf, puzzleDependencies, referencesOf, type ReferenceKind } from "@/lib/game/references";
 import {
     formatPath,
@@ -321,6 +322,14 @@ export class GameObjectsController {
         const entry = entryOf(row);
         const puzzles = checked === "puzzle" ? await projectEntries(prisma, projectId, "puzzle") : [];
         return view(entry, await viewContext(prisma, projectId, [...puzzles, entry]));
+    }
+
+    /** The linter's errors and warnings for the whole game (openspec/specs/game-linter). */
+    static async lint(projectId: string): Promise<LintResult> {
+        const project = await prisma.project.findUnique({ where: { id: projectId }, select: { projectType: true } });
+        if (!project) throw new NotFoundError("Project not found");
+        if (project.projectType !== "GAME") throw new UserFacingError(`Only a game project can be linted; this is a ${project.projectType} project`);
+        return lintGame(await projectEntries(prisma, projectId));
     }
 
     /** Creates or replaces the object of its kind with its id; the last write wins. */
