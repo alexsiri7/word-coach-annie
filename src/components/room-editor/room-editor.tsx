@@ -76,6 +76,9 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
     const { refs } = useGameRefs(projectId);
 
     const latest = useRef<Room | null>(null);
+    /** The LOCATION story object Annie links the room to, if any. */
+    const linkedLocation = useRef<string | null>(null);
+    const [linked, setLinked] = useState(false);
     const autosave = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const queue = useRef<Promise<void>>(Promise.resolve());
 
@@ -90,12 +93,15 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
             if (!res.ok) throw new Error(await errorMessage(res, `Could not load the game's ${kind}s`));
             return ((await res.json()) as { objects: T[] }).objects;
         };
-        Promise.all([list<Room>("room"), list<Model>("model")]).then(
+        Promise.all([list<Room & { storyObjectId?: string | null }>("room"), list<Model>("model")]).then(
             ([rooms, models]) => {
                 if (cancelled) return;
-                const found = rooms.find((r) => r.id === roomId);
+                const read = rooms.find((r) => r.id === roomId);
                 setSceneModels(models.filter((m) => m.kind === "scene").map((m) => m.id));
-                if (!found) return setLoad({ state: "missing" });
+                if (!read) return setLoad({ state: "missing" });
+                // storyObjectId is derived on read (the location that holds the room); a save ignores it.
+                const { storyObjectId, ...found } = read;
+                linkedLocation.current = storyObjectId ?? null;
                 latest.current = found;
                 setRoom(found);
                 setLoad({ state: "loaded" });
@@ -109,10 +115,15 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
         };
     }, [projectId, roomId]);
 
-    // The locations a background can come from, and the one this room depicts: the viewer's choice, else a guess from its place.
+    // The location the room depicts: Annie's link when it has one; otherwise the viewer's choice, else a guess from its place.
     useEffect(() => {
         const room = latest.current;
         if (load.state !== "loaded" || !room) return;
+        if (linkedLocation.current) {
+            setLinked(true);
+            setLocationId(linkedLocation.current);
+            return;
+        }
         let cancelled = false;
         (async () => {
             const res = await fetch(`/api/projects/${projectId}/story-objects?type=LOCATION&limit=200`).catch(() => null);
@@ -237,7 +248,7 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                     <span className={saveState === "saved" ? "text-text-muted" : saveState === "invalid" ? "text-danger" : "text-text-secondary"} data-testid="room-save-state">
                         {SAVE_LABELS[saveState]}
                     </span>
-                    <label className="ml-auto inline-flex items-center gap-1 text-text-muted">
+                    {!linked && <label className="ml-auto inline-flex items-center gap-1 text-text-muted">
                         Picture from
                         <select
                             aria-label="Background location"
@@ -251,18 +262,18 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                             <option value="">(no picture: grid)</option>
                             {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                         </select>
-                    </label>
+                    </label>}
                     <Button
                         variant="outline"
                         size="sm"
-                        className="h-7 text-xs gap-1"
+                        className={`h-7 text-xs gap-1 ${linked ? "ml-auto" : ""}`}
                         onClick={() => {
                             const h = newHotspot(room);
                             update({ ...room, hotspots: [...room.hotspots, h] });
                             setSelected(h.id);
                         }}
                     >
-                        <Plus className="h-3.5 w-3.5" /> Hotspot
+                        <Plus className="h-3.5 w-3.5" /> Add hotspot
                     </Button>
                 </div>
                 {(problem || saveError) && (

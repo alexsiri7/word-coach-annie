@@ -1038,6 +1038,48 @@ async function mockGameConversationsApi(page: Page) {
   )
 }
 
+
+/**
+ * Intercept a GAME project's rooms: Tune Story's pub (linked to its location, so the newest
+ * snapshot of that location is drawn under it), and a snapshot of the whole 1280x800 canvas,
+ * scene above a UI bar, served as an SVG picture.
+ */
+async function mockGameRoomsApi(page: Page) {
+  const pub = {"id": "pub", "model": "scene/pub", "world": "street", "label": "PUNLAND \u00b7 THE THREE CROWS", "place": {"verb": "Inside", "name": "The Three Crows"}, "hint": "Warm, loud, and three crows at the bar decide who plays.", "start": {"x": 250, "y": 585}, "walkable": [{"x": 60, "y": 530}, {"x": 1240, "y": 530}, {"x": 1240, "y": 615}, {"x": 40, "y": 615}], "hotspots": [{"id": "door", "name": "Street door", "verb": "Go out", "target": {"node": "door"}, "walkTo": {"x": 150, "y": 550}, "interactions": [{"verb": "go", "effects": [{"goTo": "opening", "at": {"x": 705, "y": 590}}]}]}, {"id": "bartender", "name": "Bartender", "verb": "Talk to", "target": {"entity": "bartender", "at": {"x": 1010, "y": 535}}, "walkTo": {"x": 880, "y": 560}, "interactions": [{"verb": "talk", "effects": [{"talk": "bartender"}]}]}, {"id": "sheryl-caw", "name": "Sheryl Caw", "verb": "Talk to", "target": {"entity": "sheryl-caw", "at": {"x": 740, "y": 535}}, "walkTo": {"x": 740, "y": 570}, "interactions": [{"verb": "talk", "effects": [{"talk": "sheryl-caw"}]}, {"verb": "use", "item": "guitar", "when": [{"act": "1"}, {"not": {"goal": "working-guitar"}}, {"goal": "own-song"}, {"goal": "lives-here"}], "effects": [{"say": "A guitar that works. Caw! I agree: you can play.", "by": "sheryl-caw"}, {"changeStat": "followers", "by": 50}, {"say": "All three crows agree. My first show, at The Three Crows!"}, {"reachGoal": "working-guitar"}]}, {"verb": "use", "item": "guitar", "when": [{"act": "1"}, {"not": {"goal": "working-guitar"}}], "effects": [{"say": "A guitar that works. Caw! I agree: you can play.", "by": "sheryl-caw"}, {"reachGoal": "working-guitar"}]}]}, {"id": "second-crow", "name": "Second crow", "verb": "Talk to", "target": {"entity": "second-crow", "at": {"x": 830, "y": 535}}, "walkTo": {"x": 830, "y": 570}, "interactions": [{"verb": "talk", "effects": [{"talk": "second-crow"}]}, {"verb": "use", "item": "own-song", "when": [{"act": "1"}, {"not": {"goal": "own-song"}}, {"goal": "working-guitar"}, {"goal": "lives-here"}], "effects": [{"say": "Now that's a song of your own. I agree.", "by": "second-crow"}, {"changeStat": "followers", "by": 50}, {"say": "All three crows agree. My first show, at The Three Crows!"}, {"reachGoal": "own-song"}]}, {"verb": "use", "item": "own-song", "when": [{"act": "1"}, {"not": {"goal": "own-song"}}], "effects": [{"say": "Now that's a song of your own. I agree.", "by": "second-crow"}, {"reachGoal": "own-song"}]}]}, {"id": "third-crow", "name": "Third crow", "verb": "Talk to", "target": {"entity": "third-crow", "at": {"x": 920, "y": 535}}, "walkTo": {"x": 920, "y": 570}, "interactions": [{"verb": "talk", "effects": [{"talk": "third-crow"}]}]}, {"id": "stage", "name": "Stage", "verb": "Look at", "target": {"node": "stage"}, "walkTo": {"x": 380, "y": 545}, "interactions": [{"verb": "look", "effects": [{"say": "The stage. The greats all played here. One day, me."}]}]}, {"id": "fame", "name": "Wall of Fame", "verb": "Look at", "target": {"node": "fame"}, "walkTo": {"x": 600, "y": 545}, "interactions": [{"verb": "look", "effects": [{"say": "The Wall of Fame: the Rolling Stones, a pile of rocks. The Beetles, beetles with 60s haircuts. Tuna and Pike Turner. Katty Purry."}]}]}, {"id": "rival", "name": "Dog on stage", "verb": "Listen to", "target": {"entity": "rival", "at": {"x": 470, "y": 534}}, "walkTo": {"x": 470, "y": 575}, "interactions": [{"verb": "look", "when": [{"not": {"flag": "song-stolen"}}], "effects": [{"say": "\"I came to the city / to find my dream / my guitar is broken / my clothes ain't clean.\"", "by": "rival"}, {"say": "That's the Song Master's song, word for word! I... don't feel well. I need a song of my own."}, {"set": "song-stolen", "to": true}, {"gather": "same-song"}]}, {"verb": "look", "effects": [{"say": "He's still up there, playing the same song."}]}], "presentWhen": [{"act": "1"}, {"flag": "song-lesson"}]}], "storyObjectId": "loc-pub"}
+  const objects: Record<string, unknown[]> = {
+    room: [pub, { id: 'opening', world: 'street', model: 'scene/opening', label: 'HIGH STREET', place: { verb: 'Outside', name: 'The Three Crows' }, hint: '', start: { x: 640, y: 580 }, walkable: [{ x: 40, y: 540 }, { x: 1240, y: 540 }, { x: 1240, y: 620 }, { x: 40, y: 620 }], hotspots: [] }],
+    world: [{ id: 'street', name: 'Street', start: 'coach-station' }],
+    model: [{ id: 'scene/pub', kind: 'scene', file: 'models/scenes/pub.glb', artSpec: { prompt: '', notes: '', referenceImages: [] }, status: 'in progress' }],
+    character: ['bartender', 'sheryl-caw', 'second-crow', 'third-crow'].map(id => ({ id, name: id, model: 'character/crow' })),
+    item: [{ id: 'guitar', name: 'Guitar', noUse: 'No.' }, { id: 'own-song', name: 'My own song', noUse: 'No.' }],
+    act: [{ id: '1', name: 'Act 1', goals: [{ id: 'working-guitar', name: 'A working guitar' }, { id: 'own-song', name: 'A song of my own' }, { id: 'lives-here', name: 'Someone who lives here' }] }],
+    stat: [{ id: 'followers', name: 'Followers', start: 0 }],
+  }
+  const picture = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
+    <defs><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b3a29"/><stop offset="1" stop-color="#2e1d15"/></linearGradient></defs>
+    <rect width="1280" height="640" fill="url(#w)"/>
+    <rect x="0" y="500" width="1280" height="140" fill="#3b2a20"/>
+    <rect x="620" y="420" width="660" height="90" fill="#7a4b2c"/>
+    <rect x="90" y="250" width="140" height="290" fill="#1f140e"/>
+    <circle cx="740" cy="380" r="34" fill="#16161a"/><circle cx="830" cy="380" r="34" fill="#16161a"/><circle cx="1010" cy="370" r="38" fill="#16161a"/>
+    <rect x="0" y="640" width="1280" height="160" fill="#101014"/>
+    <text x="640" y="730" fill="#888" font-size="28" text-anchor="middle" font-family="sans-serif">UI BAR</text>
+  </svg>`
+  await page.route('**/api/projects/proj-1/game/objects?*', route => {
+    const kind = new URL(route.request().url()).searchParams.get('kind') ?? ''
+    return route.fulfill({ json: { objects: objects[kind] ?? [] }, status: 200 })
+  })
+  await page.route('**/api/projects/proj-1/game/objects/room/*', route =>
+    route.fulfill({ json: { object: route.request().postDataJSON() }, status: 200 })
+  )
+  await page.route('**/api/story-objects/loc-pub/snapshots', route =>
+    route.fulfill({ json: { data: [{ id: 'snap-pub', build: 'b1', takenAt: '2026-11-27T10:00:00Z', width: 1280, height: 800, thingCount: 5 }], annotations: [] }, status: 200 })
+  )
+  await page.route('**/api/location-snapshots/snap-pub/file', route =>
+    route.fulfill({ body: picture, contentType: 'image/svg+xml', status: 200 })
+  )
+}
+
 // ── Tests ──────────────────────────────────────────────────────────────────
 
 test.describe('Visual regression – Annie', () => {
@@ -1523,6 +1565,19 @@ test.describe('Visual regression – Annie', () => {
     await page.getByTestId('conversation-node-panel').waitFor({ state: 'visible', timeout: 5_000 })
 
     await expect(page).toHaveScreenshot('conversation-editor.png', {
+      animations: 'disabled',
+      maxDiffPixelRatio: 0.01,
+    })
+  })
+  test('room editor with a hotspot selected', async ({ page }) => {
+    await mockGameRoomsApi(page)
+    await page.goto('/project/proj-1/rooms/pub')
+    await page.getByTestId('room-background').waitFor({ state: 'attached', timeout: 20_000 })
+    await disableAnimations(page)
+    await page.getByRole('button', { name: 'Sheryl Caw', exact: false }).first().click()
+    await page.getByTestId('room-panel').getByText('Interactions').waitFor({ state: 'visible', timeout: 5_000 })
+
+    await expect(page).toHaveScreenshot('room-editor.png', {
       animations: 'disabled',
       maxDiffPixelRatio: 0.01,
     })

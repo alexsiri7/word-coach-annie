@@ -53,7 +53,7 @@ export function RoomCanvas({ room, background, selectedHotspot, badCorner, onMov
         "aria-label": label,
         "aria-valuetext": `${at.x}, ${at.y}`,
         "data-handle": handleKey(handle),
-        className: "cursor-grab focus:outline-none [&:focus>.ring]:opacity-100",
+        className: "cursor-grab focus:outline-none [&:focus>.ring]:stroke-white",
         style: { touchAction: "none" as const },
         onPointerDown: (e: ReactPointerEvent<SVGGElement>) => {
             e.stopPropagation();
@@ -136,7 +136,7 @@ export function RoomCanvas({ room, background, selectedHotspot, badCorner, onMov
             })}
             {room.walkable.map((p, i) => (
                 <g key={`corner-${i}`} {...dragProps({ type: "corner", index: i }, p, `Floor corner ${i + 1}`)}>
-                    <circle className="ring opacity-0" cx={p.x} cy={p.y} r={20} fill="none" stroke="#ffffff" strokeWidth="2" />
+                    <circle className="ring" cx={p.x} cy={p.y} r={30} fill="transparent" stroke="transparent" strokeWidth="2" />
                     <circle cx={p.x} cy={p.y} r={12} fill={badCorner === i ? "#ef4444" : "#34d399"} stroke="#0f172a" strokeWidth="3" />
                 </g>
             ))}
@@ -153,19 +153,20 @@ export function RoomCanvas({ room, background, selectedHotspot, badCorner, onMov
                         )}
                         {entity && (
                             <g {...dragProps({ type: "at", hotspot: h.id }, entity.at, `${h.name}: where ${entity.entity} stands`)}>
-                                <circle className="ring opacity-0" cx={entity.at.x} cy={entity.at.y} r={22} fill="none" stroke="#ffffff" strokeWidth="2" />
+                                <circle className="ring" cx={entity.at.x} cy={entity.at.y} r={30} fill="transparent" stroke="transparent" strokeWidth="2" />
                                 <rect x={entity.at.x - 12} y={entity.at.y - 12} width={24} height={24} transform={`rotate(45 ${entity.at.x} ${entity.at.y})`} fill={colour} stroke={selected ? "#ffffff" : "#0f172a"} strokeWidth="3" />
                             </g>
                         )}
                         <g {...dragProps({ type: "walkTo", hotspot: h.id }, h.walkTo, `${h.name}: where the player walks to`)}>
-                            <circle className="ring opacity-0" cx={h.walkTo.x} cy={h.walkTo.y} r={20} fill="none" stroke="#ffffff" strokeWidth="2" />
+                            <circle className="ring" cx={h.walkTo.x} cy={h.walkTo.y} r={30} fill="transparent" stroke="transparent" strokeWidth="2" />
                             <circle cx={h.walkTo.x} cy={h.walkTo.y} r={10} fill={colour} stroke={selected ? "#ffffff" : "#0f172a"} strokeWidth="3" />
                         </g>
-                        <text
+                        <title>{exit ? `${h.name} → ${exit.to}` : h.name}</title>
+                        {(selected || exit) && <text
                             x={(entity?.at ?? h.walkTo).x}
-                            y={(entity?.at ?? h.walkTo).y - 22}
+                            y={(entity?.at ?? h.walkTo).y - 26}
                             textAnchor="middle"
-                            fontSize="18"
+                            fontSize="22"
                             fontWeight={selected ? 700 : 500}
                             fill="#ffffff"
                             stroke="#0f172a"
@@ -174,13 +175,13 @@ export function RoomCanvas({ room, background, selectedHotspot, badCorner, onMov
                             pointerEvents="none"
                         >
                             {exit ? `${h.name} → ${exit.to}` : h.name}
-                        </text>
+                        </text>}
                     </g>
                 );
             })}
 
             <g {...dragProps({ type: "start" }, room.start, "Start point")}>
-                <circle className="ring opacity-0" cx={room.start.x} cy={room.start.y} r={22} fill="none" stroke="#ffffff" strokeWidth="2" />
+                <circle className="ring" cx={room.start.x} cy={room.start.y} r={30} fill="transparent" stroke="transparent" strokeWidth="2" />
                 <circle cx={room.start.x} cy={room.start.y} r={13} fill="#f472b6" stroke="#0f172a" strokeWidth="3" />
                 <text x={room.start.x} y={room.start.y + 5} textAnchor="middle" fontSize="13" fontWeight="700" fill="#0f172a" pointerEvents="none">S</text>
             </g>
