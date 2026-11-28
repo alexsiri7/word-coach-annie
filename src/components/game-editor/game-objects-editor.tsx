@@ -551,7 +551,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item" }: { project
                 </ul>
             </nav>
 
-            <div className="flex-1 min-h-0 overflow-y-auto">
+            <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden">
                 <div className="max-w-4xl p-4 space-y-4">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <div>
@@ -563,8 +563,8 @@ export function GameObjectsEditor({ projectId, initialKind = "item" }: { project
                     {save.state === "failed" && <p role="alert" className="rounded-md border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger">{save.reason}</p>}
 
                     {kind !== "game" && (
-                        <div className="grid gap-4 lg:grid-cols-[14rem_1fr]">
-                            <div className="space-y-2">
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
+                            <div className="min-w-0 space-y-2">
                                 {list.length === 0 && <p className="text-sm text-text-muted">None yet.</p>}
                                 <ul aria-label={KIND_LABELS[kind]} className="flex gap-1 overflow-x-auto lg:block lg:space-y-0.5 lg:overflow-visible pb-1">
                                     {list.map((o) => (
@@ -603,7 +603,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item" }: { project
                                     </Button>
                                 </form>
                             </div>
-                            <div>
+                            <div className="min-w-0">
                                 {selected ? (
                                     <ObjectPanel
                                         kind={kind}
