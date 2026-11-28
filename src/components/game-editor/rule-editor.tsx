@@ -1,0 +1,396 @@
+"use client";
+
+/**
+ * Structured editors for the engine's conditions and effects: one row per condition or effect,
+ * with a picker for its name and the fields that name takes, so an author never writes rule JSON.
+ * Ids are picked from the game's own objects (`GameRefs`); an id the game lacks still shows,
+ * marked missing, so a broken reference is visible rather than silently dropped.
+ */
+
+import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import {
+    CONDITION_NAMES, EFFECT_NAMES,
+    type Condition, type Effect, type FlagValue, type FloorPoint,
+} from "@/schemas/game-objects";
+
+/** The ids a rule can name, by what they are. */
+export interface GameRefs {
+    items: string[];
+    flags: string[];
+    stats: string[];
+    acts: string[];
+    goals: string[];
+    rooms: string[];
+    worlds: string[];
+    characters: string[];
+}
+
+export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], rooms: [], worlds: [], characters: [] };
+
+/** The kinds whose ids rules name (goals come from acts). */
+export const REF_KINDS = ["item", "flag", "stat", "act", "room", "world", "character"] as const;
+
+/** The refs of a game's objects, given each kind's list as the game objects API returns it. */
+export function refsFrom(byKind: Partial<Record<(typeof REF_KINDS)[number], { id: string; goals?: { id: string }[] }[]>>): GameRefs {
+    const ids = (kind: (typeof REF_KINDS)[number]) => (byKind[kind] ?? []).map((o) => o.id);
+    return {
+        items: ids("item"), flags: ids("flag"), stats: ids("stat"), acts: ids("act"),
+        goals: (byKind.act ?? []).flatMap((a) => (a.goals ?? []).map((g) => g.id)),
+        rooms: ids("room"), worlds: ids("world"), characters: ids("character"),
+    };
+}
+
+type RefKind = keyof GameRefs;
+
+export const CONDITION_LABELS: Record<(typeof CONDITION_NAMES)[number], string> = {
+    has: "carries item", pickedUp: "has picked up", gathered: "has gathered", flag: "flag is set",
+    stat: "stat at least", act: "in act", goal: "goal reached", visited: "has visited room", world: "is in world", not: "NOT",
+};
+
+export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
+    say: "say", goTo: "go to room", goBack: "go back", wait: "wait", pickUp: "pick up", give: "give item",
+    take: "take item", gather: "gather", set: "set flag", talk: "talk to", changeStat: "change stat", reachGoal: "reach goal",
+};
+
+const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
+    has: "items", pickedUp: "items", flag: "flags", stat: "stats", act: "acts", goal: "goals", visited: "rooms", world: "worlds",
+};
+
+const EFFECT_REF: Partial<Record<(typeof EFFECT_NAMES)[number], RefKind>> = {
+    goTo: "rooms", pickUp: "items", give: "items", take: "items", set: "flags", talk: "characters", changeStat: "stats", reachGoal: "goals",
+};
+
+const inputClass =
+    "h-7 rounded-md border border-border bg-surface-raised px-2 text-xs text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50";
+
+function nameOf<T extends object>(value: T): string {
+    return Object.keys(value)[0];
+}
+
+export function defaultCondition(name: (typeof CONDITION_NAMES)[number], refs: GameRefs): Condition {
+    const first = (kind: RefKind) => refs[kind][0] ?? "";
+    switch (name) {
+        case "flag": return { flag: first("flags") };
+        case "stat": return { stat: first("stats"), atLeast: 1 };
+        case "gathered": return { gathered: "" };
+        case "not": return { not: { has: first("items") } };
+        default: return { [name]: first(CONDITION_REF[name]!) } as Condition;
+    }
+}
+
+export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRefs): Effect {
+    const first = (kind: RefKind) => refs[kind][0] ?? "";
+    switch (name) {
+        case "say": return { say: "" };
+        case "goBack": return { goBack: true };
+        case "wait": return { wait: 1 };
+        case "gather": return { gather: "" };
+        case "set": return { set: first("flags"), to: true };
+        case "changeStat": return { changeStat: first("stats"), by: 1 };
+        default: return { [name]: first(EFFECT_REF[name]!) } as Effect;
+    }
+}
+
+/** A picker for an id of one kind; an id the game lacks is kept and marked missing. */
+export function RefSelect({ value, options, onChange, label, allowNone }: {
+    value: string | undefined;
+    options: string[];
+    onChange: (value: string | undefined) => void;
+    label: string;
+    allowNone?: string;
+}) {
+    const missing = value !== undefined && value !== "" && !options.includes(value);
+    return (
+        <select
+            aria-label={label}
+            value={value ?? ""}
+            onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)}
+            className={cn(inputClass, "min-w-24 max-w-48", missing && "border-danger text-danger")}
+        >
+            {(allowNone !== undefined || value === undefined || value === "") && <option value="">{allowNone ?? "(pick one)"}</option>}
+            {missing && <option value={value}>{`${value} (missing)`}</option>}
+            {options.map((id) => <option key={id} value={id}>{id}</option>)}
+        </select>
+    );
+}
+
+function NumberInput({ value, onChange, label, min }: { value: number; onChange: (n: number) => void; label: string; min?: number }) {
+    return (
+        <input
+            type="number"
+            aria-label={label}
+            value={Number.isFinite(value) ? value : 0}
+            min={min}
+            onChange={(e) => onChange(e.target.value === "" ? 0 : Number(e.target.value))}
+            className={cn(inputClass, "w-20")}
+        />
+    );
+}
+
+function TextInput({ value, onChange, label, placeholder, wide }: { value: string; onChange: (s: string) => void; label: string; placeholder?: string; wide?: boolean }) {
+    return (
+        <input
+            type="text"
+            aria-label={label}
+            value={value}
+            placeholder={placeholder}
+            onChange={(e) => onChange(e.target.value)}
+            className={cn(inputClass, wide ? "flex-1 min-w-40" : "w-32")}
+        />
+    );
+}
+
+/** A flag value: true, false, a number or text, typed as the author writes it. */
+export function parseFlagValue(text: string): FlagValue {
+    if (text === "true") return true;
+    if (text === "false") return false;
+    if (text.trim() !== "" && Number.isFinite(Number(text))) return Number(text);
+    return text;
+}
+
+function FlagValueInput({ value, onChange, label }: { value: FlagValue | undefined; onChange: (v: FlagValue | undefined) => void; label: string }) {
+    return (
+        <input
+            type="text"
+            aria-label={label}
+            value={value === undefined ? "" : String(value)}
+            placeholder="true"
+            onChange={(e) => onChange(e.target.value === "" ? undefined : parseFlagValue(e.target.value))}
+            className={cn(inputClass, "w-20")}
+        />
+    );
+}
+
+function PointInputs({ value, onChange, label }: { value: FloorPoint | undefined; onChange: (p: FloorPoint | undefined) => void; label: string }) {
+    return (
+        <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+            <label className="inline-flex items-center gap-1">
+                <input type="checkbox" checked={value !== undefined} onChange={(e) => onChange(e.target.checked ? { x: 640, y: 600 } : undefined)} aria-label={`${label}: choose a point`} />
+                at
+            </label>
+            {value && (
+                <>
+                    <NumberInput label={`${label} x`} value={value.x} onChange={(x) => onChange({ ...value, x })} />
+                    <NumberInput label={`${label} y`} value={value.y} onChange={(y) => onChange({ ...value, y })} />
+                </>
+            )}
+        </span>
+    );
+}
+
+function RowShell({ children, index, count, onMove, onRemove, noun }: {
+    children: ReactNode;
+    index: number;
+    count: number;
+    onMove: (to: number) => void;
+    onRemove: () => void;
+    noun: string;
+}) {
+    return (
+        <li className="flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1.5">
+            {children}
+            <span className="ml-auto inline-flex gap-0.5">
+                <button type="button" aria-label={`Move ${noun} ${index + 1} up`} disabled={index === 0} onClick={() => onMove(index - 1)} className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30">
+                    <ArrowUp className="h-3 w-3" />
+                </button>
+                <button type="button" aria-label={`Move ${noun} ${index + 1} down`} disabled={index === count - 1} onClick={() => onMove(index + 1)} className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30">
+                    <ArrowDown className="h-3 w-3" />
+                </button>
+                <button type="button" aria-label={`Remove ${noun} ${index + 1}`} onClick={onRemove} className="p-1 text-text-muted hover:text-danger">
+                    <X className="h-3 w-3" />
+                </button>
+            </span>
+        </li>
+    );
+}
+
+function moved<T>(list: T[], from: number, to: number): T[] {
+    const next = [...list];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    return next;
+}
+
+/** The fields of one condition (its name picker included). */
+export function ConditionFields({ value, refs, onChange, label }: { value: Condition; refs: GameRefs; onChange: (c: Condition) => void; label: string }) {
+    const name = nameOf(value) as (typeof CONDITION_NAMES)[number];
+    const ref = CONDITION_REF[name];
+    const v = value as Record<string, unknown>;
+    return (
+        <>
+            <select
+                aria-label={`${label}: kind`}
+                value={name}
+                onChange={(e) => onChange(defaultCondition(e.target.value as (typeof CONDITION_NAMES)[number], refs))}
+                className={cn(inputClass, "font-medium")}
+            >
+                {CONDITION_NAMES.map((n) => <option key={n} value={n}>{CONDITION_LABELS[n]}</option>)}
+            </select>
+            {name === "not" ? (
+                <ConditionFields value={(value as { not: Condition }).not} refs={refs} label={`${label} (not)`} onChange={(inner) => onChange({ not: inner })} />
+            ) : name === "gathered" ? (
+                <TextInput label={`${label}: what`} value={String(v.gathered ?? "")} onChange={(s) => onChange({ gathered: s })} />
+            ) : (
+                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref!]} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Condition)} />
+            )}
+            {name === "flag" && (
+                <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                    is <FlagValueInput label={`${label}: value`} value={(value as { is?: FlagValue }).is} onChange={(is) => {
+                        const { flag } = value as { flag: string };
+                        onChange(is === undefined ? { flag } : { flag, is });
+                    }} />
+                </span>
+            )}
+            {name === "stat" && (
+                <NumberInput label={`${label}: at least`} value={(value as { atLeast: number }).atLeast} onChange={(atLeast) => onChange({ ...(value as { stat: string }), atLeast })} />
+            )}
+        </>
+    );
+}
+
+/** The fields of one effect (its name picker included). */
+export function EffectFields({ value, refs, onChange, label }: { value: Effect; refs: GameRefs; onChange: (e: Effect) => void; label: string }) {
+    const name = nameOf(value) as (typeof EFFECT_NAMES)[number];
+    const ref = EFFECT_REF[name];
+    const v = value as Record<string, unknown>;
+    return (
+        <>
+            <select
+                aria-label={`${label}: kind`}
+                value={name}
+                onChange={(e) => onChange(defaultEffect(e.target.value as (typeof EFFECT_NAMES)[number], refs))}
+                className={cn(inputClass, "font-medium")}
+            >
+                {EFFECT_NAMES.map((n) => <option key={n} value={n}>{EFFECT_LABELS[n]}</option>)}
+            </select>
+            {name === "say" && (
+                <>
+                    <RefSelect label={`${label}: speaker`} value={v.by as string | undefined} options={refs.characters} allowNone="(protagonist)" onChange={(by) => {
+                        const say = String(v.say ?? "");
+                        onChange(by === undefined ? { say } : { say, by });
+                    }} />
+                    <TextInput wide label={`${label}: line`} placeholder="What is said" value={String(v.say ?? "")} onChange={(say) => onChange({ ...(value as { say: string; by?: string }), say })} />
+                </>
+            )}
+            {name === "wait" && (
+                <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                    <NumberInput label={`${label}: seconds`} min={0} value={Number(v.wait)} onChange={(wait) => onChange({ wait })} /> s
+                </span>
+            )}
+            {name === "gather" && <TextInput label={`${label}: what`} value={String(v.gather ?? "")} onChange={(gather) => onChange({ gather })} />}
+            {ref && (
+                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Effect)} />
+            )}
+            {name === "goTo" && (
+                <PointInputs label={`${label}: arrival`} value={v.at as FloorPoint | undefined} onChange={(at) => {
+                    const goTo = String(v.goTo ?? "");
+                    onChange(at === undefined ? { goTo } : { goTo, at });
+                }} />
+            )}
+            {name === "set" && (
+                <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                    to <FlagValueInput label={`${label}: value`} value={v.to as FlagValue} onChange={(to) => onChange({ set: String(v.set ?? ""), to: to ?? true })} />
+                </span>
+            )}
+            {name === "changeStat" && (
+                <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                    by <NumberInput label={`${label}: by`} value={Number(v.by)} onChange={(by) => onChange({ changeStat: String(v.changeStat ?? ""), by })} />
+                </span>
+            )}
+        </>
+    );
+}
+
+function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+    return (
+        <button type="button" onClick={onClick} className="inline-flex items-center gap-1 text-xs text-accent hover:underline">
+            <Plus className="h-3 w-3" /> {label}
+        </button>
+    );
+}
+
+/** A list of conditions, all of which must hold. */
+export function ConditionList({ value, refs, onChange, label = "Condition", emptyText = "Always" }: {
+    value: Condition[];
+    refs: GameRefs;
+    onChange: (value: Condition[]) => void;
+    label?: string;
+    emptyText?: string;
+}) {
+    return (
+        <div className="space-y-1">
+            {value.length === 0 && <p className="text-xs text-text-muted italic">{emptyText}</p>}
+            <ul className="space-y-1">
+                {value.map((c, i) => (
+                    <RowShell key={i} index={i} count={value.length} noun={label.toLowerCase()} onMove={(to) => onChange(moved(value, i, to))} onRemove={() => onChange(value.filter((_, j) => j !== i))}>
+                        {i > 0 && <span className="text-[10px] uppercase tracking-wide text-text-muted">and</span>}
+                        <ConditionFields value={c} refs={refs} label={`${label} ${i + 1}`} onChange={(next) => onChange(value.map((old, j) => (j === i ? next : old)))} />
+                    </RowShell>
+                ))}
+            </ul>
+            <AddButton label={`Add ${label.toLowerCase()}`} onClick={() => onChange([...value, defaultCondition("has", refs)])} />
+        </div>
+    );
+}
+
+/** A list of effects, run in order. */
+export function EffectList({ value, refs, onChange, label = "Effect" }: {
+    value: Effect[];
+    refs: GameRefs;
+    onChange: (value: Effect[]) => void;
+    label?: string;
+}) {
+    return (
+        <div className="space-y-1">
+            {value.length === 0 && <p className="text-xs text-text-muted italic">Nothing happens</p>}
+            <ol className="space-y-1">
+                {value.map((e, i) => (
+                    <RowShell key={i} index={i} count={value.length} noun={label.toLowerCase()} onMove={(to) => onChange(moved(value, i, to))} onRemove={() => onChange(value.filter((_, j) => j !== i))}>
+                        <span className="w-5 text-right text-[10px] tabular-nums text-text-muted">{i + 1}.</span>
+                        <EffectFields value={e} refs={refs} label={`${label} ${i + 1}`} onChange={(next) => onChange(value.map((old, j) => (j === i ? next : old)))} />
+                    </RowShell>
+                ))}
+            </ol>
+            <AddButton label={`Add ${label.toLowerCase()}`} onClick={() => onChange([...value, defaultEffect("say", refs)])} />
+        </div>
+    );
+}
+
+/** A reaction: conditions, then the effects that run when they all hold. */
+export interface Reaction {
+    when?: Condition[];
+    effects: Effect[];
+}
+
+/** A list of reactions; the engine runs the first whose conditions hold. */
+export function ReactionList({ value, refs, onChange, label = "Reaction" }: {
+    value: Reaction[];
+    refs: GameRefs;
+    onChange: (value: Reaction[]) => void;
+    label?: string;
+}) {
+    const set = (i: number, r: Reaction) => onChange(value.map((old, j) => (j === i ? r : old)));
+    return (
+        <div className="space-y-2">
+            {value.map((r, i) => (
+                <section key={i} className="rounded-lg border border-border p-2 space-y-2" aria-label={`${label} ${i + 1}`}>
+                    <header className="flex items-center gap-2 text-xs font-medium text-text-secondary">
+                        {label} {i + 1}{i > 0 && <span className="font-normal text-text-muted">(if no earlier one applies)</span>}
+                        <span className="ml-auto inline-flex gap-0.5">
+                            <button type="button" aria-label={`Move ${label.toLowerCase()} ${i + 1} up`} disabled={i === 0} onClick={() => onChange(moved(value, i, i - 1))} className="p-1 text-text-muted disabled:opacity-30"><ArrowUp className="h-3 w-3" /></button>
+                            <button type="button" aria-label={`Move ${label.toLowerCase()} ${i + 1} down`} disabled={i === value.length - 1} onClick={() => onChange(moved(value, i, i + 1))} className="p-1 text-text-muted disabled:opacity-30"><ArrowDown className="h-3 w-3" /></button>
+                            <button type="button" aria-label={`Remove ${label.toLowerCase()} ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))} className="p-1 text-text-muted hover:text-danger"><X className="h-3 w-3" /></button>
+                        </span>
+                    </header>
+                    <div className="text-[11px] uppercase tracking-wide text-text-muted">When</div>
+                    <ConditionList value={r.when ?? []} refs={refs} onChange={(when) => set(i, when.length ? { ...r, when } : { effects: r.effects })} />
+                    <div className="text-[11px] uppercase tracking-wide text-text-muted">Then</div>
+                    <EffectList value={r.effects} refs={refs} onChange={(effects) => set(i, { ...r, effects })} />
+                </section>
+            ))}
+            <AddButton label={`Add ${label.toLowerCase()}`} onClick={() => onChange([...value, { effects: [] }])} />
+        </div>
+    );
+}
