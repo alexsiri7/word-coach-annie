@@ -11,6 +11,7 @@ import { conversationProblems, nextSlots } from "@/lib/game/dialogue";
 import { idProblem, nodeIdClash, type Character, type Conversation, type DialogueNode, type GameSettings } from "@/schemas/game-objects";
 import { ConversationCanvas, TYPE_LABELS } from "./conversation-canvas";
 import { NodePanel } from "./node-panel";
+import { useGameRefs } from "@/components/game-editor/use-game-refs";
 import { PreviewPanel } from "./preview-panel";
 import { deleteNode, freshId, layoutConversation, newNode, placeNew, renameNode, setSlot, type NodeType, type Position } from "./graph";
 
@@ -76,6 +77,7 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
     const [load, setLoad] = useState<Load>({ state: "loading" });
     const [conversation, setConversation] = useState<Conversation | null>(null);
     const [characters, setCharacters] = useState<Character[]>([]);
+    const { refs } = useGameRefs(projectId);
     const [protagonist, setProtagonist] = useState<string | undefined>(undefined);
     const [positions, setPositions] = useState<Map<string, Position>>(new Map());
     const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -364,6 +366,7 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
                             node={selected}
                             nodeIds={nodeIds}
                             characterIds={characters.map((c) => c.id)}
+                            refs={refs}
                             isEntry={selected.id === conversation.entry}
                             problems={problemsByNode.get(selected.id) ?? []}
                             onChange={(node) => replaceNode(selected.id, node)}

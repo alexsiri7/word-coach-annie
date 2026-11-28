@@ -39,6 +39,17 @@ Annie SHALL show a conversation as a graph that the author edits by adding, movi
 - WHEN the author plays a conversation in the preview and reaches an improv node
 - THEN the preview offers its outcomes to pick, and carries on from the one picked
 
+### Requirement: Structured rules
+The editor SHALL edit every condition and effect of a conversation (an option's conditions, a branch's conditions, an action's, an outcome's and a fallback's effects) as rows the author picks from, not as written JSON: one row per condition or effect, its kind picked from the engine's vocabulary, and each object it names picked from the game's own objects. A row naming an object the game lacks SHALL keep it and mark it missing.
+
+#### Scenario: Picking an effect
+- WHEN the author adds an effect to an outcome and picks "set flag" and one of the game's flags
+- THEN the outcome's effects hold that flag set to true, with no JSON written
+
+#### Scenario: A missing object
+- WHEN an effect names an item the game does not have
+- THEN the row still shows that item, marked missing
+
 ### Requirement: Checked as it is edited
 The editor SHALL report a node that nothing leads to, a node that leads to a node that does not exist, and an improv node without a fallback outcome.
 

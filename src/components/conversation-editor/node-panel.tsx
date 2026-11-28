@@ -2,32 +2,28 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { Plus, Trash2, X } from "lucide-react";
-import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
-    ConditionSchema,
-    EffectSchema,
     idProblem,
     outcomeIdClash,
     TurnLimit,
-    type Condition,
     type DialogueNode,
-    type Effect,
     type ImprovNode,
 } from "@/schemas/game-objects";
 import { TYPE_LABELS } from "./conversation-canvas";
 import { freshId } from "./graph";
+import { ConditionList, EMPTY_REFS, EffectList, type GameRefs } from "@/components/game-editor/rule-editor";
 
-const Conditions = z.array(ConditionSchema);
-const Effects = z.array(EffectSchema);
 const END = "";
 
 interface NodePanelProps {
     node: DialogueNode;
     nodeIds: string[];
     characterIds: string[];
+    /** The ids the node's conditions and effects can name. */
+    refs?: GameRefs;
     isEntry: boolean;
     problems: string[];
     onChange: (node: DialogueNode) => void;
@@ -62,52 +58,6 @@ function NextField({ label, value, nodeIds, onChange }: { label: string; value: 
                     <option key={id} value={id}>{id}</option>
                 ))}
             </select>
-        </Field>
-    );
-}
-
-/** A list of conditions or effects as JSON, committed on blur once it parses. */
-function JsonField<T>({ label, value, schema, onChange }: { label: string; value: T[]; schema: z.ZodType<T[]>; onChange: (value: T[]) => void }) {
-    const shown = JSON.stringify(value);
-    const [text, setText] = useState(shown);
-    const [error, setError] = useState<string | null>(null);
-    const [lastShown, setLastShown] = useState(shown);
-    const errorId = useId();
-    if (shown !== lastShown) {
-        setLastShown(shown);
-        setText(shown);
-        setError(null);
-    }
-    const commit = () => {
-        let json: unknown;
-        try {
-            json = JSON.parse(text.trim() || "[]");
-        } catch {
-            setError("This is not valid JSON");
-            return;
-        }
-        const parsed = schema.safeParse(json);
-        if (!parsed.success) {
-            const issue = parsed.error.issues[0];
-            setError(issue.path.length ? `[${issue.path.join("].[")}]: ${issue.message}` : issue.message);
-            return;
-        }
-        setError(null);
-        if (JSON.stringify(parsed.data) !== shown) onChange(parsed.data);
-    };
-    return (
-        <Field label={label}>
-            <Textarea
-                value={text}
-                rows={2}
-                spellCheck={false}
-                className="font-mono text-xs"
-                aria-invalid={error !== null || undefined}
-                aria-errormessage={error ? errorId : undefined}
-                onChange={(e) => setText(e.target.value)}
-                onBlur={commit}
-            />
-            {error && <span id={errorId} className="block mt-1 text-xs text-danger">{error}</span>}
         </Field>
     );
 }
@@ -190,7 +140,7 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
 const replaceAt = <T,>(list: T[], index: number, value: T) => list.map((item, i) => (i === index ? value : item));
 const removeAt = <T,>(list: T[], index: number) => list.filter((_, i) => i !== index);
 
-function ImprovFields({ node, nodeIds, onChange }: { node: ImprovNode; nodeIds: string[]; onChange: (node: ImprovNode) => void }) {
+function ImprovFields({ node, nodeIds, refs, onChange }: { node: ImprovNode; nodeIds: string[]; refs: GameRefs; onChange: (node: ImprovNode) => void }) {
     const text = (field: "persona" | "knows" | "mustNotReveal" | "goal" | "canned") => ({
         value: node[field],
         onChange: (e: { target: { value: string } }) => onChange({ ...node, [field]: e.target.value }),
@@ -260,7 +210,7 @@ function ImprovFields({ node, nodeIds, onChange }: { node: ImprovNode; nodeIds: 
                                 <RemoveButton label={`Remove outcome ${outcome.id}`} onClick={() => onChange({ ...node, outcomes: removeAt(node.outcomes, i) })} />
                             </div>
                             <Field label="When"><Input className="h-8" value={outcome.when} onChange={(e) => set({ ...outcome, when: e.target.value })} /></Field>
-                            <JsonField<Effect> label="Effects" value={outcome.effects} schema={Effects} onChange={(effects) => set({ ...outcome, effects })} />
+                            <Field label="Effects"><EffectList refs={refs} value={outcome.effects} onChange={(effects) => set({ ...outcome, effects })} /></Field>
                             <NextField label={`Outcome ${outcome.id} next`} value={outcome.next} nodeIds={nodeIds} onChange={(next) => set({ ...outcome, next })} />
                         </fieldset>
                     );
@@ -279,12 +229,7 @@ function ImprovFields({ node, nodeIds, onChange }: { node: ImprovNode; nodeIds: 
             </label>
             {node.fallback && (
                 <fieldset className="space-y-2 rounded-md border border-border p-2">
-                    <JsonField<Effect>
-                        label="Fallback effects"
-                        value={node.fallback.effects}
-                        schema={Effects}
-                        onChange={(effects) => onChange({ ...node, fallback: { ...node.fallback!, effects } })}
-                    />
+                    <Field label="Fallback effects"><EffectList refs={refs} value={node.fallback.effects} onChange={(effects) => onChange({ ...node, fallback: { ...node.fallback!, effects } })} /></Field>
                     <NextField
                         label="Fallback next"
                         value={node.fallback.next}
@@ -330,8 +275,8 @@ function OutcomeIdField({ id, others, onCommit }: { id: string; others: string[]
     );
 }
 
-/** The selected node's fields, keyed by its id; text commits as it is typed, ids and JSON when the field is left. */
-export function NodePanel({ node, nodeIds, characterIds, isEntry, problems, onChange, onRename, onSetEntry, onDelete }: NodePanelProps) {
+/** The selected node's fields, keyed by its id; text and rules commit as they are edited, ids when the field is left. */
+export function NodePanel({ node, nodeIds, characterIds, refs = EMPTY_REFS, isEntry, problems, onChange, onRename, onSetEntry, onDelete }: NodePanelProps) {
     const speakers = useId();
 
     const fields = (() => {
@@ -368,15 +313,16 @@ export function NodePanel({ node, nodeIds, characterIds, isEntry, problems, onCh
                                         </div>
                                         <RemoveButton label={`Remove option ${i + 1}`} onClick={() => onChange({ ...node, options: removeAt(node.options, i) })} />
                                     </div>
-                                    <JsonField<Condition>
-                                        label="Shown when"
-                                        value={option.when ?? []}
-                                        schema={Conditions}
-                                        onChange={(when) => {
-                                            const { when: _when, ...rest } = option;
-                                            set(when.length ? { ...rest, when } : rest);
-                                        }}
-                                    />
+                                    <Field label="Shown when">
+                                        <ConditionList
+                                            refs={refs}
+                                            value={option.when ?? []}
+                                            onChange={(when) => {
+                                                const { when: _when, ...rest } = option;
+                                                set(when.length ? { ...rest, when } : rest);
+                                            }}
+                                        />
+                                    </Field>
                                     <NextField label={`Option ${i + 1} next`} value={option.next} nodeIds={nodeIds} onChange={(next) => set({ ...option, next })} />
                                 </fieldset>
                             );
@@ -386,20 +332,20 @@ export function NodePanel({ node, nodeIds, characterIds, isEntry, problems, onCh
             case "action":
                 return (
                     <>
-                        <JsonField<Effect> label="Effects" value={node.effects} schema={Effects} onChange={(effects) => onChange({ ...node, effects })} />
+                        <Field label="Effects"><EffectList refs={refs} value={node.effects} onChange={(effects) => onChange({ ...node, effects })} /></Field>
                         <NextField label="Next" value={node.next} nodeIds={nodeIds} onChange={(next) => onChange({ ...node, next })} />
                     </>
                 );
             case "branch":
                 return (
                     <>
-                        <JsonField<Condition> label="If" value={node.if} schema={Conditions} onChange={(conditions) => onChange({ ...node, if: conditions })} />
+                        <Field label="If"><ConditionList refs={refs} value={node.if} onChange={(conditions) => onChange({ ...node, if: conditions })} /></Field>
                         <NextField label="Then" value={node.then} nodeIds={nodeIds} onChange={(then) => onChange({ ...node, then })} />
                         <NextField label="Else" value={node.else} nodeIds={nodeIds} onChange={(next) => onChange({ ...node, else: next })} />
                     </>
                 );
             case "improv":
-                return <ImprovFields node={node} nodeIds={nodeIds} onChange={onChange} />;
+                return <ImprovFields node={node} nodeIds={nodeIds} refs={refs} onChange={onChange} />;
         }
     })();
 

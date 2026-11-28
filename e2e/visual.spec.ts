@@ -1025,6 +1025,8 @@ async function mockGameConversationsApi(page: Page) {
   const objects: Record<string, unknown[]> = {
     conversation: [conversation],
     character: [{ id: 'barb', name: 'Barb', model: 'character/barb' }],
+    item: [{ id: 'coin', name: 'Coin', noUse: 'No.' }, { id: 'map', name: 'Map', noUse: 'No.' }],
+    flag: [{ id: 'staying' }],
     game: [{ id: 'game', name: 'Tune Street', start: { room: 'street', items: [] }, protagonist: { name: 'Ann', model: 'character/ann' } }],
   }
   await page.route('**/api/projects/proj-1/game/objects?*', route => {
