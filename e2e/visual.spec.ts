@@ -1038,6 +1038,51 @@ async function mockGameConversationsApi(page: Page) {
   )
 }
 
+
+/** Tune Story's game objects (as migrated into Annie), for the game objects page. Saves echo the body. */
+const TUNE_STORY_OBJECTS: Record<string, unknown[]> = {"game": [{"id": "game", "name": "Tune Story", "start": {"room": "coach-station", "items": ["broken-guitar"]}, "protagonist": {"name": "Paws Anka", "model": "character/protagonist"}}], "item": [{"id": "broken-guitar", "name": "Broken guitar", "noUse": "My guitar's in enough pieces already.", "uses": [{"item": "mane-string", "effects": [{"say": "I tie her mane on as a new string. It holds. It plays!"}, {"take": "broken-guitar"}, {"take": "mane-string"}, {"give": "guitar"}]}]}, {"id": "lesson-flyer", "name": "Song Master's flyer", "noUse": "The Song Master's flyer won't help with that."}, {"id": "map", "name": "Map", "noUse": "The map won't help with that.", "onUse": [{"when": [{"world": "street"}], "effects": [{"goTo": "map"}]}]}, {"id": "mane-string", "name": "Mane string", "noUse": "This string is for my guitar."}, {"id": "guitar", "name": "Guitar", "noUse": "It plays now. Just not for that."}, {"id": "own-song", "name": "My own song", "noUse": "My song is for the crows."}], "flag": [{"id": "arrived"}, {"id": "coach"}, {"id": "invited"}, {"id": "kitchen-job"}, {"id": "mane-given"}, {"id": "song-lesson"}, {"id": "song-stolen"}, {"id": "string-sold-out"}, {"id": "wrote-song"}], "stat": [{"id": "followers", "name": "Followers", "start": 0}, {"id": "musicians", "name": "Musicians", "start": 0}, {"id": "practice", "name": "Practice", "start": 0}, {"id": "instruments", "name": "Instruments", "start": 1}], "act": [{"id": "4-band", "name": "Act 4: The Band", "goals": [{"id": "band-record", "name": "Record the album"}]}, {"id": "4-star", "name": "Act 4: The Star", "goals": [{"id": "star-headline", "name": "Headline the Three Crows"}]}, {"id": "3", "name": "Act 3", "goals": [{"id": "act3-first", "name": "Name the band"}, {"id": "act3-last", "name": "Get a festival slot"}], "next": [{"act": "4-star", "when": [{"stat": "followers", "atLeast": 1000}]}, {"act": "4-band"}]}, {"id": "2", "name": "Act 2", "goals": [{"id": "act2-first", "name": "Find a band"}, {"id": "act2-last", "name": "Play a full set"}], "next": [{"act": "3"}]}, {"id": "1", "name": "Act 1: The first show", "goals": [{"id": "working-guitar", "name": "A working guitar"}, {"id": "own-song", "name": "A song of my own"}, {"id": "lives-here", "name": "Someone who lives here"}], "next": [{"act": "2"}]}], "world": [{"id": "street", "name": "Street", "start": "coach-station"}, {"id": "online", "name": "Online", "start": "feed", "locked": "The band needs a name before it can go online."}, {"id": "dream", "name": "Dream", "start": "dream", "locked": "Nothing to dream about yet.", "unlockWhen": [{"flag": "song-stolen"}]}], "character": [{"id": "bartender", "name": "Bartender", "model": "character/bartender", "onGoal": [{"when": [{"act": "1"}, {"not": {"goal": "lives-here"}}, {"goal": "working-guitar"}, {"goal": "own-song"}], "effects": [{"set": "kitchen-job", "to": true}, {"changeStat": "followers", "by": 10}, {"say": "She says you're staying and you work in her kitchen. Fine: I'll vouch for you.", "by": "third-crow"}, {"changeStat": "followers", "by": 50}, {"say": "All three crows agree. My first show, at The Three Crows!"}, {"reachGoal": "lives-here"}]}, {"when": [{"act": "1"}, {"not": {"goal": "lives-here"}}], "effects": [{"set": "kitchen-job", "to": true}, {"changeStat": "followers", "by": 10}, {"say": "She says you're staying and you work in her kitchen. Fine: I'll vouch for you.", "by": "third-crow"}, {"reachGoal": "lives-here"}]}, {"when": [{"act": "2"}, {"not": {"goal": "act2-last"}}], "effects": [{"reachGoal": "act2-last"}]}, {"when": [{"act": "3"}, {"not": {"goal": "act3-last"}}], "effects": [{"reachGoal": "act3-last"}]}]}, {"id": "cop", "name": "Beetroot cop", "model": "character/cop"}, {"id": "sheryl-caw", "name": "Sheryl Caw", "model": "character/crow"}, {"id": "second-crow", "name": "Second crow", "model": "character/crow"}, {"id": "third-crow", "name": "Third crow", "model": "character/crow"}, {"id": "rival", "name": "The dog", "model": "character/rival"}, {"id": "song-master", "name": "Song Master", "model": "character/song-master"}, {"id": "mayor", "name": "The Mayor", "model": "character/mayor"}], "object": [{"id": "lesson-flyer", "name": "Song Master's flyer", "model": "object/flyer"}, {"id": "coach", "name": "Coach", "model": "object/coach"}, {"id": "map-pin", "name": "Map pin", "model": "object/map-pin"}], "model": [{"id": "character/bartender", "kind": "character", "file": "models/characters/bartender.glb", "artSpec": {"prompt": "", "notes": "Built by art/blender/bartender.py in alexsiri7/punland.", "referenceImages": []}, "status": "in progress"}, {"id": "character/cop", "kind": "character", "file": "models/characters/cop.glb", "artSpec": {"prompt": "", "notes": "Built by art/blender/cop.py in alexsiri7/punland.", "referenceImages": []}, "status": "in progress"}, {"id": "character/crow", "kind": "character", "file": "models/characters/crow.glb", "artSpec": {"prompt": "", "notes": "Built by art/blender/crow.py in alexsiri7/punland.", "referenceImages": []}, "status": "in progress"}, {"id": "character/mayor", "kind": "character", "file": "models/characters/mayor.glb", "artSpec": {"prompt": "", "notes": "Built by art/blender/mayor.py in alexsiri7/punland.", "referenceImages": []}, "status": "in progress"}, {"id": "character/protagonist", "kind": "character", "file": "models/characters/protagonist.glb", "artSpec": {"prompt": "", "notes": "Built by art/blender/protagonist.py in alexsiri7/punland.", "referenceImages": []}, "status": "in progress"}, {"id": "character/rival", "kind": "character", "file": "models/characters/rival.glb", "artSpec": {"prompt": "", "notes": "Built by art/blender/rival.py in alexsiri7/punland.", "referenceImages": []}, "status": "in progress"}, {"id": "character/song-master", "kind": "character", "file": "models/characters/song-master.glb", "artSpec": {"prompt": "", "notes": "Built by art/blender/song-master.py in alexsiri7/punland.", "referenceImages": []}, "status": "in progress"}, {"id": "object/broken-guitar", "kind": "object", "file": "models/objects/broken-guitar.glb", "artSpec": {"prompt": "", "notes": "Built by art/blender/broken-guitar.py in alexsiri7/punland.", "referenceImages": []}, "status": "in progress"}], "room": [{"id": "coach-station"}, {"id": "dream"}, {"id": "feed"}, {"id": "flat"}, {"id": "high-street"}, {"id": "map"}, {"id": "mayors-office"}, {"id": "music-shop"}, {"id": "opening"}, {"id": "pub"}]}
+
+async function mockGameObjectsApi(page: Page) {
+  await page.route('**/api/projects/proj-1/game/objects?*', route => {
+    const kind = new URL(route.request().url()).searchParams.get('kind') ?? ''
+    return route.fulfill({ json: { objects: TUNE_STORY_OBJECTS[kind] ?? [] }, status: 200 })
+  })
+  await page.route('**/api/projects/proj-1/game/objects/*/*', route =>
+    route.fulfill({ json: { object: route.request().postDataJSON() }, status: 200 })
+  )
+}
+
+/** Intercept a GAME project's rooms and characters for the cutscenes page: Tune Story's pub and bartender. */
+async function mockGameCutscenesApi(page: Page) {
+  const objects: Record<string, unknown[]> = {
+    room: [
+      { id: 'coach-station', world: 'street', model: 'scene/coach-station', label: 'PUNLAND · COACH STATION', place: { verb: 'At', name: 'the coach station' }, hint: '', start: { x: 640, y: 600 }, walkable: [], hotspots: [],
+        onStart: [{ when: [{ not: { visited: 'pub' } }], effects: [{ say: 'Punland. The big city. Somewhere here is my first show.' }, { wait: 800 }, { say: 'Move along, son. Move along.', by: 'cop' }] }] },
+      { id: 'pub', world: 'street', model: 'scene/pub', label: 'PUNLAND · THE THREE CROWS', place: { verb: 'Inside', name: 'The Three Crows' }, hint: '', start: { x: 250, y: 585 }, walkable: [], hotspots: [] },
+    ],
+    character: [
+      { id: 'bartender', name: 'Bartender', model: 'character/bartender', onGoal: [
+        { when: [{ act: '1' }, { not: { goal: 'lives-here' } }, { goal: 'working-guitar' }, { goal: 'own-song' }], effects: [
+          { set: 'kitchen-job', to: true }, { changeStat: 'followers', by: 10 },
+          { say: "She says you're staying and you work in her kitchen. Fine: I'll vouch for you.", by: 'third-crow' },
+          { changeStat: 'followers', by: 50 }, { say: 'All three crows agree. My first show, at The Three Crows!' }, { reachGoal: 'lives-here' },
+        ] },
+        { when: [{ act: '1' }, { not: { goal: 'lives-here' } }], effects: [{ set: 'kitchen-job', to: true }, { reachGoal: 'lives-here' }] },
+      ] },
+      { id: 'cop', name: 'Beetroot cop', model: 'character/cop' },
+      { id: 'third-crow', name: 'Third crow', model: 'character/crow' },
+    ],
+    flag: [{ id: 'kitchen-job' }],
+    stat: [{ id: 'followers', name: 'Followers', start: 0 }],
+    act: [{ id: '1', name: 'Act 1: The first show', goals: [{ id: 'working-guitar', name: 'A working guitar' }, { id: 'own-song', name: 'A song of my own' }, { id: 'lives-here', name: 'Someone who lives here' }] }],
+    game: [{ id: 'game', name: 'Tune Story', start: { room: 'coach-station', items: [] }, protagonist: { name: 'Paws Anka', model: 'character/protagonist' } }],
+  }
+  await page.route('**/api/projects/proj-1/game/objects?*', route => {
+    const kind = new URL(route.request().url()).searchParams.get('kind') ?? ''
+    return route.fulfill({ json: { objects: objects[kind] ?? [] }, status: 200 })
+  })
+}
+
 /** A GAME project's Act 1 puzzle chart, Tune Story style, for the puzzle editor. */
 async function mockGamePuzzlesApi(page: Page) {
   const p = (id: string, name: string, requires: unknown[], solvedWhen: unknown, grants: unknown[]) => ({ id, name, requires, solvedWhen, grants })
@@ -1550,6 +1595,34 @@ test.describe('Visual regression – Annie', () => {
     await page.getByTestId('conversation-node-panel').waitFor({ state: 'visible', timeout: 5_000 })
 
     await expect(page).toHaveScreenshot('conversation-editor.png', {
+      animations: 'disabled',
+      maxDiffPixelRatio: 0.01,
+    })
+  })
+
+  test('game objects page with an item selected', async ({ page }) => {
+    await mockGameObjectsApi(page)
+    await page.goto('/project/proj-1/game')
+    await page.getByTestId('game-objects-editor').waitFor({ state: 'visible', timeout: 20_000 })
+    await disableAnimations(page)
+    await page.getByRole('button', { name: /Broken guitar/ }).click()
+    await page.getByTestId('game-object-panel').waitFor({ state: 'visible', timeout: 5_000 })
+
+    await expect(page).toHaveScreenshot('game-objects.png', {
+      animations: 'disabled',
+      maxDiffPixelRatio: 0.01,
+    })
+  })
+
+  test('cutscenes with a goal reaction selected', async ({ page }) => {
+    await mockGameCutscenesApi(page)
+    await page.goto('/project/proj-1/cutscenes')
+    await page.getByRole('button', { name: /Bartender/ }).waitFor({ state: 'visible', timeout: 20_000 })
+    await disableAnimations(page)
+    await page.getByRole('button', { name: /Bartender/ }).click()
+    await page.getByLabel('Screenplay').getByText('Third crow').waitFor({ state: 'visible', timeout: 5_000 })
+
+    await expect(page).toHaveScreenshot('cutscenes.png', {
       animations: 'disabled',
       maxDiffPixelRatio: 0.01,
     })
