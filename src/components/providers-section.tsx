@@ -16,7 +16,7 @@ import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
   DropdownMenuItem, DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { errorMessage } from "@/components/location-images";
+import { errorMessage } from "@/lib/response-error";
 
 export interface Provider {
   id: string;
