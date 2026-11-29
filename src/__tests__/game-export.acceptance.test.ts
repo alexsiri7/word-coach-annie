@@ -1,6 +1,7 @@
 // Acceptance tests for openspec/specs/game-export (#1501), one per scenario. Each is `it.fails`
-// until #1507 makes it pass; then it becomes `it`. Content files have the engine's layout
-// (alexsiri7/punland frontend/src/content/*.json): items by id, with the start items.
+// until #1507 makes it pass; then it becomes `it`. The bundle has the layout the engine loads a
+// game from (alexsiri7/punland docs/ARCHITECTURE.md, "Bundles"): content files as in its
+// frontend/src/content, items by id with the start items.
 import { describe, it, expect, vi } from "vitest";
 
 vi.mock("@/lib/api-auth", async (importOriginal) => {
@@ -11,7 +12,7 @@ vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: 
 vi.mock("@/lib/storage/object-storage", async (importOriginal) =>
     (await import("./game-acceptance")).fakeStorage(await importOriginal()));
 
-import { CONTENT, COUNTER, DOOR, FLYER, app, improvNode, json, room, seededGame, unreachableEnding, type Hotspot, type Room } from "./game-acceptance";
+import { CONTENT, COUNTER, DOOR, FLYER, PROTAGONIST, app, improvNode, json, model, room, seededGame, unreachableEnding, type Hotspot, type Room } from "./game-acceptance";
 
 describe("game-export", () => {
     describe("Requirement: The bundle", () => {
@@ -20,19 +21,24 @@ describe("game-export", () => {
             const improv = improvNode({ mustSay: [{ text: "The kitchen always needs a pair of paws.", unlessHas: "map" }] });
             await game.save(projectId, "conversation", { id: "bartender-talk", character: "bartender", entry: "improv", nodes: [improv] });
 
+            await game.save(projectId, "model", model("object/flyer", { status: "in progress" }));
+
             const { files } = await game.exportGame(projectId);
 
-            expect(json(files, "manifest.json")).toMatchObject({
-                game: "Tune Street",
-                schemaVersion: expect.any(Number),
+            // The engine's readManifest: a game id, its name, a "<major>.<minor>" version and every other file.
+            expect(json(files, "manifest.json")).toEqual({
+                game: "tune-street",
+                name: "Tune Street",
+                schemaVersion: "1.0",
                 start: { room: "street", items: [] },
+                files: files.map((f) => f.path).filter((path) => path !== "manifest.json"),
             });
             expect(json(files, `${CONTENT}/worlds.json`)).toEqual({ worlds: [{ id: "street", name: "Street", start: "street" }] });
             expect(json(files, `${CONTENT}/items.json`)).toEqual({
                 start: [], items: { map: { name: "Map", noUse: "That doesn't need a map." } },
             });
             expect(json(files, `${CONTENT}/characters.json`)).toEqual({
-                protagonist: { model: "character/bartender" },
+                protagonist: { name: PROTAGONIST, model: "character/bartender" },
                 characters: [{ id: "bartender", name: "Bartender", model: "character/bartender" }],
             });
             expect(json(files, `${CONTENT}/objects.json`)).toEqual({ objects: [{ id: "flyer", name: "Flyer", model: "object/flyer" }] });
@@ -43,18 +49,20 @@ describe("game-export", () => {
             expect(files.map((f) => f.path)).toEqual(expect.arrayContaining([
                 `${CONTENT}/rooms/street.json`,
                 `${CONTENT}/rooms/shop.json`,
-                "frontend/src/assets/models.json",
-                "backend/src/punland_api/content/characters/bartender.json",
+                "assets/models.json",
+                "characters/bartender.json",
             ]));
             // The registry in the engine's shape: the file and height sit under model3d.
-            expect(json(files, "frontend/src/assets/models.json")).toEqual({
+            // A model not yet final is the engine's placeholder.
+            expect(json(files, "assets/models.json")).toEqual({
                 models: expect.arrayContaining([
+                    { id: "object/flyer", kind: "object", model3d: { file: "models/objects/flyer.glb", placeholder: true } },
                     { id: "scene/street", kind: "scene", model3d: { file: "models/scenes/street.glb", placeholder: false } },
                     { id: "character/bartender", kind: "character", model3d: { file: "models/characters/bartender.glb", placeholder: false, height: 1.55 } },
                 ]),
             });
             // The improv node's character sheet, in the engine's shape; what the character knows goes in the sheet's text.
-            const sheet = json(files, "backend/src/punland_api/content/characters/bartender.json") as Record<string, unknown>;
+            const sheet = json(files, "characters/bartender.json") as Record<string, unknown>;
             expect(Object.keys(sheet).sort()).toEqual(["canned", "goal", "must_say", "name", "sheet"]);
             // The engine's backend reads must_say as line and unless_carrying (punland_api/characters.py).
             expect(sheet.must_say).toEqual([{ line: "The kitchen always needs a pair of paws.", unless_carrying: "map" }]);

@@ -248,7 +248,7 @@ export async function seededGame(): Promise<{ game: GameClient; projectId: strin
 
 // ─── The bundle ──────────────────────────────────────────────────────────────
 
-export const CONTENT = "frontend/src/content";
+export const CONTENT = "content";
 
 export function bundleFile(files: BundleFile[], path: string): BundleFile {
     const file = files.find((f) => f.path === path);
