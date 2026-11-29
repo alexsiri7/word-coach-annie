@@ -51,6 +51,31 @@ interface Trigger {
     label: string;
 }
 
+/**
+ * What the engine takes as a game's or a sheet's id (punland frontend/src/content/manifest.ts
+ * GAME_ID and GAME_ID_MAX, backend/src/punland_api/bundles.py SHEET_FILE), and the most its
+ * backend's conversation key "<game>/<character>" holds (punland_api/saves.py, the width of the
+ * conversations table's character column).
+ */
+const ENGINE_ID = /^[a-z0-9][a-z0-9-]*$/;
+const GAME_ID_MAX = 40;
+const SAVE_KEY_MAX = 40;
+
+/** The game's id in the engine, which names its bundle's folder and its saves: its name in lowercase words joined by dashes. */
+export const gameIdOf = (name: string) =>
+    name
+        .normalize("NFKD")
+        .replace(/\p{M}/gu, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+
+/**
+ * A room's id is its file's name in the bundle (punland content/validate.ts ROOM_FILE), which the
+ * engine fetches as a URL: # and ? would end its path, and a host decodes a % escape in it.
+ */
+const isFileName = (id: string) => !/[/\\#?%]/.test(id) && id !== "." && id !== "..";
+
 const refOf = (entry: GameObjectEntry): ObjectRef => ({ kind: entry.kind, id: entry.object.id });
 
 function triggersOf(entry: GameObjectEntry): Trigger[] {
@@ -183,6 +208,36 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
                 continue;
             }
             if (!has(ref.kind, ref.id)) error(entry, ref.path, `no ${ref.kind} "${ref.id}" exists`);
+        }
+    }
+
+    // ── Ids the engine finds files by ─────────────────────────────────────────
+    if (game?.kind === "game") {
+        const { name } = game.object;
+        const gameId = gameIdOf(name);
+        if (gameId === "") {
+            error(game, ["name"], `the game's name "${name}" needs a letter or a digit: the engine names the game after it`);
+        } else if (gameId.length > GAME_ID_MAX) {
+            error(game, ["name"], `the game's name "${name}" is too long: the engine names the game "${gameId}", ${gameId.length} characters, and takes at most ${GAME_ID_MAX}`);
+        }
+        const talking = new Set<string>();
+        for (const e of entries) {
+            if (e.kind === "conversation" && e.object.nodes.some((node) => node.type === "improv")) talking.add(e.object.character);
+        }
+        for (const character of entries) {
+            if (character.kind !== "character" || !talking.has(character.object.id)) continue;
+            const { id } = character.object;
+            const key = `${gameId}/${id}`;
+            if (!ENGINE_ID.test(id)) {
+                error(character, [], `character "${id}" has an improvised conversation, and the engine reads a character's sheet only for an id of lowercase letters, digits and dashes`);
+            } else if (gameId !== "" && key.length > SAVE_KEY_MAX) {
+                error(character, [], `the engine saves the conversation with character "${id}" as "${key}", ${key.length} characters, and takes at most ${SAVE_KEY_MAX}: shorten the game's name or the character's id`);
+            }
+        }
+    }
+    for (const room of entries) {
+        if (room.kind === "room" && !isFileName(room.object.id)) {
+            error(room, [], `the id of room "${room.object.id}" names its file in the bundle, so it cannot hold / \\ # ? or %, or be . or ..`);
         }
     }
 

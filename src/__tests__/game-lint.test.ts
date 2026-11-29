@@ -1,12 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { lintGame } from "@/lib/game/lint";
+import { improvNode } from "./game-fixtures";
 import { GameObjectEntrySchema, type GameObjectEntry } from "@/schemas/game-objects";
 
 const e = (kind: string, object: object) => GameObjectEntrySchema.parse({ kind, object }) as GameObjectEntry;
 const floor = [{ x: 0, y: 500 }, { x: 1280, y: 500 }, { x: 1280, y: 640 }, { x: 0, y: 640 }];
-const room = (id: string, hotspots: object[]) => e("room", {
+const roomObject = (id: string, hotspots: object[] = []) => ({
     id, world: "street", model: "scene/s", label: id, place: { verb: "In", name: id }, hint: "", start: { x: 640, y: 600 }, walkable: floor, hotspots,
 });
+const room = (id: string, hotspots: object[]) => e("room", roomObject(id, hotspots));
 const base = [
     e("model", { id: "scene/s", kind: "scene", file: "s.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final" }),
     e("model", { id: "character/c", kind: "character", file: "c.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final" }),
@@ -34,5 +36,32 @@ describe("lintGame", () => {
             '2: act "2" can never be reached: act "1" never ends (goal never)',
             'end: ending "end" can never be reached: act "2", which leads to it, is never reached',
         ]);
+    });
+
+    it("reports ids the engine cannot find a file by, naming the fix", () => {
+        const named = (name: string) => e("game", { id: "game", name, start: { room: "street", items: [] }, protagonist: { name: "P", model: "character/c" } });
+        const others = base.filter((entry) => entry.kind !== "game");
+        const idErrors = (entries: GameObjectEntry[]) =>
+            lintGame([...others, room("street", []), ...entries]).errors.filter((f) => f.message.includes("engine") || f.message.includes("bundle")).map((f) => `${f.object.kind} ${f.object.id} ${f.field}: ${f.message}`);
+        const talker = (id: string) => [
+            e("character", { id, name: id, model: "character/c" }),
+            e("conversation", { id: `${id}-talk`, character: id, entry: "improv", nodes: [improvNode()] }),
+        ];
+
+        expect(idErrors([named("Café Ünd Bar!"), e("room", roomObject("Main Street"))])).toEqual([]);
+        expect(idErrors([named("???")])).toEqual(['game game name: the game\'s name "???" needs a letter or a digit: the engine names the game after it']);
+        const long = "One Two Three Four Five Six Seven Eight Nine";
+        expect(idErrors([named(long)])).toEqual([
+            `game game name: the game's name "${long}" is too long: the engine names the game "one-two-three-four-five-six-seven-eight-nine", 44 characters, and takes at most 40`,
+        ]);
+        const bad = ["..", ".", "a/b", "a\\b", "back#2", "why?", "100%"];
+        expect(idErrors([named("G"), ...bad.map((id) => e("room", roomObject(id)))]).sort()).toEqual(
+            bad.map((id) => `room ${id} : the id of room "${id}" names its file in the bundle, so it cannot hold / \\ # ? or %, or be . or ..`).sort(),
+        );
+        expect(idErrors([named("A Game Whose Name Is Long"), ...talker("Bartender"), ...talker("the-longest-bartender")])).toEqual([
+            'character Bartender : character "Bartender" has an improvised conversation, and the engine reads a character\'s sheet only for an id of lowercase letters, digits and dashes',
+            'character the-longest-bartender : the engine saves the conversation with character "the-longest-bartender" as "a-game-whose-name-is-long/the-longest-bartender", 47 characters, and takes at most 40: shorten the game\'s name or the character\'s id',
+        ]);
+        expect(idErrors([named("G"), e("character", { id: "Bartender", name: "B", model: "character/c" })])).toEqual([]);
     });
 });

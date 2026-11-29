@@ -1,4 +1,4 @@
-import type { Finding, LintResult } from "@/lib/game/lint";
+import { gameIdOf, type Finding, type LintResult } from "@/lib/game/lint";
 import type { Conversation, GameObjectEntry, ImprovNode, Model } from "@/schemas/game-objects";
 
 /**
@@ -15,14 +15,6 @@ export const SCHEMA_VERSION = 1;
 const CONTENT = "content";
 const MODELS = "assets/models.json";
 const SHEETS = "characters";
-
-/**
- * What the engine takes as a game's or a sheet's id (punland frontend/src/content/manifest.ts
- * GAME_ID, backend/src/punland_api/bundles.py SHEET_FILE), and the most its backend stores a
- * game's conversation with a character under, "<game>/<character>" (punland_api/saves.py).
- */
-const ENGINE_ID = /^[a-z0-9][a-z0-9-]*$/;
-const ENGINE_ID_MAX = 40;
 
 export interface BundleFile {
     path: string;
@@ -55,34 +47,7 @@ const withoutId = <T extends { id: string }>({ id: _id, ...rest }: T): Omit<T, "
 
 const byPath = (a: BundleFile, b: BundleFile) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
-/** The game's id in the engine, which names its bundle's folder and its saves: its name in lowercase words joined by dashes. */
-const gameIdOf = (name: string) =>
-    name
-        .normalize("NFKD")
-        .replace(/\p{M}/gu, "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "");
-
-/** A room's id is its file's name in the bundle (punland content/validate.ts ROOM_FILE). */
-const isFileName = (id: string) => !/[/\\]/.test(id) && id !== "." && id !== "..";
-
-/** Why the bundle's ids are not ones the engine can find its files by. */
-function idProblems(name: string, gameId: string, sheets: string[], rooms: string[]): string[] {
-    const problems: string[] = [];
-    if (!ENGINE_ID.test(gameId) || gameId.length > ENGINE_ID_MAX) {
-        problems.push(`game "game": its name "${name}" gives the engine id "${gameId}", and the engine takes an id of 1 to ${ENGINE_ID_MAX} lowercase letters, digits and dashes`);
-    }
-    for (const character of sheets) {
-        if (!ENGINE_ID.test(character) || `${gameId}/${character}`.length > ENGINE_ID_MAX) {
-            problems.push(`character "${character}": the engine reads a character's sheet only for an id of lowercase letters, digits and dashes, at most ${ENGINE_ID_MAX} with the game's id "${gameId}/"`);
-        }
-    }
-    for (const room of rooms) {
-        if (!isFileName(room)) problems.push(`room "${room}": a room's id names its file in the bundle, so it cannot hold / or \\ or be . or ..`);
-    }
-    return problems;
-}
+const where = ({ object }: Finding) => (object.kind === "game" ? "game settings" : `${object.kind} "${object.id}"`);
 
 function registryEntry({ id, kind, file, height, status }: Model) {
     return { id, kind, model3d: { file, placeholder: status !== "final", ...(height !== undefined && { height }) } };
@@ -127,11 +92,11 @@ function sheetOf(name: string, node: ImprovNode): CharacterSheet {
 }
 
 /**
- * The game as a bundle, or why it cannot be one: the linter's errors, then what the schema
- * version cannot express. Objects keep the order they are given in, the order they were added.
+ * The game as a bundle, or why it cannot be one: the linter's errors, among them ids the engine
+ * could not find a file by, then what the schema version cannot express. Objects keep the order they are given in, the order they were added.
  */
 export function exportGame(entries: GameObjectEntry[], lint: LintResult): ExportResult {
-    const refused = lint.errors.map((e) => `${e.object.kind} "${e.object.id}"${e.field ? ` at ${e.field}` : ""}: ${e.message}`);
+    const refused = lint.errors.map((e) => `${where(e)}${e.field ? ` at ${e.field}` : ""}: ${e.message}`);
     const of = <K extends GameObjectEntry["kind"]>(kind: K) =>
         entries.filter((e): e is Extract<GameObjectEntry, { kind: K }> => e.kind === kind).map(objectOf);
 
@@ -157,8 +122,6 @@ export function exportGame(entries: GameObjectEntry[], lint: LintResult): Export
     // A game without settings has a lint error, so it is refused here.
     const [game] = of("game");
     const rooms = of("room");
-    const gameId = game ? gameIdOf(game.name) : "";
-    if (game) refused.push(...idProblems(game.name, gameId, [...sheets.keys()], rooms.map((room) => room.id)));
     if (refused.length > 0 || !game) return { refused };
 
     const names = new Map(characters.map((c) => [c.id, c.name]));
@@ -176,7 +139,7 @@ export function exportGame(entries: GameObjectEntry[], lint: LintResult): Export
     ].sort(byPath);
     // The engine reads only the files its manifest lists: a static host can't list a folder.
     const manifest = file("manifest.json", {
-        game: gameId,
+        game: gameIdOf(game.name),
         name: game.name,
         schemaVersion: `${SCHEMA_VERSION}.0`,
         start: game.start,
