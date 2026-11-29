@@ -19,18 +19,23 @@ const KEPT_CACHE_PREFIX = "workbox-precache";
  * (including unsynced pendingOps), app-owned localStorage keys (including the
  * offline-cache owner) and the service-worker runtime caches. Each step runs
  * even if an earlier one fails; failures are reported to Sentry because they
- * leave the previous user's data readable on this device.
+ * leave the previous user's data readable on this device. Resolves to whether
+ * every step succeeded.
  */
-export async function clearClientData(): Promise<void> {
+export async function clearClientData(): Promise<boolean> {
+    let cleared = true;
+
     try {
         await clearOfflineData();
     } catch (err) {
+        cleared = false;
         logger.error("[logout] Failed to clear offline data", err);
     }
 
     try {
         for (const key of APP_LOCAL_STORAGE_KEYS) localStorage.removeItem(key);
     } catch (err) {
+        cleared = false;
         logger.error("[logout] Failed to clear localStorage", err);
     }
 
@@ -40,23 +45,46 @@ export async function clearClientData(): Promise<void> {
             await Promise.all(names.map((name) => caches.delete(name)));
         }
     } catch (err) {
+        cleared = false;
         logger.error("[logout] Failed to clear service-worker caches", err);
     }
+
+    return cleared;
 }
+
+let pendingClaim: { userId: string; claimed: Promise<boolean> } | null = null;
 
 /**
  * Tie this browser's client data to the signed-in user. A different user's
  * leftovers (their session ended without a sign-out) are cleared first. With
  * no owner recorded the current data is adopted: its owner can't be known,
  * and clearing would drop unsynced edits on every device after deploy.
+ * Resolves to whether the cache now belongs to userId; when clearing fails the
+ * previous owner stays recorded, so the next claim retries it.
  */
-export async function claimOfflineCache(userId: string): Promise<void> {
+export function claimOfflineCache(userId: string): Promise<boolean> {
+    if (pendingClaim?.userId !== userId) {
+        const claim = { userId, claimed: takeOwnership(userId) };
+        pendingClaim = claim;
+        void claim.claimed.finally(() => {
+            if (pendingClaim === claim) pendingClaim = null;
+        });
+    }
+    return pendingClaim.claimed;
+}
+
+async function takeOwnership(userId: string): Promise<boolean> {
     try {
         const owner = localStorage.getItem(OFFLINE_CACHE_OWNER_KEY);
-        if (owner !== null && owner !== userId) await clearClientData();
+        if (owner !== null && owner !== userId && !(await clearClientData())) {
+            localStorage.setItem(OFFLINE_CACHE_OWNER_KEY, owner);
+            return false;
+        }
         localStorage.setItem(OFFLINE_CACHE_OWNER_KEY, userId);
+        return true;
     } catch (err) {
         logger.error("[offline] Failed to claim offline cache", err);
+        return false;
     }
 }
 

@@ -1,4 +1,5 @@
 import {
+  idbGet,
   idbPut,
   idbDelete,
   idbGetAll,
@@ -9,6 +10,9 @@ import {
   type AnnieDBSchema,
 } from "./idb";
 import type { OutlineNode, SceneStatus, StructureNodeType } from "@/lib/types";
+import { ACCESSIBLE_PROJECT_IDS_MAX } from "@/lib/constants";
+import { logger } from "@/lib/logger";
+import { offlineCacheReadable } from "@/hooks/use-auth";
 
 // ─── Cache Writers ─────────────────────────────────────────────────────────
 
@@ -46,18 +50,30 @@ export async function cacheStoryObjects(
 }
 
 // ─── Cache Readers ─────────────────────────────────────────────────────────
+// Each reader waits for offlineCacheReadable, so a previous user's leftovers
+// are cleared before they could be shown, and reads nothing when they can't be.
 
 /** Return all cached projects from IndexedDB. */
 export async function getCachedProjects(): Promise<
   AnnieDBSchema["projects"]["value"][]
 > {
+  if (!(await offlineCacheReadable())) return [];
   return idbGetAll("projects");
+}
+
+/** Return one cached project from IndexedDB. */
+export async function getCachedProject(
+  projectId: string
+): Promise<AnnieDBSchema["projects"]["value"] | undefined> {
+  if (!(await offlineCacheReadable())) return undefined;
+  return idbGet("projects", projectId);
 }
 
 /** Rebuild an OutlineNode tree from cached flat structure nodes. */
 export async function getCachedOutline(
   projectId: string
 ): Promise<OutlineNode[]> {
+  if (!(await offlineCacheReadable())) return [];
   const nodes = await idbGetNodesByProject(projectId);
   return buildTree(nodes);
 }
@@ -66,6 +82,7 @@ export async function getCachedOutline(
 export async function getCachedContent(
   nodeId: string
 ): Promise<AnnieDBSchema["contentVersions"]["value"] | undefined> {
+  if (!(await offlineCacheReadable())) return undefined;
   const versions = await idbGetContentByNode(nodeId);
   if (versions.length === 0) return undefined;
   return versions.reduce((latest, v) =>
@@ -77,13 +94,11 @@ export async function getCachedContent(
 export async function getCachedStoryObjects(
   projectId: string
 ): Promise<AnnieDBSchema["storyObjects"]["value"][]> {
+  if (!(await offlineCacheReadable())) return [];
   return idbGetStoryObjectsByProject(projectId);
 }
 
 // ─── Cache Eviction ────────────────────────────────────────────────────────
-
-// Matches the id cap of GET /api/projects/accessible.
-const ACCESS_CHECK_BATCH = 100;
 
 /**
  * Remove a project the user can no longer read from the offline cache.
@@ -119,16 +134,24 @@ export async function reconcileCachedProjects(listedIds: string[]): Promise<void
     .map((p) => p.id)
     .filter((id) => !listed.has(id));
 
-  for (let i = 0; i < unlisted.length; i += ACCESS_CHECK_BATCH) {
-    const batch = unlisted.slice(i, i + ACCESS_CHECK_BATCH);
+  for (let i = 0; i < unlisted.length; i += ACCESSIBLE_PROJECT_IDS_MAX) {
+    const batch = unlisted.slice(i, i + ACCESSIBLE_PROJECT_IDS_MAX);
     const res = await fetch(
       `/api/projects/accessible?ids=${encodeURIComponent(batch.join(","))}`
     );
-    if (!res.ok) return;
+    if (!res.ok) {
+      logger.error(`[offline] Access check for cached projects failed: ${res.status}`);
+      return;
+    }
     const { accessibleIds } = (await res.json()) as { accessibleIds: string[] };
     const accessible = new Set(accessibleIds);
     for (const id of batch) {
-      if (!accessible.has(id)) await evictCachedProject(id);
+      if (accessible.has(id)) continue;
+      try {
+        await evictCachedProject(id);
+      } catch (err) {
+        logger.error(`[offline] Failed to evict cached project ${id}`, err);
+      }
     }
   }
 }

@@ -58,6 +58,24 @@ export async function verifyProjectAccess(
     return { authorized: true, project, role: "OWNER" };
 }
 
+type ProjectReadRole = "OWNER" | "READER" | "EDITOR" | null;
+
+/**
+ * The read rule: the owner, and readers or editors via a ProjectShare on the
+ * user's lowercased email. A null userId (API_TOKEN/dev mode) reads every
+ * project with role null. Undefined means no read access.
+ */
+function projectReadRole(
+    project: { userId: string | null },
+    userId: string | null,
+    share: { role: string } | null
+): ProjectReadRole | undefined {
+    if (!userId) return null;
+    if (project.userId === userId) return "OWNER";
+    if (share) return share.role === "EDITOR" ? "EDITOR" : "READER";
+    return undefined;
+}
+
 /**
  * Verify that the current user has read access to a project.
  * Allows both owners and readers (via ProjectShare).
@@ -68,7 +86,7 @@ export async function verifyProjectReadAccess(
     userId: string | null,
     userEmail?: string | null
 ): Promise<
-    | { authorized: true; project: { id: string; userId: string | null }; role: "OWNER" | "READER" | "EDITOR" | null }
+    | { authorized: true; project: { id: string; userId: string | null }; role: ProjectReadRole }
     | { authorized: false; response: NextResponse }
 > {
     const project = await prisma.project.findUnique({
@@ -83,36 +101,46 @@ export async function verifyProjectReadAccess(
         };
     }
 
-    // No user scoping in API_TOKEN / dev mode
-    if (!userId) {
-        return { authorized: true, project, role: null };
-    }
-
-    // Owner check
-    if (project.userId === userId) {
-        return { authorized: true, project, role: "OWNER" };
-    }
-
-    // Reader check via ProjectShare
-    if (userEmail) {
-        const share = await prisma.projectShare.findUnique({
-            where: {
-                projectId_email: {
-                    projectId,
-                    email: userEmail.toLowerCase(),
-                },
-            },
-        });
-        if (share) {
-            const shareRole = share.role === "EDITOR" ? "EDITOR" : "READER";
-            return { authorized: true, project, role: shareRole as "READER" | "EDITOR" };
-        }
+    const email = userEmail?.toLowerCase();
+    const share = userId && project.userId !== userId && email
+        ? await prisma.projectShare.findUnique({
+            where: { projectId_email: { projectId, email } },
+        })
+        : null;
+    const role = projectReadRole(project, userId, share);
+    if (role !== undefined) {
+        return { authorized: true, project, role };
     }
 
     return {
         authorized: false,
         response: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
     };
+}
+
+/** The ids among projectIds that exist and pass verifyProjectReadAccess's rule. */
+export async function filterReadableProjectIds(
+    projectIds: string[],
+    userId: string | null,
+    userEmail?: string | null
+): Promise<string[]> {
+    const projects = await prisma.project.findMany({
+        where: { id: { in: projectIds } },
+        select: { id: true, userId: true },
+    });
+
+    const email = userEmail?.toLowerCase();
+    const shares = userId && email
+        ? await prisma.projectShare.findMany({
+            where: { projectId: { in: projectIds }, email },
+            select: { projectId: true, role: true },
+        })
+        : [];
+    const shareByProject = new Map(shares.map((s) => [s.projectId, s]));
+
+    return projects
+        .filter((p) => projectReadRole(p, userId, shareByProject.get(p.id) ?? null) !== undefined)
+        .map((p) => p.id);
 }
 
 /**

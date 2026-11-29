@@ -56,6 +56,16 @@ export function fetchCurrentUser({ fresh = false } = {}): Promise<CurrentUser> {
     return entry.result;
 }
 
+/**
+ * Whether the offline cache may be read: it belongs to the signed-in user, a
+ * previous user's leftovers cleared first (see claimOfflineCache), or no user
+ * is known — offline, where it serves whoever last claimed it.
+ */
+export async function offlineCacheReadable(): Promise<boolean> {
+    const { user } = await fetchCurrentUser();
+    return user ? claimOfflineCache(user.userId) : true;
+}
+
 export function useAuth(): AuthState {
     const [authenticated, setAuthenticated] = useState(false);
     const [user, setUser] = useState<AuthUser | null>(null);

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { testPrisma } from "./setup";
+import { ACCESSIBLE_PROJECT_IDS_MAX } from "@/lib/constants";
 
 class MockNextRequest {
     nextUrl: { searchParams: URLSearchParams };
@@ -79,9 +80,9 @@ describe("GET /api/projects/accessible", () => {
         expect(await accessibleIds([ownedId, otherId, "missing"])).toEqual([ownedId, otherId].sort());
     });
 
-    it("refuses more than 100 ids", async () => {
+    it("refuses more than ACCESSIBLE_PROJECT_IDS_MAX ids", async () => {
         const { GET } = await import("@/app/api/projects/accessible/route");
-        const ids = Array.from({ length: 101 }, (_, i) => `p${i}`);
+        const ids = Array.from({ length: ACCESSIBLE_PROJECT_IDS_MAX + 1 }, (_, i) => `p${i}`);
         const res = await GET(mockReq(ids, owner) as never);
         expect(res.status).toBe(400);
     });

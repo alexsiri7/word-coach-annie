@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { getCurrentUserId } from "@/lib/api-auth";
+import { filterReadableProjectIds, getCurrentUserId } from "@/lib/api-auth";
+import { ACCESSIBLE_PROJECT_IDS_MAX } from "@/lib/constants";
 import { logger } from "@/lib/logger";
-
-const MAX_IDS = 100;
 
 // GET /api/projects/accessible?ids=a,b,c - The subset of ids the caller may read,
 // by the same rule as verifyProjectReadAccess (owner, or shared with their email).
@@ -14,27 +12,19 @@ export async function GET(request: NextRequest) {
     if (ids.length === 0) {
       return NextResponse.json({ accessibleIds: [] });
     }
-    if (ids.length > MAX_IDS) {
+    if (ids.length > ACCESSIBLE_PROJECT_IDS_MAX) {
       return NextResponse.json(
-        { error: `At most ${MAX_IDS} ids per request` },
+        { error: `At most ${ACCESSIBLE_PROJECT_IDS_MAX} ids per request` },
         { status: 400 }
       );
     }
 
-    const userId = getCurrentUserId(request);
-    const email = request.headers.get("x-user-email")?.toLowerCase();
-
-    // No user scoping in API_TOKEN / dev mode
-    const access = userId
-      ? { OR: [{ userId }, ...(email ? [{ shares: { some: { email } } }] : [])] }
-      : {};
-
-    const projects = await prisma.project.findMany({
-      where: { id: { in: ids }, ...access },
-      select: { id: true },
-    });
-
-    return NextResponse.json({ accessibleIds: projects.map((p) => p.id) });
+    const accessibleIds = await filterReadableProjectIds(
+      ids,
+      getCurrentUserId(request),
+      request.headers.get("x-user-email")
+    );
+    return NextResponse.json({ accessibleIds });
   } catch (error) {
     logger.error("GET /api/projects/accessible error", error);
     return NextResponse.json(
