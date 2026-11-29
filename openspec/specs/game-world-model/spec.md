@@ -50,6 +50,24 @@ A puzzle SHALL have a name and three parts: requires (conditions that make it av
 - WHEN a puzzle's requires names a flag that another puzzle grants
 - THEN both puzzles show the dependency
 
+### Requirement: Puzzle chart
+Annie SHALL show a game's puzzles as a chart: a card per puzzle with what it needs, when it is done and what it grants; an arrow to each puzzle it unlocks; and the acts' goals, with an arrow from each puzzle that reaches one. A goal no puzzle reaches SHALL be marked.
+
+#### Scenario: One puzzle unlocks another
+- WHEN one puzzle grants a flag and another needs it
+- THEN the chart puts the second puzzle after the first, with an arrow between them
+
+### Requirement: Editing puzzles in the chart
+Picking a puzzle in the chart SHALL let the author edit its name, conditions, done-when condition and grants as rows picked from the game's objects, and add and delete puzzles. The chart's arrows SHALL follow the edits as they are made.
+
+#### Scenario: Linking a puzzle to a goal
+- WHEN the author gives a puzzle the grant "reach goal" with one of the acts' goals
+- THEN the puzzle is saved with that grant and the chart draws an arrow from it to the goal
+
+#### Scenario: A refused edit
+- WHEN a puzzle's edit is refused by the server
+- THEN the editor shows the server's reason and the edit is not reported as saved
+
 ### Requirement: Acts, goals and endings
 An act SHALL list its goals and its next entries in order. Annie MUST require the last next entry of an act that is not final to have no condition, so an act always leads somewhere.
 
@@ -74,3 +92,27 @@ Everything above SHALL be readable and writable through Annie's MCP tools, with 
 #### Scenario: An agent adds a flag
 - WHEN an agent creates a flag through the MCP tools
 - THEN it appears in the app's game objects, and an invalid one is refused with the same message the app gives
+
+### Requirement: Editing in the app
+Annie SHALL give a GAME project a game objects page where the author edits every kind of game object with forms, never written JSON, and the rules inside them as structured rows. An edit SHALL be saved shortly after it is made. Deleting an object that others use SHALL first list where it is used.
+
+#### Scenario: Every kind has a form
+- WHEN the author opens the page
+- THEN the game's settings, items, flags, stats, acts, worlds, characters, props and models each have a form
+- AND an item's uses, a world's unlock conditions, an act's next acts and a character's goal reactions are edited as structured rows
+
+#### Scenario: A refused save
+- WHEN Annie refuses a save
+- THEN the page shows Annie's reason until a later save succeeds
+
+#### Scenario: Editing an item
+- WHEN the author changes an item's line for when it does not fit
+- THEN the item is saved with the new line
+
+#### Scenario: Deleting an object in use
+- WHEN the author deletes an item a room's hotspot uses
+- THEN the page lists that hotspot and keeps the item until the author deletes it anyway
+
+#### Scenario: A final act
+- WHEN an act has no next act
+- THEN the page shows it as an ending
