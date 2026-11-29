@@ -132,22 +132,20 @@ export default function SubmissionsPage({ params }: { params: Promise<{ id: stri
           fetch(`/api/providers`),
           fetch(`/api/opportunities?projectId=${projectId}`),
         ]);
-        if (!contestsRes.ok || !pubsRes.ok || !opportunitiesRes.ok) {
+        if (!contestsRes.ok || !pubsRes.ok || !providersRes.ok || !opportunitiesRes.ok) {
           throw new Error("Failed to load submissions");
         }
         if (!projectRes.ok) throw new Error("Failed to load project");
-        const [contestsData, pubsData, proj] = await Promise.all([
+        const [contestsData, pubsData, proj, providersData] = await Promise.all([
           contestsRes.json(),
           pubsRes.json(),
           projectRes.json(),
+          providersRes.json(),
         ]);
         setContestSubmissions(contestsData.submissions ?? []);
         setPublicationSubmissions(pubsData.submissions ?? []);
         setProjectTitle(proj.title ?? "");
-        if (providersRes.ok) {
-          const providersData = await providersRes.json();
-          setProviders(providersData.providers ?? []);
-        }
+        setProviders(providersData.providers ?? []);
         setOpportunities((await opportunitiesRes.json()).opportunities ?? []);
       } catch (err) {
         console.error("[submissions/page] loadData failed", err);

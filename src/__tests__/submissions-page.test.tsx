@@ -36,13 +36,16 @@ const opportunity = {
   }],
 };
 
-function json(body: unknown) {
-  return new Response(JSON.stringify(body), { status: 200 });
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status });
 }
 
 function routeFetch(url: string, init?: RequestInit): Response {
   if (url === "/api/providers/pr1" && init?.method === "PATCH") {
     return json({ id: "pr1", name: "New Co", website: "", notes: "" });
+  }
+  if (url === "/api/providers" && init?.method === "POST") {
+    return json({ id: "pr2", name: "Fresh Press", website: "", notes: "" }, 201);
   }
   if (url.endsWith("/submissions/contests")) return json({ submissions: [contest] });
   if (url.endsWith("/submissions/publications")) return json({ submissions: [] });
@@ -101,5 +104,32 @@ describe("SubmissionsPage", () => {
 
     expect(sectionText("Contests This Story Is Up For")).toContain("New Co");
     expect(sectionText("Contest Submissions")).toContain("New Co");
+  });
+
+  it("lists a provider created from the Providers section", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => routeFetch(url, init)));
+    await act(async () => root.render(<SubmissionsPage params={Promise.resolve({ id: "p1" })} />));
+
+    await act(async () => button("Add provider").click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const name = dialog.querySelector("input")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Fresh Press");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => button("Save", dialog).click());
+
+    expect(sectionText("Providers")).toContain("Fresh Press");
+    expect(sectionText("Providers")).toContain("Old Co");
+  });
+
+  it("shows a load error instead of an empty provider list when providers fail to load", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) =>
+      url === "/api/providers" ? json({ error: "boom" }, 500) : routeFetch(url, init)
+    ));
+    await act(async () => root.render(<SubmissionsPage params={Promise.resolve({ id: "p1" })} />));
+
+    expect(document.body.textContent).toContain("Failed to load submissions");
+    expect(document.body.textContent).not.toContain("No providers yet.");
   });
 });
