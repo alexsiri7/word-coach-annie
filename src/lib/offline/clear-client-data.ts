@@ -12,6 +12,11 @@ export const OFFLINE_CACHE_OWNER_KEY = "offline-cache-owner";
 // previous owner's.
 const FAILED_CLAIM_KEY = "offline-cache-failed-claim";
 
+interface FailedClaim {
+    userId: string;
+    claimedAt: number;
+}
+
 // The next-themes `theme` key is a device preference and stays.
 const APP_LOCAL_STORAGE_KEYS = [
     SENTRY_REPLAY_CONSENT_KEY,
@@ -93,11 +98,15 @@ async function takeOwnership(userId: string): Promise<boolean> {
             const claimedAt = failedAt ?? Date.now();
             if (!(await clearClientData(failedAt))) {
                 localStorage.setItem(OFFLINE_CACHE_OWNER_KEY, owner);
-                localStorage.setItem(FAILED_CLAIM_KEY, JSON.stringify({ userId, claimedAt }));
+                const failed: FailedClaim = { userId, claimedAt };
+                localStorage.setItem(FAILED_CLAIM_KEY, JSON.stringify(failed));
                 return false;
             }
         }
         localStorage.setItem(OFFLINE_CACHE_OWNER_KEY, userId);
+        // Ops queued from here on are userId's, so a later retry of the failed
+        // claim must not keep them.
+        localStorage.removeItem(FAILED_CLAIM_KEY);
         return true;
     } catch (err) {
         logger.error("[offline] Failed to claim offline cache", err);
@@ -109,7 +118,7 @@ async function takeOwnership(userId: string): Promise<boolean> {
 function failedClaimTime(userId: string): number | undefined {
     const failed = localStorage.getItem(FAILED_CLAIM_KEY);
     if (failed === null) return undefined;
-    const claim = JSON.parse(failed) as { userId: string; claimedAt: number };
+    const claim = JSON.parse(failed) as FailedClaim;
     return claim.userId === userId ? claim.claimedAt : undefined;
 }
 

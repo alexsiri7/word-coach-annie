@@ -170,6 +170,17 @@ describe("claimOfflineCache", () => {
     expect(store.get("offline-cache-owner")).toBe("u3");
   });
 
+  it("clears everything when a failed claim is retried after the previous owner re-claimed", async () => {
+    store.set("offline-cache-owner", "u1");
+    vi.mocked(clearOfflineData).mockRejectedValueOnce(new Error("idb blocked"));
+    await claimOfflineCache("u2");
+    await claimOfflineCache("u1");
+
+    expect(await claimOfflineCache("u2")).toBe(true);
+
+    expect(clearOfflineData).toHaveBeenLastCalledWith(undefined);
+  });
+
   it("shares one claim between concurrent callers", async () => {
     store.set("offline-cache-owner", "u1");
 
