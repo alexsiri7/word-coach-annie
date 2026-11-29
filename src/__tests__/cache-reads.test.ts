@@ -1,30 +1,50 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/offline/idb", () => ({
+  idbGet: vi.fn(async () => undefined),
   idbPut: vi.fn(async () => "id"),
+  idbDelete: vi.fn(async () => {}),
   idbGetAll: vi.fn(async () => []),
   idbGetNodesByProject: vi.fn(async () => []),
   idbGetContentByNode: vi.fn(async () => []),
   idbGetStoryObjectsByProject: vi.fn(async () => []),
+  idbGetAnnotationsByNode: vi.fn(async () => []),
+}));
+
+vi.mock("@/hooks/use-auth", () => ({
+  offlineCacheReadable: vi.fn(async () => true),
+}));
+
+vi.mock("@/lib/logger", () => ({
+  logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }));
 
 import {
   cacheProjects,
   getCachedProjects,
+  getCachedProject,
   cacheStructureNodes,
   getCachedOutline,
   cacheContentVersion,
   getCachedContent,
   cacheStoryObjects,
   getCachedStoryObjects,
+  evictCachedProject,
+  reconcileCachedProjects,
 } from "@/lib/offline/cache-reads";
 import {
+  idbGet,
   idbPut,
+  idbDelete,
+  idbGetAnnotationsByNode,
   idbGetAll,
   idbGetNodesByProject,
   idbGetContentByNode,
   idbGetStoryObjectsByProject,
 } from "@/lib/offline/idb";
+import { offlineCacheReadable } from "@/hooks/use-auth";
+import { logger } from "@/lib/logger";
+import { ACCESSIBLE_PROJECT_IDS_MAX } from "@/lib/constants";
 
 describe("cache-reads", () => {
   beforeEach(() => {
@@ -183,5 +203,155 @@ describe("cache-reads", () => {
 
     expect(idbGetStoryObjectsByProject).toHaveBeenCalledWith("p1");
     expect(result).toBe(mockObjects);
+  });
+
+  // ─── evictCachedProject / reconcileCachedProjects ─────────────
+
+  function cacheHolds(projectIds: string[]) {
+    vi.mocked(idbGetAll).mockResolvedValue(projectIds.map((id) => ({ id })) as never);
+    vi.mocked(idbGetNodesByProject).mockImplementation(async (projectId) =>
+      [{ id: `${projectId}-n1` }] as never
+    );
+    vi.mocked(idbGetContentByNode).mockImplementation(async (nodeId) =>
+      [{ id: `${nodeId}-v1` }] as never
+    );
+    vi.mocked(idbGetAnnotationsByNode).mockImplementation(async (nodeId) =>
+      [{ id: `${nodeId}-a1` }] as never
+    );
+    vi.mocked(idbGetStoryObjectsByProject).mockImplementation(async (projectId) =>
+      [{ id: `${projectId}-so1` }] as never
+    );
+  }
+
+  function evictedProjects() {
+    return vi.mocked(idbDelete).mock.calls.filter(([store]) => store === "projects").map(([, key]) => key);
+  }
+
+  it("evictCachedProject deletes the project's cached rows, the project record last", async () => {
+    cacheHolds(["p1"]);
+
+    await evictCachedProject("p1");
+
+    expect(vi.mocked(idbDelete).mock.calls).toEqual([
+      ["contentVersions", "p1-n1-v1"],
+      ["annotations", "p1-n1-a1"],
+      ["structureNodes", "p1-n1"],
+      ["storyObjects", "p1-so1"],
+      ["projects", "p1"],
+    ]);
+  });
+
+  it("reconcileCachedProjects checks only unlisted ids and evicts those no longer accessible", async () => {
+    cacheHolds(["listed", "shared", "revoked"]);
+    const fetchMock = vi.fn(async () => Response.json({ accessibleIds: ["shared"] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await reconcileCachedProjects(["listed"]);
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledWith(`/api/projects/accessible?ids=${encodeURIComponent("shared,revoked")}`);
+    expect(evictedProjects()).toEqual(["revoked"]);
+    vi.unstubAllGlobals();
+  });
+
+  it("reconcileCachedProjects evicts nothing and reports it when the access check fails", async () => {
+    cacheHolds(["revoked"]);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 500 })));
+
+    await reconcileCachedProjects([]);
+
+    expect(idbDelete).not.toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledWith(
+      "[offline] Access check for cached projects failed",
+      new Error("status 500")
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it("reconcileCachedProjects still checks later batches when one batch's check fails", async () => {
+    const ids = Array.from({ length: ACCESSIBLE_PROJECT_IDS_MAX + 1 }, (_, i) => `p${i}`);
+    cacheHolds(ids);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn()
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValueOnce(Response.json({ accessibleIds: [] }))
+    );
+
+    await reconcileCachedProjects([]);
+
+    expect(evictedProjects()).toEqual([`p${ACCESSIBLE_PROJECT_IDS_MAX}`]);
+    vi.unstubAllGlobals();
+  });
+
+  it("reconcileCachedProjects keeps evicting the other projects when one eviction fails", async () => {
+    cacheHolds(["a", "b"]);
+    const err = new Error("transaction aborted");
+    vi.mocked(idbDelete).mockImplementation(async (store, key) => {
+      if (store === "projects" && key === "a") throw err;
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ accessibleIds: [] })));
+
+    await reconcileCachedProjects([]);
+
+    expect(evictedProjects()).toEqual(["a", "b"]);
+    expect(logger.error).toHaveBeenCalledWith("[offline] Failed to evict cached project a", err);
+    vi.mocked(idbDelete).mockImplementation(async () => {});
+    vi.unstubAllGlobals();
+  });
+
+  it("reconcileCachedProjects asks nothing when every cached project was listed", async () => {
+    cacheHolds(["p1"]);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await reconcileCachedProjects(["p1"]);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("reconcileCachedProjects checks access in batches the route accepts", async () => {
+    const ids = Array.from({ length: ACCESSIBLE_PROJECT_IDS_MAX + 50 }, (_, i) => `p${i}`);
+    cacheHolds(ids);
+    const fetchMock = vi.fn(async () => Response.json({ accessibleIds: ids }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await reconcileCachedProjects([]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(idbDelete).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  // ─── Reads wait for the user's claim on the cache ─────────────
+
+  it("readers return nothing when the cache can't be claimed for the signed-in user", async () => {
+    vi.mocked(offlineCacheReadable).mockResolvedValue(false);
+    vi.mocked(idbGetAll).mockResolvedValue([{ id: "p1" }] as never);
+    vi.mocked(idbGet).mockResolvedValue({ id: "p1" } as never);
+    vi.mocked(idbGetNodesByProject).mockResolvedValue([{ id: "n1", parentId: null, orderIndex: 0 }] as never);
+    vi.mocked(idbGetContentByNode).mockResolvedValue([{ id: "v1", createdAt: "" }] as never);
+    vi.mocked(idbGetStoryObjectsByProject).mockResolvedValue([{ id: "so1" }] as never);
+
+    expect(await getCachedProjects()).toEqual([]);
+    expect(await getCachedProject("p1")).toBeUndefined();
+    expect(await getCachedOutline("p1")).toEqual([]);
+    expect(await getCachedContent("n1")).toBeUndefined();
+    expect(await getCachedStoryObjects("p1")).toEqual([]);
+    vi.mocked(offlineCacheReadable).mockResolvedValue(true);
+  });
+
+  it("readers wait for the claim before touching IndexedDB", async () => {
+    let settle!: (readable: boolean) => void;
+    vi.mocked(offlineCacheReadable).mockReturnValueOnce(new Promise((r) => (settle = r)));
+    vi.mocked(idbGet).mockResolvedValue({ id: "p1" } as never);
+
+    const read = getCachedProject("p1");
+    await Promise.resolve();
+    expect(idbGet).not.toHaveBeenCalled();
+
+    settle(true);
+    expect(await read).toEqual({ id: "p1" });
   });
 });

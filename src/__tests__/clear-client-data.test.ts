@@ -13,7 +13,7 @@ vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }));
 
-import { clearClientData, countUnsyncedOps, hasUnsyncedWork } from "@/lib/offline/clear-client-data";
+import { claimOfflineCache, clearClientData, countUnsyncedOps, hasUnsyncedWork } from "@/lib/offline/clear-client-data";
 import { clearOfflineData, getPendingOps, type PendingOp } from "@/lib/offline/idb";
 import { replayPendingOps } from "@/lib/offline/sync-queue";
 import { logger } from "@/lib/logger";
@@ -45,6 +45,7 @@ describe("clearClientData", () => {
     store.clear();
     store.set("consent:sentry_replay", "true");
     store.set("setup-wizard-dismissed", "true");
+    store.set("offline-cache-owner", "u1");
     store.set("theme", "dark");
     cacheNames.clear();
     for (const name of ["app-shell", "pages", "others", "workbox-precache-v2-https://example.test/"]) {
@@ -58,6 +59,7 @@ describe("clearClientData", () => {
     expect(clearOfflineData).toHaveBeenCalledOnce();
     expect(store.has("consent:sentry_replay")).toBe(false);
     expect(store.has("setup-wizard-dismissed")).toBe(false);
+    expect(store.has("offline-cache-owner")).toBe(false);
     expect(store.get("theme")).toBe("dark");
   });
 
@@ -71,7 +73,7 @@ describe("clearClientData", () => {
     const err = new Error("idb unavailable");
     vi.mocked(clearOfflineData).mockRejectedValueOnce(err);
 
-    await clearClientData();
+    expect(await clearClientData()).toBe(false);
 
     expect(logger.error).toHaveBeenCalledWith("[logout] Failed to clear offline data", err);
     expect(store.has("consent:sentry_replay")).toBe(false);
@@ -90,8 +92,102 @@ describe("clearClientData", () => {
   it("does not throw when the Cache API is unavailable", async () => {
     vi.stubGlobal("caches", undefined);
 
-    await expect(clearClientData()).resolves.toBeUndefined();
+    await expect(clearClientData()).resolves.toBe(true);
     expect(store.has("setup-wizard-dismissed")).toBe(false);
+  });
+});
+
+describe("claimOfflineCache", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("localStorage", localStorageStub);
+    vi.stubGlobal("caches", undefined);
+    store.clear();
+  });
+
+  it("adopts the cache when no owner is recorded", async () => {
+    await claimOfflineCache("u1");
+
+    expect(clearOfflineData).not.toHaveBeenCalled();
+    expect(store.get("offline-cache-owner")).toBe("u1");
+  });
+
+  it("keeps the cache for the same user", async () => {
+    store.set("offline-cache-owner", "u1");
+
+    await claimOfflineCache("u1");
+
+    expect(clearOfflineData).not.toHaveBeenCalled();
+    expect(store.get("offline-cache-owner")).toBe("u1");
+  });
+
+  it("clears another user's data and records the new owner", async () => {
+    store.set("offline-cache-owner", "u1");
+    store.set("setup-wizard-dismissed", "true");
+
+    await claimOfflineCache("u2");
+
+    expect(clearOfflineData).toHaveBeenCalledOnce();
+    expect(store.has("setup-wizard-dismissed")).toBe(false);
+    expect(store.get("offline-cache-owner")).toBe("u2");
+  });
+
+  it("keeps the previous owner when clearing fails, so the next claim retries", async () => {
+    store.set("offline-cache-owner", "u1");
+    vi.mocked(clearOfflineData).mockRejectedValueOnce(new Error("idb blocked"));
+
+    expect(await claimOfflineCache("u2")).toBe(false);
+    expect(store.get("offline-cache-owner")).toBe("u1");
+
+    expect(await claimOfflineCache("u2")).toBe(true);
+    expect(clearOfflineData).toHaveBeenCalledTimes(2);
+    expect(store.get("offline-cache-owner")).toBe("u2");
+    expect(store.has("offline-cache-failed-claim")).toBe(false);
+  });
+
+  it("keeps what the claiming user queued since a failed clear when it retries", async () => {
+    vi.useFakeTimers({ now: 1000, toFake: ["Date"] });
+    store.set("offline-cache-owner", "u1");
+    vi.mocked(clearOfflineData).mockRejectedValueOnce(new Error("idb blocked"));
+    await claimOfflineCache("u2");
+    vi.setSystemTime(5000);
+
+    await claimOfflineCache("u2");
+
+    expect(clearOfflineData).toHaveBeenNthCalledWith(1, undefined);
+    expect(clearOfflineData).toHaveBeenNthCalledWith(2, 1000);
+    vi.useRealTimers();
+  });
+
+  it("clears everything when a different user retries another's failed claim", async () => {
+    store.set("offline-cache-owner", "u1");
+    vi.mocked(clearOfflineData).mockRejectedValueOnce(new Error("idb blocked"));
+    await claimOfflineCache("u2");
+
+    expect(await claimOfflineCache("u3")).toBe(true);
+
+    expect(clearOfflineData).toHaveBeenLastCalledWith(undefined);
+    expect(store.get("offline-cache-owner")).toBe("u3");
+  });
+
+  it("clears everything when a failed claim is retried after the previous owner re-claimed", async () => {
+    store.set("offline-cache-owner", "u1");
+    vi.mocked(clearOfflineData).mockRejectedValueOnce(new Error("idb blocked"));
+    await claimOfflineCache("u2");
+    await claimOfflineCache("u1");
+
+    expect(await claimOfflineCache("u2")).toBe(true);
+
+    expect(clearOfflineData).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it("shares one claim between concurrent callers", async () => {
+    store.set("offline-cache-owner", "u1");
+
+    const claims = [claimOfflineCache("u2"), claimOfflineCache("u2")];
+
+    expect(await Promise.all(claims)).toEqual([true, true]);
+    expect(clearOfflineData).toHaveBeenCalledOnce();
   });
 });
 

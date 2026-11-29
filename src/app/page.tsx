@@ -26,7 +26,8 @@ import { offlineFetch } from "@/lib/offline/sync-queue";
 import { useToast } from "@/components/ui/toast";
 import { unarchiveProject } from "@/lib/unarchive-project";
 import { downloadBlob } from "@/lib/download-blob";
-import { cacheProjects, getCachedProjects } from "@/lib/offline/cache-reads";
+import { cacheProjects, getCachedProjects, reconcileCachedProjects } from "@/lib/offline/cache-reads";
+import { logger } from "@/lib/logger";
 import { SiteFooter } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
 import { UserMenu } from "@/components/user-menu";
@@ -88,6 +89,14 @@ function formatWordCount(count: number) {
   return count.toString();
 }
 
+/** Cache the freshly listed projects and evict cached ones the user lost access to. */
+function syncProjectCache(listed: Parameters<typeof cacheProjects>[0]) {
+  cacheProjects(listed);
+  reconcileCachedProjects(listed.map((p) => p.id)).catch((err) => {
+    logger.error("[offline] Failed to reconcile cached projects", err);
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /*  Page                                                               */
 /* ------------------------------------------------------------------ */
@@ -135,8 +144,7 @@ export default function Dashboard() {
           setProjects(newActiveData.projects);
           setArchivedProjects(newArchivedData.projects);
           setLoading(false);
-          // Cache all projects
-          cacheProjects([...newActiveData.projects, ...newArchivedData.projects]);
+          syncProjectCache([...newActiveData.projects, ...newArchivedData.projects]);
           return;
         }
       }
@@ -144,8 +152,7 @@ export default function Dashboard() {
       setProjects(activeData.projects);
       setArchivedProjects(archivedData.projects);
       setLoading(false);
-      // Cache all projects
-      cacheProjects([...activeData.projects, ...archivedData.projects]);
+      syncProjectCache([...activeData.projects, ...archivedData.projects]);
     } catch {
       // Network error — fall back to cached projects
       const cached = await getCachedProjects();

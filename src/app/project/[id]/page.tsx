@@ -29,9 +29,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { offlineFetch } from "@/lib/offline/sync-queue";
-import { idbGet } from "@/lib/offline/idb";
+import { logger } from "@/lib/logger";
 import {
   cacheProjects,
+  evictCachedProject,
+  getCachedProject,
   cacheStructureNodes,
   getCachedOutline,
   cacheStoryObjects,
@@ -159,9 +161,13 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         const data = await res.json();
         setProject(data);
         cacheProjects([data]);
+      } else if (res.status === 403 || res.status === 404) {
+        evictCachedProject(projectId).catch((err) => {
+          logger.error(`[offline] Failed to evict cached project ${projectId}`, err);
+        });
       }
     } catch {
-      const cached = await idbGet("projects", projectId);
+      const cached = await getCachedProject(projectId);
       if (cached) {
         setProject(cached as unknown as Project);
         setFromCache(true);

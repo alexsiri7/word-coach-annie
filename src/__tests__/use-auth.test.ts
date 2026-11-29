@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { RATE_LIMITS } from "@/lib/rate-limit-config";
 
+vi.mock("@/lib/offline/clear-client-data", () => ({
+    claimOfflineCache: vi.fn(async () => true),
+    clearClientData: vi.fn(async () => true),
+}));
+
 const signedIn = { authenticated: true, user: { userId: "u1", email: "a@example.com", name: "A" } };
 
 function mockMe(...responses: Array<{ status: number; body: unknown }>) {
@@ -62,5 +67,35 @@ describe("fetchCurrentUser", () => {
         await fetchCurrentUser();
         expect(await fetchCurrentUser({ fresh: true })).toEqual({ authenticated: false, user: null });
         expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("offlineCacheReadable", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    async function load() {
+        vi.resetModules();
+        const { claimOfflineCache } = await import("@/lib/offline/clear-client-data");
+        const { offlineCacheReadable } = await import("@/hooks/use-auth");
+        return { claimOfflineCache: vi.mocked(claimOfflineCache), offlineCacheReadable };
+    }
+
+    it("claims the cache for the signed-in user and reports the claim's outcome", async () => {
+        mockMe({ status: 200, body: signedIn });
+        const { claimOfflineCache, offlineCacheReadable } = await load();
+        claimOfflineCache.mockResolvedValueOnce(false);
+
+        expect(await offlineCacheReadable()).toBe(false);
+        expect(claimOfflineCache).toHaveBeenCalledWith("u1");
+    });
+
+    it("leaves the cache readable when no user is known (offline)", async () => {
+        vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+        const { claimOfflineCache, offlineCacheReadable } = await load();
+
+        expect(await offlineCacheReadable()).toBe(true);
+        expect(claimOfflineCache).not.toHaveBeenCalled();
     });
 });
