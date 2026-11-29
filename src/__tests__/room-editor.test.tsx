@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { RoomEditor } from "@/components/room-editor/room-editor";
+import type { Room } from "@/schemas/game-objects";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const PUT_URL = "/api/projects/proj-1/game/objects/room/pub";
+const pub: Room = {
+    id: "pub", world: "street", model: "scene/pub", label: "PUB", place: { verb: "Inside", name: "The Three Crows" }, hint: "",
+    start: { x: 250, y: 585 },
+    walkable: [{ x: 60, y: 530 }, { x: 1240, y: 530 }, { x: 1240, y: 615 }, { x: 40, y: 615 }],
+    hotspots: [],
+};
+const json = (body: unknown, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body });
+
+describe("RoomEditor", () => {
+    let root: Root;
+    let container: HTMLDivElement;
+    let puts: Room[];
+    let snapshotFetches: string[];
+
+    beforeEach(() => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        puts = [];
+        snapshotFetches = [];
+        vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+            if (url === PUT_URL && init?.method === "PUT") {
+                puts.push(JSON.parse(init.body as string));
+                return json({ object: JSON.parse(init.body as string) });
+            }
+            if (url.includes("/snapshots")) {
+                snapshotFetches.push(url);
+                return json({ data: [{ id: "snap-1", width: 1280, height: 800 }], annotations: [] });
+            }
+            const kind = new URL(url, "http://x").searchParams.get("kind");
+            if (kind === "room") return json({ objects: [{ ...pub, storyObjectId: "loc-pub" }] });
+            if (kind) return json({ objects: [] });
+            return json({ error: "unexpected" }, 500);
+        }));
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
+
+    async function open() {
+        await act(async () => root.render(<RoomEditor projectId="proj-1" roomId="pub" />));
+        await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+        const svg = container.querySelector<SVGSVGElement>('[data-testid="room-canvas"]')!;
+        svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1280, height: 640, x: 0, y: 0, right: 1280, bottom: 640, toJSON: () => ({}) });
+    }
+
+    async function drag(handle: string, x: number, y: number) {
+        const g = container.querySelector(`[data-handle="${handle}"]`)!;
+        await act(async () => { g.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 0, clientY: 0 })); });
+        await act(async () => { g.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: x, clientY: y })); });
+        await act(async () => { g.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, clientX: x, clientY: y })); });
+    }
+
+    it("draws the snapshot of the location Annie links the room to", async () => {
+        await open();
+        expect(snapshotFetches).toEqual(["/api/story-objects/loc-pub/snapshots"]);
+        expect(container.querySelector('[data-testid="room-background"]')?.getAttribute("href")).toBe("/api/location-snapshots/snap-1/file");
+        expect(container.querySelector('select[aria-label="Background location"]')).toBeNull();
+    });
+
+    it("saves the floor with a dragged corner, without the read-only link", async () => {
+        await open();
+        await drag("corner:1", 1200, 520);
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        expect(puts).toHaveLength(1);
+        expect(puts[0].walkable[1]).toEqual({ x: 1200, y: 520 });
+        expect(puts[0]).not.toHaveProperty("storyObjectId");
+    });
+
+    it("marks a dent in the floor and does not save it", async () => {
+        await open();
+        await drag("corner:1", 640, 600);
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        expect(puts).toHaveLength(0);
+        expect(container.querySelector('[data-testid="room-problem"]')?.textContent).toContain("not convex");
+        expect(container.querySelector('[data-testid="room-save-state"]')?.textContent).toContain("fix");
+    });
+});

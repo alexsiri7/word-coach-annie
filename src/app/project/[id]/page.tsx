@@ -17,7 +17,7 @@ import {
   Menu,
   X as XIcon,
   MessageSquare,
-  Clapperboard, Gamepad2, MessagesSquare, Puzzle as PuzzleIcon,
+  Clapperboard, Gamepad2, MessagesSquare, Puzzle as PuzzleIcon, DoorOpen,
   BookOpen,
   TrendingUp,
   Eye,
@@ -534,6 +534,18 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             title="Puzzle chart"
           >
             <PuzzleIcon className="h-4 w-4" />
+          </Button>
+        )}
+        {project.projectType === "GAME" && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/project/${projectId}/rooms`)}
+            aria-label="Rooms"
+            title="Rooms"
+          >
+            <DoorOpen className="h-4 w-4" />
           </Button>
         )}
         <Button

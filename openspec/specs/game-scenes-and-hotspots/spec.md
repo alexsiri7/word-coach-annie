@@ -65,6 +65,30 @@ Annie's top-down location map SHALL stay available for the rooms of a game as th
 - WHEN a snapshot annotation asks for a hotspot to be renamed
 - THEN the hotspot's name changes once the request is applied, and the request closes when a later snapshot carries the new name
 
+### Requirement: Room editor
+Annie SHALL let the author edit a room visually: its floor, start point and each hotspot's points drawn in the room's scene space over the latest snapshot of the location it depicts, with the room's and the selected hotspot's fields, conditions and interactions edited beside it without JSON. The editor SHALL not save a room whose floor is not convex or whose start point is off the floor.
+
+#### Scenario: The backdrop
+- WHEN the room's location has a snapshot of the whole game canvas
+- THEN it is placed from its top at the scene's width, so the scene's pixels line up and the UI bar below falls outside the scene
+- AND a room whose location has no snapshot is drawn over a grid
+
+#### Scenario: Moving points
+- WHEN the author drags a point with a pointer or nudges it with the keyboard
+- THEN the point moves in scene space
+
+#### Scenario: A start point off the floor
+- WHEN the start point is outside the floor
+- THEN the editor says so and does not save until it is fixed
+
+#### Scenario: Dragging a floor corner
+- WHEN the author drags a corner of the floor to a new point
+- THEN the room's floor has that corner there once it saves
+
+#### Scenario: A dent in the floor
+- WHEN a drag leaves the floor not convex
+- THEN the editor marks the corner, says why, and does not save until it is fixed
+
 ### Requirement: Cutscenes
 Annie SHALL list every cutscene of a game in one place: each room's opening (its onStart reactions, played the first time the room is shown) and each character's goal reaction (its onGoal reactions). The author SHALL edit a cutscene's scenes as conditions and effects picked from the game's objects, and SHALL be able to play a scene back as a screenplay of its lines, spoken by name, and stage directions, without running the game.
 
