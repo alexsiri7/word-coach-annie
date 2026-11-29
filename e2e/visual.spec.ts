@@ -1038,6 +1038,38 @@ async function mockGameConversationsApi(page: Page) {
   )
 }
 
+
+/** Intercept a GAME project's rooms and characters for the cutscenes page: Tune Story's pub and bartender. */
+async function mockGameCutscenesApi(page: Page) {
+  const objects: Record<string, unknown[]> = {
+    room: [
+      { id: 'coach-station', world: 'street', model: 'scene/coach-station', label: 'PUNLAND · COACH STATION', place: { verb: 'At', name: 'the coach station' }, hint: '', start: { x: 640, y: 600 }, walkable: [], hotspots: [],
+        onStart: [{ when: [{ not: { visited: 'pub' } }], effects: [{ say: 'Punland. The big city. Somewhere here is my first show.' }, { wait: 800 }, { say: 'Move along, son. Move along.', by: 'cop' }] }] },
+      { id: 'pub', world: 'street', model: 'scene/pub', label: 'PUNLAND · THE THREE CROWS', place: { verb: 'Inside', name: 'The Three Crows' }, hint: '', start: { x: 250, y: 585 }, walkable: [], hotspots: [] },
+    ],
+    character: [
+      { id: 'bartender', name: 'Bartender', model: 'character/bartender', onGoal: [
+        { when: [{ act: '1' }, { not: { goal: 'lives-here' } }, { goal: 'working-guitar' }, { goal: 'own-song' }], effects: [
+          { set: 'kitchen-job', to: true }, { changeStat: 'followers', by: 10 },
+          { say: "She says you're staying and you work in her kitchen. Fine: I'll vouch for you.", by: 'third-crow' },
+          { changeStat: 'followers', by: 50 }, { say: 'All three crows agree. My first show, at The Three Crows!' }, { reachGoal: 'lives-here' },
+        ] },
+        { when: [{ act: '1' }, { not: { goal: 'lives-here' } }], effects: [{ set: 'kitchen-job', to: true }, { reachGoal: 'lives-here' }] },
+      ] },
+      { id: 'cop', name: 'Beetroot cop', model: 'character/cop' },
+      { id: 'third-crow', name: 'Third crow', model: 'character/crow' },
+    ],
+    flag: [{ id: 'kitchen-job' }],
+    stat: [{ id: 'followers', name: 'Followers', start: 0 }],
+    act: [{ id: '1', name: 'Act 1: The first show', goals: [{ id: 'working-guitar', name: 'A working guitar' }, { id: 'own-song', name: 'A song of my own' }, { id: 'lives-here', name: 'Someone who lives here' }] }],
+    game: [{ id: 'game', name: 'Tune Story', start: { room: 'coach-station', items: [] }, protagonist: { name: 'Paws Anka', model: 'character/protagonist' } }],
+  }
+  await page.route('**/api/projects/proj-1/game/objects?*', route => {
+    const kind = new URL(route.request().url()).searchParams.get('kind') ?? ''
+    return route.fulfill({ json: { objects: objects[kind] ?? [] }, status: 200 })
+  })
+}
+
 // ── Tests ──────────────────────────────────────────────────────────────────
 
 test.describe('Visual regression – Annie', () => {
@@ -1527,4 +1559,19 @@ test.describe('Visual regression – Annie', () => {
       maxDiffPixelRatio: 0.01,
     })
   })
+
+  test('cutscenes with a goal reaction selected', async ({ page }) => {
+    await mockGameCutscenesApi(page)
+    await page.goto('/project/proj-1/cutscenes')
+    await page.getByRole('button', { name: /Bartender/ }).waitFor({ state: 'visible', timeout: 20_000 })
+    await disableAnimations(page)
+    await page.getByRole('button', { name: /Bartender/ }).click()
+    await page.getByLabel('Screenplay').getByText('Third crow').waitFor({ state: 'visible', timeout: 5_000 })
+
+    await expect(page).toHaveScreenshot('cutscenes.png', {
+      animations: 'disabled',
+      maxDiffPixelRatio: 0.01,
+    })
+  })
+
 })
