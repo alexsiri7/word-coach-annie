@@ -136,22 +136,27 @@ export async function reconcileCachedProjects(listedIds: string[]): Promise<void
 
   for (let i = 0; i < unlisted.length; i += ACCESSIBLE_PROJECT_IDS_MAX) {
     const batch = unlisted.slice(i, i + ACCESSIBLE_PROJECT_IDS_MAX);
-    const res = await fetch(
-      `/api/projects/accessible?ids=${encodeURIComponent(batch.join(","))}`
-    );
-    if (!res.ok) {
-      logger.error(`[offline] Access check for cached projects failed: ${res.status}`);
-      return;
+    try {
+      await evictInaccessible(batch);
+    } catch (err) {
+      logger.error("[offline] Access check for cached projects failed", err);
     }
-    const { accessibleIds } = (await res.json()) as { accessibleIds: string[] };
-    const accessible = new Set(accessibleIds);
-    for (const id of batch) {
-      if (accessible.has(id)) continue;
-      try {
-        await evictCachedProject(id);
-      } catch (err) {
-        logger.error(`[offline] Failed to evict cached project ${id}`, err);
-      }
+  }
+}
+
+async function evictInaccessible(ids: string[]): Promise<void> {
+  const res = await fetch(
+    `/api/projects/accessible?ids=${encodeURIComponent(ids.join(","))}`
+  );
+  if (!res.ok) throw new Error(`status ${res.status}`);
+  const { accessibleIds } = (await res.json()) as { accessibleIds: string[] };
+  const accessible = new Set(accessibleIds);
+  for (const id of ids) {
+    if (accessible.has(id)) continue;
+    try {
+      await evictCachedProject(id);
+    } catch (err) {
+      logger.error(`[offline] Failed to evict cached project ${id}`, err);
     }
   }
 }

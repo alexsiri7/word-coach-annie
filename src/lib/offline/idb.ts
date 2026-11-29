@@ -222,12 +222,25 @@ export async function idbClear<S extends StoreName>(store: S): Promise<void> {
  * Clear every store in one transaction (logout / account deletion).
  * Clears instead of deleteDatabase: a delete stays blocked while any tab or
  * the service worker holds an open connection, and those are never closed.
+ * With keepOpsSince, pendingOps queued at or after that time stay.
  */
-export async function clearOfflineData(): Promise<void> {
+export async function clearOfflineData(keepOpsSince?: number): Promise<void> {
     const db = await getDB();
     const names = [...db.objectStoreNames];
     const tx = db.transaction(names, "readwrite");
-    await Promise.all([...names.map((s) => tx.objectStore(s).clear()), tx.done]);
+    const cleared = names
+        .filter((s) => keepOpsSince === undefined || s !== "pendingOps")
+        .map((s) => tx.objectStore(s).clear());
+    if (keepOpsSince !== undefined) {
+        cleared.push((async () => {
+            let cursor = await tx.objectStore("pendingOps").openCursor();
+            while (cursor) {
+                if (cursor.value.timestamp < keepOpsSince) await cursor.delete();
+                cursor = await cursor.continue();
+            }
+        })());
+    }
+    await Promise.all([...cleared, tx.done]);
 }
 
 // ─── Pending Ops Helpers ────────────────────────────────────────────────────

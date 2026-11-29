@@ -261,7 +261,26 @@ describe("cache-reads", () => {
     await reconcileCachedProjects([]);
 
     expect(idbDelete).not.toHaveBeenCalled();
-    expect(logger.error).toHaveBeenCalledWith("[offline] Access check for cached projects failed: 500");
+    expect(logger.error).toHaveBeenCalledWith(
+      "[offline] Access check for cached projects failed",
+      new Error("status 500")
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it("reconcileCachedProjects still checks later batches when one batch's check fails", async () => {
+    const ids = Array.from({ length: ACCESSIBLE_PROJECT_IDS_MAX + 1 }, (_, i) => `p${i}`);
+    cacheHolds(ids);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn()
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValueOnce(Response.json({ accessibleIds: [] }))
+    );
+
+    await reconcileCachedProjects([]);
+
+    expect(evictedProjects()).toEqual([`p${ACCESSIBLE_PROJECT_IDS_MAX}`]);
     vi.unstubAllGlobals();
   });
 

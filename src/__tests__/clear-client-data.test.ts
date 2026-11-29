@@ -142,6 +142,32 @@ describe("claimOfflineCache", () => {
     expect(await claimOfflineCache("u2")).toBe(true);
     expect(clearOfflineData).toHaveBeenCalledTimes(2);
     expect(store.get("offline-cache-owner")).toBe("u2");
+    expect(store.has("offline-cache-failed-claim")).toBe(false);
+  });
+
+  it("keeps what the claiming user queued since a failed clear when it retries", async () => {
+    vi.useFakeTimers({ now: 1000, toFake: ["Date"] });
+    store.set("offline-cache-owner", "u1");
+    vi.mocked(clearOfflineData).mockRejectedValueOnce(new Error("idb blocked"));
+    await claimOfflineCache("u2");
+    vi.setSystemTime(5000);
+
+    await claimOfflineCache("u2");
+
+    expect(clearOfflineData).toHaveBeenNthCalledWith(1, undefined);
+    expect(clearOfflineData).toHaveBeenNthCalledWith(2, 1000);
+    vi.useRealTimers();
+  });
+
+  it("clears everything when a different user retries another's failed claim", async () => {
+    store.set("offline-cache-owner", "u1");
+    vi.mocked(clearOfflineData).mockRejectedValueOnce(new Error("idb blocked"));
+    await claimOfflineCache("u2");
+
+    expect(await claimOfflineCache("u3")).toBe(true);
+
+    expect(clearOfflineData).toHaveBeenLastCalledWith(undefined);
+    expect(store.get("offline-cache-owner")).toBe("u3");
   });
 
   it("shares one claim between concurrent callers", async () => {
