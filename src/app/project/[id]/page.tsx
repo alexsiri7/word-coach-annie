@@ -32,6 +32,7 @@ import { offlineFetch } from "@/lib/offline/sync-queue";
 import { idbGet } from "@/lib/offline/idb";
 import {
   cacheProjects,
+  evictCachedProject,
   cacheStructureNodes,
   getCachedOutline,
   cacheStoryObjects,
@@ -159,6 +160,8 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         const data = await res.json();
         setProject(data);
         cacheProjects([data]);
+      } else if (res.status === 403 || res.status === 404) {
+        evictCachedProject(projectId).catch(() => {});
       }
     } catch {
       const cached = await idbGet("projects", projectId);

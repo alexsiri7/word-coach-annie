@@ -249,6 +249,20 @@ List all projects (scoped to current user when authenticated via Google).
 
 ---
 
+### `GET /api/projects/accessible`
+Which of the given projects the caller can still read (owner, or shared with them). The client uses it to evict revoked or deleted projects from its offline cache.
+
+**Query params**: `ids` — comma-separated project ids, at most 100
+
+**Response**:
+```json
+{ "accessibleIds": ["string"] }
+```
+
+Ids that don't exist or that the caller can't read are left out. More than 100 ids returns `400`.
+
+---
+
 ### `POST /api/projects`
 Create a new project.
 

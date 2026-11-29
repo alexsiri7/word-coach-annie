@@ -13,7 +13,7 @@ vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }));
 
-import { clearClientData, countUnsyncedOps, hasUnsyncedWork } from "@/lib/offline/clear-client-data";
+import { claimOfflineCache, clearClientData, countUnsyncedOps, hasUnsyncedWork } from "@/lib/offline/clear-client-data";
 import { clearOfflineData, getPendingOps, type PendingOp } from "@/lib/offline/idb";
 import { replayPendingOps } from "@/lib/offline/sync-queue";
 import { logger } from "@/lib/logger";
@@ -45,6 +45,7 @@ describe("clearClientData", () => {
     store.clear();
     store.set("consent:sentry_replay", "true");
     store.set("setup-wizard-dismissed", "true");
+    store.set("offline-cache-owner", "u1");
     store.set("theme", "dark");
     cacheNames.clear();
     for (const name of ["app-shell", "pages", "others", "workbox-precache-v2-https://example.test/"]) {
@@ -58,6 +59,7 @@ describe("clearClientData", () => {
     expect(clearOfflineData).toHaveBeenCalledOnce();
     expect(store.has("consent:sentry_replay")).toBe(false);
     expect(store.has("setup-wizard-dismissed")).toBe(false);
+    expect(store.has("offline-cache-owner")).toBe(false);
     expect(store.get("theme")).toBe("dark");
   });
 
@@ -92,6 +94,42 @@ describe("clearClientData", () => {
 
     await expect(clearClientData()).resolves.toBeUndefined();
     expect(store.has("setup-wizard-dismissed")).toBe(false);
+  });
+});
+
+describe("claimOfflineCache", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("localStorage", localStorageStub);
+    vi.stubGlobal("caches", undefined);
+    store.clear();
+  });
+
+  it("adopts the cache when no owner is recorded", async () => {
+    await claimOfflineCache("u1");
+
+    expect(clearOfflineData).not.toHaveBeenCalled();
+    expect(store.get("offline-cache-owner")).toBe("u1");
+  });
+
+  it("keeps the cache for the same user", async () => {
+    store.set("offline-cache-owner", "u1");
+
+    await claimOfflineCache("u1");
+
+    expect(clearOfflineData).not.toHaveBeenCalled();
+    expect(store.get("offline-cache-owner")).toBe("u1");
+  });
+
+  it("clears another user's data and records the new owner", async () => {
+    store.set("offline-cache-owner", "u1");
+    store.set("setup-wizard-dismissed", "true");
+
+    await claimOfflineCache("u2");
+
+    expect(clearOfflineData).toHaveBeenCalledOnce();
+    expect(store.has("setup-wizard-dismissed")).toBe(false);
+    expect(store.get("offline-cache-owner")).toBe("u2");
   });
 });
 

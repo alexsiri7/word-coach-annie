@@ -4,8 +4,11 @@ import { logger } from "@/lib/logger";
 import { clearOfflineData, getPendingOps } from "./idb";
 import { replayPendingOps } from "./sync-queue";
 
+// The user whose data the offline cache holds.
+export const OFFLINE_CACHE_OWNER_KEY = "offline-cache-owner";
+
 // The next-themes `theme` key is a device preference and stays.
-const APP_LOCAL_STORAGE_KEYS = [SENTRY_REPLAY_CONSENT_KEY, DISMISSED_KEY];
+const APP_LOCAL_STORAGE_KEYS = [SENTRY_REPLAY_CONSENT_KEY, DISMISSED_KEY, OFFLINE_CACHE_OWNER_KEY];
 
 // The precache holds only build assets and the /offline fallback; deleting it
 // breaks offline fallback until the service worker reinstalls.
@@ -13,10 +16,10 @@ const KEPT_CACHE_PREFIX = "workbox-precache";
 
 /**
  * Remove this user's data from the browser: the offline IndexedDB stores
- * (including unsynced pendingOps), app-owned localStorage keys and the
- * service-worker runtime caches. Each step runs even if an earlier one fails;
- * failures are reported to Sentry because they leave the previous user's data
- * readable on this device.
+ * (including unsynced pendingOps), app-owned localStorage keys (including the
+ * offline-cache owner) and the service-worker runtime caches. Each step runs
+ * even if an earlier one fails; failures are reported to Sentry because they
+ * leave the previous user's data readable on this device.
  */
 export async function clearClientData(): Promise<void> {
     try {
@@ -38,6 +41,22 @@ export async function clearClientData(): Promise<void> {
         }
     } catch (err) {
         logger.error("[logout] Failed to clear service-worker caches", err);
+    }
+}
+
+/**
+ * Tie this browser's client data to the signed-in user. A different user's
+ * leftovers (their session ended without a sign-out) are cleared first. With
+ * no owner recorded the current data is adopted: its owner can't be known,
+ * and clearing would drop unsynced edits on every device after deploy.
+ */
+export async function claimOfflineCache(userId: string): Promise<void> {
+    try {
+        const owner = localStorage.getItem(OFFLINE_CACHE_OWNER_KEY);
+        if (owner !== null && owner !== userId) await clearClientData();
+        localStorage.setItem(OFFLINE_CACHE_OWNER_KEY, userId);
+    } catch (err) {
+        logger.error("[offline] Failed to claim offline cache", err);
     }
 }
 

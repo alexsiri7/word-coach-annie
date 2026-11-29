@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { clearClientData } from "@/lib/offline/clear-client-data";
+import { claimOfflineCache, clearClientData } from "@/lib/offline/clear-client-data";
 import { RATE_LIMITS } from "@/lib/rate-limit-config";
 
 export interface AuthUser {
@@ -84,6 +84,7 @@ export function useAuth(): AuthState {
 
     const load = useCallback(async (fresh: boolean) => {
         const current = await fetchCurrentUser({ fresh });
+        if (current.user) void claimOfflineCache(current.user.userId);
         setAuthenticated(current.authenticated);
         setUser(current.user);
         setLoading(false);
