@@ -4,6 +4,7 @@ import { use } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Gamepad2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ExportGameButton } from "@/components/game-editor/export-game-button";
 import { GameObjectsEditor } from "@/components/game-editor/game-objects-editor";
 
 export default function GameObjectsPage({ params }: { params: Promise<{ id: string }> }) {
@@ -25,6 +26,7 @@ export default function GameObjectsPage({ params }: { params: Promise<{ id: stri
           <Gamepad2 className="h-4 w-4 text-text-muted" />
           <h1 className="text-sm font-medium">Game objects</h1>
         </div>
+        <ExportGameButton projectId={projectId} />
       </header>
       <div className="flex-1 min-h-0">
         <GameObjectsEditor projectId={projectId} />
