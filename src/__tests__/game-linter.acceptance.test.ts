@@ -115,7 +115,7 @@ describe("game-linter", () => {
     });
 
     describe("Requirement: Errors and warnings", () => {
-        it.fails("Only warnings", async () => {
+        it("Only warnings", async () => {
             const { game, projectId } = await seededGame();
             await game.save(projectId, "model", model("scene/shop", { status: "in progress" }));
 

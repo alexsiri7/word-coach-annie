@@ -1,6 +1,6 @@
 # MCP Server Reference
 
-Annie exposes a Model Context Protocol (MCP) server with **116 tools** and **17 prompts** for full read/write access to all project data.
+Annie exposes a Model Context Protocol (MCP) server with **118 tools** and **17 prompts** for full read/write access to all project data.
 
 ## Connection
 
@@ -705,6 +705,17 @@ Play a conversation from its entry node without the AI, as the editor's preview 
 | `conversationId` | string | The conversation's id |
 | `steps` | array | The picks to make, in order |
 | `state` | object? | `{ items?: string[] }`: the items the player carries |
+
+---
+
+#### `export_game`
+Export the game as a Punland bundle, the files the engine loads a game from (Punland's `docs/ARCHITECTURE.md`, "Bundles"; published in its `frontend/public/bundles/<game>/`): the same bundle the game objects page downloads (`GET /api/projects/[id]/game/export`, or `?format=zip` for the files as a zip). Returns `{ files: [{ path, encoding, content }], warnings }`, the files sorted by path: `manifest.json` (`{ game, name, schemaVersion: "1.0", start, files }`: `game` is the game's id, its name in lowercase words joined by dashes, and `files` lists every other file), `content/` (`worlds.json`, `items.json`, `characters.json` with the protagonist's name and model, `objects.json`, `stats.json`, `acts.json` and `rooms/<room>.json`), `assets/models.json` (the registry, naming each model's file by its path; the bundle holds no model file) and `characters/<character>.json`, the AI sheet of each character with an improvised conversation. `warnings` are the linter's. The same game exports to the same bytes: objects keep the order they were added in, and nothing carries a timestamp.
+
+Refused, listing every reason, while the linter reports errors or the game uses what schema version 1 cannot express: a conversation with a node that is not an improv node, or more than one; an improv node with more than one outcome, or effects on its outcomes or fallback (the engine runs the character's `onGoal` when its goal is reached); a character with two improvised conversations. Among the linter's errors are ids the engine could not find a file by: a game name with no letters or digits, or one whose id is longer than 40; a room id with `/`, `\`, `#`, `?`, `%`, a tab or a line break in it, or `.` or `..`; a character with an improvised conversation whose id is not lowercase letters, digits and dashes, or is longer than 40 with the game's id and a `/` before it.
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `projectId` | string | The GAME project ID |
 
 ---
 

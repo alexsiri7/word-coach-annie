@@ -3,6 +3,7 @@ import { prisma, type DbClient } from "@/lib/db";
 import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
 import { runSerializable } from "@/lib/controllers/serializable";
 import { previewConversation, type PreviewResult, type PreviewStep } from "@/lib/game/dialogue";
+import { exportGame, type Bundle } from "@/lib/game/export";
 import { isOnFloor, pointLabel } from "@/lib/game/floor";
 import { lintGame, type LintResult } from "@/lib/game/lint";
 import { linksOf, modelLinksOf, puzzleDependencies, referencesOf, type ReferenceKind } from "@/lib/game/references";
@@ -305,6 +306,14 @@ async function write(tx: DbClient, projectId: string, entry: GameObjectEntry): P
     return view(entry, { dependencies: dependenciesOf(game), locations });
 }
 
+/** A GAME project's objects, for a check of the whole game. */
+async function gameEntries(projectId: string, done: "linted" | "exported"): Promise<GameObjectEntry[]> {
+    const project = await prisma.project.findUnique({ where: { id: projectId }, select: { projectType: true } });
+    if (!project) throw new NotFoundError("Project not found");
+    if (project.projectType !== "GAME") throw new UserFacingError(`Only a game project can be ${done}; this is a ${project.projectType} project`);
+    return projectEntries(prisma, projectId);
+}
+
 export class GameObjectsController {
     static async list(projectId: string, kind: string): Promise<GameObjectView[]> {
         const entries = await projectEntries(prisma, projectId, checkedKind(kind));
@@ -326,10 +335,15 @@ export class GameObjectsController {
 
     /** The linter's errors and warnings for the whole game (openspec/specs/game-linter). */
     static async lint(projectId: string): Promise<LintResult> {
-        const project = await prisma.project.findUnique({ where: { id: projectId }, select: { projectType: true } });
-        if (!project) throw new NotFoundError("Project not found");
-        if (project.projectType !== "GAME") throw new UserFacingError(`Only a game project can be linted; this is a ${project.projectType} project`);
-        return lintGame(await projectEntries(prisma, projectId));
+        return lintGame(await gameEntries(projectId, "linted"));
+    }
+
+    /** The game as the engine's files (openspec/specs/game-export); refused while it has lint errors or uses what the engine cannot play. */
+    static async exportGame(projectId: string): Promise<Bundle> {
+        const entries = await gameEntries(projectId, "exported");
+        const result = exportGame(entries, lintGame(entries));
+        if ("refused" in result) throw new UserFacingError(`The game cannot be exported:\n${result.refused.join("\n")}`);
+        return result.bundle;
     }
 
     /** Creates or replaces the object of its kind with its id; the last write wins. */
