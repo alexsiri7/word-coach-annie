@@ -333,9 +333,11 @@ export default function SubmissionsPage({ params }: { params: Promise<{ id: stri
         ? prev.map((p) => (p.id === saved.id ? saved : p))
         : [...prev, saved]
     );
-    const provider = { id: saved.id, name: saved.name };
-    setContestSubmissions((prev) => prev.map((s) => (s.providerId === saved.id ? { ...s, provider } : s)));
-    setOpportunities((prev) => prev.map((o) => (o.providerId === saved.id ? { ...o, provider } : o)));
+  }
+
+  // Renames live only in `providers`; submissions keep the name they were fetched with.
+  function providerName(item: { providerId: string; provider: { name: string } }) {
+    return providers.find((p) => p.id === item.providerId)?.name ?? item.provider.name;
   }
 
   function handleProviderDeleted(id: string) {
@@ -469,7 +471,7 @@ export default function SubmissionsPage({ params }: { params: Promise<{ id: stri
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium text-text-primary truncate">{opportunity.title}</p>
                             <p className="text-xs text-text-muted mt-0.5">
-                              {opportunity.provider.name} &middot; Closes {formatCloseDate(opportunity.closeDate)}{" "}
+                              {providerName(opportunity)} &middot; Closes {formatCloseDate(opportunity.closeDate)}{" "}
                               &middot; {closeCountdown(daysUntilClose(opportunity.closeDate, now))}
                             </p>
                           </div>
@@ -509,7 +511,7 @@ export default function SubmissionsPage({ params }: { params: Promise<{ id: stri
                             {s.contestName}
                           </p>
                           <p className="text-xs text-text-muted mt-0.5">
-                            {s.provider.name} &middot;{" "}
+                            {providerName(s)} &middot;{" "}
                             {new Date(s.submissionDate).toLocaleDateString("en-US", {
                               month: "short",
                               day: "numeric",
