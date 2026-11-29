@@ -8,6 +8,7 @@ import {
     deleteGameObjectSpec,
     previewConversationSpec,
     lintGameSpec,
+    exportGameSpec,
 } from "@/lib/ai/tool-catalog/game-objects";
 import { registerTool, type RegisterContext } from "./register-tool";
 
@@ -42,6 +43,12 @@ export function registerGameObjectTools(ctx: RegisterContext): void {
         mcpRun("lint_game", "Error linting game", async () => {
             await verifyProjectOwnership(projectId, userId);
             return GameObjectsController.lint(projectId);
+        }));
+
+    registerTool(ctx, exportGameSpec, async ({ projectId }) =>
+        mcpRun("export_game", "Error exporting game", async () => {
+            await verifyProjectOwnership(projectId, userId);
+            return GameObjectsController.exportGame(projectId);
         }));
 
     registerTool(ctx, previewConversationSpec, async ({ projectId, conversationId, steps, state }) =>

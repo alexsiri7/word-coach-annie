@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CONDITION_NAMES, EFFECT_NAMES, FALLBACK, GAME_OBJECT_KINDS } from "@/schemas/game-objects";
+import { SCHEMA_VERSION } from "@/lib/game/export";
 import { defineTool } from "./types";
 
 const GAME_OBJECT_KIND = z.enum(GAME_OBJECT_KINDS).describe(`The object's kind: ${GAME_OBJECT_KINDS.join(", ")}`);
@@ -66,6 +67,15 @@ export const previewConversationSpec = defineTool({
 export const lintGameSpec = defineTool({
     name: "lint_game",
     description: "Check a whole GAME project as the app's linter does. Returns { errors, warnings }: each finding has severity, message, object { kind, id }, field (a path in the object, e.g. hotspots[door].interactions[0].effects[0].goTo) and, for a softlock, related [{ object, field }]. Errors: references to objects the game lacks, rooms no exit leads to, acts or endings that can never be reached, puzzles that can never be solved, items taken before another interaction needs them. Warnings: flags set but never read, items with no use, models not final, improv nodes without a fallback. Errors block an export; warnings do not.",
+    destructive: false,
+    parameters: z.object({
+        projectId: z.string().describe("The GAME project ID"),
+    }),
+});
+
+export const exportGameSpec = defineTool({
+    name: "export_game",
+    description: `Export a GAME project as the Punland engine's files, the same bundle the app downloads. Returns { files: [{ path, encoding, content }] (sorted by path, laid out as in the engine's repository: manifest.json, frontend/src/content/*.json and rooms/<room>.json, frontend/src/assets/models.json, and backend/src/punland_api/content/characters/<character>.json for each character with an improvised conversation), warnings (the linter's) }. Model files are not in it: the registry names them by path. Exporting the same game twice gives the same bundle. Refused, listing why, while the game has lint errors or uses what schema version ${SCHEMA_VERSION} cannot express: a conversation that is not one improv node, an improv node with more than one outcome or with effects on its outcomes, or a character with two improvised conversations.`,
     destructive: false,
     parameters: z.object({
         projectId: z.string().describe("The GAME project ID"),

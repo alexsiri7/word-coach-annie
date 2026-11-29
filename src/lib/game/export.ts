@@ -1,0 +1,137 @@
+import type { Finding, LintResult } from "@/lib/game/lint";
+import type { Conversation, GameObjectEntry, ImprovNode, Model } from "@/schemas/game-objects";
+
+/**
+ * The game export (openspec/specs/game-export): a game's objects as the files of the Punland
+ * engine's repository (alexsiri7/punland frontend/src/content, frontend/src/assets/models.json and
+ * backend/src/punland_api/content/characters). A pure function of the game's objects and its lint,
+ * so the app's download and the MCP tool give the same bytes.
+ */
+
+/** The schema version the bundle follows. Version 1 gives a character one improvised conversation with one outcome. */
+export const SCHEMA_VERSION = 1;
+
+export const CONTENT = "frontend/src/content";
+const MODELS = "frontend/src/assets/models.json";
+const SHEETS = "backend/src/punland_api/content/characters";
+
+export interface BundleFile {
+    path: string;
+    encoding: "utf8";
+    content: string;
+}
+
+/** The files sorted by path, and the linter's warnings, which do not block an export. */
+export interface Bundle {
+    files: BundleFile[];
+    warnings: Finding[];
+}
+
+export type ExportResult = { bundle: Bundle } | { refused: string[] };
+
+/** What the engine's backend reads as a character's sheet (punland_api/characters.py). */
+interface CharacterSheet {
+    name: string;
+    sheet: string;
+    canned: string;
+    goal?: string;
+    must_say?: { line: string; unless_carrying?: string }[];
+}
+
+const file = (path: string, value: unknown): BundleFile => ({ path, encoding: "utf8", content: `${JSON.stringify(value, null, 2)}\n` });
+
+const objectOf = <E extends { object: unknown }>(entry: E): E["object"] => entry.object;
+
+const withoutId = <T extends { id: string }>({ id: _id, ...rest }: T): Omit<T, "id"> => rest;
+
+const byPath = (a: BundleFile, b: BundleFile) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+
+function registryEntry({ id, kind, file, height, status }: Model) {
+    return { id, kind, model3d: { file, placeholder: status !== "final", ...(height !== undefined && { height }) } };
+}
+
+/** The improv node a conversation is, or why schema version 1 cannot play it. */
+function improvOf(conversation: Conversation): { node: ImprovNode } | { problems: string[] } {
+    const at = `conversation "${conversation.id}"`;
+    const problems = conversation.nodes.flatMap((node): string[] => {
+        if (node.type !== "improv") {
+            return [`${at}: node "${node.id}" is a ${node.type} node, and schema version ${SCHEMA_VERSION} plays improvised conversations only`];
+        }
+        const out: string[] = [];
+        if (node.outcomes.length > 1) {
+            out.push(`${at}: improv node "${node.id}" has ${node.outcomes.length} outcomes, and schema version ${SCHEMA_VERSION} allows one outcome per improv node`);
+        }
+        const effects = [...node.outcomes.flatMap((o) => o.effects), ...(node.fallback?.effects ?? [])];
+        if (effects.length > 0) {
+            out.push(`${at}: improv node "${node.id}" has effects on its outcomes, and schema version ${SCHEMA_VERSION} runs the character's onGoal instead`);
+        }
+        return out;
+    });
+    if (problems.length === 0 && conversation.nodes.length > 1) {
+        problems.push(`${at} has ${conversation.nodes.length} improv nodes, and schema version ${SCHEMA_VERSION} allows one per conversation`);
+    }
+    return problems.length > 0 ? { problems } : { node: conversation.nodes[0] as ImprovNode };
+}
+
+function sheetOf(name: string, node: ImprovNode): CharacterSheet {
+    const sheet = [node.persona, node.knows && `What you know: ${node.knows}`, node.mustNotReveal && `What you must not reveal: ${node.mustNotReveal}`]
+        .filter(Boolean)
+        .join("\n\n");
+    const mustSay = node.mustSay.map(({ text, unlessHas }) => ({ line: text, ...(unlessHas !== undefined && { unless_carrying: unlessHas }) }));
+    return {
+        name,
+        sheet,
+        canned: node.canned,
+        ...(node.goal && { goal: node.goal }),
+        ...(mustSay.length > 0 && { must_say: mustSay }),
+    };
+}
+
+/**
+ * The game as a bundle, or why it cannot be one: the linter's errors, then what the schema
+ * version cannot express. Objects keep the order they are given in, the order they were added.
+ */
+export function exportGame(entries: GameObjectEntry[], lint: LintResult): ExportResult {
+    const refused = lint.errors.map((e) => `${e.object.kind} "${e.object.id}"${e.field ? ` at ${e.field}` : ""}: ${e.message}`);
+    const of = <K extends GameObjectEntry["kind"]>(kind: K) =>
+        entries.filter((e): e is Extract<GameObjectEntry, { kind: K }> => e.kind === kind).map(objectOf);
+
+    const characters = of("character");
+    const sheets = new Map<string, { conversation: string; node: ImprovNode }>();
+    for (const conversation of of("conversation")) {
+        if (conversation.nodes.length === 0) continue;
+        const improv = improvOf(conversation);
+        if ("problems" in improv) {
+            refused.push(...improv.problems);
+            continue;
+        }
+        const taken = sheets.get(conversation.character);
+        if (taken) {
+            refused.push(
+                `character "${conversation.character}" has improvised conversations "${taken.conversation}" and "${conversation.id}", and schema version ${SCHEMA_VERSION} gives a character one`,
+            );
+            continue;
+        }
+        sheets.set(conversation.character, { conversation: conversation.id, node: improv.node });
+    }
+
+    // A game without settings has a lint error, so it is refused here.
+    const [game] = of("game");
+    if (refused.length > 0 || !game) return { refused };
+
+    const names = new Map(characters.map((c) => [c.id, c.name]));
+    const items = of("item");
+    const files = [
+        file("manifest.json", { game: game.name, schemaVersion: SCHEMA_VERSION, start: game.start }),
+        file(`${CONTENT}/worlds.json`, { worlds: of("world") }),
+        file(`${CONTENT}/items.json`, { start: game.start.items, items: Object.fromEntries(items.map((item) => [item.id, withoutId(item)])) }),
+        file(`${CONTENT}/characters.json`, { protagonist: { model: game.protagonist.model }, characters }),
+        file(`${CONTENT}/objects.json`, { objects: of("object") }),
+        file(`${CONTENT}/stats.json`, { stats: of("stat") }),
+        file(`${CONTENT}/acts.json`, { acts: of("act") }),
+        ...of("room").map((room) => file(`${CONTENT}/rooms/${room.id}.json`, withoutId(room))),
+        file(MODELS, { models: of("model").map(registryEntry) }),
+        ...[...sheets].map(([character, { node }]) => file(`${SHEETS}/${character}.json`, sheetOf(names.get(character) ?? character, node))),
+    ];
+    return { bundle: { files: files.sort(byPath), warnings: lint.warnings } };
+}

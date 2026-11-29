@@ -15,7 +15,7 @@ import { CONTENT, COUNTER, DOOR, FLYER, app, improvNode, json, room, seededGame,
 
 describe("game-export", () => {
     describe("Requirement: The bundle", () => {
-        it.fails("Exporting a game", async () => {
+        it("Exporting a game", async () => {
             const { game, projectId } = await seededGame();
             const improv = improvNode({ mustSay: [{ text: "The kitchen always needs a pair of paws.", unlessHas: "map" }] });
             await game.save(projectId, "conversation", { id: "bartender-talk", character: "bartender", entry: "improv", nodes: [improv] });
@@ -67,7 +67,7 @@ describe("game-export", () => {
     });
 
     describe("Requirement: Rooms as authored", () => {
-        it.fails("Exporting rooms with a character and an exit", async () => {
+        it("Exporting rooms with a character and an exit", async () => {
             const { game, projectId } = await seededGame();
             const bar: Hotspot = {
                 id: "bar", name: "bar", verb: "Look at", target: { entity: "bartender", at: { x: 500, y: 600 } }, walkTo: { x: 640, y: 600 },
@@ -90,7 +90,7 @@ describe("game-export", () => {
     });
 
     describe("Requirement: Deterministic output", () => {
-        it.fails("Exporting twice", async () => {
+        it("Exporting twice", async () => {
             const { game, projectId } = await seededGame();
 
             const first = await game.exportGame(projectId);
@@ -103,7 +103,7 @@ describe("game-export", () => {
     });
 
     describe("Requirement: Lint gate", () => {
-        it.fails("Exporting a broken game", async () => {
+        it("Exporting a broken game", async () => {
             const { game, projectId } = await seededGame();
             await unreachableEnding(game, projectId);
 
@@ -114,7 +114,7 @@ describe("game-export", () => {
     });
 
     describe("Requirement: Engine compatibility", () => {
-        it.fails("Several outcomes in an improv node", async () => {
+        it("Several outcomes in an improv node", async () => {
             const { game, projectId } = await seededGame();
             await game.save(projectId, "conversation", {
                 id: "bartender-talk", character: "bartender", entry: "pitch",
@@ -135,7 +135,7 @@ describe("game-export", () => {
     });
 
     describe("Requirement: Getting the bundle", () => {
-        it.fails("An agent exports a game", async () => {
+        it("An agent exports a game", async () => {
             const { game, projectId } = await seededGame();
 
             const bundle = await game.exportGame(projectId);

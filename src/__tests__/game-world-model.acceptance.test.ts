@@ -92,7 +92,7 @@ describe("game-world-model", () => {
     });
 
     describe("Requirement: Interactions", () => {
-        it.fails("Using an item on a hotspot", async () => {
+        it("Using an item on a hotspot", async () => {
             const { game, projectId } = await seededGame();
             await game.save(projectId, "item", { id: "key", name: "Key", noUse: "It doesn't fit." });
             await game.save(projectId, "game", {
@@ -111,7 +111,7 @@ describe("game-world-model", () => {
         });
 
         // The engine runs the first interaction whose conditions hold, so Annie's part is to keep their order.
-        it.fails("A condition gates an interaction", async () => {
+        it("A condition gates an interaction", async () => {
             const { game, projectId } = await seededGame();
             const poster = hotspot("poster", [
                 { verb: "look", when: [{ flag: "door-open" }], effects: [{ say: "The shop is open." }] },
@@ -193,7 +193,7 @@ describe("game-world-model", () => {
     });
 
     describe("Requirement: Worlds", () => {
-        it.fails("A locked world", async () => {
+        it("A locked world", async () => {
             const { game, projectId } = await seededGame();
             const online: World = {
                 id: "online", name: "Online", start: "feed",
