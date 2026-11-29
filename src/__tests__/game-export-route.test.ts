@@ -10,7 +10,7 @@ vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: 
 vi.mock("@/lib/storage/object-storage", async (importOriginal) =>
     (await import("./game-acceptance")).fakeStorage(await importOriginal()));
 
-import { seededGame } from "./game-acceptance";
+import { app, improvNode, room, seededGame } from "./game-acceptance";
 import { GET } from "@/app/api/projects/[id]/game/export/route";
 
 async function downloadZip(projectId: string): Promise<Response> {
@@ -34,5 +34,28 @@ describe("GET /api/projects/[id]/game/export?format=zip", () => {
         );
         expect(entries.sort((a, b) => (a.path < b.path ? -1 : 1))).toEqual(files);
         expect(Buffer.from(await (await downloadZip(projectId)).arrayBuffer())).toEqual(bytes);
+    });
+});
+
+describe("exporting a game whose ids the engine cannot find a file by", () => {
+    it("refuses, in the app and through MCP, with the errors lint_game reports", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "room", room("back\tforth", [], { model: "scene/street" }));
+        await game.save(projectId, "character", { id: "Bartender", name: "Bartender", model: "character/bartender" });
+        await game.save(projectId, "conversation", { id: "big-talk", character: "Bartender", entry: "improv", nodes: [improvNode()] });
+
+        const idErrors = (await game.lint(projectId)).errors.filter((f) => f.message.includes("engine") || f.message.includes("bundle"));
+        expect(idErrors.map((f) => f.message)).toEqual([
+            expect.stringContaining("the engine reads a character's sheet only for"),
+            expect.stringContaining("names its file in the bundle"),
+        ]);
+
+        const reason = await game.refusal("export_game", { projectId });
+        const res = await app.exportGame(projectId);
+        expect(res.status).toBe(400);
+        for (const { message } of idErrors) {
+            expect(reason).toContain(message);
+            expect(res.body.error).toContain(message);
+        }
     });
 });
