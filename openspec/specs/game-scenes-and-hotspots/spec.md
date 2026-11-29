@@ -66,7 +66,20 @@ Annie's top-down location map SHALL stay available for the rooms of a game as th
 - THEN the hotspot's name changes once the request is applied, and the request closes when a later snapshot carries the new name
 
 ### Requirement: Room editor
-Annie SHALL let the author edit a room visually: its floor, start point and each hotspot's points drawn in the room's scene space over the latest snapshot of the location it depicts (or a grid without one), dragged with a pointer or nudged with the keyboard, and the room's and the selected hotspot's fields, conditions and interactions edited beside it without JSON. A snapshot of the whole game canvas SHALL be placed from its top at the scene's width, so the scene's pixels line up and the UI bar below falls outside the scene. The editor SHALL show a floor that is not convex, naming the corner, and a start point off the floor, and SHALL not save the room until they are fixed.
+Annie SHALL let the author edit a room visually: its floor, start point and each hotspot's points drawn in the room's scene space over the latest snapshot of the location it depicts, with the room's and the selected hotspot's fields, conditions and interactions edited beside it without JSON. The editor SHALL not save a room whose floor is not convex or whose start point is off the floor.
+
+#### Scenario: The backdrop
+- WHEN the room's location has a snapshot of the whole game canvas
+- THEN it is placed from its top at the scene's width, so the scene's pixels line up and the UI bar below falls outside the scene
+- AND a room whose location has no snapshot is drawn over a grid
+
+#### Scenario: Moving points
+- WHEN the author drags a point with a pointer or nudges it with the keyboard
+- THEN the point moves in scene space
+
+#### Scenario: A start point off the floor
+- WHEN the start point is outside the floor
+- THEN the editor says so and does not save until it is fixed
 
 #### Scenario: Dragging a floor corner
 - WHEN the author drags a corner of the floor to a new point
