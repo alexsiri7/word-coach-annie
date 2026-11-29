@@ -72,9 +72,10 @@ export const gameIdOf = (name: string) =>
 
 /**
  * A room's id is its file's name in the bundle (punland content/validate.ts ROOM_FILE), which the
- * engine fetches as a URL: # and ? would end its path, and a host decodes a % escape in it.
+ * engine fetches as a URL: # and ? would end its path, a host decodes a % escape in it, and the URL
+ * parser drops every tab and line break.
  */
-const isFileName = (id: string) => !/[/\\#?%]/.test(id) && id !== "." && id !== "..";
+const isFileName = (id: string) => !/[/\\#?%\t\n\r]/.test(id) && id !== "." && id !== "..";
 
 const refOf = (entry: GameObjectEntry): ObjectRef => ({ kind: entry.kind, id: entry.object.id });
 
@@ -237,7 +238,7 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     }
     for (const room of entries) {
         if (room.kind === "room" && !isFileName(room.object.id)) {
-            error(room, [], `the id of room "${room.object.id}" names its file in the bundle, so it cannot hold / \\ # ? or %, or be . or ..`);
+            error(room, [], `the id of room "${room.object.id}" names its file in the bundle, so it cannot hold / \\ # ? %, a tab or a line break, or be . or ..`);
         }
     }
 

@@ -54,9 +54,9 @@ describe("lintGame", () => {
         expect(idErrors([named(long)])).toEqual([
             `game game name: the game's name "${long}" is too long: the engine names the game "one-two-three-four-five-six-seven-eight-nine", 44 characters, and takes at most 40`,
         ]);
-        const bad = ["..", ".", "a/b", "a\\b", "back#2", "why?", "100%"];
+        const bad = ["..", ".", "a/b", "a\\b", "back#2", "why?", "100%", "back\tforth", "two\nlines", "two\rlines"];
         expect(idErrors([named("G"), ...bad.map((id) => e("room", roomObject(id)))]).sort()).toEqual(
-            bad.map((id) => `room ${id} : the id of room "${id}" names its file in the bundle, so it cannot hold / \\ # ? or %, or be . or ..`).sort(),
+            bad.map((id) => `room ${id} : the id of room "${id}" names its file in the bundle, so it cannot hold / \\ # ? %, a tab or a line break, or be . or ..`).sort(),
         );
         expect(idErrors([named("A Game Whose Name Is Long"), ...talker("Bartender"), ...talker("the-longest-bartender")])).toEqual([
             'character Bartender : character "Bartender" has an improvised conversation, and the engine reads a character\'s sheet only for an id of lowercase letters, digits and dashes',
