@@ -6,7 +6,9 @@ import { ProvidersSection, type Provider } from "@/components/providers-section"
 
 // Radix opens menus on pointer events jsdom does not dispatch; render the items inline instead.
 vi.mock("@/components/ui/dropdown-menu", () => ({
-  DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  DropdownMenu: ({ children, modal }: { children: ReactNode; modal?: boolean }) => (
+    <div data-testid="menu" data-modal={String(modal ?? true)}>{children}</div>
+  ),
   DropdownMenuTrigger: () => null,
   DropdownMenuContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   DropdownMenuItem: ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
@@ -55,6 +57,7 @@ async function render() {
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -94,5 +97,23 @@ describe("ProvidersSection", () => {
 
     expect(onDeleted).not.toHaveBeenCalled();
     expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(reason);
+  });
+
+  it("removes a provider once the server confirms the delete", async () => {
+    const fetchMock = vi.fn(async () => json({ success: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    await render();
+    await click(button("Delete"));
+    await click(button("Delete", document.querySelector('[role="alertdialog"]')!));
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/providers/pr1", { method: "DELETE" });
+    expect(onDeleted).toHaveBeenCalledWith("pr1");
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  // A modal menu that opens a dialog leaves body pointer-events disabled once the dialog closes.
+  it("keeps the row menu non-modal", async () => {
+    await render();
+    expect(document.querySelector('[data-testid="menu"]')?.getAttribute("data-modal")).toBe("false");
   });
 });

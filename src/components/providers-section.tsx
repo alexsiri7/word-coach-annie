@@ -125,7 +125,10 @@ export function ProvidersSection({
   return (
     <section className="mt-10">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-xs font-bold tracking-widest text-text-muted uppercase">Providers</h2>
+        <div>
+          <h2 className="text-xs font-bold tracking-widest text-text-muted uppercase">Providers</h2>
+          <p className="text-xs text-text-muted mt-1">Shared across all your projects — changes apply everywhere.</p>
+        </div>
         <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={openCreate}>
           <Plus className="h-3.5 w-3.5" /> Add provider
         </Button>
@@ -147,7 +150,8 @@ export function ProvidersSection({
                   </p>
                 )}
               </div>
-              <DropdownMenu>
+              {/* Non-modal: a modal menu that opens a dialog leaves body pointer-events disabled after the dialog closes. */}
+              <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 -mr-1" aria-label={`Actions for ${p.name}`}>
                     <MoreHorizontal className="h-4 w-4" />
