@@ -1,0 +1,117 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { CutsceneEditor } from "@/components/game-editor/cutscene-editor";
+import { screenplay, whenSummary } from "@/lib/game/cutscene";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const names = {
+    protagonist: "Paws", character: (id: string) => ({ "third-crow": "Third crow" }[id] ?? id),
+    room: (id: string) => id, item: (id: string) => ({ guitar: "Guitar" }[id] ?? id),
+    stat: (id: string) => ({ followers: "Followers" }[id] ?? id), goal: (id: string) => ({ "lives-here": "Someone who lives here" }[id] ?? id),
+};
+
+describe("screenplay", () => {
+    it("reads effects as lines and stage directions", () => {
+        expect(screenplay([
+            { say: "I'll vouch for {protagonist}.", by: "third-crow" },
+            { say: "My first show!" },
+            { changeStat: "followers", by: 10 },
+            { give: "guitar" },
+            { wait: 2000 },
+            { wait: 800 },
+            { reachGoal: "lives-here" },
+        ], names)).toEqual([
+            { type: "line", speaker: "Third crow", text: "I'll vouch for Paws." },
+            { type: "line", speaker: "Paws", text: "My first show!" },
+            { type: "direction", text: "Followers +10." },
+            { type: "direction", text: "Gets Guitar." },
+            { type: "direction", text: "A pause of 2 s." },
+            { type: "direction", text: "A pause of 800 ms." },
+            { type: "direction", text: "Goal reached: Someone who lives here." },
+        ]);
+    });
+
+    it("summarises conditions", () => {
+        expect(whenSummary(undefined)).toBe("always");
+        expect(whenSummary([{ act: "1" }, { not: { goal: "lives-here" } }, { stat: "followers", atLeast: 5 }])).toBe("act 1, not goal lives-here, followers ≥ 5");
+    });
+});
+
+describe("CutsceneEditor", () => {
+    let root: Root;
+    let container: HTMLDivElement;
+    let puts: { url: string; body: unknown }[];
+    const bartender = {
+        id: "bartender", name: "Bartender", model: "character/bartender",
+        onGoal: [{ when: [{ act: "1" }], effects: [{ say: "Fine: I'll vouch for you.", by: "third-crow" }] }],
+    };
+    const objects: Record<string, unknown[]> = {
+        room: [{ id: "pub", world: "street", model: "scene/pub", label: "PUB", place: { verb: "Inside", name: "The Three Crows" }, hint: "", start: { x: 1, y: 1 }, walkable: [], hotspots: [] }],
+        character: [bartender, { id: "third-crow", name: "Third crow", model: "character/crow" }],
+        act: [{ id: "1", name: "Act 1", goals: [{ id: "lives-here", name: "Someone who lives here" }] }],
+        game: [{ id: "game", name: "Tune Story", start: { room: "pub", items: [] }, protagonist: { name: "Paws", model: "m" } }],
+    };
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        puts = [];
+        vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+            if (init?.method === "PUT") {
+                puts.push({ url, body: JSON.parse(init.body as string) });
+                return { ok: true, status: 200, json: async () => ({}) };
+            }
+            const kind = new URL(url, "http://x").searchParams.get("kind") ?? "";
+            return { ok: true, status: 200, json: async () => ({ objects: objects[kind] ?? [] }) };
+        }));
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+
+    async function settle() {
+        for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
+    }
+
+    it("opens the first cutscene, previews it and saves an edit to its owner", async () => {
+        act(() => root.render(<CutsceneEditor projectId="p1" />));
+        await settle();
+        expect(container.textContent).toContain("Bartender reaches the goal");
+        expect(container.querySelector('[aria-label="Screenplay"]')?.textContent).toContain("Fine: I'll vouch for you.");
+        expect(container.querySelector('[aria-label="Screenplay"]')?.textContent).toContain("Third crow");
+
+        const line = container.querySelector<HTMLInputElement>('input[aria-label="Effect 1: line"]')!;
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        act(() => {
+            setter.call(line, "Welcome to Punland.");
+            line.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => { vi.advanceTimersByTime(1000); });
+        await settle();
+        expect(puts).toHaveLength(1);
+        expect(puts[0].url).toBe("/api/projects/p1/game/objects/character/bartender");
+        expect(puts[0].body).toEqual({ ...bartender, onGoal: [{ when: [{ act: "1" }], effects: [{ say: "Welcome to Punland.", by: "third-crow" }] }] });
+        expect(container.textContent).toContain("Saved");
+    });
+
+    it("drops onStart from a room whose last scene is removed", async () => {
+        objects.room = [{ ...(objects.room[0] as object), onStart: [{ effects: [{ wait: 1 }] }] }];
+        act(() => root.render(<CutsceneEditor projectId="p1" />));
+        await settle();
+        const pub = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("The Three Crows"))!;
+        act(() => pub.click());
+        act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Remove scene 1"]')!.click());
+        await act(async () => { vi.advanceTimersByTime(1000); });
+        await settle();
+        expect(puts.at(-1)?.url).toBe("/api/projects/p1/game/objects/room/pub");
+        expect(puts.at(-1)?.body).not.toHaveProperty("onStart");
+    });
+});

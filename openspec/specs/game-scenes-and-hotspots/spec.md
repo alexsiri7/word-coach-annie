@@ -65,6 +65,17 @@ Annie's top-down location map SHALL stay available for the rooms of a game as th
 - WHEN a snapshot annotation asks for a hotspot to be renamed
 - THEN the hotspot's name changes once the request is applied, and the request closes when a later snapshot carries the new name
 
+### Requirement: Cutscenes
+Annie SHALL list every cutscene of a game in one place: each room's opening (its onStart reactions, played the first time the room is shown) and each character's goal reaction (its onGoal reactions). The author SHALL edit a cutscene's scenes as conditions and effects picked from the game's objects, and SHALL be able to play a scene back as a screenplay of its lines, spoken by name, and stage directions, without running the game.
+
+#### Scenario: Writing a room's opening
+- WHEN the author adds a scene to a room's opening with a line said by a character
+- THEN the room's onStart holds that scene, and the preview shows the character's name and the line
+
+#### Scenario: Removing the last scene
+- WHEN the author removes a room's only opening scene
+- THEN the room is saved with no onStart
+
 ### Requirement: Agent access
 Rooms, hotspots, exits and the registry SHALL be readable and writable through Annie's MCP tools, with the same validation as in the app.
 
