@@ -63,14 +63,15 @@ function improvOf(conversation: Conversation): { node: ImprovNode } | { problems
         }
         const effects = [...node.outcomes.flatMap((o) => o.effects), ...(node.fallback?.effects ?? [])];
         if (effects.length > 0) {
-            out.push(`${at}: improv node "${node.id}" has effects on its outcomes, and schema version ${SCHEMA_VERSION} runs the character's onGoal instead`);
+            out.push(`${at}: improv node "${node.id}" has effects on its outcomes or fallback, and schema version ${SCHEMA_VERSION} runs the character's onGoal instead`);
         }
         return out;
     });
-    if (problems.length === 0 && conversation.nodes.length > 1) {
-        problems.push(`${at} has ${conversation.nodes.length} improv nodes, and schema version ${SCHEMA_VERSION} allows one per conversation`);
+    const improv = conversation.nodes.filter((node): node is ImprovNode => node.type === "improv");
+    if (problems.length === 0 && improv.length > 1) {
+        problems.push(`${at} has ${improv.length} improv nodes, and schema version ${SCHEMA_VERSION} allows one per conversation`);
     }
-    return problems.length > 0 ? { problems } : { node: conversation.nodes[0] as ImprovNode };
+    return problems.length > 0 ? { problems } : { node: improv[0] };
 }
 
 function sheetOf(name: string, node: ImprovNode): CharacterSheet {

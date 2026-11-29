@@ -708,6 +708,17 @@ Play a conversation from its entry node without the AI, as the editor's preview 
 
 ---
 
+#### `export_game`
+Export the game as the Punland engine's files: the same bundle the game objects page downloads (`GET /api/projects/[id]/game/export`, or `?format=zip` for the files as a zip). Returns `{ files: [{ path, encoding, content }], warnings }`, the files sorted by path and laid out as in the engine's repository: `manifest.json` (`{ game, schemaVersion, start }`), `frontend/src/content/` (`worlds.json`, `items.json`, `characters.json`, `objects.json`, `stats.json`, `acts.json` and `rooms/<room>.json`), `frontend/src/assets/models.json` (the registry, naming each model's file by its path; the bundle holds no model file) and `backend/src/punland_api/content/characters/<character>.json`, the AI sheet of each character with an improvised conversation. `warnings` are the linter's. The same game exports to the same bytes: objects keep the order they were added in, and nothing carries a timestamp.
+
+Refused, listing every reason, while the linter reports errors or the game uses what schema version 1 cannot express: a conversation with a node that is not an improv node, or more than one; an improv node with more than one outcome, or effects on its outcomes or fallback (the engine runs the character's `onGoal` when its goal is reached); a character with two improvised conversations.
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `projectId` | string | The GAME project ID |
+
+---
+
 ### Relationships
 
 #### `list_relationships`

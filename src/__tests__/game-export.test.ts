@@ -21,7 +21,7 @@ describe("exportGame", () => {
             'conversation "scripted": node "hello" is a line node, and schema version 1 plays improvised conversations only',
         ]);
         expect(refusal([conversation("effects", [improvNode({ outcomes: [promised] })])])).toEqual([
-            'conversation "effects": improv node "improv" has effects on its outcomes, and schema version 1 runs the character\'s onGoal instead',
+            'conversation "effects": improv node "improv" has effects on its outcomes or fallback, and schema version 1 runs the character\'s onGoal instead',
         ]);
         expect(refusal([conversation("two", [improvNode(), improvNode({ id: "again" })])])).toEqual([
             'conversation "two" has 2 improv nodes, and schema version 1 allows one per conversation',
