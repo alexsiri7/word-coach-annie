@@ -17,7 +17,7 @@ import {
   Menu,
   X as XIcon,
   MessageSquare,
-  Clapperboard, MessagesSquare,
+  Clapperboard, Gamepad2, MessagesSquare,
   BookOpen,
   TrendingUp,
   Eye,
@@ -490,6 +490,18 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         >
           <Network className="h-4 w-4" />
         </Button>
+        {project.projectType === "GAME" && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/project/${projectId}/game`)}
+            aria-label="Game objects"
+            title="Game objects"
+          >
+            <Gamepad2 className="h-4 w-4" />
+          </Button>
+        )}
         {project.projectType === "GAME" && (
           <Button
             variant="ghost"
