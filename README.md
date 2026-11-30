@@ -33,7 +33,7 @@ A local-first, AI-powered writing assistant for novelists and article writers. M
 - **Writing skills**: 6 curated MCP Prompts — developmental edit, line edit, consistency check, plot structure analysis, character arc review, scene drafting assistant
 
 ### Article / Non-Fiction
-- **Project types**: FICTION, ARTICLE_COLLECTION, GENERAL, GAME with dynamic UI labels (Chapter→Article, Scene→Section, etc.)
+- **Project types**: FICTION, ARTICLE_COLLECTION, GENERAL with dynamic UI labels (Chapter→Article, Scene→Section, etc.); a GAME project opens on its own game landing instead of the manuscript (see "Adventure Games" below)
 - **Medium export**: Article-optimized Markdown with front matter
 
 ### Adventure Games
