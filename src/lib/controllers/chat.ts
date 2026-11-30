@@ -41,12 +41,11 @@ export class ChatController {
     return prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } });
   }
 
-  static async getOrCreateLatestConversation(projectId: string) {
-    const latest = await prisma.conversation.findFirst({
+  static getLatestConversation(projectId: string) {
+    return prisma.conversation.findFirst({
       where: { projectId },
       orderBy: { createdAt: "desc" },
     });
-    return latest ?? prisma.conversation.create({ data: { projectId, title: "Chat" } });
   }
 
   static listMessages(conversationId: string) {

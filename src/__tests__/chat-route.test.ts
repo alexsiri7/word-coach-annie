@@ -415,7 +415,7 @@ describe("GET /api/chat", () => {
     }
   });
 
-  it("does not expose the project row when it creates an EDITOR collaborator's first conversation", async () => {
+  it("does not create a conversation when a project has none yet (GET is read-only)", async () => {
     const owner = await testPrisma.user.create({
       data: { email: "owner@test.com", googleId: "g-owner" },
     });
@@ -430,10 +430,9 @@ describe("GET /api/chat", () => {
     const res = await GET(new NextRequest(`http://localhost/api/chat?projectId=${project.id}`));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(await testPrisma.conversation.count({ where: { projectId: project.id } })).toBe(1);
-    expect(body.conversation).not.toHaveProperty("project");
-    expect(JSON.stringify(body)).not.toContain(owner.id);
-    expect(JSON.stringify(body)).not.toContain(universe.id);
+    expect(await testPrisma.conversation.count({ where: { projectId: project.id } })).toBe(0);
+    expect(body.conversation).toBeNull();
+    expect(body.messages).toEqual([]);
   });
 });
 
