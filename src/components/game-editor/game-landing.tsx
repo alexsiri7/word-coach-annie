@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, Clapperboard, DoorOpen, Gamepad2, MessagesSquare, Puzzle, XCircle, type LucideIcon } from "lucide-react";
 import { ExportGameButton } from "@/components/game-editor/export-game-button";
-import { KINDS } from "@/components/game-editor/game-objects-editor";
+import { KINDS, type EditableKind } from "@/components/game-editor/game-objects-editor";
 import { errorMessage } from "@/lib/response-error";
 import type { Finding, LintResult } from "@/lib/game/lint";
 import type { Character, GameObjectKind, Room } from "@/schemas/game-objects";
@@ -56,9 +56,12 @@ function editorOf(projectId: string, { kind, id }: Finding["object"]): string {
         case "room": return `${base}/rooms/${encodeURIComponent(id)}`;
         case "conversation": return `${base}/conversations/${encodeURIComponent(id)}`;
         case "puzzle": return `${base}/puzzles`;
-        default: return `${base}/game?kind=${kind}&id=${encodeURIComponent(id)}`;
+        default: return gameObjectsHref(base, kind, id);
     }
 }
+
+/** The game objects page opened on one object; a kind not edited there fails to type-check here. */
+const gameObjectsHref = (base: string, kind: EditableKind, id: string) => `${base}/game?kind=${kind}&id=${encodeURIComponent(id)}`;
 
 /** How a finding names its object: "Game settings", or the object's kind and id. */
 function objectName({ kind, id }: Finding["object"]): string {

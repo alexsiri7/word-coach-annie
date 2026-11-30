@@ -5,9 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Gamepad2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ExportGameButton } from "@/components/game-editor/export-game-button";
-import { GameObjectsEditor, KINDS, type EditableKind } from "@/components/game-editor/game-objects-editor";
-
-const isKind = (kind: unknown): kind is EditableKind => KINDS.some((k) => k === kind);
+import { GameObjectsEditor, isEditableKind } from "@/components/game-editor/game-objects-editor";
 
 /** `?kind=&id=` open the editor on that object, as the game landing's check summary links it. */
 export default function GameObjectsPage({
@@ -39,7 +37,7 @@ export default function GameObjectsPage({
         <ExportGameButton projectId={projectId} />
       </header>
       <div className="flex-1 min-h-0">
-        <GameObjectsEditor projectId={projectId} initialKind={isKind(kind) ? kind : undefined} initialId={id} />
+        <GameObjectsEditor projectId={projectId} initialKind={isEditableKind(kind) ? kind : undefined} initialId={id} />
       </div>
     </div>
   );
