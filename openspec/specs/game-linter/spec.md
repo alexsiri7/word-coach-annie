@@ -28,6 +28,17 @@ The linter SHALL report rooms the player can never reach, puzzles that can never
 - WHEN the conditions of an ending can never all hold
 - THEN the linter reports an error naming the ending and the condition that cannot be met
 
+### Requirement: Acts not written yet
+An act for which nothing reaches any of its goals SHALL count as not written yet: the linter SHALL report it, and every act and ending reachable only through it, as a warning, not an error, so an unfinished story can still be exported. An act with some goals reached and some never reached SHALL stay an error.
+
+#### Scenario: Later acts not written yet
+- WHEN act 1's goals are reached, act 2 has goals nothing reaches, and act 3 and an ending follow act 2
+- THEN the linter warns that act 2 is not written yet and that act 3 and the ending wait for it, and reports no error for them
+
+#### Scenario: A half-written act
+- WHEN an act has one goal a puzzle reaches and another goal nothing reaches
+- THEN the linter reports an error naming the act and the goal nothing reaches
+
 ### Requirement: Softlocks
 The linter SHALL report states from which the game can no longer be finished, such as an item that is used up before its last use, or a flag that only an interaction the player has already spent can set.
 

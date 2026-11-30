@@ -186,6 +186,7 @@ const OUT_OF_SCOPE_ERRORS: Record<PersonalTokenScope, string> = {
     write: "Personal API tokens can only access scenes",
     snapshots: "This API token can only post location snapshots",
     "mark-sent": "This API token can only mark snapshot annotations sent",
+    "game-export": "This API token can only read a game's export",
 };
 
 /** Request headers that only the proxy may set. Anything the client sent is dropped. */

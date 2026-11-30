@@ -3,7 +3,7 @@
  * imported by client components without pulling in that module's server-only dependencies
  * (prisma, crypto, logger).
  */
-export const PERSONAL_TOKEN_SCOPES = ["read", "write", "snapshots", "mark-sent"] as const;
+export const PERSONAL_TOKEN_SCOPES = ["read", "write", "snapshots", "mark-sent", "game-export"] as const;
 export type PersonalTokenScope = (typeof PERSONAL_TOKEN_SCOPES)[number];
 
 export function isPersonalTokenScope(value: unknown): value is PersonalTokenScope {

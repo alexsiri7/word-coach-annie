@@ -121,6 +121,9 @@ export function isUnder(pathname: string, prefix: string): boolean {
 export const SNAPSHOT_INGEST_PATH = /^\/api\/projects\/[^/]+\/locations\/[^/]+\/snapshots$/;
 
 /** POST /api/projects/{id}/snapshot-annotations/sent: the one route a mark-sent token reaches. */
+/** The one route a game-export token reaches: a game's bundle, read only. */
+export const GAME_EXPORT_PATH = /^\/api\/projects\/[^/]+\/game\/export$/;
+
 export const ANNOTATIONS_SENT_PATH = /^\/api\/projects\/[^/]+\/snapshot-annotations\/sent$/;
 
 /**
@@ -136,6 +139,9 @@ export function isPersonalTokenRequestAllowed(
 ): "ok" | "read-only" | "out-of-scope" {
     if (scope === "snapshots") {
         return method === "POST" && SNAPSHOT_INGEST_PATH.test(pathname) ? "ok" : "out-of-scope";
+    }
+    if (scope === "game-export") {
+        return (method === "GET" || method === "HEAD") && GAME_EXPORT_PATH.test(pathname) ? "ok" : "out-of-scope";
     }
     if (scope === "mark-sent") {
         return method === "POST" && ANNOTATIONS_SENT_PATH.test(pathname) ? "ok" : "out-of-scope";

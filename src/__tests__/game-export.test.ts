@@ -37,4 +37,18 @@ describe("exportGame", () => {
         const nameless = { ...error, message: "no name", object: { kind: "game" as const, id: "game" }, field: "name" };
         expect(exportGame([settings], { errors: [nameless], warnings: [] })).toEqual({ refused: ["game settings at name: no name"] });
     });
+
+    it("lists acts in the order they are played, whatever order they were added in", () => {
+        const acts = [
+            e("act", { id: "4-band", name: "Band", goals: [] }),
+            e("act", { id: "4-star", name: "Star", goals: [] }),
+            e("act", { id: "3", name: "Three", goals: [], next: [{ act: "4-star", when: [{ stat: "followers", atLeast: 10 }] }, { act: "4-band" }] }),
+            e("act", { id: "2", name: "Two", goals: [], next: [{ act: "3" }] }),
+            e("act", { id: "1", name: "One", goals: [], next: [{ act: "2" }] }),
+        ];
+        const result = exportGame([settings, ...acts], clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = result.bundle.files.find((f) => f.path === "content/acts.json");
+        expect(JSON.parse(String(file?.content)).acts.map((a: { id: string }) => a.id)).toEqual(["1", "2", "3", "4-star", "4-band"]);
+    });
 });

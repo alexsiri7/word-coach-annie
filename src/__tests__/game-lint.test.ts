@@ -25,16 +25,34 @@ describe("lintGame", () => {
     });
 
     it("blames an ending on the unreachable act before it", () => {
+        const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ reachGoal: "done" }] }] };
         const acts = [
-            e("act", { id: "1", name: "One", goals: [{ id: "never", name: "Never" }], next: [{ act: "2" }] }),
+            e("act", { id: "1", name: "One", goals: [{ id: "done", name: "Done" }, { id: "never", name: "Never" }], next: [{ act: "2" }] }),
             e("act", { id: "2", name: "Two", goals: [], next: [{ act: "end" }] }),
             e("act", { id: "end", name: "End", goals: [] }),
         ];
-        const { errors } = lintGame([...base, ...acts, room("street", [])]);
+        const { errors } = lintGame([...base, ...acts, room("street", [bell])]);
         expect(errors.map((f) => `${f.object.id}: ${f.message}`)).toEqual([
             '1: act "1" can never end: nothing reaches its goal never',
             '2: act "2" can never be reached: act "1" never ends (goal never)',
             'end: ending "end" can never be reached: act "2", which leads to it, is never reached',
+        ]);
+    });
+
+    it("warns, not errs, on an act nothing is written for yet, and on the acts after it", () => {
+        const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ reachGoal: "done" }] }] };
+        const acts = [
+            e("act", { id: "1", name: "One", goals: [{ id: "done", name: "Done" }], next: [{ act: "2" }] }),
+            e("act", { id: "2", name: "Two", goals: [{ id: "later", name: "Later" }], next: [{ act: "3" }] }),
+            e("act", { id: "3", name: "Three", goals: [{ id: "later-still", name: "Later still" }], next: [{ act: "end" }] }),
+            e("act", { id: "end", name: "End", goals: [] }),
+        ];
+        const { errors, warnings } = lintGame([...base, ...acts, room("street", [bell])]);
+        expect(errors.filter((f) => f.object.kind === "act")).toEqual([]);
+        expect(warnings.filter((f) => f.object.kind === "act").map((f) => `${f.object.id}: ${f.message}`)).toEqual([
+            '2: act "2" is not written yet: nothing reaches any of its goals',
+            '3: act "3" waits for an act that is not written yet',
+            'end: ending "end" waits for an act that is not written yet',
         ]);
     });
 

@@ -20,6 +20,13 @@ Each room's content file SHALL carry its hotspots and exits exactly as the autho
 - WHEN a room has a hotspot that places a character at a floor point, and another room has an exit with an arrival point
 - THEN each room's file in the bundle holds that hotspot and that exit unchanged
 
+### Requirement: Acts in play order
+The acts file SHALL list acts in the order they are played: first the act no act leads to, then each act's next acts in the order its next entries name them; acts that nothing leads to from the first come last. The engine starts a new game on the first act in the file.
+
+#### Scenario: Acts added out of order
+- WHEN acts 4, 3, 2 and 1 were added in that order, and each leads to the next
+- THEN the bundle lists them 1, 2, 3, 4
+
 ### Requirement: Deterministic output
 Exporting the same game twice SHALL give byte-identical bundles: stable ordering, no timestamps and no random ids, so that a bundle kept in git shows only real changes.
 
@@ -42,8 +49,12 @@ The manifest SHALL name the schema version the bundle follows. A game that uses 
 - THEN the export is refused, naming the node and the limit
 
 ### Requirement: Getting the bundle
-The author SHALL be able to download the bundle from the app, and an agent SHALL be able to export through Annie's MCP tools, which return the same bundle.
+The author SHALL be able to download the bundle from the app, an agent SHALL be able to export through Annie's MCP tools, and a job SHALL be able to fetch it with a game-export API token, which reaches nothing else; all three return the same bundle.
 
 #### Scenario: An agent exports a game
 - WHEN an agent exports a game through the MCP tools
 - THEN it receives the same bundle the app would download
+
+#### Scenario: A sync job fetches the bundle
+- WHEN a job calls the export route with a personal API token of the game-export scope
+- THEN it receives the same bundle, and the token reaches no other route or method
