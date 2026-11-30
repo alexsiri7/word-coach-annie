@@ -10,7 +10,7 @@ import { screenplay, whenSummary } from "@/lib/game/cutscene";
 const names = {
     protagonist: "Paws", character: (id: string) => ({ "third-crow": "Third crow" }[id] ?? id),
     room: (id: string) => id, item: (id: string) => ({ guitar: "Guitar" }[id] ?? id),
-    stat: (id: string) => ({ followers: "Followers" }[id] ?? id), goal: (id: string) => ({ "lives-here": "Someone who lives here" }[id] ?? id),
+    stat: (id: string) => ({ followers: "Followers" }[id] ?? id), goal: (id: string) => ({ "lives-here": "Someone who lives here" }[id] ?? id), mover: (id: string) => ({ coach: "Coach" }[id] ?? id),
 };
 
 describe("screenplay", () => {
@@ -31,6 +31,18 @@ describe("screenplay", () => {
             { type: "direction", text: "A pause of 2 s." },
             { type: "direction", text: "A pause of 800 ms." },
             { type: "direction", text: "Goal reached: Someone who lives here." },
+        ]);
+    });
+
+    it("reads moves as stage directions, saying when a point is off-screen", () => {
+        expect(screenplay([
+            { move: "coach", from: { x: -400, y: 541 }, to: { x: 300, y: 541 } },
+            { move: "player", to: { x: 430, y: 592 } },
+            { move: "coach", to: { x: 1700, y: 541 } },
+        ], names)).toEqual([
+            { type: "direction", text: "Coach comes in from off-screen (-400, 541) and moves to (300, 541)." },
+            { type: "direction", text: "Paws moves to (430, 592)." },
+            { type: "direction", text: "Coach moves off-screen to (1700, 541)." },
         ]);
     });
 

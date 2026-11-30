@@ -194,6 +194,14 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
             item: (id) => names.items.find((i) => i.id === id)?.name ?? id,
             stat: (id) => names.stats.find((s) => s.id === id)?.name ?? id,
             goal: (id) => names.goals.get(id) ?? id,
+            mover: (id) => {
+                for (const o of owners) {
+                    if (o.kind !== "room") continue;
+                    const hotspot = o.object.hotspots.find((h) => h.id === id);
+                    if (hotspot) return hotspot.name;
+                }
+                return id;
+            },
         });
     }, [reactions, shownIndex, owners, names]);
 
