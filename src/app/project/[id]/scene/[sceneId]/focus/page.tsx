@@ -53,6 +53,7 @@ export default function FocusModePage() {
     // Fetch data
     useEffect(() => {
         async function loadData() {
+            let leaving = false;
             try {
                 setLoading(true);
                 const [focusRes, projectRes, nodesRes, charactersRes] = await Promise.all([
@@ -61,6 +62,13 @@ export default function FocusModePage() {
                     fetch(`/api/projects/${projectId}/nodes`),
                     fetch(`/api/projects/${projectId}/story-objects?type=CHARACTER`),
                 ]);
+                const projectData = projectRes.ok ? await projectRes.json() : null;
+                // A game has no manuscript: its project page is the game's landing.
+                if (projectData?.projectType === "GAME") {
+                    leaving = true;
+                    router.replace(`/project/${projectId}`);
+                    return;
+                }
                 if (!focusRes.ok) throw new Error("Failed to load scene data");
 
                 const data = await focusRes.json();
@@ -68,10 +76,7 @@ export default function FocusModePage() {
                 setRelatedElements(data.related);
                 setAnnotations(data.annotations || []);
 
-                if (projectRes.ok) {
-                    const projectData = await projectRes.json();
-                    setProjectTitle(projectData.title || "");
-                }
+                if (projectData) setProjectTitle(projectData.title || "");
 
                 if (nodesRes.ok) {
                     const nodesData = await nodesRes.json();
@@ -90,7 +95,7 @@ export default function FocusModePage() {
                 console.error("[focus/page] loadData failed for scene", sceneId, err);
                 setLoadError("Failed to load scene. Please refresh and try again.");
             } finally {
-                setLoading(false);
+                if (!leaving) setLoading(false);
             }
         }
 
