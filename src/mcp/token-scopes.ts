@@ -27,4 +27,5 @@ export const TOKEN_SCOPE_TOOLS: Record<PersonalTokenScope, ReadonlySet<string>> 
     write: new Set(WRITE_TOOLS),
     snapshots: new Set(),
     "mark-sent": new Set(),
+    "game-export": new Set(),
 };

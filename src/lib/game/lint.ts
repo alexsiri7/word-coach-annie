@@ -309,12 +309,21 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     const actQueue = roots.map((a) => a.object.id);
     roots.forEach((a) => actsReached.add(a.object.id));
     const why = new Map<string, string>();
+    /** Acts no goal of which is reached yet, and the acts only reachable through them. */
+    const unwritten = new Set<string>();
     while (actQueue.length) {
         const id = actQueue.shift();
         const act = acts.find((a) => a.object.id === id);
         if (!act) continue;
         const stuck = act.object.goals.find((g) => !goalsReached.has(g.id));
         if (stuck) {
+            // No goal of it is reached by anything: the act is not written yet, and neither is what follows it.
+            if (act.object.goals.every((g) => !goalsReached.has(g.id))) {
+                warn(act, ["goals"], `act "${act.object.id}" is not written yet: nothing reaches any of its goals`);
+                unwritten.add(act.object.id);
+                (act.object.next ?? []).forEach((n) => why.set(n.act, `act "${act.object.id}" is not written yet`));
+                continue;
+            }
             error(act, ["goals"], `act "${act.object.id}" can never end: nothing reaches its goal ${stuck.id}`);
             (act.object.next ?? []).forEach((n) => why.set(n.act, `act "${act.object.id}" never ends (goal ${stuck.id})`));
             continue;
@@ -331,10 +340,27 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
             }
         }
     }
+    // Acts after an unwritten act wait for it: a warning, not an error, however far down the chain.
+    for (let grew = true; grew; ) {
+        grew = false;
+        for (const act of acts) {
+            const id = act.object.id;
+            if (actsReached.has(id) || unwritten.has(id)) continue;
+            const leadsHere = acts.filter((a) => (a.object.next ?? []).some((n) => n.act === id));
+            if (leadsHere.length > 0 && leadsHere.every((a) => unwritten.has(a.object.id))) {
+                unwritten.add(id);
+                grew = true;
+            }
+        }
+    }
     for (const act of acts) {
         if (actsReached.has(act.object.id)) continue;
         const final = !(act.object as Act).next?.length;
         const from = acts.find((a) => (a.object.next ?? []).some((n) => n.act === act.object.id));
+        if (unwritten.has(act.object.id)) {
+            warn(act, [], `${final ? "ending" : "act"} "${act.object.id}" waits for an act that is not written yet`);
+            continue;
+        }
         const reason = why.get(act.object.id) ?? (from ? `act "${from.object.id}", which leads to it, is never reached` : "no act leads to it");
         error(act, [], `${final ? "ending" : "act"} "${act.object.id}" can never be reached: ${reason}`);
     }

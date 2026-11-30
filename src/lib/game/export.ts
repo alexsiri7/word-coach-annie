@@ -95,6 +95,31 @@ function sheetOf(name: string, node: ImprovNode): CharacterSheet {
  * The game as a bundle, or why it cannot be one: the linter's errors, among them ids the engine
  * could not find a file by, then what the schema version cannot express. Objects keep the order they are given in, the order they were added.
  */
+/**
+ * Acts in the order they are played: the engine starts on the first act in the file. From the acts
+ * no act leads to, following each act's next entries in order; acts nothing reaches go last, in
+ * creation order.
+ */
+function inStoryOrder<A extends { id: string; next?: { act: string }[] }>(acts: A[]): A[] {
+    const byId = new Map(acts.map((a) => [a.id, a]));
+    const targeted = new Set(acts.flatMap((a) => (a.next ?? []).map((n) => n.act)));
+    const queue = acts.filter((a) => !targeted.has(a.id));
+    const seen = new Set(queue.map((a) => a.id));
+    const ordered: A[] = [];
+    while (queue.length) {
+        const act = queue.shift()!;
+        ordered.push(act);
+        for (const { act: id } of act.next ?? []) {
+            const next = byId.get(id);
+            if (next && !seen.has(id)) {
+                seen.add(id);
+                queue.push(next);
+            }
+        }
+    }
+    return [...ordered, ...acts.filter((a) => !seen.has(a.id))];
+}
+
 export function exportGame(entries: GameObjectEntry[], lint: LintResult): ExportResult {
     const refused = lint.errors.map((e) => `${where(e)}${e.field ? ` at ${e.field}` : ""}: ${e.message}`);
     const of = <K extends GameObjectEntry["kind"]>(kind: K) =>
@@ -132,7 +157,7 @@ export function exportGame(entries: GameObjectEntry[], lint: LintResult): Export
         file(`${CONTENT}/characters.json`, { protagonist: game.protagonist, characters }),
         file(`${CONTENT}/objects.json`, { objects: of("object") }),
         file(`${CONTENT}/stats.json`, { stats: of("stat") }),
-        file(`${CONTENT}/acts.json`, { acts: of("act") }),
+        file(`${CONTENT}/acts.json`, { acts: inStoryOrder(of("act")) }),
         ...rooms.map((room) => file(`${CONTENT}/rooms/${room.id}.json`, withoutId(room))),
         file(MODELS, { models: of("model").map(registryEntry) }),
         ...[...sheets].map(([character, { node }]) => file(`${SHEETS}/${character}.json`, sheetOf(names.get(character) ?? character, node))),
