@@ -135,13 +135,23 @@ export function AIChatPanel({ projectId, sceneContext, initialMessage, onPromptC
 
     fetch(fetchUrl)
       .then((res) => res.json())
-      .then((data) => {
-        if (data.conversation) setConversationId(data.conversation.id);
-        if (data.messages) setMessages(data.messages);
+      .then(async (data) => {
+        if (data.conversation) {
+          setConversationId(data.conversation.id);
+          if (data.messages) setMessages(data.messages);
+          return;
+        }
+        if (initialConversationId) return;
+        const created = await fetch("/api/conversations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ projectId }),
+        }).then((r) => r.json());
+        if (created.id) setConversationId(created.id);
       })
       .catch(console.error)
       .finally(() => setLoadingHistory(false));
-  }, [projectId]);
+  }, [projectId, initialConversationId]);
 
   // Scroll on new messages
   useEffect(() => {

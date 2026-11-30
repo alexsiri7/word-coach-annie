@@ -47,7 +47,10 @@ export async function GET(request: NextRequest) {
       const access = await verifyProjectWriteAccess(projectId!, userId, request.headers.get("x-user-email"));
       if (!access.authorized) return access.response;
 
-      conversation = await ChatController.getOrCreateLatestConversation(projectId!);
+      conversation = await ChatController.getLatestConversation(projectId!);
+      if (!conversation) {
+        return NextResponse.json({ conversation: null, messages: [] });
+      }
     }
 
     const access = await verifyProjectWriteAccess(
