@@ -98,22 +98,26 @@ describe("a project's page by its type", () => {
         expect(container.textContent).not.toContain("words");
     });
 
-    it("leaves a GAME project's scenes out of its search", async () => {
-        serveProject("GAME");
-        await openProject();
+    async function searchFor(query: string) {
         await act(async () => (labelled("Search project") as HTMLButtonElement).click());
         let input!: HTMLInputElement;
         await act(async () => {
             await vi.waitFor(() => expect((input = container.querySelector('[role="search"] input')!)).not.toBeNull(), { timeout: 2_000, interval: 10 });
         });
         await act(async () => {
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "door");
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, query);
             input.dispatchEvent(new Event("input", { bubbles: true }));
         });
         await act(async () => {
-            await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/search?q=door")), { timeout: 2_000, interval: 10 });
+            await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining(`/search?q=${query}`)), { timeout: 2_000, interval: 10 });
         });
         await act(async () => {});
+    }
+
+    it("leaves a GAME project's scenes out of its search", async () => {
+        serveProject("GAME");
+        await openProject();
+        await searchFor("door");
 
         expect(container.textContent).toContain("Doorkeeper");
         expect(container.textContent).not.toContain("The Old Door");
@@ -128,6 +132,16 @@ describe("a project's page by its type", () => {
         expect(MANUSCRIPT_BUTTONS.filter(labelled)).toEqual(MANUSCRIPT_BUTTONS);
         expect(container.textContent).toContain("Create a chapter to get started");
         expect(container.querySelector('[data-testid="game-tile-rooms"]')).toBeNull();
+    });
+
+    it("keeps a writing project's scenes in its search", async () => {
+        serveProject("FICTION");
+        await openProject();
+        await searchFor("door");
+
+        expect(container.textContent).toContain("Doorkeeper");
+        expect(container.textContent).toContain("The Old Door");
+        expect(container.textContent).toContain("2 results found");
     });
 
     it("sends a GAME project's scene URL to the project's landing", async () => {
