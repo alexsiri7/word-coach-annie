@@ -27,11 +27,13 @@ vi.mock("@/lib/offline/cache-reads", () => ({
 
 const MANUSCRIPT_BUTTONS = ["Annotations", "Writing progress", "Timeline view", "Story graph", "Preview as reader", "Submissions", "Contests", "Manuscript AI analysis"];
 
-function serveProject(projectType: string) {
+function serveProject(projectType: string | null) {
     vi.stubGlobal(
         "fetch",
         vi.fn(async (url: string) => {
-            if (url === "/api/projects/p1") return Response.json({ id: "p1", title: "Tune Story", projectType, wordCount: 0 });
+            if (url === "/api/projects/p1") {
+                return projectType ? Response.json({ id: "p1", title: "Tune Story", projectType, wordCount: 0 }) : Response.json({ error: "Internal error" }, { status: 500 });
+            }
             if (url.endsWith("/game/lint")) return Response.json({ errors: [], warnings: [] });
             if (url.includes("/game/objects")) return Response.json({ objects: [] });
             if (url.endsWith("/nodes")) return Response.json({ tree: [] });
@@ -82,6 +84,8 @@ describe("a project's page by its type", () => {
         });
 
         expect(tabs()).toEqual(["Characters", "Locations", "World", "Notes"]);
+        expect(container.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute("aria-label")).toBe("Characters");
+        expect(labelled("Add chapter")).toBeNull();
         expect(MANUSCRIPT_BUTTONS.filter(labelled)).toEqual([]);
         expect(container.textContent).not.toContain("words");
     });
@@ -102,5 +106,14 @@ describe("a project's page by its type", () => {
         await act(async () => {
             await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/project/p1"), { timeout: 2_000, interval: 10 });
         });
+    });
+
+    it("shows no scene when the project's type cannot be loaded", async () => {
+        serveProject(null);
+        await act(async () => root.render(<FocusModePage />));
+        await act(async () => {
+            await vi.waitFor(() => expect(container.textContent).toContain("Failed to load scene"), { timeout: 2_000, interval: 10 });
+        });
+        expect(replace).not.toHaveBeenCalled();
     });
 });

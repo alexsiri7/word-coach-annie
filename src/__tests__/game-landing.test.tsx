@@ -86,16 +86,20 @@ describe("the game landing", () => {
                 { severity: "error", message: "there is no room \"cellar\"", object: { kind: "room", id: "pub" }, field: "hotspots[door]" },
                 { severity: "error", message: "the puzzle can never be solved", object: { kind: "puzzle", id: "fix-guitar" }, field: "solvedWhen" },
             ],
-            warnings: [{ severity: "warning", message: "flag \"arrived\" is set but never read", object: { kind: "flag", id: "arrived" }, field: "" }],
+            warnings: [
+                { severity: "warning", message: "flag \"arrived\" is set but never read", object: { kind: "flag", id: "arrived" }, field: "" },
+                { severity: "warning", message: "the game has no protagonist", object: { kind: "game", id: "game" }, field: "" },
+            ],
         });
         await open();
 
-        expect(container.querySelector('[data-testid="game-check-counts"]')!.textContent).toBe("2 errors, 1 warning");
+        expect(container.querySelector('[data-testid="game-check-counts"]')!.textContent).toBe("2 errors, 2 warnings");
         const findings = [...container.querySelectorAll("section li")].map((li) => [li.textContent, li.querySelector("a")!.getAttribute("href")]);
         expect(findings).toEqual([
             ['there is no room "cellar"room pub', "/project/g1/rooms/pub"],
             ["the puzzle can never be solvedpuzzle fix-guitar", "/project/g1/puzzles"],
-            ['flag "arrived" is set but never readflag arrived', "/project/g1/game"],
+            ['flag "arrived" is set but never readflag arrived', "/project/g1/game?kind=flag&id=arrived"],
+            ["the game has no protagonistGame settings", "/project/g1/game?kind=game&id=game"],
         ]);
     });
 });

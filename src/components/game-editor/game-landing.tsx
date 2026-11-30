@@ -7,7 +7,7 @@ import { ExportGameButton } from "@/components/game-editor/export-game-button";
 import { KINDS } from "@/components/game-editor/game-objects-editor";
 import { errorMessage } from "@/lib/response-error";
 import type { Finding, LintResult } from "@/lib/game/lint";
-import type { GameObjectKind } from "@/schemas/game-objects";
+import type { Character, GameObjectKind, Room } from "@/schemas/game-objects";
 import { cn } from "@/lib/utils";
 
 type Editor = "game" | "conversations" | "cutscenes" | "puzzles" | "rooms";
@@ -21,7 +21,7 @@ const TILES: { editor: Editor; name: string; icon: LucideIcon; description: stri
     { editor: "rooms", name: "Rooms", icon: DoorOpen, description: "Scenes, floors and hotspots, drawn over their location.", noun: ["room", "rooms"] },
 ];
 
-type Listed = { id: string; onStart?: unknown[]; onGoal?: unknown[] };
+type Listed = { id: string } & Partial<Pick<Room, "onStart"> & Pick<Character, "onGoal">>;
 
 async function getJson<T>(url: string, failure: string): Promise<T> {
     const res = await fetch(url).catch(() => null);
@@ -56,8 +56,13 @@ function editorOf(projectId: string, { kind, id }: Finding["object"]): string {
         case "room": return `${base}/rooms/${encodeURIComponent(id)}`;
         case "conversation": return `${base}/conversations/${encodeURIComponent(id)}`;
         case "puzzle": return `${base}/puzzles`;
-        default: return `${base}/game`;
+        default: return `${base}/game?kind=${kind}&id=${encodeURIComponent(id)}`;
     }
+}
+
+/** How a finding names its object: "Game settings", or the object's kind and id. */
+function objectName({ kind, id }: Finding["object"]): string {
+    return kind === "game" ? "Game settings" : `${kind} ${id}`;
 }
 
 const plural = (n: number, [one, many]: [string, string]) => `${n} ${n === 1 ? one : many}`;
@@ -157,7 +162,7 @@ function CheckSummary({ projectId, lint }: { projectId: string; lint: LintResult
                             />
                             <span className="flex-1 min-w-0 text-text-secondary break-words">{finding.message}</span>
                             <Link href={editorOf(projectId, finding.object)} className="flex-shrink-0 text-xs text-accent hover:underline">
-                                {finding.object.kind} {finding.object.id}
+                                {objectName(finding.object)}
                             </Link>
                         </li>
                     );

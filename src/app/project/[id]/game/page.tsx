@@ -5,10 +5,20 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Gamepad2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ExportGameButton } from "@/components/game-editor/export-game-button";
-import { GameObjectsEditor } from "@/components/game-editor/game-objects-editor";
+import { GameObjectsEditor, KINDS, type EditableKind } from "@/components/game-editor/game-objects-editor";
 
-export default function GameObjectsPage({ params }: { params: Promise<{ id: string }> }) {
+const isKind = (kind: unknown): kind is EditableKind => KINDS.some((k) => k === kind);
+
+/** `?kind=&id=` open the editor on that object, as the game landing's check summary links it. */
+export default function GameObjectsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ kind?: string; id?: string }>;
+}) {
   const { id: projectId } = use(params);
+  const { kind, id } = use(searchParams);
   const router = useRouter();
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -29,7 +39,7 @@ export default function GameObjectsPage({ params }: { params: Promise<{ id: stri
         <ExportGameButton projectId={projectId} />
       </header>
       <div className="flex-1 min-h-0">
-        <GameObjectsEditor projectId={projectId} />
+        <GameObjectsEditor projectId={projectId} initialKind={isKind(kind) ? kind : undefined} initialId={id} />
       </div>
     </div>
   );

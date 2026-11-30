@@ -62,9 +62,11 @@ export default function FocusModePage() {
                     fetch(`/api/projects/${projectId}/nodes`),
                     fetch(`/api/projects/${projectId}/story-objects?type=CHARACTER`),
                 ]);
-                const projectData = projectRes.ok ? await projectRes.json() : null;
+                // Without the project's type the scene may belong to a game, which has no manuscript.
+                if (!projectRes.ok) throw new Error(`Failed to load project: ${projectRes.status}`);
+                const projectData = await projectRes.json();
                 // A game has no manuscript: its project page is the game's landing.
-                if (projectData?.projectType === "GAME") {
+                if (projectData.projectType === "GAME") {
                     leaving = true;
                     router.replace(`/project/${projectId}`);
                     return;
@@ -76,7 +78,7 @@ export default function FocusModePage() {
                 setRelatedElements(data.related);
                 setAnnotations(data.annotations || []);
 
-                if (projectData) setProjectTitle(projectData.title || "");
+                setProjectTitle(projectData.title || "");
 
                 if (nodesRes.ok) {
                     const nodesData = await nodesRes.json();
