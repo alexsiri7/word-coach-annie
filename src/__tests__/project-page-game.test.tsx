@@ -38,6 +38,14 @@ function serveProject(projectType: string | null) {
             if (url.includes("/game/objects")) return Response.json({ objects: [] });
             if (url.endsWith("/nodes")) return Response.json({ tree: [] });
             if (url.startsWith("/api/focus/")) return Response.json({ context: null, related: {}, annotations: [] });
+            if (url.includes("/search?")) {
+                return Response.json({
+                    query: "door",
+                    scenes: [{ type: "scene", id: "sc-1", title: "The Old Door", parentId: null, snippet: "a door creaks" }],
+                    storyObjects: [{ type: "story_object", id: "c1", name: "Doorkeeper", objectType: "CHARACTER", snippet: "guards the door" }],
+                    totalResults: 2,
+                });
+            }
             return Response.json([]);
         }),
     );
@@ -88,6 +96,28 @@ describe("a project's page by its type", () => {
         expect(labelled("Add chapter")).toBeNull();
         expect(MANUSCRIPT_BUTTONS.filter(labelled)).toEqual([]);
         expect(container.textContent).not.toContain("words");
+    });
+
+    it("leaves a GAME project's scenes out of its search", async () => {
+        serveProject("GAME");
+        await openProject();
+        await act(async () => (labelled("Search project") as HTMLButtonElement).click());
+        let input!: HTMLInputElement;
+        await act(async () => {
+            await vi.waitFor(() => expect((input = container.querySelector('[role="search"] input')!)).not.toBeNull(), { timeout: 2_000, interval: 10 });
+        });
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "door");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => {
+            await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/search?q=door")), { timeout: 2_000, interval: 10 });
+        });
+        await act(async () => {});
+
+        expect(container.textContent).toContain("Doorkeeper");
+        expect(container.textContent).not.toContain("The Old Door");
+        expect(container.textContent).toContain("1 result found");
     });
 
     it("opens a writing project on the manuscript, as before", async () => {

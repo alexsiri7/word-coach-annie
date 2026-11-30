@@ -104,7 +104,7 @@ const STORY_TABS: { key: SidebarTab; type: StoryObjectType; label: string; icon:
 ];
 
 /** The story bible a GAME project keeps: it has no manuscript, so no outline, plotlines or manuscript AI. */
-const GAME_TABS: SidebarTab[] = ["characters", "locations", "world", "notes"];
+const GAME_TABS: SidebarTab[] = STORY_TABS.filter(({ key }) => key !== "plotlines").map(({ key }) => key);
 
 export default function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -568,7 +568,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
       {showSearch && (
         <SearchPanel
           projectId={projectId}
-          onSelectScene={handleSearchSelectScene}
+          onSelectScene={isGame ? undefined : handleSearchSelectScene}
           onSelectObject={handleSearchSelectObject}
           onClose={() => setShowSearch(false)}
         />

@@ -30,7 +30,8 @@ interface SearchResults {
 
 interface SearchPanelProps {
     projectId: string;
-    onSelectScene: (sceneId: string) => void;
+    /** Omitted where the project has no manuscript: scene results are then not shown. */
+    onSelectScene?: (sceneId: string) => void;
     onSelectObject: (objectId: string, objectType: string) => void;
     onClose: () => void;
 }
@@ -99,15 +100,15 @@ export function SearchPanel({ projectId, onSelectScene, onSelectObject, onClose 
         try {
             const res = await fetch(`/api/projects/${projectId}/search?q=${encodeURIComponent(q.trim())}`);
             if (res.ok) {
-                const data = await res.json();
-                setResults(data);
+                const data: SearchResults = await res.json();
+                setResults(onSelectScene ? data : { ...data, scenes: [], totalResults: data.storyObjects.length });
             }
         } catch {
             // silently fail
         } finally {
             setLoading(false);
         }
-    }, [projectId]);
+    }, [projectId, onSelectScene]);
 
     const handleInputChange = (value: string) => {
         setQuery(value);
@@ -125,7 +126,7 @@ export function SearchPanel({ projectId, onSelectScene, onSelectObject, onClose 
                     ref={inputRef}
                     value={query}
                     onChange={(e) => handleInputChange(e.target.value)}
-                    placeholder="Search scenes, characters, locations..."
+                    placeholder={onSelectScene ? "Search scenes, characters, locations..." : "Search characters, locations..."}
                     className="h-8 border-0 bg-transparent text-sm focus-visible:ring-0 focus-visible:ring-offset-0 px-0"
                 />
                 {loading && (
@@ -160,7 +161,7 @@ export function SearchPanel({ projectId, onSelectScene, onSelectObject, onClose 
                                             key={scene.id}
                                             className="w-full text-left px-4 py-2.5 hover:bg-surface-overlay/50 transition-colors"
                                             onClick={() => {
-                                                onSelectScene(scene.id);
+                                                onSelectScene?.(scene.id);
                                                 onClose();
                                             }}
                                         >
