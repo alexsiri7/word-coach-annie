@@ -11,7 +11,7 @@ import type { Condition, Effect } from "@/schemas/game-objects";
 
 const refs: GameRefs = {
     items: ["map", "guitar"], flags: ["door-open"], stats: ["followers"], acts: ["1"], goals: ["own-song"],
-    rooms: ["pub", "street"], worlds: ["street"], characters: ["bartender"],
+    rooms: ["pub", "street"], worlds: ["street"], characters: ["bartender"], movers: ["coach"],
 };
 
 let root: Root | null = null;
@@ -52,6 +52,23 @@ describe("rule editor", () => {
         expect(refsFrom({ item: [{ id: "map" }], act: [{ id: "1", goals: [{ id: "g" }] }] })).toMatchObject({
             items: ["map"], acts: ["1"], goals: ["g"], rooms: [],
         });
+    });
+
+    it("lists the entity hotspots of rooms as what a move can move", () => {
+        const room = { id: "station", hotspots: [{ id: "coach", target: { entity: "coach", at: { x: 1, y: 2 } } }, { id: "board", target: { node: "board" } }] };
+        expect(refsFrom({ room: [room] }).movers).toEqual(["coach"]);
+    });
+
+    it("authors a move: who, an off-screen start, and where to", () => {
+        const onChange = vi.fn();
+        const c = render(<EffectList value={[{ move: "coach", to: { x: 300, y: 541 } }]} refs={refs} onChange={onChange} />);
+        type(c, "Effect 1: to x", "1700");
+        expect(onChange).toHaveBeenLastCalledWith([{ move: "coach", to: { x: 1700, y: 541 } }]);
+        const from = c.querySelector<HTMLInputElement>('input[aria-label="Effect 1: comes in from: choose a point"]')!;
+        act(() => from.click());
+        expect(onChange).toHaveBeenLastCalledWith([{ move: "coach", to: { x: 300, y: 541 }, from: { x: -300, y: 541 } }]);
+        pick(c, "Effect 1: who moves", "");
+        expect(onChange).toHaveBeenLastCalledWith([{ move: "player", to: { x: 300, y: 541 } }]);
     });
 
     it("types flag values as the author writes them", () => {

@@ -56,6 +56,22 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("checks moves: an unknown mover errs, the player stays on the floor, an object may leave the frame", () => {
+        const coach = { id: "coach", name: "Coach", verb: "Look at", target: { entity: "c", at: { x: 300, y: 541 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
+        const street = e("room", { ...roomObject("street", [coach]), onStart: [{ effects: [
+            { move: "coach", from: { x: -400, y: 541 }, to: { x: 300, y: 541 } },
+            { move: "coach", to: { x: 1700, y: 541 } },
+            { move: "player", to: { x: 640, y: 600 } },
+            { move: "player", to: { x: 640, y: 100 } },
+            { move: "bus", to: { x: 0, y: 0 } },
+        ] }] });
+        const { errors } = lintGame([...base, e("character", { id: "c", name: "C", model: "character/c" }), street]);
+        expect(errors.filter((f) => f.message.includes("move") || f.message.includes("player cannot")).map((f) => `${f.field}: ${f.message}`)).toEqual([
+            "onStart[0].effects[3].to: street on entering: the player cannot move to (640, 100): it is off room street's floor",
+            'onStart[0].effects[4].move: street on entering: move names "bus", which is no character or object placed in a room (nor "player")',
+        ]);
+    });
+
     it("reports ids the engine cannot find a file by, naming the fix", () => {
         const named = (name: string) => e("game", { id: "game", name, start: { room: "street", items: [] }, protagonist: { name: "P", model: "character/c" } });
         const others = base.filter((entry) => entry.kind !== "game");

@@ -112,6 +112,7 @@ export function effectText(e: Effect): string {
     if ("set" in e) return e.to === true ? `set ${e.set}` : `${e.set} = ${String(e.to)}`;
     if ("talk" in e) return `talk to ${e.talk}`;
     if ("changeStat" in e) return `${e.changeStat} ${e.by >= 0 ? "+" : ""}${e.by}`;
+    if ("move" in e) return `move ${e.move}`;
     return `goal ${e.reachGoal}`;
 }
 

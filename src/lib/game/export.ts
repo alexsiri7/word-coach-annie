@@ -12,6 +12,13 @@ import type { Conversation, GameObjectEntry, ImprovNode, Model } from "@/schemas
 /** The schema version the bundle follows. Version 1 gives a character one improvised conversation with one outcome. */
 export const SCHEMA_VERSION = 1;
 
+/** Minor 1 adds the `move` effect: a game that uses it needs an engine that plays 1.1. */
+function usesMove(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean =>
+        Array.isArray(value) ? value.some(has) : typeof value === "object" && value !== null && Object.entries(value).some(([k, v]) => k === "move" || has(v));
+    return entries.some((e) => has(e.object));
+}
+
 const CONTENT = "content";
 const MODELS = "assets/models.json";
 const SHEETS = "characters";
@@ -166,7 +173,7 @@ export function exportGame(entries: GameObjectEntry[], lint: LintResult): Export
     const manifest = file("manifest.json", {
         game: gameIdOf(game.name),
         name: game.name,
-        schemaVersion: `${SCHEMA_VERSION}.0`,
+        schemaVersion: `${SCHEMA_VERSION}.${usesMove(entries) ? 1 : 0}`,
         start: game.start,
         files: files.map((f) => f.path),
     });

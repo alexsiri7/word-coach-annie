@@ -9,7 +9,7 @@ import { floorProblem, isOnFloor, pointLabel } from "@/lib/game/floor";
 
 export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "act", "goal", "visited", "world", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal",
+  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "move",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
@@ -56,7 +56,13 @@ export type Effect =
   | { set: string; to: FlagValue }
   | { talk: string }
   | { changeStat: string; by: number }
-  | { reachGoal: string };
+  | { reachGoal: string }
+  /**
+   * An entity hotspot of the current room (a character or an object such as a coach), or
+   * "player", moves to `to`, first put at `from` when given. Points are scene points and may be
+   * off-screen, except the player's, which stay on the floor.
+   */
+  | { move: string; to: FloorPoint; from?: FloorPoint };
 
 /**
  * A condition or effect is an object keyed by its name. The name is found first, so an
@@ -118,6 +124,7 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   talk: z.strictObject({ talk: Id }),
   changeStat: z.strictObject({ changeStat: Id, by: z.number() }),
   reachGoal: z.strictObject({ reachGoal: Id }),
+  move: z.strictObject({ move: Id, to: FloorPoint, from: FloorPoint.optional() }),
 });
 
 const Conditions = z.array(ConditionSchema);

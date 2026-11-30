@@ -100,6 +100,25 @@ Annie SHALL list every cutscene of a game in one place: each room's opening (its
 - WHEN the author removes a room's only opening scene
 - THEN the room is saved with no onStart
 
+### Requirement: Moves in cutscenes
+A cutscene SHALL be able to move a character or an object placed in a room, or the player, to a scene point, optionally starting it at another point. The points of a character or an object MAY be off-screen, so it can enter or leave the frame. The player's points MUST be on the room's floor. The cutscene editor SHALL author a move as a row: who moves, an optional starting point, and where to.
+
+#### Scenario: A coach drives in and out
+- WHEN the author adds a move of the coach from an off-screen point to the stop, and later a move to a point past the frame's other edge
+- THEN both are saved, and the screenplay reads that the coach comes in from off-screen and later moves off-screen
+
+#### Scenario: The player off the floor
+- WHEN a room's cutscene moves the player to a point outside that room's floor
+- THEN the linter reports an error naming the point and the room
+
+#### Scenario: Moving what is not placed
+- WHEN a move names something that is neither "player" nor a character or object placed in a room
+- THEN the linter reports an error naming it
+
+#### Scenario: The engine version it needs
+- WHEN a game that uses a move is exported
+- THEN its manifest names schema version 1.1, and a game without one names 1.0
+
 ### Requirement: Agent access
 Rooms, hotspots, exits and the registry SHALL be readable and writable through Annie's MCP tools, with the same validation as in the app.
 

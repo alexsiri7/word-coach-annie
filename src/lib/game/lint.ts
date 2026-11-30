@@ -1,3 +1,4 @@
+import { isOnFloor } from "@/lib/game/floor";
 import { linksOf, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
 import {
     formatPath,
@@ -240,6 +241,43 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         if (room.kind === "room" && !isFileName(room.object.id)) {
             error(room, [], `the id of room "${room.object.id}" names its file in the bundle, so it cannot hold / \\ # ? %, a tab or a line break, or be . or ..`);
         }
+    }
+
+    // ── Moves ─────────────────────────────────────────────────────────────────
+    // What a `move` can move: an entity hotspot (a character or an object placed in a room).
+    const entityRooms = new Map<string, string[]>();
+    for (const room of entries) {
+        if (room.kind !== "room") continue;
+        for (const h of room.object.hotspots) {
+            if ("entity" in h.target) entityRooms.set(h.id, [...(entityRooms.get(h.id) ?? []), room.object.id]);
+        }
+    }
+    const floorOf = (id: string) => entries.find((e): e is Extract<GameObjectEntry, { kind: "room" }> => e.kind === "room" && e.object.id === id)?.object.walkable;
+    for (const t of triggers) {
+        t.effects.forEach((eff, i) => {
+            if (!("move" in eff)) return;
+            const path: Path = [...t.path, "effects", i];
+            if (eff.move !== "player") {
+                const inRooms = entityRooms.get(eff.move);
+                if (!inRooms) {
+                    error(t.entry, [...path, "move"], `${t.label}: move names "${eff.move}", which is no character or object placed in a room (nor "player")`);
+                } else if (t.room && !inRooms.includes(t.room)) {
+                    warn(t.entry, [...path, "move"], `${t.label}: "${eff.move}" is not in room ${t.room}, so this move happens out of sight`);
+                }
+                return;
+            }
+            const floor = t.room ? floorOf(t.room) : undefined;
+            if (!floor) {
+                warn(t.entry, path, `${t.label}: a move of the player outside a room's cutscene cannot be checked against a floor`);
+                return;
+            }
+            for (const key of ["from", "to"] as const) {
+                const point = eff[key];
+                if (point && !isOnFloor(point, floor)) {
+                    error(t.entry, [...path, key], `${t.label}: the player cannot move to (${point.x}, ${point.y}): it is off room ${t.room}'s floor`);
+                }
+            }
+        });
     }
 
     // ── Reachability ──────────────────────────────────────────────────────────

@@ -29,6 +29,15 @@ export interface ScreenplayNames {
     item: (id: string) => string;
     stat: (id: string) => string;
     goal: (id: string) => string;
+    /** The name of the hotspot a `move` names (a character or an object in a room). */
+    mover: (id: string) => string;
+}
+
+/** The scene's size in the engine's coordinates: a point outside it is off-screen. */
+export const SCENE_SIZE = { width: 1280, height: 720 } as const;
+
+export function offScreen(p: { x: number; y: number }): boolean {
+    return p.x < 0 || p.x > SCENE_SIZE.width || p.y < 0 || p.y > SCENE_SIZE.height;
 }
 
 /** The effects of a cutscene as a screenplay, in order. */
@@ -51,6 +60,13 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("changeStat" in effect) {
             const by = effect.by >= 0 ? `+${effect.by}` : String(effect.by);
             return direction(`${names.stat(effect.changeStat)} ${by}.`);
+        }
+        if ("move" in effect) {
+            const who = effect.move === "player" ? names.protagonist : names.mover(effect.move);
+            const pt = (p: { x: number; y: number }) => `(${p.x}, ${p.y})`;
+            const from = effect.from ? (offScreen(effect.from) ? `comes in from off-screen ${pt(effect.from)} and ` : `starts at ${pt(effect.from)} and `) : "";
+            const to = offScreen(effect.to) ? `moves off-screen to ${pt(effect.to)}` : `moves to ${pt(effect.to)}`;
+            return direction(`${who} ${from}${to}.`);
         }
         return direction(`Goal reached: ${names.goal(effect.reachGoal)}.`);
     });

@@ -38,6 +38,16 @@ describe("exportGame", () => {
         expect(exportGame([settings], { errors: [nameless], warnings: [] })).toEqual({ refused: ["game settings at name: no name"] });
     });
 
+    it("names schema 1.1 when the game uses a move, 1.0 otherwise", () => {
+        const manifest = (entries: GameObjectEntry[]) => {
+            const result = exportGame([settings, ...entries], clean);
+            if ("refused" in result) throw new Error(result.refused.join("\n"));
+            return JSON.parse(String(result.bundle.files.find((f) => f.path === "manifest.json")?.content)).schemaVersion;
+        };
+        expect(manifest([])).toBe("1.0");
+        expect(manifest([e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ move: "player", to: { x: 1, y: 2 } }] }] })])).toBe("1.1");
+    });
+
     it("lists acts in the order they are played, whatever order they were added in", () => {
         const acts = [
             e("act", { id: "4-band", name: "Band", goals: [] }),

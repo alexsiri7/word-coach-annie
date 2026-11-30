@@ -25,20 +25,25 @@ export interface GameRefs {
     rooms: string[];
     worlds: string[];
     characters: string[];
+    /** Hotspots that place an entity (a character or an object) in a room: what a `move` can move. */
+    movers: string[];
 }
 
-export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], rooms: [], worlds: [], characters: [] };
+export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], rooms: [], worlds: [], characters: [], movers: [] };
 
 /** The kinds whose ids rules name (goals come from acts). */
 export const REF_KINDS = ["item", "flag", "stat", "act", "room", "world", "character"] as const;
 
 /** The refs of a game's objects, given each kind's list as the game objects API returns it. */
-export function refsFrom(byKind: Partial<Record<(typeof REF_KINDS)[number], { id: string; goals?: { id: string }[] }[]>>): GameRefs {
+export function refsFrom(
+    byKind: Partial<Record<(typeof REF_KINDS)[number], { id: string; goals?: { id: string }[]; hotspots?: { id: string; target?: object }[] }[]>>,
+): GameRefs {
     const ids = (kind: (typeof REF_KINDS)[number]) => (byKind[kind] ?? []).map((o) => o.id);
     return {
         items: ids("item"), flags: ids("flag"), stats: ids("stat"), acts: ids("act"),
         goals: (byKind.act ?? []).flatMap((a) => (a.goals ?? []).map((g) => g.id)),
         rooms: ids("room"), worlds: ids("world"), characters: ids("character"),
+        movers: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).filter((h) => h.target && "entity" in h.target).map((h) => h.id)))],
     };
 }
 
@@ -52,6 +57,7 @@ export const CONDITION_LABELS: Record<(typeof CONDITION_NAMES)[number], string> 
 export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     say: "say", goTo: "go to room", goBack: "go back", wait: "wait", pickUp: "pick up", give: "give item",
     take: "take item", gather: "gather", set: "set flag", talk: "talk to", changeStat: "change stat", reachGoal: "reach goal",
+    move: "move",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -89,6 +95,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "gather": return { gather: "" };
         case "set": return { set: first("flags"), to: true };
         case "changeStat": return { changeStat: first("stats"), by: 1 };
+        case "move": return { move: refs.movers[0] ?? "player", to: { x: 640, y: 600 } };
         default: return { [name]: first(EFFECT_REF[name]!) } as Effect;
     }
 }
@@ -163,12 +170,12 @@ function FlagValueInput({ value, onChange, label }: { value: FlagValue | undefin
     );
 }
 
-function PointInputs({ value, onChange, label }: { value: FloorPoint | undefined; onChange: (p: FloorPoint | undefined) => void; label: string }) {
+function PointInputs({ value, onChange, label, checkboxText = "at" }: { value: FloorPoint | undefined; onChange: (p: FloorPoint | undefined) => void; label: string; checkboxText?: string }) {
     return (
         <span className="inline-flex items-center gap-1 text-xs text-text-muted">
             <label className="inline-flex items-center gap-1">
                 <input type="checkbox" checked={value !== undefined} onChange={(e) => onChange(e.target.checked ? { x: 640, y: 600 } : undefined)} aria-label={`${label}: choose a point`} />
-                at
+                {checkboxText}
             </label>
             {value && (
                 <>
@@ -293,6 +300,28 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">
                     to <FlagValueInput label={`${label}: value`} value={v.to as FlagValue} onChange={(to) => onChange({ set: String(v.set ?? ""), to: to ?? true })} />
                 </span>
+            )}
+            {name === "move" && (
+                <>
+                    <RefSelect label={`${label}: who moves`} value={v.move === "player" ? undefined : (v.move as string)} options={refs.movers} allowNone="(protagonist)" onChange={(id) => {
+                        const { to, from } = value as { to: FloorPoint; from?: FloorPoint };
+                        onChange({ move: id ?? "player", to, ...(from && { from }) });
+                    }} />
+                    <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                        <PointInputs label={`${label}: comes in from`} value={v.from as FloorPoint | undefined} checkboxText="from" onChange={(from) => {
+                            const { move, to } = value as { move: string; to: FloorPoint };
+                            onChange(from === undefined ? { move, to } : { move, to, from: from.x === 640 && from.y === 600 && !v.from ? { x: -300, y: (to?.y ?? 600) } : from });
+                        }} />
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                        to
+                        <NumberInput label={`${label}: to x`} value={Number((v.to as FloorPoint | undefined)?.x ?? 640)} onChange={(x) => onChange({ ...(value as { move: string; to: FloorPoint }), to: { ...(v.to as FloorPoint), x } })} />
+                        <NumberInput label={`${label}: to y`} value={Number((v.to as FloorPoint | undefined)?.y ?? 600)} onChange={(y) => onChange({ ...(value as { move: string; to: FloorPoint }), to: { ...(v.to as FloorPoint), y } })} />
+                    </span>
+                    <span className="text-[10px] text-text-muted" title="The scene is 1280 × 720. An x below 0 or above 1280 is off-screen: use it to enter or leave the frame. The protagonist must stay on the floor.">
+                        (scene 1280 × 720; x &lt; 0 or &gt; 1280 is off-screen)
+                    </span>
+                </>
             )}
             {name === "changeStat" && (
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">
