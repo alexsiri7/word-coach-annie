@@ -133,7 +133,7 @@ describe("GameObjectsEditor", () => {
         expect(container.querySelector<HTMLButtonElement>('button[aria-label="Indent goal 1"]')!.disabled).toBe(true);
     });
 
-    it("gives a new goal an id no act uses, keeps focus on a goal as it moves, and asks before removing goals under one", async () => {
+    it("gives a new goal an id no act uses, keeps focus on a goal as it moves but never on a control that would move it back, and asks before removing goals under one", async () => {
         const acts = OBJECTS.act;
         OBJECTS.act = [...acts, { id: "2", name: "Act 2", goals: [{ id: "goal-2", name: "Taken" }] }];
         try {
@@ -151,7 +151,13 @@ describe("GameObjectsEditor", () => {
             expect(document.activeElement?.getAttribute("aria-label")).toBe("Move goal 2 up");
             act(() => (document.activeElement as HTMLButtonElement).click());
             expect(labelled("Goal 1 id").value).toBe("goal-4");
-            expect(document.activeElement?.getAttribute("aria-label")).toBe("Move goal 1 down");
+            expect(document.activeElement).toBe(labelled("Goal 1 name"));
+            control("Indent goal 2").focus();
+            act(() => control("Indent goal 2").click());
+            expect(document.activeElement).toBe(labelled("Goal 1.1 name"));
+            act(() => control("Outdent goal 1.1").click());
+            expect(labelled("Goal 2 id").value).toBe("own-song");
+            expect(document.activeElement).toBe(labelled("Goal 2 name"));
 
             act(() => control("Add a goal under goal 1").click());
             const confirm = vi.fn(() => false);

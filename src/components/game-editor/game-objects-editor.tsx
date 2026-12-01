@@ -268,8 +268,10 @@ function ActForm({ value, refs, onChange }: FormProps<Act>) {
         refocus.current = null;
         const at = want && goalTree(value.goals).find((p) => p.goal.id === want.id);
         if (!want || !at) return;
-        const buttons = [...(tree.current?.querySelectorAll<HTMLButtonElement>(`li[aria-label="${goalLabel(at.index)}"] button[data-action]`) ?? [])];
-        (buttons.find((b) => b.dataset.action === want.action && !b.disabled) ?? buttons.find((b) => !b.disabled))?.focus();
+        const row = tree.current?.querySelector(`li[aria-label="${goalLabel(at.index)}"]`);
+        // At the end of its range the action's button is disabled; any other tree button would move the goal back.
+        const again = row?.querySelector<HTMLButtonElement>(`button[data-action="${want.action}"]:not(:disabled)`);
+        (again ?? row?.querySelector<HTMLInputElement>("[data-goal-name] input"))?.focus();
     }, [value.goals]);
     const rearrange = (goals: Goal[], id: string, action: TreeAction) => {
         refocus.current = { id, action };
@@ -362,7 +364,7 @@ function GoalRow({ placed, goals, fresh, onChange, onRearrange }: {
         <li className="space-y-1" style={{ paddingLeft: `${parents.length * 1.5}rem` }} aria-label={label}>
             <div className="flex items-end gap-2">
                 <div className="w-36"><TextField label={`${label} id`} value={goal.id} onChange={(id) => set({ ...goal, id })} /></div>
-                <div className="flex-1"><TextField label={`${label} name`} value={goal.name} onChange={(name) => set({ ...goal, name })} /></div>
+                <div className="flex-1" data-goal-name><TextField label={`${label} name`} value={goal.name} onChange={(name) => set({ ...goal, name })} /></div>
                 <RemoveRow label={`Remove ${noun}`} onClick={remove} />
             </div>
             <div className="flex flex-wrap items-center gap-1 text-xs text-text-muted">
