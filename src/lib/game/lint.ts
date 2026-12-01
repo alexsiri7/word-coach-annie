@@ -365,12 +365,12 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     /** A leaf is reached by a reachGoal; a parent by one, or once all its children are. */
     const completes = (goal: Goal): boolean =>
         goalsReached.has(goal.id) || (!!goal.goals?.length && goal.goals.every(completes));
-    /** Adding or reaching a goal shows it and the hidden goals above it. */
-    const showsGoal = (e: Effect, id: string) => {
+    const within = (id: string, target: string | undefined) => {
         const goal = goals.get(id);
-        const shown = "addGoal" in e ? e.addGoal : "reachGoal" in e ? e.reachGoal : undefined;
-        return !!goal && goalTree([goal]).some((p) => p.goal.id === shown);
+        return !!goal && goalTree([goal]).some((p) => p.goal.id === target);
     };
+    /** Adding or reaching a goal shows it and the hidden goals above it. */
+    const showsGoal = (e: Effect, id: string) => within(id, "addGoal" in e ? e.addGoal : "reachGoal" in e ? e.reachGoal : undefined);
     const shows = (goal: Goal) => allEffects.some((e) => showsGoal(e, goal.id));
     const hiddenForGood = (goal: Goal) => goal.hidden === true && !shows(goal);
     /** The goals that keep a goal from completing, each with why: a hidden one nothing shows, or a leaf nothing reaches. */
@@ -484,7 +484,7 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         later.when.some((c) =>
             earlier.effects.some(
                 (e) =>
-                    ("goal" in c && "reachGoal" in e && e.reachGoal === c.goal) ||
+                    ("goal" in c && "reachGoal" in e && within(c.goal, e.reachGoal)) ||
                     ("shown" in c && showsGoal(e, c.shown)) ||
                     ("flag" in c && "set" in e && e.set === c.flag && (c.is === undefined || c.is === e.to)),
             ),

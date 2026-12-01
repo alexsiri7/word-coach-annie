@@ -107,6 +107,19 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("counts a take as after a goal once something reaches a goal below it", () => {
+        const act = e("act", { id: "1", name: "One", goals: [{ id: "arrive", name: "Arrive" }, { id: "p", name: "P", goals: [{ id: "c", name: "C" }, { id: "d", name: "D" }] }] });
+        const hotspot = (id: string, interaction: object) => ({ id, name: id, verb: "Use", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [interaction] });
+        const takes = (when: object[]) => lintGame([...base, e("item", { id: "key", name: "Key", noUse: "No." }), act, room("street", [
+            hotspot("booth", { verb: "use", item: "key", effects: [{ reachGoal: "arrive" }, { reachGoal: "c" }] }),
+            hotspot("door", { verb: "look", effects: [{ reachGoal: "d" }] }),
+            hotspot("gate", { verb: "use", item: "key", when, effects: [{ take: "key" }] }),
+        ])]).errors.filter((f) => f.message.includes("takes key"));
+        expect(takes([])).toHaveLength(1);
+        expect(takes([{ goal: "d" }])).toHaveLength(1);
+        expect(takes([{ goal: "p" }])).toEqual([]);
+    });
+
     it("counts a hidden goal shown before a take once something adds or reaches a goal below it", () => {
         const act = e("act", { id: "1", name: "One", goals: [{ id: "arrive", name: "Arrive" }, { id: "h", name: "H", hidden: true, goals: [{ id: "c", name: "C" }] }] });
         const hotspot = (id: string, interaction: object) => ({ id, name: id, verb: "Use", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [interaction] });
