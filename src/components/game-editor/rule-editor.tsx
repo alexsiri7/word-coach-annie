@@ -138,6 +138,20 @@ function NumberInput({ value, onChange, label, min }: { value: number; onChange:
     );
 }
 
+/** A line of dialogue: a box that grows with what is written, beside its speaker. */
+function LineInput({ value, onChange, label }: { value: string; onChange: (s: string) => void; label: string }) {
+    return (
+        <textarea
+            aria-label={label}
+            value={value}
+            placeholder="What is said"
+            rows={2}
+            onChange={(e) => onChange(e.target.value)}
+            className={cn(inputClass, "h-auto flex-1 min-w-40 min-h-[3.5rem] resize-y py-1.5 leading-snug [field-sizing:content]")}
+        />
+    );
+}
+
 function TextInput({ value, onChange, label, placeholder, wide }: { value: string; onChange: (s: string) => void; label: string; placeholder?: string; wide?: boolean }) {
     return (
         <input
@@ -280,7 +294,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                         const say = String(v.say ?? "");
                         onChange(by === undefined ? { say } : { say, by });
                     }} />
-                    <TextInput wide label={`${label}: line`} placeholder="What is said" value={String(v.say ?? "")} onChange={(say) => onChange({ ...(value as { say: string; by?: string }), say })} />
+                    <LineInput label={`${label}: line`} value={String(v.say ?? "")} onChange={(say) => onChange({ ...(value as { say: string; by?: string }), say })} />
                 </>
             )}
             {name === "wait" && (
