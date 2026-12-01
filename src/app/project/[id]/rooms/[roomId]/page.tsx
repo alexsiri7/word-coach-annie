@@ -4,6 +4,7 @@ import { use, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, DoorOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PlayGameButton } from "@/components/game-editor/play-game-button";
 import { RoomEditor } from "@/components/room-editor/room-editor";
 
 const LEAVE_UNSAVED = "The last save failed, so your recent edits are not saved. Leave and lose them?";
@@ -77,6 +78,7 @@ export default function RoomPage({ params }: { params: Promise<{ id: string; roo
           <DoorOpen className="h-4 w-4 text-text-muted" />
           <h1 className="text-sm font-medium">{roomId}</h1>
         </div>
+        <PlayGameButton projectId={projectId} at={{ room: roomId }} className="ml-auto" />
       </header>
       <div className="flex-1 overflow-hidden">
         <RoomEditor projectId={projectId} roomId={roomId} onFailedSaveChange={setSaveFailed} />

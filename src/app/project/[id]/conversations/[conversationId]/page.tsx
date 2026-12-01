@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, MessagesSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConversationEditor } from "@/components/conversation-editor/conversation-editor";
+import { PlayGameButton } from "@/components/game-editor/play-game-button";
 
 const LEAVE_UNSAVED = "The last save failed, so your recent edits are not saved. Leave and lose them?";
 
@@ -76,6 +77,7 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
           <MessagesSquare className="h-4 w-4 text-text-muted" />
           <h1 className="text-sm font-medium">{conversationId}</h1>
         </div>
+        <PlayGameButton projectId={projectId} at={{ conversation: conversationId }} className="ml-auto" />
       </header>
       <div className="flex-1 overflow-hidden">
         <ConversationEditor projectId={projectId} conversationId={conversationId} onFailedSaveChange={setSaveFailed} />

@@ -12,7 +12,9 @@ vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: 
 vi.mock("@/lib/storage/object-storage", async (importOriginal) =>
     (await import("./game-acceptance")).fakeStorage(await importOriginal()));
 
+import { inflateRawSync } from "node:zlib";
 import { CONTENT, COUNTER, DOOR, FLYER, PROTAGONIST, app, improvNode, json, model, room, seededGame, unreachableEnding, type Hotspot, type Room } from "./game-acceptance";
+import { PUNLAND_URL, draftFiles, draftLink, roomOfCharacter } from "@/lib/game/play";
 
 describe("game-export", () => {
     describe("Requirement: The bundle", () => {
@@ -151,6 +153,34 @@ describe("game-export", () => {
             const download = await app.exportGame(projectId);
             expect(download.status).toBe(200);
             expect(download.body).toEqual(bundle);
+        });
+    });
+
+    describe("Requirement: Playing a draft", () => {
+        it("Playing a conversation", async () => {
+            // The seeded bartender stands at the shop's counter.
+            const { game, projectId } = await seededGame();
+
+            const files = draftFiles((await game.exportGame(projectId)).files);
+            const at = roomOfCharacter(files, "bartender");
+            const link = await draftLink(files, { room: at!, talk: "bartender" });
+
+            expect(at).toBe("shop");
+            expect(link.startsWith(`${PUNLAND_URL}#draft=`)).toBe(true);
+            const draft = JSON.parse(inflateRawSync(Buffer.from(link.split("#draft=")[1], "base64url")).toString("utf8"));
+            expect(draft.start).toEqual({ room: "shop", talk: "bartender" });
+            expect(Object.keys(draft.files).some((path) => path.startsWith("characters/"))).toBe(false);
+            expect(draft.files[`${CONTENT}/rooms/shop.json`].hotspots).toContainEqual(COUNTER);
+        });
+
+        it("Playing a broken draft", async () => {
+            const { game, projectId } = await seededGame();
+            await unreachableEnding(game, projectId);
+
+            const res = await app.exportGame(projectId);
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toContain("ending-a");
         });
     });
 });

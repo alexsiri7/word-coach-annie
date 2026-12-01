@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
 import { screenplay, whenSummary, type CutsceneReaction, type ScreenplayStep } from "@/lib/game/cutscene";
 import type { Character, GameSettings, Item, Room, Stat } from "@/schemas/game-objects";
+import { PlayGameButton } from "./play-game-button";
 import { ReactionList } from "./rule-editor";
 import { useGameRefs } from "./use-game-refs";
 
@@ -280,9 +281,19 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
                             <ReactionList label="Scene" value={reactions} refs={refs} onChange={(next) => update(current, next)} />
                         </div>
                         <aside className="space-y-2 min-w-0" aria-label="Preview">
-                            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-text-muted">
-                                <Clapperboard className="h-3.5 w-3.5" /> Preview
-                            </h3>
+                            <div className="flex items-center gap-2">
+                                <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-text-muted">
+                                    <Clapperboard className="h-3.5 w-3.5" /> Preview
+                                </h3>
+                                {current.kind === "room" && (
+                                    <PlayGameButton
+                                        projectId={projectId}
+                                        at={{ room: current.object.id, ...(reactions.length > 0 && { cutscene: shownIndex }) }}
+                                        beforePlay={flush}
+                                        className="ml-auto"
+                                    />
+                                )}
+                            </div>
                             {reactions.length > 1 && (
                                 <select
                                     aria-label="Scene to preview"

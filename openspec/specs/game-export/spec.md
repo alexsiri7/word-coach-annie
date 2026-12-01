@@ -58,3 +58,14 @@ The author SHALL be able to download the bundle from the app, an agent SHALL be 
 #### Scenario: A sync job fetches the bundle
 - WHEN a job calls the export route with a personal API token of the game-export scope
 - THEN it receives the same bundle, and the token reaches no other route or method
+
+### Requirement: Playing a draft
+The author SHALL be able to play the game as Annie holds it now, with no GitHub, sync or deploy step, from a room, a room's opening cutscene or a conversation. Play opens Punland in a new tab with the bundle's game files (not its character sheets) and where to start carried in the link's fragment, as Punland reads it (`#draft=`, alexsiri7/punland "Playing a draft"): a new game in that room; in that room playing that cutscene whatever its conditions; or in the room the conversation's character stands in, with the conversation open. A draft the lint gate refuses is not opened, and the refusal is shown as the export's is.
+
+#### Scenario: Playing a conversation
+- WHEN the author plays a conversation whose character stands in the pub
+- THEN the game opens in the pub with that conversation open
+
+#### Scenario: Playing a broken draft
+- WHEN the author plays a game with linter errors
+- THEN no game opens and the linter's errors are shown
