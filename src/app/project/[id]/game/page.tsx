@@ -27,6 +27,9 @@ export default function GameObjectsPage({ params }: { params: Promise<{ id: stri
           <h1 className="text-sm font-medium">Game objects</h1>
         </div>
         <ExportGameButton projectId={projectId} />
+        <Button variant="outline" size="sm" onClick={() => router.push(`/project/${projectId}/dev-site`)}>
+          Dev site
+        </Button>
       </header>
       <div className="flex-1 min-h-0">
         <GameObjectsEditor projectId={projectId} />

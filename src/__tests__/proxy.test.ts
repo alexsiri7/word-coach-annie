@@ -1309,4 +1309,39 @@ describe("proxy", () => {
             expect(mockRedisEval.mock.calls[0][2]).toMatch(new RegExp(`^${bucket}:`));
         });
     });
+    describe("the Punland dev site reading a game's export", () => {
+        const EXPORT = "/api/projects/p1/game/export";
+        const DEV = "https://dev.punland.pages.dev";
+
+        beforeEach(() => vi.mocked(isAuthEnabled).mockReturnValue(true));
+
+        it("answers the browser's preflight from the dev site, before authentication", async () => {
+            const res = await proxy(createRequest(EXPORT, { method: "OPTIONS", headers: { origin: DEV } }));
+            expect(res.status).toBe(204);
+            expect(res.headers.get("access-control-allow-origin")).toBe(DEV);
+            expect(res.headers.get("access-control-allow-headers")).toBe("Authorization");
+            expect(res.headers.get("vary")).toBe("Origin");
+        });
+
+        it("lets the dev site read an auth error, so it can say to connect again", async () => {
+            const res = await proxy(createRequest(EXPORT, { headers: { origin: DEV, authorization: "Bearer annie_pat_nope" } }));
+            expect(res.status).toBe(401);
+            expect(res.headers.get("access-control-allow-origin")).toBe(DEV);
+        });
+
+        it("lets a game-export token from the dev site through, readable to it", async () => {
+            vi.mocked(verifyPersonalToken).mockResolvedValueOnce({ tokenId: "t1", userId: "u1", email: "e", scope: "game-export" } as never);
+            const res = await proxy(createRequest(EXPORT, { headers: { origin: DEV, authorization: "Bearer annie_pat_ok" } }));
+            expect(res.headers.get("x-middleware-next")).toBe("1");
+            expect(res.headers.get("access-control-allow-origin")).toBe(DEV);
+        });
+
+        it("gives no other origin, and no other route, cross-origin access", async () => {
+            for (const [path, origin] of [[EXPORT, "https://archon-task-1.punland.pages.dev"], [EXPORT, "https://evil.example"], ["/api/projects/p1", DEV]]) {
+                const res = await proxy(createRequest(path, { method: "OPTIONS", headers: { origin } }));
+                expect(res.status, `${origin} ${path}`).not.toBe(204);
+                expect(res.headers.get("access-control-allow-origin"), `${origin} ${path}`).toBeNull();
+            }
+        });
+    });
 });

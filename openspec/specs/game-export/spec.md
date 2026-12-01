@@ -58,3 +58,15 @@ The author SHALL be able to download the bundle from the app, an agent SHALL be 
 #### Scenario: A sync job fetches the bundle
 - WHEN a job calls the export route with a personal API token of the game-export scope
 - THEN it receives the same bundle, and the token reaches no other route or method
+
+### Requirement: The dev site
+Punland's dev site (https://dev.punland.pages.dev) SHALL be able to read a GAME project's export from the browser, so it plays the game straight from Annie. The export route SHALL answer that origin, and no other, across origins (its preflight before authentication, and every answer, refusals and auth errors included, readable to it). A Dev site page SHALL connect it on the author's confirmation: a new game-export token named for the dev site, handed to the dev site in its address's fragment, with where to start (a room and one of its cutscenes or a character) carried through.
+
+#### Scenario: Connecting the dev site
+- WHEN the author confirms on the Dev site page
+- THEN a game-export token named "Punland dev site" is created and the dev site opens with it in the fragment
+
+#### Scenario: Only the dev site reads across origins
+- WHEN another origin, or the dev site on another route, asks across origins
+- THEN Annie gives it no cross-origin access
+
