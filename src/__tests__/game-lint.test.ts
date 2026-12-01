@@ -125,6 +125,12 @@ describe("lintGame", () => {
         expect(warnings.filter((f) => f.object.id === "fame" && f.message.includes("reaches goal")).map((f) => f.field)).toEqual(["grants[1].reachGoal"]);
     });
 
+    it("points a puzzle's move and hide errors at its grants", () => {
+        const puzzle = e("puzzle", { id: "fame", name: "Fame", requires: [], solvedWhen: { flag: "f" }, grants: [{ move: "ghost", to: { x: 640, y: 600 } }, { hide: "player" }] });
+        const { errors } = lintGame([...base, e("flag", { id: "f" }), puzzle]);
+        expect(errors.filter((f) => f.object.id === "fame" && f.field.startsWith("grants")).map((f) => f.field)).toEqual(["grants[0].move", "grants[1]"]);
+    });
+
     it("checks hiding the player: a hide needs a show after it, which lands on the floor", () => {
         const street = e("room", { ...roomObject("street", []), onStart: [
             { effects: [{ hide: "player" }, { say: "..." }, { show: "player", at: { x: 640, y: 600 } }] },
