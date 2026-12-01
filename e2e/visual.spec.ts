@@ -1151,6 +1151,42 @@ async function mockGameRoomsApi(page: Page) {
   )
 }
 
+/**
+ * Intercept Tune Story as a GAME project for its landing: the story bible, its game objects
+ * with a puzzle chart and the bartender's conversation, and the linter's findings.
+ */
+async function mockGameLandingApi(page: Page) {
+  await mockProjectEditorApi(page)
+  await page.route(
+    url => /\/api\/projects\/proj-1\/?$/.test(url.pathname),
+    route => route.fulfill({ json: { ...MOCK_PROJECT_DETAIL, title: 'Tune Story', genre: 'Adventure', projectType: 'GAME' }, status: 200 })
+  )
+  const objects: Record<string, unknown[]> = {
+    ...TUNE_STORY_OBJECTS,
+    puzzle: ['get-map', 'song-lesson', 'mane-string', 'fix-guitar', 'write-song', 'kitchen-job'].map(id => ({ id })),
+    conversation: [{ id: 'bartender' }, { id: 'sheryl-caw' }],
+    room: (TUNE_STORY_OBJECTS.room as { id: string }[]).map(r => (r.id === 'coach-station' ? { ...r, onStart: [{ effects: [] }] } : r)),
+  }
+  await page.route('**/api/projects/proj-1/game/objects?*', route => {
+    const kind = new URL(route.request().url()).searchParams.get('kind') ?? ''
+    return route.fulfill({ json: { objects: objects[kind] ?? [] }, status: 200 })
+  })
+  await page.route('**/api/projects/proj-1/game/lint', route =>
+    route.fulfill({
+      json: {
+        errors: [
+          { severity: 'error', message: 'hotspots[door].interactions[0].effects[0].goTo: there is no room "cellar" in this game', object: { kind: 'room', id: 'pub' }, field: 'hotspots[door].interactions[0].effects[0].goTo' },
+        ],
+        warnings: [
+          { severity: 'warning', message: 'act "2" is not written yet: nothing reaches any of its goals', object: { kind: 'act', id: '2' }, field: 'goals' },
+          { severity: 'warning', message: 'flag "coach" is set but no condition reads it', object: { kind: 'flag', id: 'coach' }, field: '' },
+        ],
+      },
+      status: 200,
+    })
+  )
+}
+
 // ── Tests ──────────────────────────────────────────────────────────────────
 
 test.describe('Visual regression – Annie', () => {
@@ -1678,6 +1714,19 @@ test.describe('Visual regression – Annie', () => {
     await page.getByTestId('puzzle-panel').waitFor({ state: 'visible', timeout: 5_000 })
 
     await expect(page).toHaveScreenshot('puzzle-chart.png', {
+      animations: 'disabled',
+      maxDiffPixelRatio: 0.01,
+    })
+  })
+
+  test('game landing with its check summary', async ({ page }) => {
+    await mockGameLandingApi(page)
+    await page.goto('/project/proj-1')
+    await page.getByTestId('game-check-counts').waitFor({ state: 'visible', timeout: 20_000 })
+    await expect(page.getByTestId('game-tile-puzzles')).toContainText('6 puzzles')
+    await disableAnimations(page)
+
+    await expect(page).toHaveScreenshot('game-landing.png', {
       animations: 'disabled',
       maxDiffPixelRatio: 0.01,
     })
