@@ -61,6 +61,10 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             const by = effect.by >= 0 ? `+${effect.by}` : String(effect.by);
             return direction(`${names.stat(effect.changeStat)} ${by}.`);
         }
+        if ("hide" in effect) return direction(`${names.protagonist} is out of sight.`);
+        if ("show" in effect) {
+            return direction(effect.at ? `${names.protagonist} appears at (${effect.at.x}, ${effect.at.y}).` : `${names.protagonist} appears.`);
+        }
         if ("move" in effect) {
             const who = effect.move === "player" ? names.protagonist : names.mover(effect.move);
             const pt = (p: { x: number; y: number }) => `(${p.x}, ${p.y})`;

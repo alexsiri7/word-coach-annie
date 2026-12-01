@@ -57,7 +57,7 @@ export const CONDITION_LABELS: Record<(typeof CONDITION_NAMES)[number], string> 
 export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     say: "say", goTo: "go to room", goBack: "go back", wait: "wait", pickUp: "pick up", give: "give item",
     take: "take item", gather: "gather", set: "set flag", talk: "talk to", changeStat: "change stat", reachGoal: "reach goal",
-    move: "move",
+    move: "move", hide: "hide protagonist", show: "show protagonist",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -96,6 +96,8 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "set": return { set: first("flags"), to: true };
         case "changeStat": return { changeStat: first("stats"), by: 1 };
         case "move": return { move: refs.movers[0] ?? "player", to: { x: 640, y: 600 } };
+        case "hide": return { hide: "player" };
+        case "show": return { show: "player" };
         default: return { [name]: first(EFFECT_REF[name]!) } as Effect;
     }
 }
@@ -322,6 +324,9 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                         (scene 1280 × 720; x &lt; 0 or &gt; 1280 is off-screen)
                     </span>
                 </>
+            )}
+            {name === "show" && (
+                <PointInputs label={`${label}: appears at`} value={v.at as FloorPoint | undefined} onChange={(at) => onChange(at === undefined ? { show: "player" } : { show: "player", at })} />
             )}
             {name === "changeStat" && (
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">

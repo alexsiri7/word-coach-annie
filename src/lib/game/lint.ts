@@ -280,6 +280,35 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         });
     }
 
+    // ── Hiding the player ─────────────────────────────────────────────────────
+    for (const t of triggers) {
+        let hiddenAt: number | null = null;
+        t.effects.forEach((eff, i) => {
+            if ("hide" in eff) hiddenAt = i;
+            if (!("show" in eff)) return;
+            hiddenAt = null;
+            const floor = t.room ? floorOf(t.room) : undefined;
+            if (eff.at && floor && !isOnFloor(eff.at, floor)) {
+                error(t.entry, [...t.path, "effects", i, "at"], `${t.label}: the player cannot appear at (${eff.at.x}, ${eff.at.y}): it is off room ${t.room}'s floor`);
+            }
+        });
+        if (hiddenAt !== null) {
+            error(t.entry, [...t.path, "effects", hiddenAt], `${t.label}: hides the player with no "show" after it, so the player would be left out of the scene`);
+        }
+    }
+
+    // ── Placed entities stand on the floor ────────────────────────────────────
+    // The engine stands a placed character or object on its room's floor (punland content/validate.ts).
+    for (const room of entries) {
+        if (room.kind !== "room") continue;
+        room.object.hotspots.forEach((h, index) => {
+            if ("entity" in h.target && !isOnFloor(h.target.at, room.object.walkable)) {
+                const { x, y } = h.target.at;
+                error(room, ["hotspots", index, "target", "at"], `Room ${room.object.id}: ${h.name || h.id} stands at (${x}, ${y}), off the room's floor; to start it off-screen, give its first move a "from" point instead`);
+            }
+        });
+    }
+
     // ── Reachability ──────────────────────────────────────────────────────────
     const rooms = entries.filter((e) => e.kind === "room");
     const reached = new Set<string>();
