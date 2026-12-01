@@ -80,6 +80,9 @@ export const gameIdOf = (name: string) =>
  */
 const isFileName = (id: string) => !/[/\\#?%\t\n\r]/.test(id) && id !== "." && id !== "..";
 
+/** The path of a trigger's `i`th effect: a puzzle's effects are its grants themselves. */
+const effectPath = (t: Trigger, i: number): Path => (t.entry.kind === "puzzle" ? [...t.path, i] : [...t.path, "effects", i]);
+
 const refOf = (entry: GameObjectEntry): ObjectRef => ({ kind: entry.kind, id: entry.object.id });
 
 function triggersOf(entry: GameObjectEntry): Trigger[] {
@@ -259,7 +262,7 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     for (const t of triggers) {
         t.effects.forEach((eff, i) => {
             if (!("move" in eff)) return;
-            const path: Path = [...t.path, "effects", i];
+            const path = effectPath(t, i);
             if (eff.move !== "player") {
                 const inRooms = entityRooms.get(eff.move);
                 if (!inRooms) {
@@ -292,11 +295,11 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
             hiddenAt = null;
             const floor = t.room ? floorOf(t.room) : undefined;
             if (eff.at && floor && !isOnFloor(eff.at, floor)) {
-                error(t.entry, [...t.path, "effects", i, "at"], `${t.label}: the player cannot appear at (${eff.at.x}, ${eff.at.y}): it is off room ${t.room}'s floor`);
+                error(t.entry, [...effectPath(t, i), "at"], `${t.label}: the player cannot appear at (${eff.at.x}, ${eff.at.y}): it is off room ${t.room}'s floor`);
             }
         });
         if (hiddenAt !== null) {
-            error(t.entry, [...t.path, "effects", hiddenAt], `${t.label}: hides the player with no "show" after it, so the player would be left out of the scene`);
+            error(t.entry, effectPath(t, hiddenAt), `${t.label}: hides the player with no "show" after it, so the player would be left out of the scene`);
         }
     }
 
@@ -304,7 +307,7 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     for (const t of triggers) {
         t.effects.forEach((eff, i) => {
             if (!("reachGoal" in eff) || !goals.get(eff.reachGoal)?.goals?.length) return;
-            warn(t.entry, [...t.path, "effects", i, "reachGoal"], `${t.label}: reaches goal ${eff.reachGoal} itself, though it holds goals and is reached once they all are: was this meant for one of them?`);
+            warn(t.entry, [...effectPath(t, i), "reachGoal"], `${t.label}: reaches goal ${eff.reachGoal} itself, though it holds goals and is reached once they all are: was this meant for one of them?`);
         });
     }
 
@@ -474,12 +477,18 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     // ── Softlocks ─────────────────────────────────────────────────────────────
     const regained = (item: string) => allEffects.some((e) => ("give" in e && e.give === item) || ("pickUp" in e && e.pickUp === item));
     const needs = (t: Trigger, item: string) => t.uses === item || t.when.some((c) => "has" in c && c.has === item);
+    /** Adding or reaching a goal shows it and the hidden goals above it. */
+    const showsGoal = (e: Effect, id: string) => {
+        const goal = goals.get(id);
+        const shown = "addGoal" in e ? e.addGoal : "reachGoal" in e ? e.reachGoal : undefined;
+        return !!goal && goalTree([goal]).some((p) => p.goal.id === shown);
+    };
     const after = (later: Trigger, earlier: Trigger) =>
         later.when.some((c) =>
             earlier.effects.some(
                 (e) =>
                     ("goal" in c && "reachGoal" in e && e.reachGoal === c.goal) ||
-                    ("shown" in c && (("addGoal" in e && e.addGoal === c.shown) || ("reachGoal" in e && e.reachGoal === c.shown))) ||
+                    ("shown" in c && showsGoal(e, c.shown)) ||
                     ("flag" in c && "set" in e && e.set === c.flag && (c.is === undefined || c.is === e.to)),
             ),
         );
@@ -493,7 +502,7 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
                 if (other === taker || !needs(other, item) || after(taker, other)) continue;
                 error(
                     taker.entry,
-                    [...taker.path, "effects", k, "take"],
+                    [...effectPath(taker, k), "take"],
                     `"${taker.label}" takes ${item}, and can run before "${other.label}" needs it`,
                     [{ object: other.object, field: formatPath(other.path, other.entry.object) }],
                 );
