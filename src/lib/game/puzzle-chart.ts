@@ -113,6 +113,8 @@ export function effectText(e: Effect): string {
     if ("talk" in e) return `talk to ${e.talk}`;
     if ("changeStat" in e) return `${e.changeStat} ${e.by >= 0 ? "+" : ""}${e.by}`;
     if ("move" in e) return `move ${e.move}`;
+    if ("hide" in e) return "hide player";
+    if ("show" in e) return "show player";
     return `goal ${e.reachGoal}`;
 }
 

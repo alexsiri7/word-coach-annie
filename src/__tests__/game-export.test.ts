@@ -46,6 +46,7 @@ describe("exportGame", () => {
         };
         expect(manifest([])).toBe("1.0");
         expect(manifest([e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ move: "player", to: { x: 1, y: 2 } }] }] })])).toBe("1.1");
+        expect(manifest([e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ hide: "player" }, { show: "player" }] }] })])).toBe("1.2");
     });
 
     it("lists acts in the order they are played, whatever order they were added in", () => {

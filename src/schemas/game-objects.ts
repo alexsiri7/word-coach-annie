@@ -9,7 +9,7 @@ import { floorProblem, isOnFloor, pointLabel } from "@/lib/game/floor";
 
 export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "act", "goal", "visited", "world", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "move",
+  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "move", "hide", "show",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
@@ -62,7 +62,14 @@ export type Effect =
    * "player", moves to `to`, first put at `from` when given. Points are scene points and may be
    * off-screen, except the player's, which stay on the floor.
    */
-  | { move: string; to: FloorPoint; from?: FloorPoint };
+  | { move: string; to: FloorPoint; from?: FloorPoint }
+  /**
+   * The player leaves the scene (`hide`) or comes back into it (`show`), at a floor point `at`
+   * when given: for a cutscene, such as the cat stepping off a coach. Every hide needs a show
+   * after it in the same effects.
+   */
+  | { hide: "player" }
+  | { show: "player"; at?: FloorPoint };
 
 /**
  * A condition or effect is an object keyed by its name. The name is found first, so an
@@ -125,6 +132,8 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   changeStat: z.strictObject({ changeStat: Id, by: z.number() }),
   reachGoal: z.strictObject({ reachGoal: Id }),
   move: z.strictObject({ move: Id, to: FloorPoint, from: FloorPoint.optional() }),
+  hide: z.strictObject({ hide: z.literal("player") }),
+  show: z.strictObject({ show: z.literal("player"), at: FloorPoint.optional() }),
 });
 
 const Conditions = z.array(ConditionSchema);

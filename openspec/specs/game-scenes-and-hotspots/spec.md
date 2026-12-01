@@ -119,6 +119,25 @@ A cutscene SHALL be able to move a character or an object placed in a room, or t
 - WHEN a game that uses a move is exported
 - THEN its manifest names schema version 1.1, and a game without one names 1.0
 
+#### Scenario: A placed entity off the floor
+- WHEN a hotspot that places a character or object stands it at a point outside its room's floor
+- THEN the linter reports an error naming the point, and says to start it off-screen with its first move's starting point instead
+
+### Requirement: Hiding the player in cutscenes
+A cutscene SHALL be able to take the player out of the scene ("hide protagonist") and bring them back ("show protagonist"), optionally at a point on the room's floor, for moments such as the cat stepping off a coach. Every hide MUST be followed by a show in the same effects. A game that uses them SHALL be exported as schema version 1.2.
+
+#### Scenario: Stepping off the coach
+- WHEN the author hides the protagonist, moves the coach in, and shows the protagonist at a point behind it
+- THEN all are saved, and the screenplay reads that the protagonist is out of sight and then appears at that point
+
+#### Scenario: Never left out of the scene
+- WHEN a cutscene hides the player with no show after it, or shows the player at a point off the room's floor
+- THEN the linter reports an error
+
+#### Scenario: The engine version it needs
+- WHEN a game that hides or shows the player is exported
+- THEN its manifest names schema version 1.2
+
 ### Requirement: Agent access
 Rooms, hotspots, exits and the registry SHALL be readable and writable through Annie's MCP tools, with the same validation as in the app.
 

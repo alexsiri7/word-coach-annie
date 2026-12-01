@@ -12,11 +12,20 @@ import type { Conversation, GameObjectEntry, ImprovNode, Model } from "@/schemas
 /** The schema version the bundle follows. Version 1 gives a character one improvised conversation with one outcome. */
 export const SCHEMA_VERSION = 1;
 
-/** Minor 1 adds the `move` effect: a game that uses it needs an engine that plays 1.1. */
-function usesMove(entries: GameObjectEntry[]): boolean {
+/** Whether any object uses an effect keyed `key`. */
+function usesEffect(entries: GameObjectEntry[], key: string): boolean {
     const has = (value: unknown): boolean =>
-        Array.isArray(value) ? value.some(has) : typeof value === "object" && value !== null && Object.entries(value).some(([k, v]) => k === "move" || has(v));
+        Array.isArray(value) ? value.some(has) : typeof value === "object" && value !== null && Object.entries(value).some(([k, v]) => k === key || has(v));
     return entries.some((e) => has(e.object));
+}
+
+/**
+ * The bundle's minor version: the oldest engine schema that plays every effect the game uses.
+ * Minor 1 adds `move`, minor 2 `hide` and `show`.
+ */
+function schemaMinor(entries: GameObjectEntry[]): number {
+    if (usesEffect(entries, "hide") || usesEffect(entries, "show")) return 2;
+    return usesEffect(entries, "move") ? 1 : 0;
 }
 
 const CONTENT = "content";
@@ -173,7 +182,7 @@ export function exportGame(entries: GameObjectEntry[], lint: LintResult): Export
     const manifest = file("manifest.json", {
         game: gameIdOf(game.name),
         name: game.name,
-        schemaVersion: `${SCHEMA_VERSION}.${usesMove(entries) ? 1 : 0}`,
+        schemaVersion: `${SCHEMA_VERSION}.${schemaMinor(entries)}`,
         start: game.start,
         files: files.map((f) => f.path),
     });

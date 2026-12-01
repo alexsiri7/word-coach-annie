@@ -56,6 +56,27 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("checks hiding the player: a hide needs a show after it, which lands on the floor", () => {
+        const street = e("room", { ...roomObject("street", []), onStart: [
+            { effects: [{ hide: "player" }, { say: "..." }, { show: "player", at: { x: 640, y: 600 } }] },
+            { effects: [{ hide: "player" }, { show: "player", at: { x: 640, y: 100 } }] },
+            { effects: [{ show: "player" }, { hide: "player" }] },
+        ] });
+        const { errors } = lintGame([...base, street]);
+        expect(errors.filter((f) => f.message.includes("player")).map((f) => `${f.field}: ${f.message}`)).toEqual([
+            "onStart[1].effects[1].at: street on entering: the player cannot appear at (640, 100): it is off room street's floor",
+            'onStart[2].effects[1]: street on entering: hides the player with no "show" after it, so the player would be left out of the scene',
+        ]);
+    });
+
+    it("errs on a placed character or object standing off its room's floor", () => {
+        const coach = { id: "coach", name: "Coach", verb: "Look at", target: { entity: "c", at: { x: -350, y: 541 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
+        const { errors } = lintGame([...base, e("character", { id: "c", name: "C", model: "character/c" }), e("room", roomObject("street", [coach]))]);
+        expect(errors.filter((f) => f.message.includes("off the room's floor")).map((f) => `${f.field}: ${f.message}`)).toEqual([
+            'hotspots[coach].target.at: Room street: Coach stands at (-350, 541), off the room\'s floor; to start it off-screen, give its first move a "from" point instead',
+        ]);
+    });
+
     it("checks moves: an unknown mover errs, the player stays on the floor, an object may leave the frame", () => {
         const coach = { id: "coach", name: "Coach", verb: "Look at", target: { entity: "c", at: { x: 300, y: 541 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
         const street = e("room", { ...roomObject("street", [coach]), onStart: [{ effects: [
