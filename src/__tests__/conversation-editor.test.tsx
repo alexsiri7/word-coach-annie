@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { PUNLAND_URL } from "@/lib/game/play";
+import { draftOf, exportBundle, fakeTab } from "./play-link";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ConversationEditor } from "@/components/conversation-editor/conversation-editor";
@@ -28,6 +30,7 @@ describe("ConversationEditor", () => {
     // How many PUTs to come are answered as rate limited.
     let rateLimited: number;
     let retryAfter: string;
+    let rooms: unknown[] = [];
     // While set, each PUT waits until the test calls its release.
     let held: (() => void)[] | null;
     let failing: boolean[];
@@ -47,7 +50,9 @@ describe("ConversationEditor", () => {
                     if (held) await new Promise<void>((release) => held!.push(release));
                     return response;
                 }
+                if (url.endsWith("/game/export")) return json(exportBundle);
                 const kind = new URL(url, "http://x").searchParams.get("kind");
+                if (kind === "room") return json({ objects: rooms });
                 if (kind === "conversation") return json({ objects: [conversation] });
                 if (kind === "character") return json({ objects: [{ id: "barb", name: "Barb", model: "character/barb" }] });
                 if (kind === "game") return json({ objects: [{ id: "game", name: "G", start: { room: "r", items: [] }, protagonist: { name: "Ann", model: "m" } }] });
@@ -140,6 +145,21 @@ describe("ConversationEditor", () => {
         held?.forEach((release) => release());
         container.remove();
         vi.unstubAllGlobals();
+    });
+
+    it("plays the conversation in the game, in the room where its character stands, else the first room", async () => {
+        const barbsRoom = { id: "bar", hotspots: [{ id: "barb", target: { entity: "barb", at: { x: 1, y: 1 } } }] };
+        for (const [given, room] of [[[{ id: "hall", hotspots: [] }, barbsRoom], "bar"], [[], "r"]] as const) {
+            rooms = [...given];
+            const tab = fakeTab();
+            vi.stubGlobal("open", vi.fn(() => tab));
+            await open({ id: "talk", character: "barb", entry: "a", nodes: [line("a", "Hi.", null)] });
+            vi.stubGlobal("open", vi.fn(() => tab));
+            const play = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Play in the game"))!;
+            await act(async () => { play.click(); });
+            await act(async () => { await vi.waitFor(() => expect(tab.location.href).not.toBe("")); });
+            expect((await draftOf(tab.location.href)).start).toEqual({ room, talk: "barb" });
+        }
     });
 
     it("shows an added node connected after another, and saves the change", async () => {

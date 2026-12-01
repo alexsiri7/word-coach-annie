@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
 import { screenplay, whenSummary, type CutsceneReaction, type ScreenplayStep } from "@/lib/game/cutscene";
 import type { Character, GameSettings, Item, Room, Stat } from "@/schemas/game-objects";
+import { PlayInGameButton } from "./play-in-game";
 import { ReactionList } from "./rule-editor";
 import { useGameRefs } from "./use-game-refs";
 
@@ -113,6 +114,7 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
     const [save, setSave] = useState<SaveState>({ state: "saved" });
     const pending = useRef<Owner | null>(null);
     const timer = useRef<number | null>(null);
+    const saving = useRef<Promise<boolean>>(Promise.resolve(true));
 
     useEffect(() => {
         let live = true;
@@ -146,9 +148,9 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
         };
     }, [projectId]);
 
-    const flush = useCallback(async () => {
+    const saveNow = useCallback(async (): Promise<boolean> => {
         const owner = pending.current;
-        if (!owner) return;
+        if (!owner) return true;
         pending.current = null;
         setSave({ state: "saving" });
         const res = await fetch(`/api/projects/${projectId}/game/objects/${owner.kind}/${encodeURIComponent(owner.object.id)}`, {
@@ -156,10 +158,25 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(owner.object),
         }).catch(() => null);
-        if (pending.current) return; // a newer edit is queued; its save reports.
+        if (pending.current) return res?.ok ?? false; // a newer edit is queued; its save reports.
         if (res?.ok) setSave({ state: "saved" });
         else setSave({ state: "failed", reason: res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server" });
+        return res?.ok ?? false;
     }, [projectId]);
+
+    /** Saves the pending edit, after any save already under way; true when it saved. */
+    const flush = useCallback((): Promise<boolean> => {
+        saving.current = saving.current.then(saveNow, saveNow);
+        return saving.current;
+    }, [saveNow]);
+
+    /** Before a play: the pending edit saved, and the room's scene to start at. */
+    const prepareScene = (room: string, cutscene: number) => async () => {
+        if (timer.current !== null) window.clearTimeout(timer.current);
+        timer.current = null;
+        if (!(await flush())) return { problem: "the latest edit is not saved yet" };
+        return { start: { room, cutscene } };
+    };
 
     useEffect(() => () => {
         if (timer.current !== null) window.clearTimeout(timer.current);
@@ -296,6 +313,14 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
                                 </select>
                             )}
                             <ScreenplayPreview steps={steps} />
+                            {current.kind === "room" && reactions[shownIndex] && (
+                                <PlayInGameButton
+                                    projectId={projectId}
+                                    label={`Play scene ${shownIndex + 1} in the game`}
+                                    prepare={prepareScene(current.object.id, shownIndex)}
+                                    className="w-full"
+                                />
+                            )}
                         </aside>
                     </div>
                 </div>
