@@ -51,7 +51,7 @@ A puzzle SHALL have a name and three parts: requires (conditions that make it av
 - THEN both puzzles show the dependency
 
 ### Requirement: Puzzle chart
-Annie SHALL show a game's puzzles as a chart: a card per puzzle with what it needs, when it is done and what it grants; an arrow to each puzzle it unlocks; and the acts' goals, with an arrow from each puzzle that reaches one. A goal no puzzle reaches SHALL be marked.
+Annie SHALL show a game's puzzles as a chart: a card per puzzle with what it needs, when it is done and what it grants; an arrow to each puzzle it unlocks; and the acts' goals, with an arrow from each puzzle that reaches one. A goal no puzzle reaches SHALL be marked; a goal that holds goals is not marked this way, since it is reached once they all are.
 
 #### Scenario: One puzzle unlocks another
 - WHEN one puzzle grants a flag and another needs it
