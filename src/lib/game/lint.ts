@@ -351,7 +351,6 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     const flagValues = new Map<string, unknown[]>();
     const obtainable = new Set<string>(game?.kind === "game" ? game.object.start.items : []);
     const goalsReached = new Set<string>();
-    const goalsAdded = new Set<string>();
     const gathered = new Set<string>();
     for (const eff of allEffects) {
         if ("changeStat" in eff && eff.by > 0) statGain.set(eff.changeStat, (statGain.get(eff.changeStat) ?? 0) + eff.by);
@@ -359,7 +358,6 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         if ("give" in eff) obtainable.add(eff.give);
         if ("pickUp" in eff) obtainable.add(eff.pickUp);
         if ("reachGoal" in eff) goalsReached.add(eff.reachGoal);
-        if ("addGoal" in eff) goalsAdded.add(eff.addGoal);
         if ("gather" in eff) gathered.add(eff.gather);
     }
 
@@ -368,7 +366,12 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     const completes = (goal: Goal): boolean =>
         goalsReached.has(goal.id) || (!!goal.goals?.length && goal.goals.every(completes));
     /** Adding or reaching a goal shows it and the hidden goals above it. */
-    const shows = (goal: Goal): boolean => goalsAdded.has(goal.id) || goalsReached.has(goal.id) || (goal.goals ?? []).some(shows);
+    const showsGoal = (e: Effect, id: string) => {
+        const goal = goals.get(id);
+        const shown = "addGoal" in e ? e.addGoal : "reachGoal" in e ? e.reachGoal : undefined;
+        return !!goal && goalTree([goal]).some((p) => p.goal.id === shown);
+    };
+    const shows = (goal: Goal) => allEffects.some((e) => showsGoal(e, goal.id));
     const hiddenForGood = (goal: Goal) => goal.hidden === true && !shows(goal);
     /** The goals that keep a goal from completing, each with why: a hidden one nothing shows, or a leaf nothing reaches. */
     const blockers = (goal: Goal, path: Path): { goal: Goal; path: Path; message: string }[] => {
@@ -477,12 +480,6 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     // ── Softlocks ─────────────────────────────────────────────────────────────
     const regained = (item: string) => allEffects.some((e) => ("give" in e && e.give === item) || ("pickUp" in e && e.pickUp === item));
     const needs = (t: Trigger, item: string) => t.uses === item || t.when.some((c) => "has" in c && c.has === item);
-    /** Adding or reaching a goal shows it and the hidden goals above it. */
-    const showsGoal = (e: Effect, id: string) => {
-        const goal = goals.get(id);
-        const shown = "addGoal" in e ? e.addGoal : "reachGoal" in e ? e.reachGoal : undefined;
-        return !!goal && goalTree([goal]).some((p) => p.goal.id === shown);
-    };
     const after = (later: Trigger, earlier: Trigger) =>
         later.when.some((c) =>
             earlier.effects.some(
