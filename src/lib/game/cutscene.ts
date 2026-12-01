@@ -78,13 +78,14 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
 }
 
 /** A one-line summary of a reaction's conditions, for a cutscene list. */
-export function whenSummary(when: Condition[] | undefined): string {
+export function whenSummary(when: Condition[] | undefined, goalName: (id: string) => string = (id) => id): string {
     if (!when?.length) return "always";
     const one = (c: Condition): string => {
         const [name, value] = Object.entries(c)[0] as [string, unknown];
         if (name === "not") return `not ${one(value as Condition)}`;
         if (name === "stat") return `${String(value)} ≥ ${(c as { atLeast: number }).atLeast}`;
         if (name === "flag" && "is" in c) return `${String(value)} = ${String((c as { is: unknown }).is)}`;
+        if (name === "shown") return `${goalName(String(value))} is shown`;
         return `${name} ${String(value)}`;
     };
     return when.map(one).join(", ");

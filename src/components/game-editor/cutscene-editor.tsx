@@ -309,7 +309,7 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
                                     className="h-8 w-full rounded-md border border-border bg-surface-raised px-2 text-xs"
                                 >
                                     {reactions.map((r, i) => (
-                                        <option key={i} value={i}>{`Scene ${i + 1}: when ${whenSummary(r.when)}`}</option>
+                                        <option key={i} value={i}>{`Scene ${i + 1}: when ${whenSummary(r.when, (id) => names.goals.get(id) ?? id)}`}</option>
                                     ))}
                                 </select>
                             )}

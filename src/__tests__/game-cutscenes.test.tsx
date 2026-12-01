@@ -53,6 +53,7 @@ describe("screenplay", () => {
     it("summarises conditions", () => {
         expect(whenSummary(undefined)).toBe("always");
         expect(whenSummary([{ act: "1" }, { not: { goal: "lives-here" } }, { stat: "followers", atLeast: 5 }])).toBe("act 1, not goal lives-here, followers ≥ 5");
+        expect(whenSummary([{ shown: "crows" }], (id) => (id === "crows" ? "Feed the crows" : id))).toBe("Feed the crows is shown");
     });
 });
 
