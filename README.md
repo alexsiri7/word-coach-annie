@@ -37,6 +37,7 @@ A local-first, AI-powered writing assistant for novelists and article writers. M
 - **Medium export**: Article-optimized Markdown with front matter
 
 ### Adventure Games
+- **Game landing**: a GAME project opens on a tile per game editor (game objects, conversations, cutscenes, puzzle chart, rooms) with its count, the game linter's check summary linking each finding to its object, and the Export action; manuscript pages redirect to it
 - **Game world model**: a GAME project's story bible holds items, flags, stats, acts with goals, worlds, puzzles and hotspot interactions, with conditions and effects limited to the Punland engine's vocabulary — through the `*_game_object` MCP tools and `/api/projects/[id]/game/objects` (see [docs/MCP.md](docs/MCP.md))
 
 ## Tech Stack
