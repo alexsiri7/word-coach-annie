@@ -60,7 +60,8 @@ The author SHALL be able to download the bundle from the app, an agent SHALL be 
 - THEN it receives the same bundle, and the token reaches no other route or method
 
 ### Requirement: The dev site
-Punland's dev site (https://punland-dev.pages.dev) SHALL be able to read a GAME project's export from the browser, so it plays the game straight from Annie. The export route SHALL answer that origin, and no other, across origins (its preflight before authentication, and every answer, refusals and auth errors included, readable to it). A Dev site page SHALL connect it on the author's confirmation: a new game-export token named for the dev site, handed to the dev site in its address's fragment, with where to start (a room and one of its cutscenes or a character) carried through.
+
+The export route SHALL let Punland's dev site (https://punland-dev.pages.dev), and no other origin, read a game's export from the browser, and a Dev site page SHALL connect that site with a new game-export token on the author's confirmation.
 
 #### Scenario: Connecting the dev site
 - WHEN the author confirms on the Dev site page
