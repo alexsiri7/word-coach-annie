@@ -4,6 +4,14 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { CutsceneEditor } from "@/components/game-editor/cutscene-editor";
 import { screenplay, whenSummary } from "@/lib/game/cutscene";
+import { PUNLAND_URL } from "@/lib/game/play";
+
+/** The draft a play link carries, read back as the game reads it. */
+async function draftOf(url: string): Promise<{ files: Record<string, unknown>; start: unknown }> {
+    const encoded = new URLSearchParams(new URL(url).hash.slice(1)).get("draft")!;
+    const bytes = Uint8Array.from(atob(encoded.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    return JSON.parse(await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream("deflate-raw"))).text());
+}
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -56,6 +64,16 @@ describe("CutsceneEditor", () => {
     let root: Root;
     let container: HTMLDivElement;
     let puts: { url: string; body: unknown }[];
+    const bundle = {
+        files: [
+            { path: "manifest.json", encoding: "utf8", content: '{"game":"tune-story"}' },
+            { path: "content/rooms/pub.json", encoding: "utf8", content: '{"model":"scene/pub"}' },
+            { path: "assets/models.json", encoding: "utf8", content: '{"models":[]}' },
+            { path: "characters/bartender.json", encoding: "utf8", content: '{"sheet":"long"}' },
+        ],
+        warnings: [],
+    };
+    let exportAnswer: { ok: boolean; status: number; json: () => Promise<unknown> };
     const bartender = {
         id: "bartender", name: "Bartender", model: "character/bartender",
         onGoal: [{ when: [{ act: "1" }], effects: [{ say: "Fine: I'll vouch for you.", by: "third-crow" }] }],
@@ -70,11 +88,13 @@ describe("CutsceneEditor", () => {
     beforeEach(() => {
         vi.useFakeTimers();
         puts = [];
+        exportAnswer = { ok: true, status: 200, json: async () => bundle };
         vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
             if (init?.method === "PUT") {
                 puts.push({ url, body: JSON.parse(init.body as string) });
                 return { ok: true, status: 200, json: async () => ({}) };
             }
+            if (url.endsWith("/game/export")) return exportAnswer;
             const kind = new URL(url, "http://x").searchParams.get("kind") ?? "";
             return { ok: true, status: 200, json: async () => ({ objects: objects[kind] ?? [] }) };
         }));
@@ -112,6 +132,47 @@ describe("CutsceneEditor", () => {
         expect(puts[0].url).toBe("/api/projects/p1/game/objects/character/bartender");
         expect(puts[0].body).toEqual({ ...bartender, onGoal: [{ when: [{ act: "1" }], effects: [{ say: "Welcome to Punland.", by: "third-crow" }] }] });
         expect(container.textContent).toContain("Saved");
+    });
+
+    it("plays a room's scene in the game, on a link carrying the saved draft", async () => {
+        objects.room = [{ ...(objects.room[0] as object), onStart: [{ effects: [{ wait: 1 }] }, { effects: [{ say: "Second." }] }] }];
+        const tab = { location: { href: "" }, opener: {} as unknown, close: vi.fn() };
+        vi.stubGlobal("open", vi.fn(() => tab));
+        act(() => root.render(<CutsceneEditor projectId="p1" />));
+        await settle();
+        const pub = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("The Three Crows"))!;
+        act(() => pub.click());
+        const pick = container.querySelector<HTMLSelectElement>('select[aria-label="Scene to preview"]')!;
+        act(() => {
+            pick.value = "1";
+            pick.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        const play = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Play scene 2 in the game"))!;
+        vi.useRealTimers();
+        await act(async () => { play.click(); });
+        await vi.waitFor(() => expect(tab.location.href).not.toBe(""));
+        expect(tab.location.href.startsWith(`${PUNLAND_URL}#draft=`)).toBe(true);
+        expect(tab.opener).toBeNull();
+        const draft = await draftOf(tab.location.href);
+        expect(draft.start).toEqual({ room: "pub", cutscene: 1 });
+        expect(Object.keys(draft.files).sort()).toEqual(["assets/models.json", "content/rooms/pub.json", "manifest.json"]);
+    });
+
+    it("says why a scene can't be played, and opens no game, when the export is refused", async () => {
+        objects.room = [{ ...(objects.room[0] as object), onStart: [{ effects: [{ wait: 1 }] }] }];
+        exportAnswer = { ok: false, status: 400, json: async () => ({ error: "The game cannot be exported:\nrooms/pub: no floor" }) };
+        const tab = { location: { href: "" }, opener: {}, close: vi.fn() };
+        vi.stubGlobal("open", vi.fn(() => tab));
+        act(() => root.render(<CutsceneEditor projectId="p1" />));
+        await settle();
+        const pub = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("The Three Crows"))!;
+        act(() => pub.click());
+        const play = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Play scene 1 in the game"))!;
+        vi.useRealTimers();
+        await act(async () => { play.click(); });
+        await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("rooms/pub: no floor"));
+        expect(tab.close).toHaveBeenCalled();
+        expect(tab.location.href).toBe("");
     });
 
     it("drops onStart from a room whose last scene is removed", async () => {

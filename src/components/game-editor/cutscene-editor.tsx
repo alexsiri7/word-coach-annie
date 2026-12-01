@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clapperboard, DoorOpen, Pause, Play, SkipForward, Trophy } from "lucide-react";
+import { Clapperboard, DoorOpen, Gamepad2, Pause, Play, SkipForward, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
 import { screenplay, whenSummary, type CutsceneReaction, type ScreenplayStep } from "@/lib/game/cutscene";
+import type { Bundle } from "@/lib/game/export";
+import { playLink } from "@/lib/game/play";
 import type { Character, GameSettings, Item, Room, Stat } from "@/schemas/game-objects";
 import { ReactionList } from "./rule-editor";
 import { useGameRefs } from "./use-game-refs";
@@ -14,6 +16,7 @@ const AUTOSAVE_MS = 800;
 const STEP_MS = 1400;
 
 type Owner = { kind: "room"; object: Room } | { kind: "character"; object: Character };
+type PlayState = { state: "idle" } | { state: "opening" } | { state: "blocked"; url: string } | { state: "failed"; reason: string };
 type SaveState = { state: "saved" } | { state: "unsaved" } | { state: "saving" } | { state: "failed"; reason: string };
 
 const keyOf = (o: { kind: string; object: { id: string } }) => `${o.kind}:${o.object.id}`;
@@ -113,6 +116,8 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
     const [save, setSave] = useState<SaveState>({ state: "saved" });
     const pending = useRef<Owner | null>(null);
     const timer = useRef<number | null>(null);
+    const saving = useRef<Promise<boolean>>(Promise.resolve(true));
+    const [play, setPlay] = useState<PlayState>({ state: "idle" });
 
     useEffect(() => {
         let live = true;
@@ -146,9 +151,9 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
         };
     }, [projectId]);
 
-    const flush = useCallback(async () => {
+    const saveNow = useCallback(async (): Promise<boolean> => {
         const owner = pending.current;
-        if (!owner) return;
+        if (!owner) return true;
         pending.current = null;
         setSave({ state: "saving" });
         const res = await fetch(`/api/projects/${projectId}/game/objects/${owner.kind}/${encodeURIComponent(owner.object.id)}`, {
@@ -156,10 +161,42 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(owner.object),
         }).catch(() => null);
-        if (pending.current) return; // a newer edit is queued; its save reports.
+        if (pending.current) return res?.ok ?? false; // a newer edit is queued; its save reports.
         if (res?.ok) setSave({ state: "saved" });
         else setSave({ state: "failed", reason: res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server" });
+        return res?.ok ?? false;
     }, [projectId]);
+
+    /** Saves the pending edit, after any save already under way; true when it saved. */
+    const flush = useCallback((): Promise<boolean> => {
+        saving.current = saving.current.then(saveNow, saveNow);
+        return saving.current;
+    }, [saveNow]);
+
+    /**
+     * Plays a room's scene in the game from the draft as it stands: saves first, exports, and opens
+     * the game on a link that carries the draft. The tab opens on the click, before the awaits,
+     * so the browser doesn't block it as a popup.
+     */
+    const playInGame = async (room: string, cutscene: number) => {
+        const tab = window.open("", "_blank");
+        setPlay({ state: "opening" });
+        const fail = (reason: string) => {
+            tab?.close();
+            setPlay({ state: "failed", reason });
+        };
+        if (timer.current !== null) window.clearTimeout(timer.current);
+        timer.current = null;
+        if (!(await flush())) return fail("the latest edit is not saved yet");
+        const res = await fetch(`/api/projects/${projectId}/game/export`).catch(() => null);
+        if (!res) return fail("could not reach the server");
+        if (!res.ok) return fail(await errorMessage(res, `the export failed (${res.status})`));
+        const url = await playLink((await res.json()) as Bundle, { room, cutscene });
+        if (!tab) return setPlay({ state: "blocked", url });
+        tab.opener = null;
+        tab.location.href = url;
+        setPlay({ state: "idle" });
+    };
 
     useEffect(() => () => {
         if (timer.current !== null) window.clearTimeout(timer.current);
@@ -296,6 +333,27 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
                                 </select>
                             )}
                             <ScreenplayPreview steps={steps} />
+                            {current.kind === "room" && reactions[shownIndex] && (
+                                <div className="space-y-1">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={play.state === "opening"}
+                                        onClick={() => void playInGame(current.object.id, shownIndex)}
+                                        className="w-full"
+                                    >
+                                        <Gamepad2 className="mr-1.5 h-4 w-4" />
+                                        {play.state === "opening" ? "Opening the game…" : `Play scene ${shownIndex + 1} in the game`}
+                                    </Button>
+                                    {play.state === "failed" && <p role="alert" className="whitespace-pre-line text-xs text-danger">Can&apos;t play: {play.reason}</p>}
+                                    {play.state === "blocked" && (
+                                        <p className="text-xs text-text-muted">
+                                            The browser blocked the new tab. <a href={play.url} target="_blank" rel="noopener noreferrer" className="text-accent underline">Open the game</a>
+                                        </p>
+                                    )}
+                                </div>
+                            )}
                         </aside>
                     </div>
                 </div>

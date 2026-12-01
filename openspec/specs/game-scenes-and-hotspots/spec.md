@@ -138,6 +138,17 @@ A cutscene SHALL be able to take the player out of the scene ("hide protagonist"
 - WHEN a game that hides or shows the player is exported
 - THEN its manifest names schema version 1.2
 
+### Requirement: Playing a cutscene in the game
+The cutscene editor SHALL offer, for a room's scene, a Play button that opens the game playing that scene from the draft as it stands: it saves the pending edit, exports the game, and opens Punland on a link whose fragment carries the export's manifest, content and model registry and the start (the room and the scene's number), with no GitHub, sync or deploy step.
+
+#### Scenario: Playing a scene
+- WHEN the author presses Play on a room's scene
+- THEN the game opens in a new tab in that room, playing that scene, with the author's latest edit
+
+#### Scenario: A game that can't be exported
+- WHEN the author presses Play and the export is refused
+- THEN the editor shows the reasons and opens no game
+
 ### Requirement: Agent access
 Rooms, hotspots, exits and the registry SHALL be readable and writable through Annie's MCP tools, with the same validation as in the app.
 
