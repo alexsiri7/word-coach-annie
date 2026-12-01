@@ -20,6 +20,7 @@ import { env } from "@/lib/env";
 import { checkRateLimit, isRateLimitBypassed, RATE_LIMITS } from "@/lib/rate-limit";
 import type { RateLimitConfig } from "@/lib/rate-limit-config";
 import { getClientIp } from "@/lib/client-ip";
+import { devSiteCorsHeaders, isDevSiteExportRequest } from "@/lib/dev-site-cors";
 
 /**
  * Sentry's CSP report endpoint for the project named by the DSN
@@ -194,8 +195,14 @@ const IDENTITY_HEADERS = ["x-user-id", "x-user-email", "x-token-scope"] as const
 
 export async function proxy(request: NextRequest) {
     const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
-    const res = await route(request, nonce);
+    const devSite = isDevSiteExportRequest(request.nextUrl.pathname, request.headers.get("origin"));
+    // The browser asks before sending the dev site's token, with no credentials: answered here,
+    // before authentication, and only for the export route from the dev site's origin.
+    const res = devSite && request.method === "OPTIONS" ? new NextResponse(null, { status: 204 }) : await route(request, nonce);
     res.headers.set("Content-Security-Policy", buildCsp(nonce));
+    // Every answer the dev site gets on that route is readable to it: the bundle, a refused
+    // export's reasons, and the proxy's own 401/403/429.
+    if (devSite) for (const [name, value] of Object.entries(devSiteCorsHeaders())) res.headers.set(name, value);
     return res;
 }
 
