@@ -5,13 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { CutsceneEditor } from "@/components/game-editor/cutscene-editor";
 import { screenplay, whenSummary } from "@/lib/game/cutscene";
 import { PUNLAND_URL } from "@/lib/game/play";
-
-/** The draft a play link carries, read back as the game reads it. */
-async function draftOf(url: string): Promise<{ files: Record<string, unknown>; start: unknown }> {
-    const encoded = new URLSearchParams(new URL(url).hash.slice(1)).get("draft")!;
-    const bytes = Uint8Array.from(atob(encoded.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-    return JSON.parse(await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream("deflate-raw"))).text());
-}
+import { draftOf, exportBundle } from "./play-link";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -64,15 +58,7 @@ describe("CutsceneEditor", () => {
     let root: Root;
     let container: HTMLDivElement;
     let puts: { url: string; body: unknown }[];
-    const bundle = {
-        files: [
-            { path: "manifest.json", encoding: "utf8", content: '{"game":"tune-story"}' },
-            { path: "content/rooms/pub.json", encoding: "utf8", content: '{"model":"scene/pub"}' },
-            { path: "assets/models.json", encoding: "utf8", content: '{"models":[]}' },
-            { path: "characters/bartender.json", encoding: "utf8", content: '{"sheet":"long"}' },
-        ],
-        warnings: [],
-    };
+    const bundle = exportBundle;
     let exportAnswer: { ok: boolean; status: number; json: () => Promise<unknown> };
     const bartender = {
         id: "bartender", name: "Bartender", model: "character/bartender",

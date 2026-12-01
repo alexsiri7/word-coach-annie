@@ -8,9 +8,10 @@ import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
 import { conversationProblems, nextSlots } from "@/lib/game/dialogue";
-import { idProblem, nodeIdClash, type Character, type Conversation, type DialogueNode, type GameSettings } from "@/schemas/game-objects";
+import { idProblem, nodeIdClash, type Character, type Conversation, type DialogueNode, type GameSettings, type Room } from "@/schemas/game-objects";
 import { ConversationCanvas, TYPE_LABELS } from "./conversation-canvas";
 import { NodePanel } from "./node-panel";
+import { PlayInGameButton, type PreparePlay } from "@/components/game-editor/play-in-game";
 import { useGameRefs } from "@/components/game-editor/use-game-refs";
 import { PreviewPanel } from "./preview-panel";
 import { deleteNode, freshId, layoutConversation, newNode, placeNew, renameNode, setSlot, type NodeType, type Position } from "./graph";
@@ -172,6 +173,30 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
         });
     }, [put, failed]);
 
+    /**
+     * Before a play: the conversation as it stands saved, then a new game in the room where its
+     * character stands (a hotspot's entity), else the game's first room, with it open.
+     */
+    const preparePlay = useCallback<PreparePlay>(async () => {
+        const doc = latest.current;
+        if (!doc) return { problem: "the conversation has not loaded" };
+        if (doc !== saved.current) {
+            save(doc);
+            await saving.current;
+            if (saved.current !== doc) return { problem: "the conversation is not saved yet" };
+        }
+        const read = async <T,>(kind: string): Promise<T[]> => {
+            const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
+            if (!res.ok) throw new Error(await errorMessage(res, `could not load the game's ${kind}s`));
+            return ((await res.json()) as { objects: T[] }).objects;
+        };
+        const rooms = await read<Room>("room");
+        const home = rooms.find((r) => r.hotspots.some((h) => "entity" in h.target && h.target.entity === doc.character));
+        const room = home?.id ?? (await read<GameSettings>("game"))[0]?.start.room;
+        if (!room) return { problem: "the game has no room to start in" };
+        return { start: { room, talk: doc.character } };
+    }, [projectId, save]);
+
     useEffect(() => {
         if (!conversation || conversation === queued.current) return;
         setSaveState("unsaved");
@@ -320,6 +345,7 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
                     <Play className="h-3.5 w-3.5" />
                     Preview
                 </Button>
+                <PlayInGameButton projectId={projectId} label="Play in the game" prepare={preparePlay} hint="Opens the game in the character's room with this conversation. The character still talks from the sheet the game last synced, not this draft." />
                 <span className={cn("ml-auto text-xs", saveError ? "text-danger" : "text-text-muted")} role="status" aria-live="polite">
                     {saveError
                         ? `Not saved: ${saveError.reason}. ${saveError.refused ? "Edits will not save until this is fixed." : "Your next edit will try again."}`

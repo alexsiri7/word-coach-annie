@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PlayInGameButton, type PreparePlay } from "@/components/game-editor/play-in-game";
 import { useGameRefs } from "@/components/game-editor/use-game-refs";
 import { errorMessage } from "@/lib/response-error";
 import { floorProblem, isOnFloor, pointLabel } from "@/lib/game/floor";
@@ -81,6 +82,8 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
     const [linked, setLinked] = useState(false);
     const autosave = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const queue = useRef<Promise<void>>(Promise.resolve());
+    /** Why the last save failed, for a play to check after the saves queued before it. */
+    const lastSaveError = useRef<string | null>(null);
 
     useEffect(() => {
         onFailedSaveChange?.(saveError !== null);
@@ -185,10 +188,12 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                     res = await put(doc).catch(() => null);
                 }
                 if (res?.ok) {
+                    lastSaveError.current = null;
                     setSaveError(null);
                     setSaveState(latest.current === doc ? "saved" : "unsaved");
                 } else {
-                    setSaveError(res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server");
+                    lastSaveError.current = res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server";
+                    setSaveError(lastSaveError.current);
                     setSaveState("unsaved");
                 }
             });
@@ -197,6 +202,19 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
     );
 
     useEffect(() => () => clearTimeout(autosave.current), []);
+
+    /** Before a play: the room as it stands saved, then a new game in it. */
+    const preparePlay = useCallback<PreparePlay>(async () => {
+        clearTimeout(autosave.current);
+        const doc = latest.current;
+        if (!doc) return { problem: "the room has not loaded" };
+        const invalid = roomProblem(doc);
+        if (invalid) return { problem: `fix the room first: ${invalid.message}` };
+        save(doc);
+        await queue.current;
+        if (lastSaveError.current) return { problem: `the room is not saved: ${lastSaveError.current}` };
+        return { start: { room: doc.id } };
+    }, [save]);
 
     const problem = useMemo(() => (room ? roomProblem(room) : null), [room]);
 
@@ -248,6 +266,7 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                     <span className={saveState === "saved" ? "text-text-muted" : saveState === "invalid" ? "text-danger" : "text-text-secondary"} data-testid="room-save-state">
                         {SAVE_LABELS[saveState]}
                     </span>
+                    <PlayInGameButton projectId={projectId} label="Play this room in the game" prepare={preparePlay} />
                     {!linked && <label className="ml-auto inline-flex items-center gap-1 text-text-muted">
                         Picture from
                         <select

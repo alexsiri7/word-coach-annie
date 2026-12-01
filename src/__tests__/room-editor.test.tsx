@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { PUNLAND_URL } from "@/lib/game/play";
+import { draftOf, exportBundle, fakeTab } from "./play-link";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { RoomEditor } from "@/components/room-editor/room-editor";
@@ -31,6 +33,7 @@ describe("RoomEditor", () => {
                 puts.push(JSON.parse(init.body as string));
                 return json({ object: JSON.parse(init.body as string) });
             }
+            if (url.endsWith("/game/export")) return json(exportBundle);
             if (url.includes("/snapshots")) {
                 snapshotFetches.push(url);
                 return json({ data: [{ id: "snap-1", width: 1280, height: 800 }], annotations: [] });
@@ -65,6 +68,18 @@ describe("RoomEditor", () => {
         await act(async () => { g.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: x, clientY: y })); });
         await act(async () => { g.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, clientX: x, clientY: y })); });
     }
+
+    it("plays the room in the game, saving it first", async () => {
+        const tab = fakeTab();
+        vi.stubGlobal("open", vi.fn(() => tab));
+        await open();
+        const play = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Play this room in the game"))!;
+        await act(async () => { play.click(); });
+        await act(async () => { await vi.waitFor(() => expect(tab.location.href).not.toBe("")); });
+        expect(tab.location.href.startsWith(`${PUNLAND_URL}#draft=`)).toBe(true);
+        expect((await draftOf(tab.location.href)).start).toEqual({ room: "pub" });
+        expect(puts).toHaveLength(1);
+    });
 
     it("draws the snapshot of the location Annie links the room to", async () => {
         await open();
