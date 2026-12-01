@@ -1347,10 +1347,16 @@ test.describe('Game landing — acceptance for #1684', () => {
       projectId = await createGameProject(request)
       const manuscriptUrls = ['scene/no-such-scene/focus', 'progress', 'timeline', 'graph', 'annotations', 'submissions']
         .map((route) => `/project/${projectId}/${route}`)
-      for (const url of [...manuscriptUrls, `/read/${projectId}`]) {
-        await page.goto(url)
-        await expect(page, url).toHaveURL(new RegExp(`/project/${projectId}$`), SOON)
+      // Each landing render spends about 16 reads of the per-user budget (120/min), so the
+      // redirects are checked without rendering, and the browser visits only one of them.
+      // /read needs a signed-in user, which the API token is not; a unit test covers it.
+      for (const url of manuscriptUrls) {
+        const res = await request.get(url, { headers: AUTH_HEADERS, maxRedirects: 0 })
+        expect(res.status(), url).toBe(307)
+        expect(res.headers()['location'], url).toMatch(new RegExp(`/project/${projectId}$`))
       }
+      await page.goto(manuscriptUrls[0])
+      await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`), SOON)
       await expect(page.getByTestId('game-tile-rooms')).toBeVisible(SOON)
     } finally {
       if (projectId) await deleteProject(request, projectId)
