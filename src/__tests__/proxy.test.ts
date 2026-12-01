@@ -1311,7 +1311,7 @@ describe("proxy", () => {
     });
     describe("the Punland dev site reading a game's export", () => {
         const EXPORT = "/api/projects/p1/game/export";
-        const DEV = "https://dev.punland.pages.dev";
+        const DEV = "https://punland-dev.pages.dev";
 
         beforeEach(() => vi.mocked(isAuthEnabled).mockReturnValue(true));
 
@@ -1337,7 +1337,7 @@ describe("proxy", () => {
         });
 
         it("gives no other origin, and no other route, cross-origin access", async () => {
-            for (const [path, origin] of [[EXPORT, "https://archon-task-1.punland.pages.dev"], [EXPORT, "https://evil.example"], ["/api/projects/p1", DEV]]) {
+            for (const [path, origin] of [[EXPORT, "https://archon-task-1.punland.pages.dev"], [EXPORT, "https://punland.pages.dev"], [EXPORT, "https://evil.example"], ["/api/projects/p1", DEV]]) {
                 const res = await proxy(createRequest(path, { method: "OPTIONS", headers: { origin } }));
                 expect(res.status, `${origin} ${path}`).not.toBe(204);
                 expect(res.headers.get("access-control-allow-origin"), `${origin} ${path}`).toBeNull();

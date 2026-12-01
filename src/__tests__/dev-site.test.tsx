@@ -18,7 +18,7 @@ describe("the dev site's start", () => {
     });
 
     it("puts the token in the fragment, never the query", () => {
-        expect(devSiteLink("p1", "annie_pat_abc", "&room=pub")).toBe("https://dev.punland.pages.dev/#annie=p1&token=annie_pat_abc&room=pub");
+        expect(devSiteLink("p1", "annie_pat_abc", "&room=pub")).toBe("https://punland-dev.pages.dev/#annie=p1&token=annie_pat_abc&room=pub");
     });
 });
 
@@ -40,7 +40,7 @@ describe("connecting the dev site", () => {
         await vi.waitFor(() => expect(assign).toHaveBeenCalled());
         const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
         expect(JSON.parse(init.body as string)).toMatchObject({ scope: "game-export", name: expect.stringMatching(/^Punland dev site/) });
-        expect(assign).toHaveBeenCalledWith("https://dev.punland.pages.dev/#annie=p1&token=annie_pat_new&room=pub&talk=bartender");
+        expect(assign).toHaveBeenCalledWith("https://punland-dev.pages.dev/#annie=p1&token=annie_pat_new&room=pub&talk=bartender");
         act(() => root.unmount());
     });
 });

@@ -2,9 +2,9 @@
  * Punland's dev site (openspec/specs/game-export, "The dev site"): the engine's `dev` branch,
  * which plays a game straight from Annie. It reads a game's export from the browser with a
  * game-export token the author connects it with, so this one origin, and only this route, may
- * read across origins. Never a wildcard: every other branch preview of the engine is unreviewed.
+ * read across origins. Never a wildcard: the engine's branch previews (*.punland.pages.dev) are unreviewed.
  */
-export const DEV_SITE_ORIGIN = "https://dev.punland.pages.dev";
+export const DEV_SITE_ORIGIN = "https://punland-dev.pages.dev";
 
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
