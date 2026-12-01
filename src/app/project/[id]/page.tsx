@@ -537,7 +537,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             </Button>
           </>
         )}
-        <ShareButton projectId={projectId} projectTitle={project.title} />
+        <ShareButton projectId={projectId} projectTitle={project.title} readerLink={!isGame} />
         {!isGame && (
           <Button
             variant="ghost"

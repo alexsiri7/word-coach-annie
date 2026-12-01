@@ -99,7 +99,7 @@ coverage:
 - id: WCA-008
   status: partial
   code_paths:
-  - src/app/project/[id]/scene/[sceneId]/focus/page.tsx
+  - src/app/project/[id]/(manuscript)/scene/[sceneId]/focus/page.tsx
   - src/app/api/focus/[sceneId]/route.ts
   - src/lib/controllers/focus.ts
   test_paths:
@@ -170,7 +170,7 @@ coverage:
   - src/app/api/timeline/[projectId]/route.ts
   - src/lib/controllers/timeline.ts
   - src/components/timeline/timeline-view.tsx
-  - src/app/project/[id]/timeline/page.tsx
+  - src/app/project/[id]/(manuscript)/timeline/page.tsx
   test_paths:
   - src/__tests__/timeline-controller.test.ts
   - src/__tests__/timeline.test.ts
@@ -337,7 +337,7 @@ coverage:
   - src/app/api/projects/[id]/sessions/route.ts
   - src/app/api/projects/[id]/progress/route.ts
   - src/app/api/sessions/heatmap/route.ts
-  - src/app/project/[id]/progress/page.tsx
+  - src/app/project/[id]/(manuscript)/progress/page.tsx
   test_paths:
   - src/__tests__/sessions-controller.test.ts
   - src/__tests__/sessions-heatmap.test.ts
@@ -419,7 +419,7 @@ coverage:
   - prisma/schema.prisma
   - src/app/api/providers
   - src/app/api/projects/[id]/submissions
-  - src/app/project/[id]/submissions/page.tsx
+  - src/app/project/[id]/(manuscript)/submissions/page.tsx
   - src/components/submission-activity-summary.tsx
   - src/mcp/tools/submissions.ts
   test_paths:
@@ -773,7 +773,7 @@ coverage:
   code_paths:
   - src/app/api/projects/[id]/graph/route.ts
   - src/components/story-graph.tsx
-  - src/app/project/[id]/graph/page.tsx
+  - src/app/project/[id]/(manuscript)/graph/page.tsx
   test_paths:
   - src/__tests__/graph-route.test.ts
   notes: Non-owner 403 and click-to-navigate untested; empty endpoint on world-object edges confirmed; route is owner-only.
@@ -941,7 +941,7 @@ orphans:
   suggested_requirement: When a game posts a location snapshot, the system shall store it unless it is identical to the latest one, keep only the 10 most recently received snapshots per location, and let the author annotate regions or things with notes or name/description changes whose text survives pruning; when annotations are marked sent, the system shall record that status for the project's listed annotations.
 - behavior: Project annotations overview page listing every annotation in a project.
   code_paths:
-  - src/app/project/[id]/annotations/page.tsx
+  - src/app/project/[id]/(manuscript)/annotations/page.tsx
   - src/app/api/annotations/route.ts
   suggested_requirement: When the author opens a project's annotations page, the system shall list every annotation in the project with its scene and selected text and allow each to be opened, resolved or deleted.
 - behavior: Connect Claude Code setup page (/setup) with MCP connection instructions; WCA-062 notes explicitly exclude it.

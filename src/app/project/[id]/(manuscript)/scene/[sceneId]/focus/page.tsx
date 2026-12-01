@@ -53,7 +53,6 @@ export default function FocusModePage() {
     // Fetch data
     useEffect(() => {
         async function loadData() {
-            let leaving = false;
             try {
                 setLoading(true);
                 const [focusRes, projectRes, nodesRes, charactersRes] = await Promise.all([
@@ -62,15 +61,6 @@ export default function FocusModePage() {
                     fetch(`/api/projects/${projectId}/nodes`),
                     fetch(`/api/projects/${projectId}/story-objects?type=CHARACTER`),
                 ]);
-                // Without the project's type the scene may belong to a game, which has no manuscript.
-                if (!projectRes.ok) throw new Error(`Failed to load project: ${projectRes.status}`);
-                const projectData = await projectRes.json();
-                // A game has no manuscript: its project page is the game's landing.
-                if (projectData.projectType === "GAME") {
-                    leaving = true;
-                    router.replace(`/project/${projectId}`);
-                    return;
-                }
                 if (!focusRes.ok) throw new Error("Failed to load scene data");
 
                 const data = await focusRes.json();
@@ -78,7 +68,10 @@ export default function FocusModePage() {
                 setRelatedElements(data.related);
                 setAnnotations(data.annotations || []);
 
-                setProjectTitle(projectData.title || "");
+                if (projectRes.ok) {
+                    const projectData = await projectRes.json();
+                    setProjectTitle(projectData.title || "");
+                }
 
                 if (nodesRes.ok) {
                     const nodesData = await nodesRes.json();
@@ -97,7 +90,7 @@ export default function FocusModePage() {
                 console.error("[focus/page] loadData failed for scene", sceneId, err);
                 setLoadError("Failed to load scene. Please refresh and try again.");
             } finally {
-                if (!leaving) setLoading(false);
+                setLoading(false);
             }
         }
 

@@ -29,11 +29,19 @@ The landing SHALL show how many errors and warnings the game linter finds, and l
 - THEN the landing says the game has no errors or warnings
 
 ### Requirement: No manuscript in a game
-A GAME project MUST NOT offer the manuscript: no outline tree, no scene editor, and none of the manuscript-only tools (writing progress, timeline, story graph, preview as reader, submissions, contests, manuscript AI, annotations, word count). A scene URL in a GAME project SHALL lead to its landing. Every other project type SHALL keep its manuscript view.
+A GAME project MUST NOT offer the manuscript: no outline tree, no scene editor, no reader link when sharing, and none of the manuscript-only tools (writing progress, timeline, story graph, preview as reader, submissions, contests, manuscript AI, annotations, word count). Its manuscript URLs SHALL lead to its landing. Every other project type SHALL keep its manuscript view.
 
-#### Scenario: A scene URL in a game
-- WHEN the author opens a focus-mode scene URL in a GAME project
+#### Scenario: A manuscript URL in a game
+- WHEN the author opens a focus-mode scene, writing progress, timeline, story graph, annotations, submissions or reader URL of a GAME project
 - THEN Annie goes to the project's game landing instead
+
+#### Scenario: A scene link in a game
+- WHEN the author follows a link to the project page naming a scene of a GAME project
+- THEN Annie shows the game landing and no scene editor
+
+#### Scenario: Sharing a game
+- WHEN the author shares a GAME project
+- THEN Annie offers adding people but no reader link
 
 #### Scenario: A writing project
 - WHEN the author opens a FICTION project

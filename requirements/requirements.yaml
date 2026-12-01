@@ -789,7 +789,7 @@ requirements:
     category: functional
     priority: should
     status: active
-    source: requirements/005, src/app/api/projects/[id]/graph/route.ts, src/components/story-graph.tsx, src/app/project/[id]/graph/page.tsx, src/__tests__/graph-route.test.ts
+    source: requirements/005, src/app/api/projects/[id]/graph/route.ts, src/components/story-graph.tsx, src/app/project/[id]/(manuscript)/graph/page.tsx, src/__tests__/graph-route.test.ts
     acceptance:
       - "GET /api/projects/[id]/graph returns nodes for all of the project's structure nodes (PART, CHAPTER, SCENE) and story objects, and edges carrying each relationship's type and label"
       - "It returns 404 for an unknown project and 403 for a user who does not own it, including shared readers and editors"
@@ -871,7 +871,7 @@ requirements:
     category: functional
     priority: may
     status: active
-    source: src/components/theme-provider.tsx, src/components/theme-toggle.tsx, src/app/layout.tsx, src/hooks/use-keyboard-shortcuts.ts, src/app/project/[id]/page.tsx, src/app/project/[id]/scene/[sceneId]/focus/page.tsx
+    source: src/components/theme-provider.tsx, src/components/theme-toggle.tsx, src/app/layout.tsx, src/hooks/use-keyboard-shortcuts.ts, src/app/project/[id]/page.tsx, src/app/project/[id]/(manuscript)/scene/[sceneId]/focus/page.tsx
     acceptance:
       - "With no stored choice, the theme follows the OS setting; a toggled choice persists in the theme localStorage key across reloads"
       - "In the project workspace, Cmd/Ctrl+K opens and closes search and Cmd/Ctrl+/ shows and hides the sidebar"
@@ -927,7 +927,7 @@ requirements:
     category: functional
     priority: may
     status: active
-    source: src/app/project/[id]/annotations/page.tsx, src/app/api/annotations/route.ts, src/lib/controllers/structure.ts getOpenAnnotations, src/app/project/[id]/page.tsx Annotations header button, src/__tests__/reader-outline-scene-routes.test.ts
+    source: src/app/project/[id]/(manuscript)/annotations/page.tsx, src/app/api/annotations/route.ts, src/lib/controllers/structure.ts getOpenAnnotations, src/app/project/[id]/page.tsx Annotations header button, src/__tests__/reader-outline-scene-routes.test.ts
     acceptance:
       - "GET /api/annotations?projectId= returns the project's unresolved annotations with their scene id and title, note, selected text and creation time, newest first; without projectId it returns 400"
       - "The page shows the count of open annotations and scenes, one section per scene, and \"No open annotations\" when there are none"

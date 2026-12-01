@@ -3,7 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { RelatedElements } from "@/app/project/[id]/scene/[sceneId]/focus/page";
+import type { RelatedElements } from "@/app/project/[id]/(manuscript)/scene/[sceneId]/focus/page";
 
 const SECTION_LABEL = "font-label text-[10px] uppercase font-bold tracking-widest text-on-surface-variant block mb-3";
 

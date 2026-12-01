@@ -3,13 +3,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, Suspense } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import ProjectPage from "@/app/project/[id]/page";
-import FocusModePage from "@/app/project/[id]/scene/[sceneId]/focus/page";
 
-const replace = vi.fn();
+let searchParams = new URLSearchParams();
 vi.mock("next/navigation", () => ({
-    useRouter: () => ({ push: vi.fn(), replace }),
-    useSearchParams: () => new URLSearchParams(),
-    useParams: () => ({ id: "p1", sceneId: "sc-1" }),
+    useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+    useSearchParams: () => searchParams,
+}));
+vi.mock("@/components/scene-editor", () => ({
+    SceneEditor: ({ node }: { node: { title: string } }) => <div data-testid="scene-editor">{node.title}</div>,
 }));
 vi.mock("@/components/user-menu", () => ({ UserMenu: () => null }));
 vi.mock("@/components/submission-activity-summary", () => ({ SubmissionActivitySummary: () => null }));
@@ -27,17 +28,20 @@ vi.mock("@/lib/offline/cache-reads", () => ({
 
 const MANUSCRIPT_BUTTONS = ["Annotations", "Writing progress", "Timeline view", "Story graph", "Preview as reader", "Submissions", "Contests", "Manuscript AI analysis"];
 
-function serveProject(projectType: string | null) {
+function serveProject(projectType: string) {
     vi.stubGlobal(
         "fetch",
         vi.fn(async (url: string) => {
             if (url === "/api/projects/p1") {
-                return projectType ? Response.json({ id: "p1", title: "Tune Story", projectType, wordCount: 0 }) : Response.json({ error: "Internal error" }, { status: 500 });
+                return Response.json({ id: "p1", title: "Tune Story", projectType, wordCount: 0 });
             }
             if (url.endsWith("/game/lint")) return Response.json({ errors: [], warnings: [] });
             if (url.includes("/game/objects")) return Response.json({ objects: [] });
-            if (url.endsWith("/nodes")) return Response.json({ tree: [] });
-            if (url.startsWith("/api/focus/")) return Response.json({ context: null, related: {}, annotations: [] });
+            if (url.endsWith("/nodes")) {
+                return Response.json({
+                    tree: [{ id: "sc-1", projectId: "p1", parentId: null, type: "SCENE", title: "Opening", status: "DRAFT", orderIndex: 0, children: [] }],
+                });
+            }
             if (url.includes("/search?")) {
                 return Response.json({
                     query: "door",
@@ -59,7 +63,7 @@ describe("a project's page by its type", () => {
         container = document.createElement("div");
         document.body.appendChild(container);
         root = createRoot(container);
-        replace.mockClear();
+        searchParams = new URLSearchParams();
     });
 
     afterEach(() => {
@@ -130,7 +134,7 @@ describe("a project's page by its type", () => {
 
         expect(tabs()).toEqual(["Outline", "Characters", "Locations", "Plotlines", "World", "Notes", "AI Chat", "Peer Review"]);
         expect(MANUSCRIPT_BUTTONS.filter(labelled)).toEqual(MANUSCRIPT_BUTTONS);
-        expect(container.textContent).toContain("Create a chapter to get started");
+        expect(container.textContent).toContain("Select a scene to start writing");
         expect(container.querySelector('[data-testid="game-tile-rooms"]')).toBeNull();
     });
 
@@ -144,20 +148,53 @@ describe("a project's page by its type", () => {
         expect(container.textContent).toContain("2 results found");
     });
 
-    it("sends a GAME project's scene URL to the project's landing", async () => {
-        serveProject("GAME");
-        await act(async () => root.render(<FocusModePage />));
+    async function openSceneLink() {
+        searchParams = new URLSearchParams("scene=sc-1");
+        await openProject();
         await act(async () => {
-            await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/project/p1"), { timeout: 2_000, interval: 10 });
+            await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/projects/p1/nodes"), { timeout: 2_000, interval: 10 });
+        });
+        await act(async () => {});
+    }
+
+    it("keeps a GAME project on its landing when a link names a scene", async () => {
+        serveProject("GAME");
+        await openSceneLink();
+        await act(async () => {
+            await vi.waitFor(() => expect(container.querySelector('[data-testid="game-tile-rooms"]')).not.toBeNull(), { timeout: 2_000, interval: 10 });
+        });
+
+        expect(container.querySelector('[data-testid="scene-editor"]')).toBeNull();
+    });
+
+    it("opens the scene a link names in a writing project", async () => {
+        serveProject("FICTION");
+        await openSceneLink();
+        await act(async () => {
+            await vi.waitFor(() => expect(container.querySelector('[data-testid="scene-editor"]')?.textContent).toBe("Opening"), { timeout: 2_000, interval: 10 });
         });
     });
 
-    it("shows no scene when the project's type cannot be loaded", async () => {
-        serveProject(null);
-        await act(async () => root.render(<FocusModePage />));
+    async function openShareDialog() {
+        await act(async () => (labelled("Share project") as HTMLButtonElement).click());
         await act(async () => {
-            await vi.waitFor(() => expect(container.textContent).toContain("Failed to load scene"), { timeout: 2_000, interval: 10 });
+            await vi.waitFor(() => expect(document.body.textContent).toContain("People with access"), { timeout: 2_000, interval: 10 });
         });
-        expect(replace).not.toHaveBeenCalled();
+    }
+
+    it("offers no reader link when sharing a GAME project", async () => {
+        serveProject("GAME");
+        await openProject();
+        await openShareDialog();
+
+        expect(document.body.textContent).not.toContain("Reader Link");
+    });
+
+    it("offers a reader link when sharing a writing project", async () => {
+        serveProject("FICTION");
+        await openProject();
+        await openShareDialog();
+
+        expect(document.body.textContent).toContain("Reader Link");
     });
 });

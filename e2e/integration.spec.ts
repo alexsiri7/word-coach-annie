@@ -1341,13 +1341,16 @@ test.describe('Game landing — acceptance for #1684', () => {
     }
   })
 
-  test("A scene URL in a game goes to the game's landing", async ({ page, request }) => {
+  test("A game's manuscript URLs go to the game's landing", async ({ page, request }) => {
     let projectId: string | undefined
     try {
       projectId = await createGameProject(request)
-      await page.goto(`/project/${projectId}/scene/no-such-scene/focus`)
-
-      await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`), SOON)
+      const manuscriptUrls = ['scene/no-such-scene/focus', 'progress', 'timeline', 'graph', 'annotations', 'submissions']
+        .map((route) => `/project/${projectId}/${route}`)
+      for (const url of [...manuscriptUrls, `/read/${projectId}`]) {
+        await page.goto(url)
+        await expect(page, url).toHaveURL(new RegExp(`/project/${projectId}$`), SOON)
+      }
       await expect(page.getByTestId('game-tile-rooms')).toBeVisible(SOON)
     } finally {
       if (projectId) await deleteProject(request, projectId)
