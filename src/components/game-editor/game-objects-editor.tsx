@@ -15,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
 import {
-    addChildGoal, freshGoalId, goalTree, indentGoal, moveGoal, outdentGoal, removeGoal, replaceGoal, type PlacedGoal,
+    addChildGoal, freshGoalId, goalTree, indentGoal, moveGoal, outdentGoal, removeGoal, replaceGoal, type GoalIndex, type PlacedGoal,
 } from "@/lib/game/goal-tree";
 import { idProblem, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Model, type Prop, type Stat, type World } from "@/schemas/game-objects";
 import { ConditionList, EffectList, ReactionList, RefSelect, refsFrom, type GameRefs } from "./rule-editor";
@@ -259,6 +259,22 @@ function StatForm({ value, onChange }: FormProps<Stat>) {
 
 function ActForm({ value, refs, onChange }: FormProps<Act>) {
     const next = value.next ?? [];
+    const fresh = () => newGoal(value.goals, refs.goals);
+    const tree = useRef<HTMLUListElement>(null);
+    const refocus = useRef<{ id: string; action: TreeAction } | null>(null);
+    // Rows are keyed by their place in the tree, so focus would stay on the place a moved goal left: it follows the goal instead.
+    useEffect(() => {
+        const want = refocus.current;
+        refocus.current = null;
+        const at = want && goalTree(value.goals).find((p) => p.goal.id === want.id);
+        if (!want || !at) return;
+        const buttons = [...(tree.current?.querySelectorAll<HTMLButtonElement>(`li[aria-label="${goalLabel(at.index)}"] button[data-action]`) ?? [])];
+        (buttons.find((b) => b.dataset.action === want.action && !b.disabled) ?? buttons.find((b) => !b.disabled))?.focus();
+    }, [value.goals]);
+    const rearrange = (goals: Goal[], id: string, action: TreeAction) => {
+        refocus.current = { id, action };
+        onChange({ ...value, goals });
+    };
     return (
         <>
             <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
@@ -268,12 +284,12 @@ function ActForm({ value, refs, onChange }: FormProps<Act>) {
                 ) : (
                     <p className="text-[11px] text-text-muted">The act ends once all its goals are reached; a goal with goals under it is reached once they all are.</p>
                 )}
-                <ul className="space-y-2">
+                <ul ref={tree} className="space-y-2">
                     {goalTree(value.goals).map((placed) => (
-                        <GoalRow key={placed.index.join(".")} placed={placed} goals={value.goals} onChange={(goals) => onChange({ ...value, goals })} />
+                        <GoalRow key={placed.index.join(".")} placed={placed} goals={value.goals} fresh={fresh} onChange={(goals) => onChange({ ...value, goals })} onRearrange={rearrange} />
                     ))}
                 </ul>
-                <AddRow label="Add goal" onClick={() => onChange({ ...value, goals: addChildGoal(value.goals, [], newGoal(value.goals)) })} />
+                <AddRow label="Add goal" onClick={() => onChange({ ...value, goals: addChildGoal(value.goals, [], fresh()) })} />
             </Group>
             <Group label="Next act">
                 {next.length === 0 ? (
@@ -297,42 +313,68 @@ function ActForm({ value, refs, onChange }: FormProps<Act>) {
     );
 }
 
-const newGoal = (goals: Goal[]): Goal => ({ id: freshGoalId(goals), name: "A new goal" });
+/** A new goal whose id neither this act nor any other uses yet. */
+const newGoal = (goals: Goal[], taken: readonly string[]): Goal => ({ id: freshGoalId(goals, taken), name: "A new goal" });
 
-function TreeButton({ label, icon: Icon, disabled, onClick }: { label: string; icon: typeof ArrowUp; disabled?: boolean; onClick: () => void }) {
+const goalLabel = (index: GoalIndex) => `Goal ${index.map((i) => i + 1).join(".")}`;
+
+type TreeAction = "up" | "down" | "indent" | "outdent";
+
+function TreeButton({ label, icon: Icon, text, action, disabled, onClick }: { label: string; icon: typeof ArrowUp; text?: string; action?: TreeAction; disabled?: boolean; onClick: () => void }) {
     return (
-        <button type="button" aria-label={label} title={label} disabled={disabled} onClick={onClick} className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30">
+        <button
+            type="button"
+            aria-label={label}
+            title={label}
+            data-action={action}
+            disabled={disabled}
+            onClick={onClick}
+            className="inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded px-1.5 text-text-muted hover:text-text-primary disabled:opacity-30"
+        >
             <Icon className="h-3.5 w-3.5" />
+            {text}
         </button>
     );
 }
 
 /** One goal of an act's tree, indented under its parent, with what moves it around the tree. */
-function GoalRow({ placed, goals, onChange }: { placed: PlacedGoal; goals: Goal[]; onChange: (goals: Goal[]) => void }) {
+function GoalRow({ placed, goals, fresh, onChange, onRearrange }: {
+    placed: PlacedGoal;
+    goals: Goal[];
+    fresh: () => Goal;
+    onChange: (goals: Goal[]) => void;
+    onRearrange: (goals: Goal[], id: string, action: TreeAction) => void;
+}) {
     const { goal, index, parents } = placed;
-    const label = `Goal ${index.map((i) => i + 1).join(".")}`;
+    const label = goalLabel(index);
     const noun = label.toLowerCase();
     const first = index[index.length - 1] === 0;
     const siblings = parents.length ? parents[parents.length - 1].goals ?? [] : goals;
     const lastSibling = index[index.length - 1] === siblings.length - 1;
     const set = (next: Goal) => onChange(replaceGoal(goals, index, next));
+    const rearrange = (action: TreeAction, change: (goals: Goal[], at: GoalIndex) => Goal[]) => () => onRearrange(change(goals, index), goal.id, action);
+    const below = goalTree(goal.goals ?? []).length;
+    const remove = () => {
+        if (below && !window.confirm(`Remove "${goal.name}" and the ${below} ${below === 1 ? "goal" : "goals"} under it?`)) return;
+        onChange(removeGoal(goals, index));
+    };
     return (
         <li className="space-y-1" style={{ paddingLeft: `${parents.length * 1.5}rem` }} aria-label={label}>
             <div className="flex items-end gap-2">
                 <div className="w-36"><TextField label={`${label} id`} value={goal.id} onChange={(id) => set({ ...goal, id })} /></div>
                 <div className="flex-1"><TextField label={`${label} name`} value={goal.name} onChange={(name) => set({ ...goal, name })} /></div>
-                <RemoveRow label={`Remove ${noun}`} onClick={() => onChange(removeGoal(goals, index))} />
+                <RemoveRow label={`Remove ${noun}`} onClick={remove} />
             </div>
             <div className="flex flex-wrap items-center gap-1 text-xs text-text-muted">
                 <label className="mr-2 inline-flex items-center gap-1">
                     <input type="checkbox" checked={goal.hidden === true} onChange={(e) => set(optional(goal, "hidden", e.target.checked || undefined))} />
                     Appears during play
                 </label>
-                <TreeButton label={`Move ${noun} up`} icon={ArrowUp} disabled={first} onClick={() => onChange(moveGoal(goals, index, -1))} />
-                <TreeButton label={`Move ${noun} down`} icon={ArrowDown} disabled={lastSibling} onClick={() => onChange(moveGoal(goals, index, 1))} />
-                <TreeButton label={`Indent ${noun}`} icon={IndentIncrease} disabled={first} onClick={() => onChange(indentGoal(goals, index))} />
-                <TreeButton label={`Outdent ${noun}`} icon={IndentDecrease} disabled={parents.length === 0} onClick={() => onChange(outdentGoal(goals, index))} />
-                <TreeButton label={`Add a goal under ${noun}`} icon={CornerDownRight} onClick={() => onChange(addChildGoal(goals, index, newGoal(goals)))} />
+                <TreeButton label={`Move ${noun} up`} icon={ArrowUp} action="up" disabled={first} onClick={rearrange("up", (g, at) => moveGoal(g, at, -1))} />
+                <TreeButton label={`Move ${noun} down`} icon={ArrowDown} action="down" disabled={lastSibling} onClick={rearrange("down", (g, at) => moveGoal(g, at, 1))} />
+                <TreeButton label={`Indent ${noun}`} icon={IndentIncrease} action="indent" disabled={first} onClick={rearrange("indent", indentGoal)} />
+                <TreeButton label={`Outdent ${noun}`} icon={IndentDecrease} action="outdent" disabled={parents.length === 0} onClick={rearrange("outdent", outdentGoal)} />
+                <TreeButton label={`Add a goal under ${noun}`} icon={CornerDownRight} text="Sub-goal" onClick={() => onChange(addChildGoal(goals, index, fresh()))} />
             </div>
         </li>
     );

@@ -91,9 +91,9 @@ export function outdentGoal(goals: Goal[], at: GoalIndex): Goal[] {
     return changeChildren(withoutIt, parentOf(parent), (siblings) => [...siblings.slice(0, last(parent) + 1), goal, ...siblings.slice(last(parent) + 1)]);
 }
 
-/** A goal id the tree does not use yet: goal-1, goal-2, … */
-export function freshGoalId(goals: readonly Goal[]): string {
-    const taken = new Set(goalTree(goals).map((p) => p.goal.id));
+/** A goal id neither the tree nor `alsoTaken` uses yet: goal-1, goal-2, … */
+export function freshGoalId(goals: readonly Goal[], alsoTaken: readonly string[] = []): string {
+    const taken = new Set([...goalTree(goals).map((p) => p.goal.id), ...alsoTaken]);
     let n = taken.size + 1;
     while (taken.has(`goal-${n}`)) n++;
     return `goal-${n}`;

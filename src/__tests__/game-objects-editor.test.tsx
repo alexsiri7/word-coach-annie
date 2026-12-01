@@ -133,6 +133,41 @@ describe("GameObjectsEditor", () => {
         expect(container.querySelector<HTMLButtonElement>('button[aria-label="Indent goal 1"]')!.disabled).toBe(true);
     });
 
+    it("gives a new goal an id no act uses, keeps focus on a goal as it moves, and asks before removing goals under one", async () => {
+        const acts = OBJECTS.act;
+        OBJECTS.act = [...acts, { id: "2", name: "Act 2", goals: [{ id: "goal-2", name: "Taken" }] }];
+        try {
+            await mount();
+            act(() => button("Acts").click());
+            act(() => button("Act 1").click());
+            const control = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+
+            act(() => button("Add goal").click());
+            act(() => button("Add goal").click());
+            expect([labelled("Goal 2 id").value, labelled("Goal 3 id").value]).toEqual(["goal-3", "goal-4"]);
+
+            control("Move goal 3 up").focus();
+            act(() => control("Move goal 3 up").click());
+            expect(document.activeElement?.getAttribute("aria-label")).toBe("Move goal 2 up");
+            act(() => (document.activeElement as HTMLButtonElement).click());
+            expect(labelled("Goal 1 id").value).toBe("goal-4");
+            expect(document.activeElement?.getAttribute("aria-label")).toBe("Move goal 1 down");
+
+            act(() => control("Add a goal under goal 1").click());
+            const confirm = vi.fn(() => false);
+            vi.stubGlobal("confirm", confirm);
+            act(() => control("Remove goal 1").click());
+            expect(confirm).toHaveBeenCalledWith('Remove "A new goal" and the 1 goal under it?');
+            expect(labelled("Goal 1.1 id").value).toBe("goal-5");
+            confirm.mockReturnValue(true);
+            act(() => control("Remove goal 1").click());
+            expect(labelled("Goal 1 id").value).toBe("own-song");
+            expect(container.querySelector('li[aria-label="Goal 1.1"]')).toBeNull();
+        } finally {
+            OBJECTS.act = acts;
+        }
+    });
+
     it("lists where an object is used before deleting it", async () => {
         usedBy = [{ kind: "room", id: "pub", field: "hotspots[0].interactions[0].item" }];
         await mount();
