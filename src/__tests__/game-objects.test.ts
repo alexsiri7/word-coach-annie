@@ -71,6 +71,32 @@ describe("save_game_object", () => {
             .toBe('goals[1].id: goal "encore" is listed twice');
     });
 
+    it("saves a tree of nested and hidden goals, which rules add, reach and check with shown", async () => {
+        const { game, projectId } = await seededGame();
+        const tree = [{ id: "star", name: "Become a star", goals: [{ id: "crows", name: "Play the Three Crows", hidden: true, goals: [{ id: "crow-1", name: "The first crow", hidden: true }] }] }];
+
+        expect(await game.save(projectId, "act", { id: "2", name: "Act 2", goals: tree })).toMatchObject({ goals: tree });
+        await game.save(projectId, "room", streetWith({ verb: "look", when: [{ not: { shown: "crows" } }], effects: [{ addGoal: "crow-1" }, { reachGoal: "crow-1" }] }));
+
+        expect(await game.saveRefusal(projectId, "room", streetWith({ verb: "look", effects: [{ addGoal: "crow-9" }] })))
+            .toBe('hotspots[sign].interactions[0].effects[0].addGoal: there is no goal "crow-9" in this game');
+        expect(await game.saveRefusal(projectId, "act", { id: "2", name: "Act 2", goals: [{ id: "star", name: "Become a star" }] }))
+            .toBe('goals: goal "crows" is still named by room "street" at hotspots[sign].interactions[0].when[0].not.shown');
+    });
+
+    it("refuses a goal id used twice anywhere in the game, nested ones included", async () => {
+        const { game, projectId } = await seededGame();
+        const nested = (id: string) => [{ id: "star", name: "Star", goals: [{ id: "crows", name: "Crows", goals: [{ id, name: "Again" }] }] }];
+
+        expect(await game.saveRefusal(projectId, "act", { id: "2", name: "Act 2", goals: nested("star") }))
+            .toBe('goals[0].goals[0].goals[0].id: goal "star" is listed twice');
+        expect(await game.saveRefusal(projectId, "act", { id: "2", name: "Act 2", goals: nested("enter-shop") }))
+            .toBe('goals[0].goals[0].goals[0].id: goal "enter-shop" already belongs to act "1"');
+        await game.save(projectId, "act", { id: "2", name: "Act 2", goals: nested("crow-1") });
+        expect(await game.saveRefusal(projectId, "act", { id: "3", name: "Act 3", goals: [{ id: "crow-1", name: "Taken" }] }))
+            .toBe('goals[0].id: goal "crow-1" already belongs to act "2"');
+    });
+
     it("refuses to drop a goal from an act while a rule names it", async () => {
         const { game, projectId } = await seededGame();
 

@@ -49,6 +49,22 @@ describe("exportGame", () => {
         expect(manifest([e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ hide: "player" }, { show: "player" }] }] })])).toBe("1.2");
     });
 
+    it("writes nested and hidden goals as authored, and names schema 1.3 when the game uses them, addGoal or shown", () => {
+        const bundle = (entries: GameObjectEntry[]) => {
+            const result = exportGame([settings, ...entries], clean);
+            if ("refused" in result) throw new Error(result.refused.join("\n"));
+            const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+            return { schema: read("manifest.json").schemaVersion, acts: read("content/acts.json").acts };
+        };
+        const tree = [{ id: "star", name: "Star", goals: [{ id: "crows", name: "Crows", hidden: true, goals: [{ id: "crow-1", name: "Crow", hidden: true }] }] }];
+        expect(bundle([e("act", { id: "1", name: "One", goals: tree })])).toEqual({ schema: "1.3", acts: [{ id: "1", name: "One", goals: tree }] });
+        expect(bundle([e("act", { id: "1", name: "One", goals: [{ id: "lost", name: "Lost", hidden: false }] })]).schema).toBe("1.3");
+        expect(bundle([e("act", { id: "1", name: "One", goals: [{ id: "star", name: "Star" }] })]).schema).toBe("1.0");
+        const reacting = (effects: object[], when?: object[]) => e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects, ...(when && { when }) }] });
+        expect(bundle([reacting([{ addGoal: "star" }])]).schema).toBe("1.3");
+        expect(bundle([reacting([{ hide: "player" }, { show: "player" }], [{ not: { shown: "star" } }])]).schema).toBe("1.3");
+    });
+
     it("lists acts in the order they are played, whatever order they were added in", () => {
         const acts = [
             e("act", { id: "4-band", name: "Band", goals: [] }),

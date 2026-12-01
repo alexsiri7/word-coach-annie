@@ -72,6 +72,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             const to = offScreen(effect.to) ? `moves off-screen to ${pt(effect.to)}` : `moves to ${pt(effect.to)}`;
             return direction(`${who} ${from}${to}.`);
         }
+        if ("addGoal" in effect) return direction(`New objective: ${names.goal(effect.addGoal)}.`);
         return direction(`Goal reached: ${names.goal(effect.reachGoal)}.`);
     });
 }

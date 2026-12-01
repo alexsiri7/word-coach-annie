@@ -77,6 +77,34 @@ describe("game-linter", () => {
         });
     });
 
+    describe("Requirement: Objectives", () => {
+        it("A hidden goal that never appears", async () => {
+            const { game, projectId } = await seededGame();
+            await game.save(projectId, "act", {
+                id: "1", name: "Act 1",
+                goals: [{ id: "enter-shop", name: "Get into the shop" }, { id: "encore", name: "An encore", hidden: true }],
+            });
+
+            const { errors } = await game.lint(projectId);
+
+            expect(errors).toContainEqual(expect.objectContaining({ object: { kind: "act", id: "1" }, field: "goals[1].hidden" }));
+        });
+
+        it("Reaching a parent goal", async () => {
+            const { game, projectId } = await seededGame();
+            await game.save(projectId, "act", {
+                id: "1", name: "Act 1", goals: [{ id: "enter-shop", name: "Get into the shop", goals: [{ id: "find-door", name: "Find the door" }] }],
+            });
+
+            const { warnings } = await game.lint(projectId);
+
+            expect(warnings).toContainEqual(expect.objectContaining({
+                object: { kind: "room", id: "shop" },
+                field: expect.stringMatching(/^hotspots\[counter\]\.interactions\[0\]\.effects\[\d+\]\.reachGoal$/),
+            }));
+        });
+    });
+
     describe("Requirement: Softlocks", () => {
         it("An item used up too early", async () => {
             const { game, projectId } = await seededGame();

@@ -630,7 +630,7 @@ A `GAME` project's world model: the objects an adventure game for the Punland en
 | `item` | `{ id, name, noUse, uses?: [{ item, when?, effects }], onUse?: [{ when?, effects }] }` |
 | `flag` | `{ id, description? }` |
 | `stat` | `{ id, name, start }` |
-| `act` | `{ id, name, goals: [{ id, name }], next?: [{ act, when? }] }` |
+| `act` | `{ id, name, goals: [{ id, name, hidden?, goals? }], next?: [{ act, when? }] }`; a goal's `goals` are its child goals, to any depth, and a `hidden` goal shows only once an `addGoal` or `reachGoal` names it or a goal below it |
 | `world` | `{ id, name, start, locked?, unlockWhen? }` |
 | `puzzle` | `{ id, name, requires, solvedWhen, grants }` |
 | `character` | `{ id, name, model, onGoal? }` |
@@ -641,10 +641,10 @@ A `GAME` project's world model: the objects an adventure game for the Punland en
 
 Rules use only the engine's vocabulary, each condition or effect an object keyed by its name:
 
-- **Conditions**: `has`, `pickedUp`, `gathered`, `flag` (with optional `is`), `stat` (with `atLeast`), `act`, `goal`, `visited`, `world`, `not`.
-- **Effects**: `say` (optional `by`), `goTo` (optional `at` floor point), `goBack`, `wait`, `pickUp`, `give`, `take`, `gather`, `set` (with `to`), `talk`, `changeStat` (with `by`), `reachGoal`.
+- **Conditions**: `has`, `pickedUp`, `gathered`, `flag` (with optional `is`), `stat` (with `atLeast`), `act`, `goal`, `shown` (a goal shows: it is not hidden, or was added or reached), `visited`, `world`, `not`.
+- **Effects**: `say` (optional `by`), `goTo` (optional `at` floor point), `goBack`, `wait`, `pickUp`, `give`, `take`, `gather`, `set` (with `to`), `talk`, `changeStat` (with `by`), `reachGoal`, `addGoal` (shows a hidden goal and the hidden goals above it), `move`, `hide`, `show`.
 
-A save is refused, with the field and the problem, when an object has an unknown or misspelt field, a condition or effect outside the vocabulary, or a rule naming an item, flag, stat, act, goal, room, world or character the game does not have. Also refused: an interaction whose verb is not `look`, `use`, `talk`, `pickup` or `go`; an item on any verb but `use`, or none on `use`; a goal id another act already has, or one listed twice; an act saved without a goal that a rule still names; an act whose last `next` entry has a condition (it could get stuck); `unlockWhen` on a world that is not `locked`; any object in a project that is not a `GAME`. In a conversation: two nodes with the same id, an improv node without a `turnLimit`, an improv outcome with the id `fallback` (a preview step uses it to take the node's fallback), and two outcomes of one improv node with the same id. A path names a hotspot or a dialogue node by its id, e.g. `nodes[pitch].turnLimit`.
+A save is refused, with the field and the problem, when an object has an unknown or misspelt field, a condition or effect outside the vocabulary, or a rule naming an item, flag, stat, act, goal, room, world or character the game does not have. Also refused: an interaction whose verb is not `look`, `use`, `talk`, `pickup` or `go`; an item on any verb but `use`, or none on `use`; a goal id another act already has, or one listed twice in the act, nested goals included; an act saved without a goal that a rule still names; an act whose last `next` entry has a condition (it could get stuck); `unlockWhen` on a world that is not `locked`; any object in a project that is not a `GAME`. In a conversation: two nodes with the same id, an improv node without a `turnLimit`, an improv outcome with the id `fallback` (a preview step uses it to take the node's fallback), and two outcomes of one improv node with the same id. A path names a hotspot or a dialogue node by its id, e.g. `nodes[pitch].turnLimit`.
 
 Rooms, exits and models are refused too: a `walkable` floor that is not a convex polygon (naming the corner that breaks it), a `start` off the floor, two hotspots with the same id in one room, a `goTo` whose `at` is off the floor of the room it goes to, a room's floor that would leave such an arrival off it, a room, character, object or protagonist naming a model the registry does not have or one of the wrong kind (a room needs a `scene` model, a character or the protagonist a `character` one, an object an `object` one), and a model saved as another kind while objects use it as its old one. A world's start room and a hotspot's entity are not checked on save.
 

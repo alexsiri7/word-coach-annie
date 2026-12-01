@@ -19,6 +19,10 @@ export interface ChartGoal {
     id: string;
     name: string;
     act: string;
+    /** How deep it is nested: 0 for one of the act's own goals. */
+    depth: number;
+    /** Whether it holds goals, so it is reached once they all are. */
+    parent: boolean;
 }
 
 export interface PuzzleChart {
@@ -85,9 +89,11 @@ export function layoutPuzzleChart(puzzles: Puzzle[], goals: ChartGoal[]): Puzzle
     return { puzzles: positions, goals: goalPositions, edges, goalEdges, width, height };
 }
 
+const byId = (id: string) => id;
+
 /** One condition in a few words, for a puzzle card. */
-export function conditionText(c: Condition): string {
-    if ("not" in c) return `not ${conditionText(c.not)}`;
+export function conditionText(c: Condition, goalName: (id: string) => string = byId): string {
+    if ("not" in c) return `not ${conditionText(c.not, goalName)}`;
     if ("has" in c) return `has ${c.has}`;
     if ("pickedUp" in c) return `picked up ${c.pickedUp}`;
     if ("gathered" in c) return `gathered ${c.gathered}`;
@@ -95,12 +101,13 @@ export function conditionText(c: Condition): string {
     if ("stat" in c) return `${c.stat} ≥ ${c.atLeast}`;
     if ("act" in c) return `act ${c.act}`;
     if ("goal" in c) return `goal ${c.goal}`;
+    if ("shown" in c) return `${goalName(c.shown)} is shown`;
     if ("visited" in c) return `visited ${c.visited}`;
     return `in ${c.world}`;
 }
 
 /** One effect in a few words, for a puzzle card. */
-export function effectText(e: Effect): string {
+export function effectText(e: Effect, goalName: (id: string) => string = byId): string {
     if ("say" in e) return "a line";
     if ("goTo" in e) return `go to ${e.goTo}`;
     if ("goBack" in e) return "go back";
@@ -115,6 +122,7 @@ export function effectText(e: Effect): string {
     if ("move" in e) return `move ${e.move}`;
     if ("hide" in e) return "hide player";
     if ("show" in e) return "show player";
+    if ("addGoal" in e) return `New objective: ${goalName(e.addGoal)}`;
     return `goal ${e.reachGoal}`;
 }
 

@@ -39,6 +39,17 @@ An act for which nothing reaches any of its goals SHALL count as not written yet
 - WHEN an act has one goal a puzzle reaches and another goal nothing reaches
 - THEN the linter reports an error naming the act and the goal nothing reaches
 
+### Requirement: Objectives
+The linter SHALL report an act whose goals can never all be reached: a leaf goal that nothing reaches, and a hidden goal that nothing adds or reaches, each at its field in the act's goal tree. An addGoal, reachGoal, goal or shown naming a goal that does not exist is a missing reference. A reachGoal aimed straight at a goal that holds goals SHALL be a warning, in case it was meant for one of them.
+
+#### Scenario: A hidden goal that never appears
+- WHEN an act's hidden goal is neither added nor reached by anything, nor any goal below it
+- THEN the linter reports an error at that goal's hidden field
+
+#### Scenario: Reaching a parent goal
+- WHEN an effect reaches a goal that holds goals
+- THEN the linter warns at the effect's reachGoal
+
 ### Requirement: Softlocks
 The linter SHALL report states from which the game can no longer be finished, such as an item that is used up before its last use, or a flag that only an interaction the player has already spent can set.
 

@@ -12,8 +12,8 @@ const chain = [
     puzzle("write-song", [], [{ reachGoal: "own-song" }]),
 ];
 const goals = [
-    { id: "working-guitar", name: "A working guitar", act: "1" },
-    { id: "own-song", name: "A song of my own", act: "1" },
+    { id: "working-guitar", name: "A working guitar", act: "1", depth: 0, parent: false },
+    { id: "own-song", name: "A song of my own", act: "1", depth: 0, parent: false },
 ];
 
 describe("puzzle chart layout", () => {
@@ -45,6 +45,9 @@ describe("puzzle chart layout", () => {
         expect(conditionText({ stat: "followers", atLeast: 10 })).toBe("followers ≥ 10");
         expect(effectText({ set: "door", to: true })).toBe("set door");
         expect(effectText({ changeStat: "followers", by: 5 })).toBe("followers +5");
+        const goalName = (id: string) => ({ crows: "The Three Crows" }[id] ?? id);
+        expect(effectText({ addGoal: "crows" }, goalName)).toBe("New objective: The Three Crows");
+        expect(conditionText({ not: { shown: "crows" } }, goalName)).toBe("not The Three Crows is shown");
         expect(goalsGranted(chain[2])).toEqual(["working-guitar"]);
     });
 

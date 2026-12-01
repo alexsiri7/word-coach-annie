@@ -56,6 +56,57 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("checks an act's goal tree: unknown goals, hidden goals nothing shows, leaves nothing reaches, a reachGoal at a parent", () => {
+        const hidden = (id: string, goals?: object[]) => ({ id, name: id, hidden: true, ...(goals && { goals }) });
+        const act = e("act", {
+            id: "1",
+            name: "One",
+            goals: [
+                { id: "star", name: "Star", goals: [{ id: "go", name: "Go" }, hidden("play", [hidden("crow-1"), hidden("crow-2"), hidden("crow-3")])] },
+                hidden("lost"),
+                { id: "show", name: "Show", goals: [{ id: "song", name: "Song" }] },
+            ],
+        });
+        const bell = {
+            id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 },
+            interactions: [
+                { verb: "look", effects: [{ reachGoal: "go" }, { reachGoal: "crow-1" }, { addGoal: "crow-2" }, { reachGoal: "show" }] },
+                { verb: "talk", when: [{ shown: "ghost" }, { goal: "ghoul" }], effects: [{ addGoal: "phantom" }, { reachGoal: "spook" }] },
+            ],
+        };
+        const { errors, warnings } = lintGame([...base, act, room("street", [bell])]);
+        expect(errors.filter((f) => f.object.kind === "act" || f.message.includes("goal")).map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toEqual([
+            '1 goals[0].goals[1].goals[1]: act "1" can never end: nothing reaches its goal crow-2',
+            '1 goals[0].goals[1].goals[2].hidden: act "1" can never end: goal crow-3 is hidden and nothing adds or reaches it',
+            '1 goals[1].hidden: act "1" can never end: goal lost is hidden and nothing adds or reaches it',
+            'street hotspots[bell].interactions[1].effects[0].addGoal: no goal "phantom" exists',
+            'street hotspots[bell].interactions[1].effects[1].reachGoal: no goal "spook" exists',
+            'street hotspots[bell].interactions[1].when[0].shown: no goal "ghost" exists',
+            'street hotspots[bell].interactions[1].when[1].goal: no goal "ghoul" exists',
+        ]);
+        expect(warnings.filter((f) => f.message.includes("goal")).map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toEqual([
+            "street hotspots[bell].interactions[0].effects[3].reachGoal: bell: reaches goal show itself, though it holds goals and is reached once they all are: was this meant for one of them?",
+        ]);
+    });
+
+    it("counts a parent reached once its last child is, and a hidden goal shown once something adds a goal below it", () => {
+        const act = e("act", { id: "1", name: "One", goals: [{ id: "arrive", name: "Arrive" }, { id: "play", name: "Play", hidden: true, goals: [{ id: "crow", name: "Crow", hidden: true }] }] });
+        const puzzle = () => e("puzzle", { id: "fame", name: "Fame", requires: [{ shown: "play" }], solvedWhen: { goal: "play" }, grants: [] });
+        const bell = (effects: object[]) => ({ id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ reachGoal: "arrive" }, ...effects] }] });
+        const problems = (effects: object[]) =>
+            lintGame([...base, act, puzzle(), room("street", [bell(effects)])]).errors.map((f) => `${f.object.id}: ${f.message}`);
+        expect(problems([{ addGoal: "crow" }, { reachGoal: "crow" }])).toEqual([]);
+        expect(problems([{ reachGoal: "crow" }])).toEqual([]);
+        expect(problems([{ addGoal: "crow" }])).toEqual([
+            '1: act "1" can never end: nothing reaches its goal crow',
+            'fame: puzzle "fame" can never be solved: nothing reaches goal play',
+        ]);
+        expect(problems([])).toEqual([
+            '1: act "1" can never end: goal play is hidden and nothing adds or reaches it',
+            'fame: puzzle "fame" can never be solved: nothing adds or reaches goal play',
+        ]);
+    });
+
     it("checks hiding the player: a hide needs a show after it, which lands on the floor", () => {
         const street = e("room", { ...roomObject("street", []), onStart: [
             { effects: [{ hide: "player" }, { say: "..." }, { show: "player", at: { x: 640, y: 600 } }] },

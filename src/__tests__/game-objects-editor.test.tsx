@@ -107,6 +107,32 @@ describe("GameObjectsEditor", () => {
         expect(puts[0].body).not.toHaveProperty("final");
     });
 
+    it("builds an act's goals into a three-level tree: add under, indent, outdent, reorder, hide", async () => {
+        await mount();
+        act(() => button("Acts").click());
+        act(() => button("Act 1").click());
+        const click = (label: string) => act(() => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click());
+
+        click("Add a goal under goal 1");
+        click("Add a goal under goal 1.1");
+        typeInto(labelled("Goal 1.1.1 name"), "The first crow");
+        const hidden = container.querySelector<HTMLInputElement>('li[aria-label="Goal 1.1.1"] input[type="checkbox"]')!;
+        act(() => hidden.click());
+        act(() => button("Add goal").click());
+        click("Indent goal 2");
+        expect(labelled("Goal 1.2 id").value).toBe("goal-4");
+        click("Outdent goal 1.2");
+        click("Move goal 2 up");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+
+        expect(puts.at(-1)!.body.goals).toEqual([
+            { id: "goal-4", name: "A new goal" },
+            { id: "own-song", name: "A song of my own", goals: [{ id: "goal-2", name: "A new goal", goals: [{ id: "goal-3", name: "The first crow", hidden: true }] }] },
+        ]);
+        expect(container.querySelector<HTMLButtonElement>('button[aria-label="Outdent goal 1"]')!.disabled).toBe(true);
+        expect(container.querySelector<HTMLButtonElement>('button[aria-label="Indent goal 1"]')!.disabled).toBe(true);
+    });
+
     it("lists where an object is used before deleting it", async () => {
         usedBy = [{ kind: "room", id: "pub", field: "hotspots[0].interactions[0].item" }];
         await mount();

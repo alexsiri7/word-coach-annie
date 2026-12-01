@@ -192,6 +192,33 @@ describe("game-world-model", () => {
         });
     });
 
+    describe("Requirement: Objectives tree", () => {
+        it("A tree of objectives", async () => {
+            const { game, projectId } = await seededGame();
+            const goals = [
+                { id: "enter-shop", name: "Get into the shop" },
+                { id: "star", name: "Become a star", goals: [{ id: "crows", name: "Play the Three Crows", hidden: true, goals: [{ id: "crow-1", name: "The first crow", hidden: true }] }] },
+            ];
+            const sign = hotspot("sign", [{ verb: "look", when: [{ not: { shown: "crows" } }], effects: [{ addGoal: "crow-1" }] }]);
+
+            await game.save(projectId, "act", { id: "1", name: "Act 1", goals });
+            await game.save(projectId, "room", streetWith(sign));
+
+            expect((await game.get(projectId, "act", "1")).goals).toEqual(goals);
+            expect((await game.get(projectId, "room", "street")).hotspots).toContainEqual(sign);
+        });
+
+        it("A goal id used twice", async () => {
+            const { game, projectId } = await seededGame();
+
+            const reason = await game.saveRefusal(projectId, "act", {
+                id: "2", name: "Act 2", goals: [{ id: "star", name: "Become a star", goals: [{ id: "enter-shop", name: "Again" }] }],
+            });
+
+            expect(reason).toBe('goals[0].goals[0].id: goal "enter-shop" already belongs to act "1"');
+        });
+    });
+
     describe("Requirement: Worlds", () => {
         it("A locked world", async () => {
             const { game, projectId } = await seededGame();

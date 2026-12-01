@@ -25,6 +25,7 @@ describe("screenplay", () => {
             { wait: 2000 },
             { wait: 800 },
             { reachGoal: "lives-here" },
+            { addGoal: "lives-here" },
         ], names)).toEqual([
             { type: "line", speaker: "Third crow", text: "I'll vouch for Paws." },
             { type: "line", speaker: "Paws", text: "My first show!" },
@@ -33,6 +34,7 @@ describe("screenplay", () => {
             { type: "direction", text: "A pause of 2 s." },
             { type: "direction", text: "A pause of 800 ms." },
             { type: "direction", text: "Goal reached: Someone who lives here." },
+            { type: "direction", text: "New objective: Someone who lives here." },
         ]);
     });
 

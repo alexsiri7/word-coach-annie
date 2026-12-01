@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
 import { screenplay, whenSummary, type CutsceneReaction, type ScreenplayStep } from "@/lib/game/cutscene";
-import type { Character, GameSettings, Item, Room, Stat } from "@/schemas/game-objects";
+import { goalTree } from "@/lib/game/goal-tree";
+import type { Act, Character, GameSettings, Item, Room, Stat } from "@/schemas/game-objects";
 import { PlayInGameButton } from "./play-in-game";
 import { ReactionList } from "./rule-editor";
 import { useGameRefs } from "./use-game-refs";
@@ -123,7 +124,7 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
             listOf<Character>(projectId, "character"),
             listOf<Item>(projectId, "item").catch(() => []),
             listOf<Stat>(projectId, "stat").catch(() => []),
-            listOf<{ id: string; goals: { id: string; name: string }[] }>(projectId, "act").catch(() => []),
+            listOf<Pick<Act, "id" | "goals">>(projectId, "act").catch(() => []),
             listOf<GameSettings>(projectId, "game").catch(() => []),
         ]).then(
             ([rooms, characters, items, stats, acts, game]) => {
@@ -135,7 +136,7 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
                 setOwners(all);
                 setNames({
                     items, stats,
-                    goals: new Map(acts.flatMap((a) => a.goals.map((g) => [g.id, g.name] as const))),
+                    goals: new Map(acts.flatMap((a) => goalTree(a.goals).map(({ goal }) => [goal.id, goal.name] as const))),
                     protagonist: game[0]?.protagonist.name ?? "The protagonist",
                 });
                 const first = all.find((o) => reactionsOf(o).length > 0) ?? all[0];

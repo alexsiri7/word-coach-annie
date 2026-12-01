@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { floorProblem, isOnFloor, pointLabel } from "@/lib/game/floor";
+import { goalTree } from "@/lib/game/goal-tree";
 
 /**
  * The objects of a GAME project's world model (#1502), in the shapes of the Punland engine
@@ -7,9 +8,9 @@ import { floorProblem, isOnFloor, pointLabel } from "@/lib/game/floor";
  * are limited to the engine's vocabulary, listed here in the engine's order.
  */
 
-export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "act", "goal", "visited", "world", "not"] as const;
+export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "act", "goal", "shown", "visited", "world", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "move", "hide", "show",
+  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
@@ -40,6 +41,8 @@ export type Condition =
   | { stat: string; atLeast: number }
   | { act: string }
   | { goal: string }
+  /** True once the goal shows: it is not hidden, or an effect has added or reached it. */
+  | { shown: string }
   | { visited: string }
   | { world: string }
   | { not: Condition };
@@ -57,6 +60,8 @@ export type Effect =
   | { talk: string }
   | { changeStat: string; by: number }
   | { reachGoal: string }
+  /** Shows a hidden goal, with any hidden goals above it; reaching a hidden goal shows it too. */
+  | { addGoal: string }
   /**
    * An entity hotspot of the current room (a character or an object such as a coach), or
    * "player", moves to `to`, first put at `from` when given. Points are scene points and may be
@@ -112,6 +117,7 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
     stat: z.strictObject({ stat: Id, atLeast: z.number() }),
     act: z.strictObject({ act: Id }),
     goal: z.strictObject({ goal: Id }),
+    shown: z.strictObject({ shown: Id }),
     visited: z.strictObject({ visited: Id }),
     world: z.strictObject({ world: Id }),
     not: z.strictObject({ not: ConditionSchema }),
@@ -131,6 +137,7 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   talk: z.strictObject({ talk: Id }),
   changeStat: z.strictObject({ changeStat: Id, by: z.number() }),
   reachGoal: z.strictObject({ reachGoal: Id }),
+  addGoal: z.strictObject({ addGoal: Id }),
   move: z.strictObject({ move: Id, to: FloorPoint, from: FloorPoint.optional() }),
   hide: z.strictObject({ hide: z.literal("player") }),
   show: z.strictObject({ show: z.literal("player"), at: FloorPoint.optional() }),
@@ -181,19 +188,34 @@ const Flag = z.strictObject({ id: Id, description: z.string().optional() });
 
 const Stat = z.strictObject({ id: Id, name: Name, start: z.number() });
 
+/**
+ * An objective. A parent is reached once all its children are, or by a reachGoal aimed at it. A
+ * hidden goal does not show until an effect adds or reaches it, and still counts toward its act's end.
+ */
+export interface Goal {
+  id: string;
+  name: string;
+  hidden?: boolean;
+  goals?: Goal[];
+}
+
+const GoalSchema: z.ZodType<Goal> = z.lazy(() =>
+  z.strictObject({ id: Id, name: Name, hidden: z.boolean().optional(), goals: z.array(GoalSchema).optional() }),
+);
+
 const Act = z
   .strictObject({
     id: Id,
     name: Name,
-    goals: z.array(z.strictObject({ id: Id, name: Name })),
+    goals: z.array(GoalSchema),
     next: z.array(z.strictObject({ act: Id, when: Conditions.optional() })).optional(),
   })
   .superRefine((act, ctx) => {
     const seen = new Set<string>();
-    act.goals.forEach((goal, i) => {
-      if (seen.has(goal.id)) ctx.addIssue({ code: "custom", message: `goal "${goal.id}" is listed twice`, path: ["goals", i, "id"] });
+    for (const { goal, path } of goalTree(act.goals)) {
+      if (seen.has(goal.id)) ctx.addIssue({ code: "custom", message: `goal "${goal.id}" is listed twice`, path: [...path, "id"] });
       seen.add(goal.id);
-    });
+    }
     const last = act.next?.length ? act.next.length - 1 : -1;
     if (last >= 0 && act.next?.[last].when?.length) {
       ctx.addIssue({

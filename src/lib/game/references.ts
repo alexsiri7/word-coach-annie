@@ -27,6 +27,7 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
     if ("stat" in condition) return ref("stat", condition.stat, "stat");
     if ("act" in condition) return ref("act", condition.act, "act");
     if ("goal" in condition) return ref("goal", condition.goal, "goal");
+    if ("shown" in condition) return ref("goal", condition.shown, "shown");
     if ("visited" in condition) return ref("room", condition.visited, "visited");
     if ("world" in condition) return ref("world", condition.world, "world");
     if ("not" in condition) return conditionRefs(condition.not, [...path, "not"]);
@@ -48,6 +49,7 @@ function effectRefs(effect: Effect, path: Path): Reference[] {
     if ("talk" in effect) return ref("character", effect.talk, "talk");
     if ("changeStat" in effect) return ref("stat", effect.changeStat, "changeStat");
     if ("reachGoal" in effect) return ref("goal", effect.reachGoal, "reachGoal");
+    if ("addGoal" in effect) return ref("goal", effect.addGoal, "addGoal");
     return [];
 }
 
