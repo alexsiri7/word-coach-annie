@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { PUNLAND_URL } from "@/lib/game/play";
 import { draftOf, exportBundle, fakeTab } from "./play-link";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
