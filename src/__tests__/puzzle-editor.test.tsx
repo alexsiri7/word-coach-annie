@@ -13,7 +13,7 @@ const puzzles: (Puzzle & { dependsOn: string[]; unlocks: string[] })[] = [
     { id: "get-map", name: "Get the map", requires: [], solvedWhen: { has: "map" }, grants: [{ set: "has-map", to: true }], dependsOn: [], unlocks: ["fix-guitar"] },
     { id: "fix-guitar", name: "Fix the guitar", requires: [{ flag: "has-map" }], solvedWhen: { has: "guitar" }, grants: [], dependsOn: ["get-map"], unlocks: [] },
 ];
-const acts: Act[] = [{ id: "1", name: "Act 1", goals: [{ id: "working-guitar", name: "A working guitar" }] }];
+const acts: Act[] = [{ id: "1", name: "Act 1", goals: [{ id: "working-guitar", name: "A working guitar" }, { id: "fame", name: "Fame", goals: [{ id: "encore", name: "Encore" }] }] }];
 
 describe("PuzzleEditor", () => {
     let root: Root;
@@ -61,6 +61,15 @@ describe("PuzzleEditor", () => {
         expect(node("get-map")).not.toBeNull();
         expect(container.querySelector('[data-edge="get-map->fix-guitar"]')).not.toBeNull();
         expect(container.querySelector('[data-goal-id="working-guitar"]')).not.toBeNull();
+    });
+
+    it("labels a sub-goal, and marks an unreached leaf but not a parent", async () => {
+        await mount();
+        const goal = (id: string) => container.querySelector(`[data-goal-id="${id}"]`)!;
+        expect(goal("encore").textContent).toContain("Act 1 sub-goal");
+        expect(goal("encore").querySelector("title")?.textContent).toBe("No puzzle reaches this goal");
+        expect(goal("fame").textContent).toContain("Act 1 goal");
+        expect(goal("fame").querySelector("title")?.textContent).toBe("Reached once all its sub-goals are");
     });
 
     it("saves a puzzle's new grant and draws its arrow to the goal", async () => {

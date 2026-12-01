@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { EMPTY_REFS, REF_KINDS, refsFrom, type GameRefs } from "./rule-editor";
+import { EMPTY_REFS, REF_KINDS, refsFrom, type GameRefs, type GoalRef } from "./rule-editor";
 
 /**
  * The ids a game's rules can name, loaded from the game objects API. A kind that fails to load
@@ -17,7 +17,7 @@ export function useGameRefs(projectId: string): { refs: GameRefs; reload: () => 
                 try {
                     const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
                     if (!res?.ok) return [kind, []] as const;
-                    const body = (await res.json()) as { objects?: { id: string; goals?: { id: string }[]; hotspots?: { id: string; target?: object }[] }[] };
+                    const body = (await res.json()) as { objects?: { id: string; goals?: GoalRef[]; hotspots?: { id: string; target?: object }[] }[] };
                     return [kind, Array.isArray(body?.objects) ? body.objects : []] as const;
                 } catch {
                     return [kind, []] as const;

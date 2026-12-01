@@ -9,6 +9,7 @@
 
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { goalTree } from "@/lib/game/goal-tree";
 import { cn } from "@/lib/utils";
 import {
     CONDITION_NAMES, EFFECT_NAMES,
@@ -21,7 +22,10 @@ export interface GameRefs {
     flags: string[];
     stats: string[];
     acts: string[];
+    /** Every act's goals, each before its children. */
     goals: string[];
+    /** How deep each goal is nested: 0 for an act's own goals. */
+    goalDepths: Record<string, number>;
     rooms: string[];
     worlds: string[];
     characters: string[];
@@ -29,43 +33,51 @@ export interface GameRefs {
     movers: string[];
 }
 
-export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], rooms: [], worlds: [], characters: [], movers: [] };
+export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], goalDepths: {}, rooms: [], worlds: [], characters: [], movers: [] };
 
 /** The kinds whose ids rules name (goals come from acts). */
 export const REF_KINDS = ["item", "flag", "stat", "act", "room", "world", "character"] as const;
 
+/** A goal as the game objects API returns it, as far as a rule names it. */
+export interface GoalRef {
+    id: string;
+    goals?: GoalRef[];
+}
+
 /** The refs of a game's objects, given each kind's list as the game objects API returns it. */
 export function refsFrom(
-    byKind: Partial<Record<(typeof REF_KINDS)[number], { id: string; goals?: { id: string }[]; hotspots?: { id: string; target?: object }[] }[]>>,
+    byKind: Partial<Record<(typeof REF_KINDS)[number], { id: string; goals?: GoalRef[]; hotspots?: { id: string; target?: object }[] }[]>>,
 ): GameRefs {
     const ids = (kind: (typeof REF_KINDS)[number]) => (byKind[kind] ?? []).map((o) => o.id);
+    const goals = (byKind.act ?? []).flatMap((a) => goalTree(a.goals ?? []));
     return {
         items: ids("item"), flags: ids("flag"), stats: ids("stat"), acts: ids("act"),
-        goals: (byKind.act ?? []).flatMap((a) => (a.goals ?? []).map((g) => g.id)),
+        goals: goals.map((p) => p.goal.id),
+        goalDepths: Object.fromEntries(goals.map((p) => [p.goal.id, p.parents.length])),
         rooms: ids("room"), worlds: ids("world"), characters: ids("character"),
         movers: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).filter((h) => h.target && "entity" in h.target).map((h) => h.id)))],
     };
 }
 
-type RefKind = keyof GameRefs;
+type RefKind = Exclude<keyof GameRefs, "goalDepths">;
 
 export const CONDITION_LABELS: Record<(typeof CONDITION_NAMES)[number], string> = {
     has: "carries item", pickedUp: "has picked up", gathered: "has gathered", flag: "flag is set",
-    stat: "stat at least", act: "in act", goal: "goal reached", visited: "has visited room", world: "is in world", not: "NOT",
+    stat: "stat at least", act: "in act", goal: "goal reached", shown: "goal is shown", visited: "has visited room", world: "is in world", not: "NOT",
 };
 
 export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     say: "say", goTo: "go to room", goBack: "go back", wait: "wait", pickUp: "pick up", give: "give item",
     take: "take item", gather: "gather", set: "set flag", talk: "talk to", changeStat: "change stat", reachGoal: "reach goal",
-    move: "move", hide: "hide protagonist", show: "show protagonist",
+    addGoal: "add objective", move: "move", hide: "hide protagonist", show: "show protagonist",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
-    has: "items", pickedUp: "items", flag: "flags", stat: "stats", act: "acts", goal: "goals", visited: "rooms", world: "worlds",
+    has: "items", pickedUp: "items", flag: "flags", stat: "stats", act: "acts", goal: "goals", shown: "goals", visited: "rooms", world: "worlds",
 };
 
 const EFFECT_REF: Partial<Record<(typeof EFFECT_NAMES)[number], RefKind>> = {
-    goTo: "rooms", pickUp: "items", give: "items", take: "items", set: "flags", talk: "characters", changeStat: "stats", reachGoal: "goals",
+    goTo: "rooms", pickUp: "items", give: "items", take: "items", set: "flags", talk: "characters", changeStat: "stats", reachGoal: "goals", addGoal: "goals",
 };
 
 const inputClass =
@@ -103,12 +115,14 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
 }
 
 /** A picker for an id of one kind; an id the game lacks is kept and marked missing. */
-export function RefSelect({ value, options, onChange, label, allowNone }: {
+export function RefSelect({ value, options, onChange, label, allowNone, depths }: {
     value: string | undefined;
     options: string[];
     onChange: (value: string | undefined) => void;
     label: string;
     allowNone?: string;
+    /** How far to indent each option, for goals listed under their parents. */
+    depths?: Record<string, number>;
 }) {
     const missing = value !== undefined && value !== "" && !options.includes(value);
     return (
@@ -120,7 +134,7 @@ export function RefSelect({ value, options, onChange, label, allowNone }: {
         >
             {(allowNone !== undefined || value === undefined || value === "") && <option value="">{allowNone ?? "(pick one)"}</option>}
             {missing && <option value={value}>{`${value} (missing)`}</option>}
-            {options.map((id) => <option key={id} value={id}>{id}</option>)}
+            {options.map((id) => <option key={id} value={id}>{"\u00a0\u00a0\u00a0".repeat(depths?.[id] ?? 0) + id}</option>)}
         </select>
     );
 }
@@ -256,7 +270,7 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
             ) : name === "gathered" ? (
                 <TextInput label={`${label}: what`} value={String(v.gathered ?? "")} onChange={(s) => onChange({ gathered: s })} />
             ) : (
-                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref!]} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Condition)} />
+                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref!]} depths={ref === "goals" ? refs.goalDepths : undefined} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Condition)} />
             )}
             {name === "flag" && (
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">
@@ -304,7 +318,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
             )}
             {name === "gather" && <TextInput label={`${label}: what`} value={String(v.gather ?? "")} onChange={(gather) => onChange({ gather })} />}
             {ref && (
-                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Effect)} />
+                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} depths={ref === "goals" ? refs.goalDepths : undefined} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Effect)} />
             )}
             {name === "goTo" && (
                 <PointInputs label={`${label}: arrival`} value={v.at as FloorPoint | undefined} onChange={(at) => {

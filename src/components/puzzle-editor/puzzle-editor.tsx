@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
 import { ConditionFields, ConditionList, EffectList, defaultCondition } from "@/components/game-editor/rule-editor";
 import { useGameRefs } from "@/components/game-editor/use-game-refs";
+import { goalTree } from "@/lib/game/goal-tree";
 import { freshPuzzleId, layoutPuzzleChart, type ChartGoal } from "@/lib/game/puzzle-chart";
 import { idProblem, type Act, type Puzzle } from "@/schemas/game-objects";
 import { PuzzleCanvas } from "./puzzle-canvas";
@@ -119,7 +120,10 @@ export function PuzzleEditor({ projectId }: { projectId: string }) {
         queueSave(puzzle);
     };
 
-    const goals: ChartGoal[] = useMemo(() => acts.flatMap((a) => a.goals.map((g) => ({ id: g.id, name: g.name, act: a.id }))), [acts]);
+    const goals: ChartGoal[] = useMemo(
+        () => acts.flatMap((a) => goalTree(a.goals).map(({ goal, parents }) => ({ id: goal.id, name: goal.name, act: a.id, depth: parents.length, parent: (goal.goals?.length ?? 0) > 0 }))),
+        [acts],
+    );
     const chart = useMemo(() => layoutPuzzleChart(puzzles, goals), [puzzles, goals]);
     const selected = puzzles.find((p) => p.id === selectedId) ?? null;
 

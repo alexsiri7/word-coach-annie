@@ -270,6 +270,17 @@ describe("POST /api/chat — auto-title", () => {
       if (calls > 0 && results.length === calls) break;
       await new Promise((r) => setTimeout(r, 5));
     }
+    // A fulfilled completion still has to be written to the conversation's
+    // title — wait for that write to land too, instead of racing it.
+    const lastResult = vi.mocked(runSimpleCompletion).mock.settledResults.at(-1);
+    if (lastResult?.type === "fulfilled") {
+      const writeDeadline = Date.now() + 2000;
+      while (Date.now() < writeDeadline) {
+        const conv = await testPrisma.conversation.findUnique({ where: { id: conversationId } });
+        if (conv?.title !== "New chat") break;
+        await new Promise((r) => setTimeout(r, 5));
+      }
+    }
   }
 
   beforeEach(async () => {

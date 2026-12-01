@@ -12,20 +12,25 @@ import type { Conversation, GameObjectEntry, ImprovNode, Model } from "@/schemas
 /** The schema version the bundle follows. Version 1 gives a character one improvised conversation with one outcome. */
 export const SCHEMA_VERSION = 1;
 
-/** Whether any object uses an effect keyed `key`. */
-function usesEffect(entries: GameObjectEntry[], key: string): boolean {
+/** Whether any object uses an effect or a condition keyed `key`. */
+function usesRule(entries: GameObjectEntry[], key: string): boolean {
     const has = (value: unknown): boolean =>
         Array.isArray(value) ? value.some(has) : typeof value === "object" && value !== null && Object.entries(value).some(([k, v]) => k === key || has(v));
     return entries.some((e) => has(e.object));
 }
 
+/** Whether an act's goals are more than a flat list: nested, or marked hidden. */
+const usesGoalTree = (entries: GameObjectEntry[]) =>
+    entries.some((e) => e.kind === "act" && e.object.goals.some((goal) => goal.goals !== undefined || goal.hidden !== undefined));
+
 /**
- * The bundle's minor version: the oldest engine schema that plays every effect the game uses.
- * Minor 1 adds `move`, minor 2 `hide` and `show`.
+ * The bundle's minor version: the oldest engine schema that plays everything the game uses.
+ * Minor 1 adds `move`, minor 2 `hide` and `show`, minor 3 nested and hidden goals, `addGoal` and `shown`.
  */
 function schemaMinor(entries: GameObjectEntry[]): number {
-    if (usesEffect(entries, "hide") || usesEffect(entries, "show")) return 2;
-    return usesEffect(entries, "move") ? 1 : 0;
+    if (usesGoalTree(entries) || usesRule(entries, "addGoal") || usesRule(entries, "shown")) return 3;
+    if (usesRule(entries, "hide") || usesRule(entries, "show")) return 2;
+    return usesRule(entries, "move") ? 1 : 0;
 }
 
 const CONTENT = "content";

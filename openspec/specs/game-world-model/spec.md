@@ -18,7 +18,7 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - THEN Annie lists where it is used and does not delete it until the author confirms
 
 ### Requirement: Conditions and effects
-Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least), act, goal, visited, world and not. Effects are say (optionally by a character), goTo (optionally at a floor point), goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal and move. Annie MUST refuse a condition or effect outside that vocabulary, and one that names an object that does not exist.
+Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least), act, goal, shown, visited, world and not. Effects are say (optionally by a character), goTo (optionally at a floor point), goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide and show. Annie MUST refuse a condition or effect outside that vocabulary, and one that names an object that does not exist.
 
 #### Scenario: Building a rule
 - WHEN the author gives an interaction the condition 'has the map' and the effect 'say a line'
@@ -51,7 +51,7 @@ A puzzle SHALL have a name and three parts: requires (conditions that make it av
 - THEN both puzzles show the dependency
 
 ### Requirement: Puzzle chart
-Annie SHALL show a game's puzzles as a chart: a card per puzzle with what it needs, when it is done and what it grants; an arrow to each puzzle it unlocks; and the acts' goals, with an arrow from each puzzle that reaches one. A goal no puzzle reaches SHALL be marked.
+Annie SHALL show a game's puzzles as a chart: a card per puzzle with what it needs, when it is done and what it grants; an arrow to each puzzle it unlocks; and the acts' goals, with an arrow from each puzzle that reaches one. A goal no puzzle reaches SHALL be marked; a goal that holds goals is not marked this way, since it is reached once they all are.
 
 #### Scenario: One puzzle unlocks another
 - WHEN one puzzle grants a flag and another needs it
@@ -78,6 +78,17 @@ An act SHALL list its goals and its next entries in order. Annie MUST require th
 #### Scenario: An act that can get stuck
 - WHEN the last next entry of an act that is not final has a condition
 - THEN Annie reports the problem
+
+### Requirement: Objectives tree
+An act's goals SHALL form a tree of objectives, as the engine plays them (punland issue 188): a goal MAY hold child goals, to any depth, and is reached once all of them are; a goal MAY be hidden, so it does not show until an addGoal effect, or a reachGoal, names it or a goal below it. The shown condition holds once a goal shows. A goal id MUST be unique across the whole game, nested goals included.
+
+#### Scenario: A tree of objectives
+- WHEN the author gives a goal a hidden child goal with a hidden child of its own, and a rule adds the deepest one with addGoal when the middle one is not shown
+- THEN Annie saves the act with its tree and the rule
+
+#### Scenario: A goal id used twice
+- WHEN a goal nested in one act has the id of a goal in another act
+- THEN Annie refuses the act, naming the nested goal's field
 
 ### Requirement: Worlds
 A world SHALL have a start room and MAY be locked until all of its unlock conditions hold.
@@ -116,3 +127,7 @@ Annie SHALL give a GAME project a game objects page where the author edits every
 #### Scenario: A final act
 - WHEN an act has no next act
 - THEN the page shows it as an ending
+
+#### Scenario: Building an objectives tree
+- WHEN the author adds a goal, a goal under it and a goal under that, marks the deepest one as appearing during play, then indents, outdents and reorders goals
+- THEN the act is saved with the goals nested as the page shows them, and the rule editor lists them indented under their parents

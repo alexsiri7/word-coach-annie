@@ -122,6 +122,23 @@ describe("game-export", () => {
     });
 
     describe("Requirement: Engine compatibility", () => {
+        it("An objectives tree", async () => {
+            const { game, projectId } = await seededGame();
+            const crows = ["crow-1", "crow-2", "crow-3"].map((id) => ({ id, name: `The ${id}`, hidden: true }));
+            const goals = [{ id: "enter-shop", name: "Get into the shop" }, { id: "crows", name: "Win over the crows", hidden: true, goals: crows }];
+            await game.save(projectId, "act", { id: "1", name: "Act 1", goals });
+            const perch: Hotspot = {
+                id: "perch", name: "perch", verb: "Look at", target: { node: "perch" }, walkTo: { x: 640, y: 600 },
+                interactions: [{ verb: "look", effects: crows.map((c) => ({ reachGoal: c.id })) }],
+            };
+            await game.save(projectId, "room", room("street", [FLYER, DOOR, perch]));
+
+            const { files } = await game.exportGame(projectId);
+
+            expect(json(files, `${CONTENT}/acts.json`)).toEqual({ acts: [{ id: "1", name: "Act 1", goals }] });
+            expect(json(files, "manifest.json")).toMatchObject({ schemaVersion: "1.3" });
+        });
+
         it("Several outcomes in an improv node", async () => {
             const { game, projectId } = await seededGame();
             await game.save(projectId, "conversation", {

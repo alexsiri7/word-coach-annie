@@ -36,6 +36,8 @@ function Arrow({ at, className }: { at: Position; className: string }) {
  * that reach them point to. Tap a puzzle to edit it; drag the background to pan.
  */
 export function PuzzleCanvas({ puzzles, goals, chart, selectedId, onSelect }: PuzzleCanvasProps) {
+    const goalNames = new Map(goals.map((g) => [g.id, g.name]));
+    const goalName = (id: string) => goalNames.get(id) ?? id;
     const svgRef = useRef<SVGSVGElement>(null);
     const pan = useRef<{ pointerId: number; last: { x: number; y: number }; panned: boolean } | null>(null);
 
@@ -125,16 +127,16 @@ export function PuzzleCanvas({ puzzles, goals, chart, selectedId, onSelect }: Pu
                     const reached = chart.goalEdges.some((e) => e.goal === goal.id);
                     return (
                         <g key={goal.id} transform={`translate(${at.x} ${at.y})`} data-goal-id={goal.id} aria-label={`Goal ${goal.name}, act ${goal.act}`} role="img">
-                            {!reached && <title>No puzzle reaches this goal</title>}
+                            {goal.parent ? <title>Reached once all its sub-goals are</title> : !reached && <title>No puzzle reaches this goal</title>}
                             <rect
                                 width={GOAL_W}
                                 height={GOAL_H}
                                 rx={GOAL_H / 2}
-                                className={cn("fill-accent/10", related.has(`goal:${goal.id}`) ? "stroke-accent" : reached ? "stroke-accent/50" : "stroke-danger")}
+                                className={cn("fill-accent/10", related.has(`goal:${goal.id}`) ? "stroke-accent" : reached || goal.parent ? "stroke-accent/50" : "stroke-danger")}
                                 strokeWidth={related.has(`goal:${goal.id}`) ? 2 : 1.25}
-                                strokeDasharray={reached ? undefined : "4 3"}
+                                strokeDasharray={reached || goal.parent ? undefined : "4 3"}
                             />
-                            <text x={16} y={19} fontSize={10} className="fill-text-muted">{`Act ${goal.act} goal`}</text>
+                            <text x={16} y={19} fontSize={10} className="fill-text-muted">{`Act ${goal.act} ${goal.depth > 0 ? "sub-goal" : "goal"}`}</text>
                             <text x={16} y={35} fontSize={12} fontWeight={600} className="fill-text-primary">
                                 {goal.name.length > NAME_MAX ? `${goal.name.slice(0, NAME_MAX - 1)}…` : goal.name}
                             </text>
@@ -163,7 +165,7 @@ export function PuzzleCanvas({ puzzles, goals, chart, selectedId, onSelect }: Pu
                             }}
                             className={cn("cursor-pointer outline-none", related.size > 0 && !selected && !related.has(puzzle.id) && "opacity-50")}
                         >
-                            <title>{`Done when: ${conditionText(p.solvedWhen)}`}</title>
+                            <title>{`Done when: ${conditionText(p.solvedWhen, goalName)}`}</title>
                             <rect
                                 width={PUZZLE_W}
                                 height={PUZZLE_H}
@@ -176,15 +178,15 @@ export function PuzzleCanvas({ puzzles, goals, chart, selectedId, onSelect }: Pu
                             </text>
                             <text x={10} y={40} fontSize={11} className="fill-text-secondary">
                                 <tspan className="fill-text-muted">needs </tspan>
-                                {summary(p.requires.map(conditionText), "nothing", 28)}
+                                {summary(p.requires.map((c) => conditionText(c, goalName)), "nothing", 28)}
                             </text>
                             <text x={10} y={58} fontSize={11} className="fill-text-secondary">
                                 <tspan className="fill-text-muted">done </tspan>
-                                {summary([conditionText(p.solvedWhen)], "", 29)}
+                                {summary([conditionText(p.solvedWhen, goalName)], "", 29)}
                             </text>
                             <text x={10} y={76} fontSize={11} className="fill-text-secondary">
                                 <tspan className="fill-text-muted">grants </tspan>
-                                {summary(p.grants.map(effectText), "nothing", 27)}
+                                {summary(p.grants.map((e) => effectText(e, goalName)), "nothing", 27)}
                             </text>
                         </g>
                     );

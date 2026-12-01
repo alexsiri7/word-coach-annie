@@ -10,7 +10,7 @@ import type { Condition, Effect } from "@/schemas/game-objects";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const refs: GameRefs = {
-    items: ["map", "guitar"], flags: ["door-open"], stats: ["followers"], acts: ["1"], goals: ["own-song"],
+    items: ["map", "guitar"], flags: ["door-open"], stats: ["followers"], acts: ["1"], goals: ["star", "own-song"], goalDepths: { star: 0, "own-song": 1 },
     rooms: ["pub", "street"], worlds: ["street"], characters: ["bartender"], movers: ["coach"],
 };
 
@@ -53,6 +53,27 @@ describe("rule editor", () => {
         expect(refsFrom({ item: [{ id: "map" }], act: [{ id: "1", goals: [{ id: "g" }] }] })).toMatchObject({
             items: ["map"], acts: ["1"], goals: ["g"], rooms: [],
         });
+    });
+
+    it("reads nested goals, each after its parent, with how deep it is", () => {
+        const act = { id: "1", goals: [{ id: "star", goals: [{ id: "crows", goals: [{ id: "crow-1" }] }] }, { id: "home" }] };
+        expect(refsFrom({ act: [act] })).toMatchObject({
+            goals: ["star", "crows", "crow-1", "home"], goalDepths: { star: 0, crows: 1, "crow-1": 2, home: 0 },
+        });
+    });
+
+    it("lists goals indented under their parents for addGoal and shown", () => {
+        const onEffect = vi.fn();
+        const c = render(<EffectList value={[{ addGoal: "own-song" }]} refs={refs} onChange={onEffect} />);
+        const options = [...c.querySelectorAll<HTMLOptionElement>('select[aria-label="Effect 1: addGoal"] option')].map((o) => o.textContent);
+        expect(options).toEqual(["star", "\u00a0\u00a0\u00a0own-song"]);
+        pick(c, "Effect 1: addGoal", "star");
+        expect(onEffect).toHaveBeenLastCalledWith([{ addGoal: "star" }]);
+        act(() => root?.unmount());
+        const onCondition = vi.fn();
+        const d = render(<ConditionList value={[{ has: "map" }]} refs={refs} onChange={onCondition} />);
+        pick(d, "Condition 1: kind", "shown");
+        expect(onCondition).toHaveBeenLastCalledWith([{ shown: "star" }]);
     });
 
     it("lists the entity hotspots of rooms as what a move can move", () => {

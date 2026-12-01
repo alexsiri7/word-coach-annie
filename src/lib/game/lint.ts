@@ -1,4 +1,5 @@
 import { isOnFloor } from "@/lib/game/floor";
+import { goalTree } from "@/lib/game/goal-tree";
 import { linksOf, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
 import {
     formatPath,
@@ -7,6 +8,7 @@ import {
     type Effect,
     type GameObjectEntry,
     type GameObjectKind,
+    type Goal,
     type Path,
 } from "@/schemas/game-objects";
 
@@ -77,6 +79,9 @@ export const gameIdOf = (name: string) =>
  * parser drops every tab and line break.
  */
 const isFileName = (id: string) => !/[/\\#?%\t\n\r]/.test(id) && id !== "." && id !== "..";
+
+/** The path of a trigger's `i`th effect: a puzzle's effects are its grants themselves. */
+const effectPath = (t: Trigger, i: number): Path => (t.entry.kind === "puzzle" ? [...t.path, i] : [...t.path, "effects", i]);
 
 const refOf = (entry: GameObjectEntry): ObjectRef => ({ kind: entry.kind, id: entry.object.id });
 
@@ -168,7 +173,7 @@ function existing(entries: GameObjectEntry[]): Map<ReferenceKind, Set<string>> {
     };
     for (const entry of entries) {
         if (entry.kind !== "game" && entry.kind !== "puzzle" && entry.kind !== "conversation") add(entry.kind, entry.object.id);
-        if (entry.kind === "act") entry.object.goals.forEach((g) => add("goal", g.id));
+        if (entry.kind === "act") goalTree(entry.object.goals).forEach(({ goal }) => add("goal", goal.id));
     }
     return ids;
 }
@@ -188,6 +193,7 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     const has = (kind: ReferenceKind, id: string) => ids.get(kind)?.has(id) ?? false;
     const game = entries.find((e) => e.kind === "game");
     const triggers = entries.flatMap(triggersOf);
+    const goals = new Map(entries.flatMap((e) => (e.kind === "act" ? goalTree(e.object.goals).map((p) => [p.goal.id, p.goal] as const) : [])));
     const allEffects = triggers.flatMap((t) => t.effects);
     const conditions = conditionsOf(entries);
 
@@ -256,7 +262,7 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     for (const t of triggers) {
         t.effects.forEach((eff, i) => {
             if (!("move" in eff)) return;
-            const path: Path = [...t.path, "effects", i];
+            const path = effectPath(t, i);
             if (eff.move !== "player") {
                 const inRooms = entityRooms.get(eff.move);
                 if (!inRooms) {
@@ -289,12 +295,20 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
             hiddenAt = null;
             const floor = t.room ? floorOf(t.room) : undefined;
             if (eff.at && floor && !isOnFloor(eff.at, floor)) {
-                error(t.entry, [...t.path, "effects", i, "at"], `${t.label}: the player cannot appear at (${eff.at.x}, ${eff.at.y}): it is off room ${t.room}'s floor`);
+                error(t.entry, [...effectPath(t, i), "at"], `${t.label}: the player cannot appear at (${eff.at.x}, ${eff.at.y}): it is off room ${t.room}'s floor`);
             }
         });
         if (hiddenAt !== null) {
-            error(t.entry, [...t.path, "effects", hiddenAt], `${t.label}: hides the player with no "show" after it, so the player would be left out of the scene`);
+            error(t.entry, effectPath(t, hiddenAt), `${t.label}: hides the player with no "show" after it, so the player would be left out of the scene`);
         }
+    }
+
+    // ── Goals ─────────────────────────────────────────────────────────────────
+    for (const t of triggers) {
+        t.effects.forEach((eff, i) => {
+            if (!("reachGoal" in eff) || !goals.get(eff.reachGoal)?.goals?.length) return;
+            warn(t.entry, [...effectPath(t, i), "reachGoal"], `${t.label}: reaches goal ${eff.reachGoal} itself, though it holds goals and is reached once they all are: was this meant for one of them?`);
+        });
     }
 
     // ── Placed entities stand on the floor ────────────────────────────────────
@@ -348,6 +362,24 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     }
 
     const acts = entries.filter((e): e is Extract<GameObjectEntry, { kind: "act" }> => e.kind === "act");
+    /** A leaf is reached by a reachGoal; a parent by one, or once all its children are. */
+    const completes = (goal: Goal): boolean =>
+        goalsReached.has(goal.id) || (!!goal.goals?.length && goal.goals.every(completes));
+    const within = (id: string, target: string | undefined) => {
+        const goal = goals.get(id);
+        return !!goal && goalTree([goal]).some((p) => p.goal.id === target);
+    };
+    /** Adding or reaching a goal shows it and the hidden goals above it. */
+    const showsGoal = (e: Effect, id: string) => within(id, "addGoal" in e ? e.addGoal : "reachGoal" in e ? e.reachGoal : undefined);
+    const shows = (goal: Goal) => allEffects.some((e) => showsGoal(e, goal.id));
+    const hiddenForGood = (goal: Goal) => goal.hidden === true && !shows(goal);
+    /** The goals that keep a goal from completing, each with why: a hidden one nothing shows, or a leaf nothing reaches. */
+    const blockers = (goal: Goal, path: Path): { goal: Goal; path: Path; message: string }[] => {
+        if (completes(goal)) return [];
+        if (hiddenForGood(goal)) return [{ goal, path: [...path, "hidden"], message: `goal ${goal.id} is hidden and nothing adds or reaches it` }];
+        if (!goal.goals?.length) return [{ goal, path, message: `nothing reaches its goal ${goal.id}` }];
+        return goal.goals.flatMap((child, i) => blockers(child, [...path, "goals", i]));
+    };
     const actsReached = new Set<string>();
     /** Why a condition can never hold, or null when it might. */
     const never = (c: Condition): string | null => {
@@ -363,7 +395,14 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         }
         if ("has" in c) return obtainable.has(c.has) ? null : `the player can never get ${c.has}`;
         if ("pickedUp" in c) return obtainable.has(c.pickedUp) ? null : `the player can never pick up ${c.pickedUp}`;
-        if ("goal" in c) return goalsReached.has(c.goal) ? null : `nothing reaches goal ${c.goal}`;
+        if ("goal" in c) {
+            const goal = goals.get(c.goal);
+            return goal && completes(goal) ? null : `nothing reaches goal ${c.goal}`;
+        }
+        if ("shown" in c) {
+            const goal = goals.get(c.shown);
+            return goal && hiddenForGood(goal) ? `nothing adds or reaches goal ${c.shown}` : null;
+        }
         if ("visited" in c) return reached.has(c.visited) ? null : `room ${c.visited} can never be reached`;
         if ("gathered" in c) return gathered.has(c.gathered) ? null : `nothing gathers ${c.gathered}`;
         if ("act" in c) return null; // checked by the act chain below
@@ -382,17 +421,17 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         const id = actQueue.shift();
         const act = acts.find((a) => a.object.id === id);
         if (!act) continue;
-        const stuck = act.object.goals.find((g) => !goalsReached.has(g.id));
-        if (stuck) {
+        const stuck = act.object.goals.flatMap((goal, i) => blockers(goal, ["goals", i]));
+        if (stuck.length) {
             // No goal of it is reached by anything: the act is not written yet, and neither is what follows it.
-            if (act.object.goals.every((g) => !goalsReached.has(g.id))) {
+            if (goalTree(act.object.goals).every((p) => !goalsReached.has(p.goal.id))) {
                 warn(act, ["goals"], `act "${act.object.id}" is not written yet: nothing reaches any of its goals`);
                 unwritten.add(act.object.id);
                 (act.object.next ?? []).forEach((n) => why.set(n.act, `act "${act.object.id}" is not written yet`));
                 continue;
             }
-            error(act, ["goals"], `act "${act.object.id}" can never end: nothing reaches its goal ${stuck.id}`);
-            (act.object.next ?? []).forEach((n) => why.set(n.act, `act "${act.object.id}" never ends (goal ${stuck.id})`));
+            for (const { path, message } of stuck) error(act, path, `act "${act.object.id}" can never end: ${message}`);
+            (act.object.next ?? []).forEach((n) => why.set(n.act, `act "${act.object.id}" never ends (goal ${stuck[0].goal.id})`));
             continue;
         }
         for (const next of act.object.next ?? []) {
@@ -444,7 +483,10 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     const after = (later: Trigger, earlier: Trigger) =>
         later.when.some((c) =>
             earlier.effects.some(
-                (e) => ("goal" in c && "reachGoal" in e && e.reachGoal === c.goal) || ("flag" in c && "set" in e && e.set === c.flag && (c.is === undefined || c.is === e.to)),
+                (e) =>
+                    ("goal" in c && "reachGoal" in e && within(c.goal, e.reachGoal)) ||
+                    ("shown" in c && showsGoal(e, c.shown)) ||
+                    ("flag" in c && "set" in e && e.set === c.flag && (c.is === undefined || c.is === e.to)),
             ),
         );
     for (const taker of triggers) {
@@ -457,7 +499,7 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
                 if (other === taker || !needs(other, item) || after(taker, other)) continue;
                 error(
                     taker.entry,
-                    [...taker.path, "effects", k, "take"],
+                    [...effectPath(taker, k), "take"],
                     `"${taker.label}" takes ${item}, and can run before "${other.label}" needs it`,
                     [{ object: other.object, field: formatPath(other.path, other.entry.object) }],
                 );

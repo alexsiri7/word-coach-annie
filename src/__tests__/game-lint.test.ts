@@ -56,6 +56,94 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("checks an act's goal tree: unknown goals, hidden goals nothing shows, leaves nothing reaches, a reachGoal at a parent", () => {
+        const hidden = (id: string, goals?: object[]) => ({ id, name: id, hidden: true, ...(goals && { goals }) });
+        const act = e("act", {
+            id: "1",
+            name: "One",
+            goals: [
+                { id: "star", name: "Star", goals: [{ id: "go", name: "Go" }, hidden("play", [hidden("crow-1"), hidden("crow-2"), hidden("crow-3")])] },
+                hidden("lost"),
+                { id: "show", name: "Show", goals: [{ id: "song", name: "Song" }] },
+            ],
+        });
+        const bell = {
+            id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 },
+            interactions: [
+                { verb: "look", effects: [{ reachGoal: "go" }, { reachGoal: "crow-1" }, { addGoal: "crow-2" }, { reachGoal: "show" }] },
+                { verb: "talk", when: [{ shown: "ghost" }, { goal: "ghoul" }], effects: [{ addGoal: "phantom" }, { reachGoal: "spook" }] },
+            ],
+        };
+        const { errors, warnings } = lintGame([...base, act, room("street", [bell])]);
+        expect(errors.filter((f) => f.object.kind === "act" || f.message.includes("goal")).map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toEqual([
+            '1 goals[0].goals[1].goals[1]: act "1" can never end: nothing reaches its goal crow-2',
+            '1 goals[0].goals[1].goals[2].hidden: act "1" can never end: goal crow-3 is hidden and nothing adds or reaches it',
+            '1 goals[1].hidden: act "1" can never end: goal lost is hidden and nothing adds or reaches it',
+            'street hotspots[bell].interactions[1].effects[0].addGoal: no goal "phantom" exists',
+            'street hotspots[bell].interactions[1].effects[1].reachGoal: no goal "spook" exists',
+            'street hotspots[bell].interactions[1].when[0].shown: no goal "ghost" exists',
+            'street hotspots[bell].interactions[1].when[1].goal: no goal "ghoul" exists',
+        ]);
+        expect(warnings.filter((f) => f.message.includes("goal")).map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toEqual([
+            "street hotspots[bell].interactions[0].effects[3].reachGoal: bell: reaches goal show itself, though it holds goals and is reached once they all are: was this meant for one of them?",
+        ]);
+    });
+
+    it("counts a parent reached once its last child is, and a hidden goal shown once something adds a goal below it", () => {
+        const act = e("act", { id: "1", name: "One", goals: [{ id: "arrive", name: "Arrive" }, { id: "play", name: "Play", hidden: true, goals: [{ id: "crow", name: "Crow", hidden: true }] }] });
+        const puzzle = () => e("puzzle", { id: "fame", name: "Fame", requires: [{ shown: "play" }], solvedWhen: { goal: "play" }, grants: [] });
+        const bell = (effects: object[]) => ({ id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ reachGoal: "arrive" }, ...effects] }] });
+        const problems = (effects: object[]) =>
+            lintGame([...base, act, puzzle(), room("street", [bell(effects)])]).errors.map((f) => `${f.object.id}: ${f.message}`);
+        expect(problems([{ addGoal: "crow" }, { reachGoal: "crow" }])).toEqual([]);
+        expect(problems([{ reachGoal: "crow" }])).toEqual([]);
+        expect(problems([{ addGoal: "crow" }])).toEqual([
+            '1: act "1" can never end: nothing reaches its goal crow',
+            'fame: puzzle "fame" can never be solved: nothing reaches goal play',
+        ]);
+        expect(problems([])).toEqual([
+            '1: act "1" can never end: goal play is hidden and nothing adds or reaches it',
+            'fame: puzzle "fame" can never be solved: nothing adds or reaches goal play',
+        ]);
+    });
+
+    it("counts a take as after a goal once something reaches a goal below it", () => {
+        const act = e("act", { id: "1", name: "One", goals: [{ id: "arrive", name: "Arrive" }, { id: "p", name: "P", goals: [{ id: "c", name: "C" }, { id: "d", name: "D" }] }] });
+        const hotspot = (id: string, interaction: object) => ({ id, name: id, verb: "Use", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [interaction] });
+        const takes = (when: object[]) => lintGame([...base, e("item", { id: "key", name: "Key", noUse: "No." }), act, room("street", [
+            hotspot("booth", { verb: "use", item: "key", effects: [{ reachGoal: "arrive" }, { reachGoal: "c" }] }),
+            hotspot("door", { verb: "look", effects: [{ reachGoal: "d" }] }),
+            hotspot("gate", { verb: "use", item: "key", when, effects: [{ take: "key" }] }),
+        ])]).errors.filter((f) => f.message.includes("takes key"));
+        expect(takes([])).toHaveLength(1);
+        expect(takes([{ goal: "d" }])).toHaveLength(1);
+        expect(takes([{ goal: "p" }])).toEqual([]);
+    });
+
+    it("counts a hidden goal shown before a take once something adds or reaches a goal below it", () => {
+        const act = e("act", { id: "1", name: "One", goals: [{ id: "arrive", name: "Arrive" }, { id: "h", name: "H", hidden: true, goals: [{ id: "c", name: "C" }] }] });
+        const hotspot = (id: string, interaction: object) => ({ id, name: id, verb: "Use", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [interaction] });
+        const takes = (when: object[]) => lintGame([...base, e("item", { id: "key", name: "Key", noUse: "No." }), act, room("street", [
+            hotspot("booth", { verb: "use", item: "key", effects: [{ reachGoal: "arrive" }, { reachGoal: "c" }] }),
+            hotspot("gate", { verb: "use", item: "key", when, effects: [{ take: "key" }] }),
+        ])]).errors.filter((f) => f.message.includes("takes key"));
+        expect(takes([])).toHaveLength(1);
+        expect(takes([{ shown: "h" }])).toEqual([]);
+    });
+
+    it("points a puzzle's goal warning at its grant", () => {
+        const act = e("act", { id: "1", name: "One", goals: [{ id: "show", name: "Show", goals: [{ id: "song", name: "Song" }] }] });
+        const puzzle = e("puzzle", { id: "fame", name: "Fame", requires: [], solvedWhen: { flag: "f" }, grants: [{ reachGoal: "song" }, { reachGoal: "show" }] });
+        const { warnings } = lintGame([...base, e("flag", { id: "f" }), act, puzzle]);
+        expect(warnings.filter((f) => f.object.id === "fame" && f.message.includes("reaches goal")).map((f) => f.field)).toEqual(["grants[1].reachGoal"]);
+    });
+
+    it("points a puzzle's move and hide errors at its grants", () => {
+        const puzzle = e("puzzle", { id: "fame", name: "Fame", requires: [], solvedWhen: { flag: "f" }, grants: [{ move: "ghost", to: { x: 640, y: 600 } }, { hide: "player" }] });
+        const { errors } = lintGame([...base, e("flag", { id: "f" }), puzzle]);
+        expect(errors.filter((f) => f.object.id === "fame" && f.field.startsWith("grants")).map((f) => f.field)).toEqual(["grants[0].move", "grants[1]"]);
+    });
+
     it("checks hiding the player: a hide needs a show after it, which lands on the floor", () => {
         const street = e("room", { ...roomObject("street", []), onStart: [
             { effects: [{ hide: "player" }, { say: "..." }, { show: "player", at: { x: 640, y: 600 } }] },

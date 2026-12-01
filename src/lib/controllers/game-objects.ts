@@ -5,6 +5,7 @@ import { runSerializable } from "@/lib/controllers/serializable";
 import { previewConversation, type PreviewResult, type PreviewStep } from "@/lib/game/dialogue";
 import { exportGame, type Bundle } from "@/lib/game/export";
 import { isOnFloor, pointLabel } from "@/lib/game/floor";
+import { goalTree } from "@/lib/game/goal-tree";
 import { lintGame, type LintResult } from "@/lib/game/lint";
 import { linksOf, modelLinksOf, puzzleDependencies, referencesOf, type ReferenceKind } from "@/lib/game/references";
 import {
@@ -141,26 +142,26 @@ async function projectEntries(db: DbClient, projectId: string, kind?: GameObject
 
 const isSame = (a: GameObjectEntry, kind: GameObjectKind, id: string) => a.kind === kind && a.object.id === id;
 
-/** The ids of the game's objects, by kind; goals count as a kind, holding every act's goals. */
+/** The ids of the game's objects, by kind; goals count as a kind, holding every act's goals, nested ones included. */
 function existingIds(entries: GameObjectEntry[]): Map<string, Set<string>> {
     const ids = new Map<string, Set<string>>();
     const add = (kind: string, id: string) => ids.set(kind, (ids.get(kind) ?? new Set()).add(id));
     for (const entry of entries) {
         add(entry.kind, entry.object.id);
-        if (entry.kind === "act") entry.object.goals.forEach((goal) => add("goal", goal.id));
+        if (entry.kind === "act") goalTree(entry.object.goals).forEach(({ goal }) => add("goal", goal.id));
     }
     return ids;
 }
 
 function checkGoalsAreUnique(act: Act, others: GameObjectEntry[]) {
     const owner = new Map<string, string>();
-    for (const other of others) if (other.kind === "act") other.object.goals.forEach((goal) => owner.set(goal.id, other.object.id));
-    act.goals.forEach((goal, i) => {
+    for (const other of others) if (other.kind === "act") goalTree(other.object.goals).forEach(({ goal }) => owner.set(goal.id, other.object.id));
+    for (const { goal, path } of goalTree(act.goals)) {
         const taken = owner.get(goal.id);
         if (taken !== undefined) {
-            throw new UserFacingError(`${formatPath(["goals", i, "id"], act)}: goal "${goal.id}" already belongs to act "${taken}"`);
+            throw new UserFacingError(`${formatPath([...path, "id"], act)}: goal "${goal.id}" already belongs to act "${taken}"`);
         }
-    });
+    }
 }
 
 /** A rule may name only objects the game has, the object being saved included. */
@@ -230,7 +231,7 @@ function checkFloorKeepsArrivals(room: Room, stored: GameObjectEntry | undefined
 
 /** Where other objects name an object, in their rules or links, for a deletion to show the author. */
 function usesOf(target: GameObjectEntry, others: GameObjectEntry[]): UsedBy[] {
-    const goals = new Set(target.kind === "act" ? target.object.goals.map((g) => g.id) : []);
+    const goals = new Set(target.kind === "act" ? goalTree(target.object.goals).map((p) => p.goal.id) : []);
     const names = (kind: ReferenceKind, id: string) => (kind === target.kind && id === target.object.id) || (kind === "goal" && goals.has(id));
     return others.flatMap((other) =>
         [...referencesOf(other), ...linksOf(other)]
@@ -242,8 +243,8 @@ function usesOf(target: GameObjectEntry, others: GameObjectEntry[]): UsedBy[] {
 /** An act saved without a goal it had would leave the rules that name that goal pointing at nothing. */
 function checkDroppedGoals(act: Act, stored: GameObjectEntry | undefined, others: GameObjectEntry[]) {
     if (stored?.kind !== "act") return;
-    const kept = new Set(act.goals.map((goal) => goal.id));
-    const dropped = new Set(stored.object.goals.map((goal) => goal.id).filter((id) => !kept.has(id)));
+    const kept = new Set(goalTree(act.goals).map((p) => p.goal.id));
+    const dropped = new Set(goalTree(stored.object.goals).map((p) => p.goal.id).filter((id) => !kept.has(id)));
     for (const other of others) {
         const ref = referencesOf(other).find((r) => r.kind === "goal" && dropped.has(r.id));
         if (ref) {

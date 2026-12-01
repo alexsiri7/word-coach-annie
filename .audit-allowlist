@@ -11,7 +11,7 @@
 # Stale entries: scripts/audit-filter.mjs fails the gate on any entry that
 # `npm audit` no longer reports. Delete such entries rather than keeping them.
 #
-# Last reviewed: 2026-11-20
+# Last reviewed: 2026-12-01
 #
 # Source: glob (via @sentry/bundler-plugins, archiver-utils, workbox-build transitive chains)
 # Justification: AbortSignal cancellation bypass requires calling glob() with an
@@ -33,3 +33,15 @@ GHSA-3g3m-2fjr-6pw4
 # Upgrade path: no fix available without --force; same breaking downgrades/bumps as above.
 # App risk: LOW — no user-controlled glob patterns are evaluated at runtime.
 GHSA-g3hv-75wg-m249
+#
+# Source: minimatch (same archiver-utils/glob chain as GHSA-g3hv-75wg-m249 above)
+# Justification: minimatch.escape() can mis-escape input, letting a crafted string
+# match more or less than the literal it was meant to represent. This app never calls
+# minimatch.escape() directly — it only reaches minimatch transitively through
+# archiver-utils/glob's internal pattern matching, which doesn't invoke escape() on
+# user-controlled input. Same build-time/no-runtime-glob-traversal exposure as above.
+# Upgrade path: no fix available without --force; same breaking archiver 7.x -> 8.x
+# bump as the other minimatch/glob entries.
+# App risk: LOW — app code never calls minimatch.escape(), so the mis-escaping bug is
+# unreachable through any path this app triggers.
+GHSA-c859-jr93-m5j4
