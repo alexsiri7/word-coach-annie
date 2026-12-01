@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
-import { GAME_OBJECT_KINDS, idProblem, type Act, type Character, type Flag, type GameSettings, type Item, type GameObjectKind, type Model, type Prop, type Stat, type World } from "@/schemas/game-objects";
+import { GAME_OBJECT_KINDS, idProblem, isGameObjectKind, type Act, type Character, type Flag, type GameSettings, type Item, type GameObjectKind, type Model, type Prop, type Stat, type World } from "@/schemas/game-objects";
 import { ConditionList, EffectList, ReactionList, RefSelect, refsFrom, type GameRefs } from "./rule-editor";
 
 const AUTOSAVE_MS = 800;
@@ -25,7 +25,7 @@ type DedicatedKind = (typeof DEDICATED_KINDS)[number];
 export type EditableKind = Exclude<GameObjectKind, DedicatedKind>;
 
 export const isEditableKind = (kind: unknown): kind is EditableKind =>
-    GAME_OBJECT_KINDS.some((k) => k === kind) && !DEDICATED_KINDS.some((k) => k === kind);
+    typeof kind === "string" && isGameObjectKind(kind) && !DEDICATED_KINDS.some((k) => k === kind);
 
 export const KINDS: readonly EditableKind[] = GAME_OBJECT_KINDS.filter(isEditableKind);
 
