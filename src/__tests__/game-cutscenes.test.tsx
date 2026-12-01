@@ -100,8 +100,8 @@ describe("CutsceneEditor", () => {
         expect(container.querySelector('[aria-label="Screenplay"]')?.textContent).toContain("Fine: I'll vouch for you.");
         expect(container.querySelector('[aria-label="Screenplay"]')?.textContent).toContain("Third crow");
 
-        const line = container.querySelector<HTMLInputElement>('input[aria-label="Effect 1: line"]')!;
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        const line = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Effect 1: line"]')!;
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
         act(() => {
             setter.call(line, "Welcome to Punland.");
             line.dispatchEvent(new Event("input", { bubbles: true }));

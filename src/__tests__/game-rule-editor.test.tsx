@@ -38,9 +38,10 @@ function pick(container: HTMLElement, label: string, value: string) {
 }
 
 function type(container: HTMLElement, label: string, value: string) {
-    const input = container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+    const input = container.querySelector<HTMLInputElement | HTMLTextAreaElement>(`input[aria-label="${label}"], textarea[aria-label="${label}"]`);
     if (!input) throw new Error(`no input labelled ${label}`);
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, "value")!.set!;
     act(() => {
         setter.call(input, value);
         input.dispatchEvent(new Event("input", { bubbles: true }));
