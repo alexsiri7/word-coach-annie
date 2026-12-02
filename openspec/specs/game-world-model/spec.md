@@ -18,7 +18,7 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - THEN Annie lists where it is used and does not delete it until the author confirms
 
 ### Requirement: Conditions and effects
-Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least), act, goal, shown, visited, world and not. Effects are say (optionally by a character), goTo (optionally at a floor point), goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide and show. Annie MUST refuse a condition or effect outside that vocabulary, and one that names an object that does not exist.
+Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least), act, goal, shown, visited, world and not. Effects are say (optionally by a character), goTo (optionally at a floor point), goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom (on a hotspot of the room) and zoomOut. Annie MUST refuse a condition or effect outside that vocabulary, and one that names an object that does not exist.
 
 #### Scenario: Building a rule
 - WHEN the author gives an interaction the condition 'has the map' and the effect 'say a line'

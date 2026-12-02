@@ -146,6 +146,21 @@ describe("rule editor", () => {
         expect(c.querySelector('button[aria-label="Drag effect 2"]')).not.toBeNull();
     });
 
+    it("authors a zoom on one of the rooms' hotspots, and a zoom out", () => {
+        let value: Effect[] = [{ wait: 100 }];
+        const onChange = vi.fn((v: Effect[]) => { value = v; });
+        const withHotspots = { ...refs, hotspots: ["fame", "door"] };
+        const c = render(<EffectList value={value} refs={withHotspots} onChange={onChange} />);
+        pick(c, "Effect 1: kind", "zoom");
+        expect(value).toEqual([{ zoom: "fame" }]);
+        act(() => root!.render(<EffectList value={value} refs={withHotspots} onChange={onChange} />));
+        pick(c, "Effect 1: hotspot", "door");
+        expect(value).toEqual([{ zoom: "door" }]);
+        act(() => root!.render(<EffectList value={value} refs={withHotspots} onChange={onChange} />));
+        pick(c, "Effect 1: kind", "zoomOut");
+        expect(value).toEqual([{ zoomOut: true }]);
+    });
+
     it("drops an empty when from a reaction", () => {
         const onChange = vi.fn();
         const reactions: Reaction[] = [{ when: [{ has: "map" }], effects: [] }];

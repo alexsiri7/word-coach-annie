@@ -144,6 +144,20 @@ describe("lintGame", () => {
         expect(errors.filter((f) => f.object.id === "fame" && f.field.startsWith("grants")).map((f) => f.field)).toEqual(["grants[0].move", "grants[1]"]);
     });
 
+    it("checks zooming: a zoom needs a zoom out after it, on a hotspot of the room", () => {
+        const fame = { id: "fame", name: "Fame", verb: "Look at", target: { node: "fame" }, walkTo: { x: 640, y: 600 }, interactions: [] };
+        const street = e("room", { ...roomObject("street", [fame]), onStart: [
+            { effects: [{ zoom: "fame" }, { say: "Rocks." }, { zoomOut: true }] },
+            { effects: [{ zoom: "fame" }] },
+            { effects: [{ zoom: "nowhere" }, { zoomOut: true }] },
+        ] });
+        const { errors } = lintGame([...base, street]);
+        expect(errors.filter((f) => f.message.includes("zoom")).map((f) => `${f.field}: ${f.message}`)).toEqual([
+            'onStart[1].effects[0]: street on entering: zooms in with no "zoom out" after it, so the camera would stay in',
+            'onStart[2].effects[0].zoom: street on entering: zooms on "nowhere", which is not a hotspot of room street',
+        ]);
+    });
+
     it("checks hiding the player: a hide needs a show after it, which lands on the floor", () => {
         const street = e("room", { ...roomObject("street", []), onStart: [
             { effects: [{ hide: "player" }, { say: "..." }, { show: "player", at: { x: 640, y: 600 } }] },

@@ -25,9 +25,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
 
 /**
  * The bundle's minor version: the oldest engine schema that plays everything the game uses.
- * Minor 1 adds `move`, minor 2 `hide` and `show`, minor 3 nested and hidden goals, `addGoal` and `shown`.
+ * Minor 1 adds `move`, minor 2 `hide` and `show`, minor 3 nested and hidden goals, `addGoal` and
+ * `shown`, minor 4 `zoom` and `zoomOut`.
  */
 function schemaMinor(entries: GameObjectEntry[]): number {
+    if (usesRule(entries, "zoom") || usesRule(entries, "zoomOut")) return 4;
     if (usesGoalTree(entries) || usesRule(entries, "addGoal") || usesRule(entries, "shown")) return 3;
     if (usesRule(entries, "hide") || usesRule(entries, "show")) return 2;
     return usesRule(entries, "move") ? 1 : 0;

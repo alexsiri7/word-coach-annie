@@ -303,6 +303,23 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         }
     }
 
+    // ── Zooming the camera ────────────────────────────────────────────────────
+    for (const t of triggers) {
+        let zoomedAt: number | null = null;
+        t.effects.forEach((eff, i) => {
+            if ("zoomOut" in eff) zoomedAt = null;
+            if (!("zoom" in eff)) return;
+            zoomedAt = i;
+            const room = t.room ? entries.find((e): e is Extract<GameObjectEntry, { kind: "room" }> => e.kind === "room" && e.object.id === t.room) : undefined;
+            if (room && !room.object.hotspots.some((h) => h.id === eff.zoom)) {
+                error(t.entry, [...effectPath(t, i), "zoom"], `${t.label}: zooms on "${eff.zoom}", which is not a hotspot of room ${t.room}`);
+            }
+        });
+        if (zoomedAt !== null) {
+            error(t.entry, effectPath(t, zoomedAt), `${t.label}: zooms in with no "zoom out" after it, so the camera would stay in`);
+        }
+    }
+
     // ── Goals ─────────────────────────────────────────────────────────────────
     for (const t of triggers) {
         t.effects.forEach((eff, i) => {
