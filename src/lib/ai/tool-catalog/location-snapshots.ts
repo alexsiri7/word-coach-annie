@@ -54,7 +54,7 @@ export const updateSnapshotAnnotationSpec = defineTool({
 
 export const applySnapshotAnnotationSpec = defineTool({
     name: "apply_snapshot_annotation",
-    description: "In a GAME project, apply a snapshot's name request to the room's hotspot whose id is the request's thingKey, validated as save_game_object validates the room. An open request becomes sent, and is done once a later snapshot carries the name. A hotspot has no description, so a description request cannot be applied.",
+    description: "In a GAME project, apply a snapshot's name request to the room's hotspot whose id is the request's thingKey, validated as save_game_object validates the room. An open request becomes sent, and is done once a later snapshot carries the name. A hotspot has no description, so a description request cannot be applied; a hotspot on a character or an object takes that entity's name, so a request for it is refused: rename the entity instead.",
     destructive: false,
     parameters: z.object({
         annotationId: z.string().describe("The name request's annotation ID"),

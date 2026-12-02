@@ -23,11 +23,13 @@ describe("RoomEditor", () => {
     let container: HTMLDivElement;
     let puts: Room[];
     let snapshotFetches: string[];
+    let rooms: Room[];
 
     beforeEach(() => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         puts = [];
         snapshotFetches = [];
+        rooms = [pub];
         vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
             if (url === PUT_URL && init?.method === "PUT") {
                 puts.push(JSON.parse(init.body as string));
@@ -39,7 +41,8 @@ describe("RoomEditor", () => {
                 return json({ data: [{ id: "snap-1", width: 1280, height: 800 }], annotations: [] });
             }
             const kind = new URL(url, "http://x").searchParams.get("kind");
-            if (kind === "room") return json({ objects: [{ ...pub, storyObjectId: "loc-pub" }] });
+            if (kind === "room") return json({ objects: rooms.map((r) => ({ ...r, storyObjectId: "loc-pub" })) });
+            if (kind === "character") return json({ objects: [{ id: "cop", name: "Beet cop", model: "character/cop" }] });
             if (kind) return json({ objects: [] });
             return json({ error: "unexpected" }, 500);
         }));
@@ -95,6 +98,29 @@ describe("RoomEditor", () => {
         expect(puts).toHaveLength(1);
         expect(puts[0].walkable[1]).toEqual({ x: 1200, y: 520 });
         expect(puts[0]).not.toHaveProperty("storyObjectId");
+    });
+
+    it("shows an entity hotspot's name read-only, linked to its character, and keeps a node hotspot's editable", async () => {
+        rooms = [{
+            ...pub,
+            hotspots: [
+                { id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 600, y: 580 } }, walkTo: { x: 600, y: 590 }, interactions: [] },
+                { id: "door", name: "Door", verb: "Go out", target: { node: "door" }, walkTo: { x: 1100, y: 590 }, interactions: [] },
+            ],
+        }];
+        await open();
+        const chip = (text: string) => [...container.querySelectorAll('[aria-label="Hotspots"] button')].find((b) => b.textContent === text)!;
+
+        await act(async () => { (chip("Beet cop") as HTMLButtonElement).click(); });
+        const name = container.querySelector('[data-testid="hotspot-entity-name"]');
+        expect(name?.textContent).toBe("Beet cop");
+        expect(name?.querySelector("a")?.getAttribute("href")).toBe("/project/proj-1/game?kind=character&id=cop");
+        expect([...container.querySelectorAll('[data-testid="room-panel"] label')].some((l) => l.textContent?.startsWith("Name"))).toBe(false);
+
+        await act(async () => { (chip("Door") as HTMLButtonElement).click(); });
+        expect(container.querySelector('[data-testid="hotspot-entity-name"]')).toBeNull();
+        const field = [...container.querySelectorAll('[data-testid="room-panel"] label')].find((l) => l.textContent?.startsWith("Name"));
+        expect(field?.querySelector("input")?.value).toBe("Door");
     });
 
     it("marks a dent in the floor and does not save it", async () => {

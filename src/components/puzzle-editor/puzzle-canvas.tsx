@@ -16,6 +16,8 @@ const NAME_MAX = 26;
 interface PuzzleCanvasProps {
     puzzles: Puzzle[];
     goals: ChartGoal[];
+    /** Entity hotspot id → its name, for the moves a puzzle grants. */
+    movers: ReadonlyMap<string, string>;
     chart: PuzzleChart;
     selectedId: string | null;
     onSelect: (id: string | null) => void;
@@ -35,9 +37,10 @@ function Arrow({ at, className }: { at: Position; className: string }) {
  * sets a flag to the one that needs it), and the acts' goals in the last column, which the puzzles
  * that reach them point to. Tap a puzzle to edit it; drag the background to pan.
  */
-export function PuzzleCanvas({ puzzles, goals, chart, selectedId, onSelect }: PuzzleCanvasProps) {
+export function PuzzleCanvas({ puzzles, goals, movers, chart, selectedId, onSelect }: PuzzleCanvasProps) {
     const goalNames = new Map(goals.map((g) => [g.id, g.name]));
     const goalName = (id: string) => goalNames.get(id) ?? id;
+    const moverName = (id: string) => movers.get(id) ?? id;
     const svgRef = useRef<SVGSVGElement>(null);
     const pan = useRef<{ pointerId: number; last: { x: number; y: number }; panned: boolean } | null>(null);
 
@@ -186,7 +189,7 @@ export function PuzzleCanvas({ puzzles, goals, chart, selectedId, onSelect }: Pu
                             </text>
                             <text x={10} y={76} fontSize={11} className="fill-text-secondary">
                                 <tspan className="fill-text-muted">grants </tspan>
-                                {summary(p.grants.map((e) => effectText(e, goalName)), "nothing", 27)}
+                                {summary(p.grants.map((e) => effectText(e, goalName, moverName)), "nothing", 27)}
                             </text>
                         </g>
                     );

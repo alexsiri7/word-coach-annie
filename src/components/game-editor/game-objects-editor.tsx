@@ -482,11 +482,11 @@ interface UsedBy { kind: string; id: string; field: string }
 const keyOf = (kind: EditableKind, id: string) => `${kind}/${id}`;
 const objectUrl = (projectId: string, kind: string, id: string) => `/api/projects/${projectId}/game/objects/${kind}/${encodeURIComponent(id)}`;
 
-export function GameObjectsEditor({ projectId, initialKind = "item" }: { projectId: string; initialKind?: EditableKind }) {
+export function GameObjectsEditor({ projectId, initialKind = "item", initialId }: { projectId: string; initialKind?: EditableKind; initialId?: string }) {
     const [objects, setObjects] = useState<Objects | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [kind, setKind] = useState<EditableKind>(initialKind);
-    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [selectedId, setSelectedId] = useState<string | null>(initialId ?? null);
     const [save, setSave] = useState<SaveState>({ state: "saved" });
     const [newId, setNewId] = useState("");
     const [createError, setCreateError] = useState<string | null>(null);

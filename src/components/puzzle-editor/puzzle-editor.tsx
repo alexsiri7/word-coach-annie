@@ -9,6 +9,7 @@ import { errorMessage } from "@/lib/response-error";
 import { ConditionFields, ConditionList, EffectList, defaultCondition } from "@/components/game-editor/rule-editor";
 import { useGameRefs } from "@/components/game-editor/use-game-refs";
 import { goalTree } from "@/lib/game/goal-tree";
+import { moverNames, type NamedRoom } from "@/lib/game/hotspot-names";
 import { freshPuzzleId, layoutPuzzleChart, type ChartGoal } from "@/lib/game/puzzle-chart";
 import { idProblem, type Act, type Puzzle } from "@/schemas/game-objects";
 import { PuzzleCanvas } from "./puzzle-canvas";
@@ -46,6 +47,7 @@ export function PuzzleEditor({ projectId }: { projectId: string }) {
     const [load, setLoad] = useState<Load>({ state: "loading" });
     const [puzzles, setPuzzles] = useState<Puzzle[]>([]);
     const [acts, setActs] = useState<Act[]>([]);
+    const [movers, setMovers] = useState<ReadonlyMap<string, string>>(new Map());
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [saveState, setSaveState] = useState<SaveState>("saved");
     const [saveError, setSaveError] = useState<string | null>(null);
@@ -58,11 +60,12 @@ export function PuzzleEditor({ projectId }: { projectId: string }) {
 
     useEffect(() => {
         let live = true;
-        Promise.all([listOf<Puzzle>(projectId, "puzzle"), listOf<Act>(projectId, "act")])
-            .then(([p, a]) => {
+        Promise.all([listOf<Puzzle>(projectId, "puzzle"), listOf<Act>(projectId, "act"), listOf<NamedRoom>(projectId, "room").catch(() => [])])
+            .then(([p, a, rooms]) => {
                 if (!live) return;
                 setPuzzles(p.map(savable));
                 setActs(a);
+                setMovers(moverNames(rooms));
                 setLoad({ state: "loaded" });
             })
             .catch((e: Error) => live && setLoad({ state: "failed", message: e.message }));
@@ -178,7 +181,7 @@ export function PuzzleEditor({ projectId }: { projectId: string }) {
                 {puzzles.length === 0 && goals.length === 0 ? (
                     <p className="p-6 text-sm text-text-muted">No puzzles yet. Add the first one to start the chart.</p>
                 ) : (
-                    <PuzzleCanvas puzzles={puzzles} goals={goals} chart={chart} selectedId={selectedId} onSelect={setSelectedId} />
+                    <PuzzleCanvas puzzles={puzzles} goals={goals} movers={movers} chart={chart} selectedId={selectedId} onSelect={setSelectedId} />
                 )}
             </div>
             <aside className="flex-1 md:flex-none md:w-96 w-full min-h-0 border-t md:border-t-0 md:border-l border-border bg-surface-raised overflow-y-auto p-4 space-y-4 text-sm">
