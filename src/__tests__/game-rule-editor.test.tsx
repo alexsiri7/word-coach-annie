@@ -137,6 +137,15 @@ describe("rule editor", () => {
         expect(onChange).toHaveBeenLastCalledWith([{ act: "1" }]);
     });
 
+    it("adds a 100 ms wait below an effect, and gives each row a grip to drag it by", () => {
+        let value: Effect[] = [{ say: "One." }, { say: "Two." }];
+        const onChange = vi.fn((v: Effect[]) => { value = v; });
+        const c = render(<EffectList value={value} refs={refs} onChange={onChange} />);
+        act(() => c.querySelector<HTMLButtonElement>('button[aria-label="Add effect below 1"]')!.click());
+        expect(value).toEqual([{ say: "One." }, { wait: 100 }, { say: "Two." }]);
+        expect(c.querySelector('button[aria-label="Drag effect 2"]')).not.toBeNull();
+    });
+
     it("drops an empty when from a reaction", () => {
         const onChange = vi.fn();
         const reactions: Reaction[] = [{ when: [{ has: "map" }], effects: [] }];

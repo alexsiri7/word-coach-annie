@@ -7,7 +7,10 @@
  * marked missing, so a broken reference is visible rather than silently dropped.
  */
 
-import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { ArrowDown, ArrowUp, GripVertical, ListPlus, Plus, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { goalTree } from "@/lib/game/goal-tree";
 import { cn } from "@/lib/utils";
@@ -217,18 +220,63 @@ function PointInputs({ value, onChange, label, checkboxText = "at" }: { value: F
     );
 }
 
-function RowShell({ children, index, count, onMove, onRemove, noun }: {
+const rowId = (index: number) => `row-${index}`;
+
+/**
+ * Rows that reorder by dragging their grip (pointer, or the keyboard: Space, the arrows, Space),
+ * as well as by their up and down buttons. Each list is its own drag area, so a row stays in it.
+ */
+function SortableRows({ count, onMove, children }: { count: number; onMove: (from: number, to: number) => void; children: ReactNode }) {
+    const sensors = useSensors(
+        useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+        useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    );
+    const ids = Array.from({ length: count }, (_, i) => rowId(i));
+    const end = ({ active, over }: DragEndEvent) => {
+        if (!over || active.id === over.id) return;
+        onMove(ids.indexOf(String(active.id)), ids.indexOf(String(over.id)));
+    };
+    return (
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={end}>
+            <SortableContext items={ids} strategy={verticalListSortingStrategy}>{children}</SortableContext>
+        </DndContext>
+    );
+}
+
+function RowShell({ children, index, count, onMove, onRemove, onAddBelow, noun }: {
     children: ReactNode;
     index: number;
     count: number;
     onMove: (to: number) => void;
     onRemove: () => void;
+    /** Inserts a new row right after this one. */
+    onAddBelow?: () => void;
     noun: string;
 }) {
+    const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: rowId(index) });
     return (
-        <li className="flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1.5">
+        <li
+            ref={setNodeRef}
+            style={{ transform: CSS.Transform.toString(transform), transition }}
+            className={cn("flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1.5", isDragging && "relative z-10 shadow-md")}
+        >
+            <button
+                type="button"
+                ref={setActivatorNodeRef}
+                aria-label={`Drag ${noun} ${index + 1}`}
+                className="-ml-1 cursor-grab touch-none p-0.5 text-text-muted hover:text-text-primary active:cursor-grabbing"
+                {...attributes}
+                {...listeners}
+            >
+                <GripVertical className="h-3 w-3" />
+            </button>
             {children}
             <span className="ml-auto inline-flex gap-0.5">
+                {onAddBelow && (
+                    <button type="button" aria-label={`Add ${noun} below ${index + 1}`} title="Add a line below" onClick={onAddBelow} className="p-1 text-text-muted hover:text-accent">
+                        <ListPlus className="h-3 w-3" />
+                    </button>
+                )}
                 <button type="button" aria-label={`Move ${noun} ${index + 1} up`} disabled={index === 0} onClick={() => onMove(index - 1)} className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30">
                     <ArrowUp className="h-3 w-3" />
                 </button>
@@ -385,19 +433,24 @@ export function ConditionList({ value, refs, onChange, label = "Condition", empt
         <div className="space-y-1">
             {value.length === 0 && <p className="text-xs text-text-muted italic">{emptyText}</p>}
             <ul className="space-y-1">
-                {value.map((c, i) => (
-                    <RowShell key={i} index={i} count={value.length} noun={label.toLowerCase()} onMove={(to) => onChange(moved(value, i, to))} onRemove={() => onChange(value.filter((_, j) => j !== i))}>
-                        {i > 0 && <span className="text-[10px] uppercase tracking-wide text-text-muted">and</span>}
-                        <ConditionFields value={c} refs={refs} label={`${label} ${i + 1}`} onChange={(next) => onChange(value.map((old, j) => (j === i ? next : old)))} />
-                    </RowShell>
-                ))}
+                <SortableRows count={value.length} onMove={(from, to) => onChange(moved(value, from, to))}>
+                    {value.map((c, i) => (
+                        <RowShell key={i} index={i} count={value.length} noun={label.toLowerCase()} onMove={(to) => onChange(moved(value, i, to))} onRemove={() => onChange(value.filter((_, j) => j !== i))}>
+                            {i > 0 && <span className="text-[10px] uppercase tracking-wide text-text-muted">and</span>}
+                            <ConditionFields value={c} refs={refs} label={`${label} ${i + 1}`} onChange={(next) => onChange(value.map((old, j) => (j === i ? next : old)))} />
+                        </RowShell>
+                    ))}
+                </SortableRows>
             </ul>
             <AddButton label={`Add ${label.toLowerCase()}`} onClick={() => onChange([...value, defaultCondition("has", refs)])} />
         </div>
     );
 }
 
-/** A list of effects, run in order. */
+/** What "add a line below" puts in: a short pause, the quickest thing to tweak into another effect. */
+const INSERTED_EFFECT: Effect = { wait: 100 };
+
+/** A list of effects, run in order; any row can have a line added below it, and rows drag to reorder. */
 export function EffectList({ value, refs, onChange, label = "Effect" }: {
     value: Effect[];
     refs: GameRefs;
@@ -408,12 +461,22 @@ export function EffectList({ value, refs, onChange, label = "Effect" }: {
         <div className="space-y-1">
             {value.length === 0 && <p className="text-xs text-text-muted italic">Nothing happens</p>}
             <ol className="space-y-1">
-                {value.map((e, i) => (
-                    <RowShell key={i} index={i} count={value.length} noun={label.toLowerCase()} onMove={(to) => onChange(moved(value, i, to))} onRemove={() => onChange(value.filter((_, j) => j !== i))}>
-                        <span className="w-5 text-right text-[10px] tabular-nums text-text-muted">{i + 1}.</span>
-                        <EffectFields value={e} refs={refs} label={`${label} ${i + 1}`} onChange={(next) => onChange(value.map((old, j) => (j === i ? next : old)))} />
-                    </RowShell>
-                ))}
+                <SortableRows count={value.length} onMove={(from, to) => onChange(moved(value, from, to))}>
+                    {value.map((e, i) => (
+                        <RowShell
+                            key={i}
+                            index={i}
+                            count={value.length}
+                            noun={label.toLowerCase()}
+                            onMove={(to) => onChange(moved(value, i, to))}
+                            onRemove={() => onChange(value.filter((_, j) => j !== i))}
+                            onAddBelow={() => onChange([...value.slice(0, i + 1), { ...INSERTED_EFFECT }, ...value.slice(i + 1)])}
+                        >
+                            <span className="w-5 text-right text-[10px] tabular-nums text-text-muted">{i + 1}.</span>
+                            <EffectFields value={e} refs={refs} label={`${label} ${i + 1}`} onChange={(next) => onChange(value.map((old, j) => (j === i ? next : old)))} />
+                        </RowShell>
+                    ))}
+                </SortableRows>
             </ol>
             <AddButton label={`Add ${label.toLowerCase()}`} onClick={() => onChange([...value, defaultEffect("say", refs)])} />
         </div>
