@@ -42,11 +42,14 @@ Annie MUST refuse to export a game that has linter errors, and list them.
 - THEN no bundle is made and the linter's errors are shown
 
 ### Requirement: The engine's validator
-Annie MUST refuse an export that the game engine's content validator refuses, listing each problem in the validator's words, by file and field, so a bundle Annie gives is never refused by the game. Annie SHALL run Punland's own validator from its main branch, never a hand-written or committed copy: every build, test run, typecheck and dev server SHALL fetch it from Punland main first, and SHALL fail with a message naming what could not be reached when GitHub can't be, rather than build with an older copy (a developer's machine MAY keep the copy it has, with a warning, when offline). A change to Punland's validator on its main branch SHALL redeploy Annie, so the deployed Annie runs the validator the game runs.
+Annie MUST refuse an export that the game engine's content validator refuses, listing each problem in the validator's words, by file and field, so a bundle Annie gives is never refused by the game. Annie SHALL run Punland's own validator from its main branch, never a hand-written or committed copy: it is fetched from Punland main ("Fetching the engine's validator").
 
 #### Scenario: A rule only the engine has
 - WHEN a world starts in a room of another world, which only the engine's validator checks
 - THEN the export is refused with the validator's message for the world's start field
+
+### Requirement: Fetching the engine's validator
+Every build, test run, typecheck and dev server of Annie SHALL fetch Punland's validator from Punland main first, and SHALL fail, naming what could not be reached, when GitHub can't be, rather than use an older copy; only a developer's machine MAY keep the copy it has, with a warning, when offline. A change to the validator on Punland main SHALL redeploy Annie.
 
 #### Scenario: Punland changes its validator
 - WHEN a commit to Punland's main branch changes its content validator
