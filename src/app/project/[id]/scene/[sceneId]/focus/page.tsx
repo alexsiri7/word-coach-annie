@@ -63,12 +63,8 @@ export default function FocusModePage() {
                     fetch(`/api/projects/${projectId}/story-objects?type=CHARACTER`),
                 ]);
                 const projectData = projectRes.ok ? await projectRes.json() : null;
-                // A game has no manuscript: its scene URLs lead to the game's landing.
-                if (projectData?.projectType === "GAME") {
-                    setIsGame(true);
-                    router.replace(`/project/${projectId}`);
-                    return;
-                }
+                // A game's scene leads back to its story view rather than to the game's landing.
+                setIsGame(projectData?.projectType === "GAME");
                 if (!focusRes.ok) throw new Error("Failed to load scene data");
 
                 const data = await focusRes.json();
@@ -120,7 +116,7 @@ export default function FocusModePage() {
     }), [leftCollapsed, rightCollapsed]);
     useKeyboardShortcuts(keyboardActions);
 
-    if (loading || isGame) {
+    if (loading) {
         return (
             <div className="flex items-center justify-center h-screen">
                 <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -156,7 +152,7 @@ export default function FocusModePage() {
                     <Breadcrumbs
                         items={[
                             { label: projectTitle || "Project", href: `/project/${projectId}` },
-                            { label: sceneContext.title, href: `/project/${projectId}` },
+                            { label: sceneContext.title, href: isGame ? `/project/${projectId}?view=story&scene=${sceneId}` : `/project/${projectId}` },
                             { label: "Focus" },
                         ]}
                     />
