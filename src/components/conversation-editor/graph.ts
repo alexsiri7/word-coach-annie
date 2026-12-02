@@ -75,6 +75,7 @@ export function newNode(type: NodeType, id: string, speaker: string): DialogueNo
                 persona: "",
                 knows: "",
                 mustNotReveal: "",
+                brief: [],
                 mustSay: [],
                 goal: "",
                 escalation: [],

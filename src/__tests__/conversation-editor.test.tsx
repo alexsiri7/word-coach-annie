@@ -54,6 +54,7 @@ describe("ConversationEditor", () => {
                 if (kind === "room") return json({ objects: rooms });
                 if (kind === "conversation") return json({ objects: [conversation] });
                 if (kind === "character") return json({ objects: [{ id: "barb", name: "Barb", model: "character/barb" }] });
+                if (kind === "act") return json({ objects: [{ id: "1", name: "One", goals: [{ id: "working-guitar", name: "Working guitar" }] }] });
                 if (kind === "game") return json({ objects: [{ id: "game", name: "G", start: { room: "r", items: [] }, protagonist: { name: "Ann", model: "m" } }] });
                 return json({ error: "unexpected" }, 500);
             }),
@@ -120,7 +121,7 @@ describe("ConversationEditor", () => {
     });
 
     const improv = (outcomes: string[]): DialogueNode => ({
-        id: "pitch", type: "improv", persona: "", knows: "", mustNotReveal: "", mustSay: [], goal: "", escalation: [],
+        id: "pitch", type: "improv", persona: "", knows: "", mustNotReveal: "", brief: [], mustSay: [], goal: "", escalation: [],
         outcomes: outcomes.map((id) => ({ id, when: "", effects: [], next: null })), canned: "", turnLimit: 5,
     });
 
@@ -223,7 +224,7 @@ describe("ConversationEditor", () => {
         await open(talk([
             line("start", "Hi {protagonist}", "pitch"),
             {
-                id: "pitch", type: "improv", persona: "", knows: "", mustNotReveal: "", mustSay: [], goal: "stay", escalation: [],
+                id: "pitch", type: "improv", persona: "", knows: "", mustNotReveal: "", brief: [], mustSay: [], goal: "stay", escalation: [],
                 outcomes: [{ id: "won", when: "", effects: [], next: "w" }], fallback: { effects: [], next: "f" }, canned: "", turnLimit: 5,
             },
             line("w", "You can stay.", null),
@@ -404,6 +405,25 @@ describe("ConversationEditor", () => {
         expect(second.getAttribute("aria-invalid")).toBe("true");
         expect(document.getElementById(second.getAttribute("aria-errormessage")!)?.textContent).toBe('another outcome of this node has the id "outcome-2"');
         expect(puts).toHaveLength(saves);
+    });
+
+    it("saves what the character knows now, and when it holds, as they are added", async () => {
+        await open(talk([line("start", "Hello.", "pitch"), improv([])]));
+        await tap(node("pitch"));
+
+        await click(button("Add what they know now"));
+        expect(container.querySelector('[data-testid="conversation-node-panel"] fieldset')?.textContent).toContain("Always");
+        await type(container.querySelector<HTMLInputElement>('[aria-label="Knows now 1"]')!, "The cat's guitar works now: you heard it.");
+        await click(button("Add condition"));
+        const kind = container.querySelector<HTMLSelectElement>('[aria-label="Condition 1: kind"]')!;
+        await act(async () => {
+            kind.value = "goal";
+            kind.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+
+        await settle(() => expect((puts.at(-1)?.nodes[1] as ImprovNode | undefined)?.brief).toEqual([
+            { text: "The cat's guitar works now: you heard it.", when: [{ goal: "working-guitar" }] },
+        ]));
     });
 
     it("says why a turn limit is refused instead of dropping it", async () => {

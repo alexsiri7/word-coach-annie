@@ -122,6 +122,8 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                         return conditionsRefs(node.if, [...path, "if"]);
                     case "improv":
                         return [
+                            ...node.brief.flatMap((line, i) => conditionsRefs(line.when, [...path, "brief", i, "when"])),
+                            ...node.mustSay.flatMap((must, i) => conditionsRefs(must.when, [...path, "mustSay", i, "when"])),
                             ...node.outcomes.flatMap((outcome, i) => effectsRefs(outcome.effects, [...path, "outcomes", i, "effects"])),
                             ...(node.fallback ? effectsRefs(node.fallback.effects, [...path, "fallback", "effects"]) : []),
                         ];

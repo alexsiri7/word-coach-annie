@@ -11,7 +11,7 @@ vi.mock("@/lib/storage/object-storage", async (importOriginal) =>
     (await import("./game-acceptance")).fakeStorage(await importOriginal()));
 
 import {
-    app, appRefusal, improvNode, seededGame,
+    app, appRefusal, improvNode, json, seededGame,
     type Condition, type Conversation, type DialogueNode, type GameClient, type PreviewResult, type PreviewStep,
 } from "./game-acceptance";
 
@@ -93,6 +93,27 @@ describe("game-dialogue", () => {
                 id: "unlimited", character: "bartender", entry: "pitch", nodes: [improvNode({ id: "pitch", turnLimit: undefined })],
             });
             expect(reason).toContain("pitch");
+        });
+
+        it("A character who knows how things stand", async () => {
+            const { game, projectId } = await seededGame();
+            const guitar = [{ id: "enter-shop", name: "Get into the shop" }, { id: "working-guitar", name: "Fix the cat's guitar" }];
+            await game.save(projectId, "act", { id: "1", name: "Act 1", goals: guitar });
+            await game.save(projectId, "character", {
+                id: "bartender", name: "Bartender", model: "character/bartender", onGoal: [{ effects: [{ reachGoal: "working-guitar" }] }],
+            });
+            const brief = [
+                { text: "The cat's guitar works now: you heard it.", when: [{ goal: "working-guitar" }] },
+                { text: "The cat's guitar is broken.", when: [{ not: { goal: "working-guitar" } }] },
+            ];
+            await game.save(projectId, "conversation", { id: "bartender-talk", character: "bartender", entry: "improv", nodes: [improvNode({ brief })] });
+
+            const { files } = await game.exportGame(projectId);
+
+            expect(json(files, "characters/bartender.json").brief).toEqual([
+                { line: "The cat's guitar works now: you heard it.", when: [{ goal: "working-guitar" }] },
+                { line: "The cat's guitar is broken.", when: [{ not: { goal: "working-guitar" } }] },
+            ]);
         });
     });
 

@@ -18,7 +18,7 @@ A conversation SHALL belong to a character and be a graph of nodes with an entry
 - THEN the player is not offered that option
 
 ### Requirement: Improv nodes
-An improv node SHALL hold the character's persona, what the character knows and must not reveal, any lines the character must say (optionally only unless the player carries an item), the player's goal, an escalation ladder that shapes the three suggested replies, one or more outcomes (each with when it applies, its effects and the node that follows), a canned line for when the AI cannot be reached, and a limit on turns.
+An improv node SHALL hold the character's persona, what the character knows and must not reveal, lines the character knows only while their conditions hold, any lines the character must say (optionally only while conditions hold, and only unless the player carries an item), the player's goal, an escalation ladder that shapes the three suggested replies, one or more outcomes (each with when it applies, its effects and the node that follows), a canned line for when the AI cannot be reached, and a limit on turns.
 
 #### Scenario: Defining an improv goal
 - WHEN the author gives a bartender an improv node with the goal 'convince her I am staying' and one outcome that sets a flag
@@ -27,6 +27,10 @@ An improv node SHALL hold the character's persona, what the character knows and 
 #### Scenario: A conversation that cannot get stuck
 - WHEN the turn limit is reached or the AI cannot be reached
 - THEN the conversation takes its fallback outcome and the player keeps playing
+
+#### Scenario: A character who knows how things stand
+- WHEN the author gives a character the line 'The cat's guitar works now: you heard it.' to know while the goal working-guitar is reached, and 'The cat's guitar is broken.' while it is not
+- THEN the character's exported sheet holds both lines, each with its conditions, so the character speaks of the guitar as the game stands
 
 ### Requirement: Visual editor
 Annie SHALL show a conversation as a graph that the author edits by adding, moving, connecting and deleting nodes and by editing their text and fields. The author SHALL be able to play a path through the conversation in a preview without the AI, choosing the outcome of each improv node by hand.
@@ -40,7 +44,7 @@ Annie SHALL show a conversation as a graph that the author edits by adding, movi
 - THEN the preview offers its outcomes to pick, and carries on from the one picked
 
 ### Requirement: Structured rules
-The editor SHALL edit every condition and effect of a conversation (an option's conditions, a branch's conditions, an action's, an outcome's and a fallback's effects) as rows the author picks from, not as written JSON: one row per condition or effect, its kind picked from the engine's vocabulary, and each object it names picked from the game's own objects. A row naming an object the game lacks SHALL keep it and mark it missing.
+The editor SHALL edit every condition and effect of a conversation (an option's conditions, a branch's conditions, the conditions of an improv node's lines, an action's, an outcome's and a fallback's effects) as rows the author picks from, not as written JSON: one row per condition or effect, its kind picked from the engine's vocabulary, and each object it names picked from the game's own objects. A row naming an object the game lacks SHALL keep it and mark it missing.
 
 #### Scenario: Picking an effect
 - WHEN the author adds an effect to an outcome and picks "set flag" and one of the game's flags

@@ -152,6 +152,7 @@ function conditionsOf(entries: GameObjectEntry[]): Condition[] {
             for (const node of entry.object.nodes) {
                 if (node.type === "choice") node.options.forEach((o) => (o.when ?? []).forEach(walk));
                 if (node.type === "branch") node.if.forEach(walk);
+                if (node.type === "improv") [...node.brief, ...node.mustSay].forEach((line) => (line.when ?? []).forEach(walk));
             }
         }
     }

@@ -196,6 +196,19 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("checks the conditions of what a character knows now and of its must-say lines", () => {
+        const node = improvNode({
+            brief: [{ text: "The guitar works now.", when: [{ goal: "working-guitar" }] }],
+            mustSay: [{ text: "Play me something.", when: [{ not: { flag: "tuned" } }] }],
+        });
+        const talk = e("conversation", { id: "talk", character: "c", entry: "improv", nodes: [node] });
+        const { errors } = lintGame([...base, room("street", []), e("character", { id: "c", name: "C", model: "character/c" }), talk]);
+        expect(errors.filter((f) => f.object.kind === "conversation").map((f) => `${f.field}: ${f.message}`)).toEqual([
+            'nodes[improv].brief[0].when[0].goal: no goal "working-guitar" exists',
+            'nodes[improv].mustSay[0].when[0].not.flag: no flag "tuned" exists',
+        ]);
+    });
+
     it("reports ids the engine cannot find a file by, naming the fix", () => {
         const named = (name: string) => e("game", { id: "game", name, start: { room: "street", items: [] }, protagonist: { name: "P", model: "character/c" } });
         const others = base.filter((entry) => entry.kind !== "game");
