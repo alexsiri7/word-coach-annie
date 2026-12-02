@@ -123,9 +123,9 @@ A cutscene SHALL be able to move a character or an object placed in a room, or t
 - WHEN a game that uses a move is exported
 - THEN its manifest names schema version 1.1, and a game without one names 1.0
 
-#### Scenario: A placed entity off the floor
-- WHEN a hotspot that places a character or object stands it at a point outside its room's floor
-- THEN the linter reports an error naming the point, and says to start it off-screen with its first move's starting point instead
+#### Scenario: A placed entity off the walkable floor
+- WHEN a hotspot that places a character or object stands it at a point outside its room's walkable floor, such as a shopkeeper behind a counter
+- THEN the linter warns, naming the point, that this is fine on the room's 3D floor, and says to start it off-screen with its first move's starting point instead; the game still exports
 
 ### Requirement: Hiding the player in cutscenes
 A cutscene SHALL be able to take the player out of the scene ("hide protagonist") and bring them back ("show protagonist"), optionally at a point on the room's floor, for moments such as the cat stepping off a coach. Every hide MUST be followed by a show in the same effects. A game that uses them SHALL be exported as schema version 1.2.
