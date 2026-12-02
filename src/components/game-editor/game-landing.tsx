@@ -33,12 +33,11 @@ async function getJson<T>(url: string, failure: string): Promise<T> {
 function countGame(projectId: string): Record<Editor, Promise<number>> {
     const list = (kind: GameObjectKind) =>
         getJson<{ objects: Listed[] }>(`/api/projects/${projectId}/game/objects?kind=${kind}`, "Could not load the game's objects").then((r) => r.objects);
-    const objectKinds = KINDS.filter((k) => k !== "game");
-    const objectLists = Promise.all(objectKinds.map(list));
-    const characters = objectLists.then((lists) => lists[objectKinds.indexOf("character")]);
+    const otherObjects = Promise.all(KINDS.filter((k) => k !== "game" && k !== "character").map(list));
+    const characters = list("character");
     const rooms = list("room");
     return {
-        game: objectLists.then((lists) => lists.reduce((n, l) => n + l.length, 0)),
+        game: Promise.all([otherObjects, characters]).then(([lists, c]) => lists.reduce((n, l) => n + l.length, c.length)),
         conversations: list("conversation").then((l) => l.length),
         cutscenes: Promise.all([rooms, characters]).then(
             ([r, c]) => r.filter((room) => room.onStart?.length).length + c.filter((character) => character.onGoal?.length).length,
@@ -69,6 +68,9 @@ function objectName({ kind, id }: Finding["object"]): string {
 
 const plural = (n: number, [one, many]: [string, string]) => `${n} ${n === 1 ? one : many}`;
 
+/** "A", "A and B", "A, B and C". */
+const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
 /** A GAME project's home: a tile per game editor with its count, the linter's findings and the export. */
 export function GameLanding({ projectId }: { projectId: string }) {
     const [counts, setCounts] = useState<Partial<Record<Editor, Count>>>({});
@@ -93,7 +95,7 @@ export function GameLanding({ projectId }: { projectId: string }) {
         };
     }, [projectId]);
 
-    const countErrors = new Set(Object.values(counts).flatMap((count) => ("error" in count ? [count.error] : [])));
+    const uncounted = TILES.filter(({ editor }) => counts[editor] && "error" in counts[editor]).map(({ name }) => name);
 
     return (
         <div className="h-full overflow-y-auto">
@@ -107,6 +109,7 @@ export function GameLanding({ projectId }: { projectId: string }) {
                     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         {TILES.map(({ editor, name, icon: Icon, description, noun }) => {
                             const count = counts[editor];
+                            const failed = count && "error" in count;
                             return (
                                 <li key={editor}>
                                     <Link
@@ -117,8 +120,12 @@ export function GameLanding({ projectId }: { projectId: string }) {
                                         <span className="flex items-center gap-2">
                                             <Icon className="h-4 w-4 text-accent" aria-hidden="true" />
                                             <span className="font-medium text-sm text-text-primary">{name}</span>
-                                            <span className="ml-auto text-xs text-text-muted tabular-nums" data-testid="game-tile-count">
-                                                {!count ? "…" : "count" in count ? plural(count.count, noun) : ""}
+                                            <span
+                                                className={cn("ml-auto text-xs tabular-nums", failed ? "text-danger" : "text-text-muted")}
+                                                title={failed ? `Could not count: ${count.error}` : undefined}
+                                                data-testid="game-tile-count"
+                                            >
+                                                {!count ? "…" : failed ? "—" : plural(count.count, noun)}
                                             </span>
                                         </span>
                                         <span className="text-xs text-text-muted leading-relaxed">{description}</span>
@@ -127,9 +134,11 @@ export function GameLanding({ projectId }: { projectId: string }) {
                             );
                         })}
                     </ul>
-                    {[...countErrors].map((error) => (
-                        <p key={error} className="mt-2 text-sm text-danger">{error}</p>
-                    ))}
+                    {uncounted.length > 0 && (
+                        <p className="mt-2 text-sm text-danger">
+                            Could not count {listed(uncounted)} — reload to try again.
+                        </p>
+                    )}
                 </nav>
 
                 <section aria-labelledby="game-check-heading" className="space-y-3">

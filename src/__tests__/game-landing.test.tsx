@@ -24,7 +24,7 @@ function serve(lint: LintResult, failing?: string) {
         vi.fn(async (url: string) => {
             if (url.endsWith("/game/lint")) return Response.json(lint);
             const kind = new URL(url, "http://x").searchParams.get("kind") ?? "";
-            if (kind === failing) return Response.json({ error: `Could not load the ${kind}s` }, { status: 500 });
+            if (kind === failing) return Response.json({ error: "Internal server error" }, { status: 500 });
             return Response.json({ objects: OBJECTS[kind] ?? [] });
         }),
     );
@@ -73,15 +73,32 @@ describe("the game landing", () => {
         ]);
     });
 
-    it("blanks only the tiles that count a list that failed to load", async () => {
+    const counts = () =>
+        ["game", "conversations", "cutscenes", "puzzles", "rooms"].map((editor) => {
+            const count = tile(editor).querySelector('[data-testid="game-tile-count"]')!;
+            return [count.textContent, count.getAttribute("title")];
+        });
+
+    it("marks only the tiles that count a list that failed to load, and names them", async () => {
         serve(NO_FINDINGS, "room");
         await open();
 
-        const counts = ["game", "conversations", "cutscenes", "puzzles", "rooms"].map(
-            (editor) => tile(editor).querySelector('[data-testid="game-tile-count"]')!.textContent,
-        );
-        expect(counts).toEqual(["5 objects", "1 conversation", "", "1 puzzle", ""]);
-        expect(container.querySelector("nav")!.textContent).toContain("Could not load the rooms");
+        expect(counts()).toEqual([
+            ["5 objects", null],
+            ["1 conversation", null],
+            ["—", "Could not count: Internal server error"],
+            ["1 puzzle", null],
+            ["—", "Could not count: Internal server error"],
+        ]);
+        expect(container.querySelector("nav")!.textContent).toContain("Could not count Cutscenes and Rooms — reload to try again.");
+    });
+
+    it("keeps the cutscene count when a kind it does not count fails to load", async () => {
+        serve(NO_FINDINGS, "flag");
+        await open();
+
+        expect(counts().map(([text]) => text)).toEqual(["—", "1 conversation", "2 cutscenes", "1 puzzle", "3 rooms"]);
+        expect(container.querySelector("nav")!.textContent).toContain("Could not count Game objects — reload to try again.");
     });
 
     it("says the linter found no errors or warnings when it finds none", async () => {
