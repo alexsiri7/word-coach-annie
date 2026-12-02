@@ -28,8 +28,8 @@ describe("lintGame", () => {
         const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ reachGoal: "done" }] }] };
         const acts = [
             e("act", { id: "1", name: "One", goals: [{ id: "done", name: "Done" }, { id: "never", name: "Never" }], next: [{ act: "2" }] }),
-            e("act", { id: "2", name: "Two", goals: [], next: [{ act: "end" }] }),
-            e("act", { id: "end", name: "End", goals: [] }),
+            e("act", { id: "2", name: "Two", goals: [{ id: "two", name: "Two" }], next: [{ act: "end" }] }),
+            e("act", { id: "end", name: "End", goals: [{ id: "fin", name: "Fin" }] }),
         ];
         const { errors } = lintGame([...base, ...acts, room("street", [bell])]);
         expect(errors.map((f) => `${f.object.id}: ${f.message}`)).toEqual([
@@ -45,7 +45,7 @@ describe("lintGame", () => {
             e("act", { id: "1", name: "One", goals: [{ id: "done", name: "Done" }], next: [{ act: "2" }] }),
             e("act", { id: "2", name: "Two", goals: [{ id: "later", name: "Later" }], next: [{ act: "3" }] }),
             e("act", { id: "3", name: "Three", goals: [{ id: "later-still", name: "Later still" }], next: [{ act: "end" }] }),
-            e("act", { id: "end", name: "End", goals: [] }),
+            e("act", { id: "end", name: "End", goals: [{ id: "fin", name: "Fin" }] }),
         ];
         const { errors, warnings } = lintGame([...base, ...acts, room("street", [bell])]);
         expect(errors.filter((f) => f.object.kind === "act")).toEqual([]);

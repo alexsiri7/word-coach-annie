@@ -41,6 +41,13 @@ Annie MUST refuse to export a game that has linter errors, and list them.
 - WHEN the author exports a game with an unreachable ending
 - THEN no bundle is made and the linter's errors are shown
 
+### Requirement: The engine's validator
+Annie MUST refuse an export that the game engine's content validator refuses, listing each problem in the validator's words, by file and field, so a bundle Annie gives is never refused by the game. Annie SHALL run Punland's own validator from its main branch, never a hand-written copy: a copy kept byte for byte by a sync script, which CI checks against Punland main and fails on when they differ.
+
+#### Scenario: A rule only the engine has
+- WHEN a world starts in a room of another world, which only the engine's validator checks
+- THEN the export is refused with the validator's message for the world's start field
+
 ### Requirement: Engine compatibility
 The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. Until the schema version allows it, an improv node with more than one outcome is such a case. The minor version SHALL be the oldest that plays everything the game uses: 1 for move, 2 for hide and show, 3 for nested or hidden goals, addGoal and shown, 4 for zoom and zoomOut, 5 for chat.
 

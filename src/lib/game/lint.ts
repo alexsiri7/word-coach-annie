@@ -1,3 +1,5 @@
+import { gameIdOf } from "@/lib/game/bundle";
+import { engineFindings } from "@/lib/game/engine";
 import { isOnFloor } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 import { linksOf, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
@@ -63,15 +65,6 @@ interface Trigger {
 const ENGINE_ID = /^[a-z0-9][a-z0-9-]*$/;
 const GAME_ID_MAX = 40;
 const SAVE_KEY_MAX = 40;
-
-/** The game's id in the engine, which names its bundle's folder and its saves: its name in lowercase words joined by dashes. */
-export const gameIdOf = (name: string) =>
-    name
-        .normalize("NFKD")
-        .replace(/\p{M}/gu, "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "");
 
 /**
  * A room's id is its file's name in the bundle (punland content/validate.ts ROOM_FILE), which the
@@ -549,6 +542,13 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
             });
         }
     }
+
+    // ── The engine's own validator ────────────────────────────────────────────
+    // What Punland refuses on load is an error here too, whatever the checks above say.
+    // One the linter already reports, at that field or under it, is said once, in the linter's words.
+    const reported = (f: Finding) =>
+        errors.some((e) => e.object.kind === f.object.kind && e.object.id === f.object.id && f.field !== "" && (e.field === f.field || /^[.[]/.test(e.field.slice(f.field.length)) && e.field.startsWith(f.field)));
+    errors.push(...engineFindings(entries).filter((f) => !reported(f)));
 
     return { errors: sortFindings(errors), warnings: sortFindings(warnings) };
 }
