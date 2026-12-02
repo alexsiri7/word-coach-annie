@@ -5,6 +5,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { NameLink } from "@/components/game-editor/editor-link";
 import { ConditionList, EffectList, ReactionList, RefSelect, type GameRefs } from "@/components/game-editor/rule-editor";
 import { idProblem, VERBS, type Hotspot, type Interaction, type Room } from "@/schemas/game-objects";
 import { centroid, exitOf, replaceAt } from "./geometry";
@@ -21,7 +22,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, children }: { title: ReactNode; children: ReactNode }) {
     return (
         <section className="space-y-2">
             <h3 className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">{title}</h3>
@@ -64,10 +65,10 @@ export function RoomFields({ room, refs, sceneModels, onChange }: RoomFieldsProp
                 </Field>
                 <div className="flex flex-wrap gap-2">
                     <Field label="World">
-                        <RefSelect label="World" value={room.world} options={refs.worlds} onChange={(world) => onChange({ ...room, world: world ?? "" })} />
+                        <RefSelect label="World" value={room.world} options={refs.worlds} open="world" onChange={(world) => onChange({ ...room, world: world ?? "" })} />
                     </Field>
                     <Field label="Scene model">
-                        <RefSelect label="Scene model" value={room.model} options={sceneModels} onChange={(model) => onChange({ ...room, model: model ?? "" })} />
+                        <RefSelect label="Scene model" value={room.model} options={sceneModels} open="model" onChange={(model) => onChange({ ...room, model: model ?? "" })} />
                     </Field>
                 </div>
                 <PointFields label="Start point" value={room.start} onChange={(start) => onChange({ ...room, start })} />
@@ -132,7 +133,7 @@ function InteractionFields({ value, refs, index, onChange, onRemove }: { value: 
                     {VERBS.map((v) => <option key={v} value={v}>{v}</option>)}
                 </select>
                 {value.verb === "use" && (
-                    <RefSelect label={`Interaction ${index + 1}: item`} value={value.item} options={refs.items} onChange={(item) => onChange({ ...value, item: item ?? "" })} />
+                    <RefSelect label={`Interaction ${index + 1}: item`} value={value.item} options={refs.items} open="item" onChange={(item) => onChange({ ...value, item: item ?? "" })} />
                 )}
                 <Button variant="ghost" size="sm" className="ml-auto h-7 text-xs text-danger" onClick={onRemove} aria-label={`Remove interaction ${index + 1}`}>
                     <Trash2 className="h-3.5 w-3.5" />
@@ -168,7 +169,7 @@ export function HotspotFields({ hotspot, room, refs, onChange, onRename, onDelet
     const exit = exitOf(hotspot);
     return (
         <div className="space-y-4">
-            <Section title={exit ? `Exit to ${exit.to}` : "Hotspot"}>
+            <Section title={exit ? <>Exit to <NameLink target={exit.to ? { kind: "room", id: exit.to } : null}>{exit.to}</NameLink></> : "Hotspot"}>
                 <HotspotIdField id={hotspot.id} taken={room.hotspots.filter((h) => h.id !== hotspot.id).map((h) => h.id)} onRename={onRename} />
                 <Field label="Name">
                     <Input className="h-8" value={hotspot.name} onChange={(e) => onChange({ ...hotspot, name: e.target.value })} />
@@ -197,7 +198,7 @@ export function HotspotFields({ hotspot, room, refs, onChange, onRename, onDelet
                 {entity ? (
                     <>
                         <Field label="Character">
-                            <RefSelect label="Character" value={entity.entity} options={refs.characters} onChange={(c) => onChange({ ...hotspot, target: { ...entity, entity: c ?? "" } })} />
+                            <RefSelect label="Character" value={entity.entity} options={refs.characters} open="character" onChange={(c) => onChange({ ...hotspot, target: { ...entity, entity: c ?? "" } })} />
                         </Field>
                         <PointFields label="Stands at" value={entity.at} onChange={(at) => onChange({ ...hotspot, target: { ...entity, at } })} />
                     </>

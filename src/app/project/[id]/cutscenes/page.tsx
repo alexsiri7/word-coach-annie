@@ -1,14 +1,19 @@
 "use client";
 
 import { use } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Clapperboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CutsceneEditor } from "@/components/game-editor/cutscene-editor";
+import { EditorLinkProvider } from "@/components/game-editor/editor-link";
+import { cutsceneAddress } from "@/lib/game/editor-href";
 
 export default function CutscenesPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: projectId } = use(params);
   const router = useRouter();
+  // The address (editorHref): ?owner=room:<id> or character:<id>, and &scene=<n>.
+  const searchParams = useSearchParams();
+  const { owner, scene } = cutsceneAddress(searchParams.get("owner"), searchParams.get("scene"));
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <header className="flex items-center gap-3 px-4 py-2.5 border-b border-border bg-surface-raised flex-shrink-0">
@@ -21,7 +26,9 @@ export default function CutscenesPage({ params }: { params: Promise<{ id: string
         </div>
       </header>
       <div className="flex-1 overflow-hidden">
-        <CutsceneEditor projectId={projectId} />
+        <EditorLinkProvider projectId={projectId}>
+          <CutsceneEditor projectId={projectId} owner={owner && `${owner.kind}:${owner.id}`} scene={scene} />
+        </EditorLinkProvider>
       </div>
     </div>
   );

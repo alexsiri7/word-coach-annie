@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
 import { ConditionFields, ConditionList, EffectList, defaultCondition } from "@/components/game-editor/rule-editor";
 import { useGameRefs } from "@/components/game-editor/use-game-refs";
+import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { goalTree } from "@/lib/game/goal-tree";
 import { freshPuzzleId, layoutPuzzleChart, type ChartGoal } from "@/lib/game/puzzle-chart";
 import { idProblem, type Act, type Puzzle } from "@/schemas/game-objects";
@@ -41,12 +42,19 @@ async function listOf<T>(projectId: string, kind: string): Promise<T[]> {
  * A GAME project's puzzle chart beside the selected puzzle's fields. The chart's arrows come from the
  * puzzles themselves (a puzzle that grants a flag another requires comes before it), so they move as
  * the rules are edited. Edits save shortly after they are made; a refused save shows the server's reason.
+ * `puzzleId` is the page's address (`editorHref`): the chart opens on that puzzle, follows the address
+ * when it changes, and keeps it showing what is selected.
  */
-export function PuzzleEditor({ projectId }: { projectId: string }) {
+export function PuzzleEditor({ projectId, puzzleId = null }: { projectId: string; puzzleId?: string | null }) {
     const [load, setLoad] = useState<Load>({ state: "loading" });
     const [puzzles, setPuzzles] = useState<Puzzle[]>([]);
     const [acts, setActs] = useState<Act[]>([]);
-    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [selectedId, setSelectedId] = useState<string | null>(puzzleId);
+    const [address, setAddress] = useState(puzzleId);
+    if (address !== puzzleId) {
+        setAddress(puzzleId);
+        setSelectedId(puzzleId);
+    }
     const [saveState, setSaveState] = useState<SaveState>("saved");
     const [saveError, setSaveError] = useState<string | null>(null);
     const [newId, setNewId] = useState("");
@@ -126,6 +134,10 @@ export function PuzzleEditor({ projectId }: { projectId: string }) {
     );
     const chart = useMemo(() => layoutPuzzleChart(puzzles, goals), [puzzles, goals]);
     const selected = puzzles.find((p) => p.id === selectedId) ?? null;
+
+    useEffect(() => {
+        if (load.state === "loaded") showAddress(editorHref(projectId, { kind: "puzzle", id: selectedId ?? undefined }));
+    }, [projectId, load.state, selectedId]);
 
     const add = () => {
         const id = newId.trim() || freshPuzzleId(puzzles.map((p) => p.id));

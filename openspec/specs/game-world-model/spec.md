@@ -114,6 +114,25 @@ The game SHALL be able to post a render of each of its models to Annie, with the
 - WHEN the game has posted a render of the dog's model
 - THEN the dog's model in the game objects page shows the render, and a note the author pins on it is kept with it
 
+### Requirement: Game landing
+A GAME project SHALL open on a landing with a tile per game editor (game objects, conversations, cutscenes, puzzle chart, rooms) and what each holds, the linter's errors and warnings each linking to the editor that fixes it, Export, and a link to the story bible. A game SHALL show no outline, scene editor or manuscript-only buttons, and its scene URLs SHALL lead to the landing. A writing project SHALL open on its manuscript as before.
+
+#### Scenario: Opening a game
+- WHEN the author opens a GAME project
+- THEN the landing shows the five editor tiles with their counts, the check's findings, Export, and the story bible link
+
+#### Scenario: A game's story bible
+- WHEN the author follows the story bible link of a GAME project
+- THEN the characters, locations, world and notes show, with no outline, scene editor, peer review, or Writing progress, Timeline, Story graph, Preview as reader, Submissions, Contests, Manuscript AI or Annotations button
+
+#### Scenario: A game's scene URL
+- WHEN the author opens a scene URL of a GAME project
+- THEN the game's landing opens instead
+
+#### Scenario: Opening a novel
+- WHEN the author opens a writing project
+- THEN the manuscript view opens as before
+
 ### Requirement: Editing in the app
 Annie SHALL give a GAME project a game objects page where the author edits every kind of game object with forms, never written JSON, and the rules inside them as structured rows. An edit SHALL be saved shortly after it is made. Deleting an object that others use SHALL first list where it is used.
 
@@ -148,3 +167,26 @@ An editor's save SHALL name the version of the object it was made from. When the
 #### Scenario: Building an objectives tree
 - WHEN the author adds a goal, a goal under it and a goal under that, marks the deepest one as appearing during play, then indents, outdents and reorders goals
 - THEN the act is saved with the goals nested as the page shows them, and the rule editor lists them indented under their parents
+
+### Requirement: Links between game editors
+Wherever a game editor shows a reference to another game object, the author SHALL be able to open that object's editor with one click, on that object. Every editor address SHALL come from one helper, and each editor SHALL open on the object its address names and keep the address showing what is selected, so the browser's Back returns to it.
+
+#### Scenario: From a cutscene to a character and back
+- WHEN a cutscene has a line said by the cop and the author clicks the cop's name in its screenplay
+- THEN the game objects page opens with the cop selected, and the browser's Back returns to that cutscene
+
+#### Scenario: A character's pages
+- WHEN the author looks at a character in the game objects page or at a character's cutscene
+- THEN it links to the character's game object, its conversation and its cutscenes
+
+#### Scenario: References in rules and rooms
+- WHEN a rule names an item, flag, stat, act, goal, room, world or character, or a room hotspot names a character or leads to a room
+- THEN an open link beside it opens that object's editor; a goal opens its act
+
+#### Scenario: Opening at an address
+- WHEN the game objects page, a room, a conversation, the cutscenes page or the puzzle chart is opened at an address
+- THEN it shows the addressed object selected
+
+#### Scenario: No address by hand
+- WHEN any page links to a game editor
+- THEN its address comes from the shared helper, which a test checks

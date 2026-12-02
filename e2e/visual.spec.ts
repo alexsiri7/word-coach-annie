@@ -1641,6 +1641,33 @@ test.describe('Visual regression – Annie', () => {
     })
   })
 
+  test('game landing', async ({ page }) => {
+    await mockProjectEditorApi(page)
+    await mockGameObjectsApi(page)
+    // Registered after the editor mocks, so they win: this project is a game, with one finding.
+    await page.route(
+      url => /\/api\/projects\/proj-1\/?$/.test(url.pathname),
+      route => route.fulfill({ json: { ...MOCK_PROJECT_DETAIL, title: 'Tune Story', projectType: 'GAME' }, status: 200 })
+    )
+    await page.route('**/api/projects/proj-1/game/lint', route =>
+      route.fulfill({
+        json: {
+          errors: [],
+          warnings: [{ severity: 'warning', message: 'flag "lamp-on" is set but never read', object: { kind: 'flag', id: 'lamp-on' }, field: '' }],
+        },
+        status: 200,
+      })
+    )
+    await page.goto('/project/proj-1')
+    await page.getByTestId('check-summary').getByText('0 errors, 1 warning').waitFor({ state: 'visible', timeout: 20_000 })
+    await disableAnimations(page)
+
+    await expect(page).toHaveScreenshot('game-landing.png', {
+      animations: 'disabled',
+      maxDiffPixelRatio: 0.01,
+    })
+  })
+
   test('game objects page with an item selected', async ({ page }) => {
     await mockGameObjectsApi(page)
     await page.goto('/project/proj-1/game')
@@ -1695,5 +1722,21 @@ test.describe('Visual regression – Annie', () => {
       animations: 'disabled',
       maxDiffPixelRatio: 0.01,
     })
+  })
+})
+
+test.describe('Game editor links (issue 1698)', () => {
+  test('walks from a cutscene to a character and back', async ({ page }) => {
+    await mockGameCutscenesApi(page)
+    await page.goto('/project/proj-1/cutscenes?owner=room:coach-station')
+    const screenplay = page.getByLabel('Screenplay')
+    await screenplay.getByRole('link', { name: 'Beetroot cop' }).click()
+
+    await expect(page).toHaveURL(/\/project\/proj-1\/game\?kind=character&id=cop$/, { timeout: 20_000 })
+    await expect(page.getByTestId('game-object-panel')).toHaveAttribute('aria-label', 'character cop', { timeout: 20_000 })
+
+    await page.goBack()
+    await expect(page).toHaveURL(/\/project\/proj-1\/cutscenes\?owner=room%3Acoach-station$/)
+    await expect(page.getByRole('heading', { name: 'Entering the coach station' })).toBeVisible({ timeout: 20_000 })
   })
 })
