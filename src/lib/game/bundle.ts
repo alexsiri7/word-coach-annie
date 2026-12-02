@@ -1,3 +1,4 @@
+import { entityNames, withName } from "@/lib/game/hotspot-names";
 import type { GameObjectEntry, Model } from "@/schemas/game-objects";
 
 /**
@@ -100,6 +101,7 @@ export function inStoryOrder<A extends { id: string; next?: { act: string }[] }>
 export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = []): BundleFile[] | null {
     const [game] = objectsOf(entries, "game");
     if (!game) return null;
+    const entities = entityNames(entries);
     const files = [
         bundleFile(`${CONTENT}/worlds.json`, { worlds: objectsOf(entries, "world") }),
         bundleFile(`${CONTENT}/items.json`, {
@@ -110,7 +112,9 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
         bundleFile(`${CONTENT}/objects.json`, { objects: objectsOf(entries, "object") }),
         bundleFile(`${CONTENT}/stats.json`, { stats: objectsOf(entries, "stat") }),
         bundleFile(`${CONTENT}/acts.json`, { acts: inStoryOrder(objectsOf(entries, "act")) }),
-        ...objectsOf(entries, "room").map((room) => bundleFile(`${CONTENT}/rooms/${room.id}.json`, withoutId(room))),
+        ...objectsOf(entries, "room").map((room) =>
+            bundleFile(`${CONTENT}/rooms/${room.id}.json`, withoutId({ ...room, hotspots: room.hotspots.map((h) => withName(h, entities)) })),
+        ),
         bundleFile(MODELS, { models: objectsOf(entries, "model").map(registryEntry) }),
         ...extra,
     ].sort(byPath);

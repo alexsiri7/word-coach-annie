@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NameLink } from "@/components/game-editor/editor-link";
 import { ConditionList, EffectList, ReactionList, RefSelect, type GameRefs } from "@/components/game-editor/rule-editor";
-import { idProblem, VERBS, type Hotspot, type Interaction, type Room } from "@/schemas/game-objects";
+import { idProblem, isEntityHotspot, VERBS, type EntityHotspot, type Hotspot, type Interaction, type Room } from "@/schemas/game-objects";
 import { centroid, exitOf, replaceAt } from "./geometry";
 
 const inputClass =
@@ -154,26 +154,83 @@ function InteractionFields({ value, refs, index, onChange, onRemove }: { value: 
     );
 }
 
+/** A character or an object a hotspot can place, as far as the room editor shows it. */
+export interface EntityRef {
+    kind: "character" | "object";
+    name: string;
+}
+
+/** The game's characters and props, by id, as the room editor loads them apart from the room. */
+export type Entities =
+    | { state: "loading" }
+    | { state: "failed"; message: string; retry: () => void }
+    | { state: "loaded"; byId: ReadonlyMap<string, EntityRef> };
+
+/** An entity hotspot's name: its entity's, read-only here, with a link to where it is edited. */
+function EntityName({ hotspot, entities }: { hotspot: EntityHotspot; entities: Entities }) {
+    const id = hotspot.target.entity;
+    const entity = entities.state === "loaded" ? entities.byId.get(id) : undefined;
+    return (
+        <div>
+            <span className="block text-xs font-medium text-text-muted mb-1">Name</span>
+            <p className="text-sm text-text-primary" data-testid="hotspot-entity-name">
+                {entity ? <NameLink target={{ kind: entity.kind, id }} className="text-accent">{entity.name}</NameLink> : id}
+            </p>
+            {entities.state === "failed" ? (
+                <span className="flex items-center gap-2 mt-1 text-xs text-danger" role="alert">
+                    {entities.message}
+                    <Button variant="outline" size="sm" className="h-6 text-xs" onClick={entities.retry}>
+                        Retry
+                    </Button>
+                </span>
+            ) : (
+                entities.state === "loaded" && (
+                    <span className="block mt-1 text-xs text-text-muted">
+                        {entity ? `The ${entity.kind === "character" ? "character" : "prop"}'s name; rename it there.` : `This game has no character or prop "${id}".`}
+                    </span>
+                )
+            )}
+        </div>
+    );
+}
+
 interface HotspotFieldsProps {
     hotspot: Hotspot;
     room: Room;
     refs: GameRefs;
+    /** The characters and props a hotspot can place. */
+    entities: Entities;
     onChange: (hotspot: Hotspot) => void;
     onRename: (id: string) => void;
     onDelete: () => void;
 }
 
 /** One hotspot: what it is called, what it targets, when it is there, and what each verb on it does. */
-export function HotspotFields({ hotspot, room, refs, onChange, onRename, onDelete }: HotspotFieldsProps) {
-    const entity = "entity" in hotspot.target ? hotspot.target : null;
+export function HotspotFields({ hotspot, room, refs, entities, onChange, onRename, onDelete }: HotspotFieldsProps) {
     const exit = exitOf(hotspot);
+    const byId = entities.state === "loaded" ? entities.byId : new Map<string, EntityRef>();
+    const placeable = [...refs.characters, ...[...byId].filter(([id, e]) => e.kind === "object" && !refs.characters.includes(id)).map(([id]) => id)];
+    /** The name a node hotspot had before it was switched to an entity, by its id, so switching back restores it. */
+    const nodeNames = useRef(new Map<string, string>());
+    const rename = (id: string) => {
+        const name = nodeNames.current.get(hotspot.id);
+        if (name !== undefined) {
+            nodeNames.current.delete(hotspot.id);
+            nodeNames.current.set(id, name);
+        }
+        onRename(id);
+    };
     return (
         <div className="space-y-4">
             <Section title={exit ? <>Exit to <NameLink target={exit.to ? { kind: "room", id: exit.to } : null}>{exit.to}</NameLink></> : "Hotspot"}>
-                <HotspotIdField id={hotspot.id} taken={room.hotspots.filter((h) => h.id !== hotspot.id).map((h) => h.id)} onRename={onRename} />
-                <Field label="Name">
-                    <Input className="h-8" value={hotspot.name} onChange={(e) => onChange({ ...hotspot, name: e.target.value })} />
-                </Field>
+                <HotspotIdField id={hotspot.id} taken={room.hotspots.filter((h) => h.id !== hotspot.id).map((h) => h.id)} onRename={rename} />
+                {isEntityHotspot(hotspot) ? (
+                    <EntityName hotspot={hotspot} entities={entities} />
+                ) : (
+                    <Field label="Name">
+                        <Input className="h-8" value={hotspot.name} onChange={(e) => onChange({ ...hotspot, name: e.target.value })} />
+                    </Field>
+                )}
                 <Field label="Verb shown (e.g. Talk to, Go out)">
                     <Input className="h-8" value={hotspot.verb} onChange={(e) => onChange({ ...hotspot, verb: e.target.value })} />
                 </Field>
@@ -181,30 +238,38 @@ export function HotspotFields({ hotspot, room, refs, onChange, onRename, onDelet
                     <select
                         aria-label="Target kind"
                         className={inputClass}
-                        value={entity ? "entity" : "node"}
-                        onChange={(e) =>
-                            onChange({
-                                ...hotspot,
-                                target: e.target.value === "entity"
-                                    ? { entity: refs.characters[0] ?? "", at: centroid(room.walkable) }
-                                    : { node: hotspot.id },
-                            })
-                        }
+                        value={isEntityHotspot(hotspot) ? "entity" : "node"}
+                        onChange={(e) => {
+                            if (e.target.value === "entity" && !isEntityHotspot(hotspot)) {
+                                const { name, ...rest } = hotspot;
+                                nodeNames.current.set(hotspot.id, name);
+                                onChange({ ...rest, target: { entity: refs.characters[0] ?? "", at: centroid(room.walkable) } });
+                            } else if (e.target.value === "node" && isEntityHotspot(hotspot)) {
+                                const name = nodeNames.current.get(hotspot.id) || byId.get(hotspot.target.entity)?.name || hotspot.id;
+                                onChange({ ...hotspot, name, target: { node: hotspot.id } });
+                            }
+                        }}
                     >
                         <option value="node">a part of the scene (a node of its model)</option>
-                        <option value="entity">a character, standing on the floor</option>
+                        <option value="entity">a character or prop, standing on the floor</option>
                     </select>
                 </Field>
-                {entity ? (
+                {isEntityHotspot(hotspot) ? (
                     <>
-                        <Field label="Character">
-                            <RefSelect label="Character" value={entity.entity} options={refs.characters} open="character" onChange={(c) => onChange({ ...hotspot, target: { ...entity, entity: c ?? "" } })} />
+                        <Field label="Character or prop">
+                            <RefSelect
+                                label="Character or prop"
+                                value={hotspot.target.entity}
+                                options={placeable}
+                                open={(id) => ({ kind: byId.get(id)?.kind ?? "character", id })}
+                                onChange={(c) => onChange({ ...hotspot, target: { ...hotspot.target, entity: c ?? "" } })}
+                            />
                         </Field>
-                        <PointFields label="Stands at" value={entity.at} onChange={(at) => onChange({ ...hotspot, target: { ...entity, at } })} />
+                        <PointFields label="Stands at" value={hotspot.target.at} onChange={(at) => onChange({ ...hotspot, target: { ...hotspot.target, at } })} />
                     </>
                 ) : (
                     <Field label="Scene node">
-                        <Input className="h-8 font-mono" value={"node" in hotspot.target ? hotspot.target.node : ""} onChange={(e) => onChange({ ...hotspot, target: { node: e.target.value } })} />
+                        <Input className="h-8 font-mono" value={hotspot.target.node} onChange={(e) => onChange({ ...hotspot, target: { node: e.target.value } })} />
                     </Field>
                 )}
                 <PointFields label="Walk to" value={hotspot.walkTo} onChange={(walkTo) => onChange({ ...hotspot, walkTo })} />
