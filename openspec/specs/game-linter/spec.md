@@ -58,7 +58,7 @@ The linter SHALL report states from which the game can no longer be finished, su
 - THEN the linter reports an error naming both interactions
 
 ### Requirement: Unused and incomplete
-The linter SHALL warn about flags that are set but never read, items nothing uses, models still marked as placeholders, and improv nodes without a fallback outcome.
+The linter SHALL warn about flags that are set but never read, items nothing uses, models still marked as placeholders, improv nodes without a fallback outcome, and an improv node's blank brief or must-say line.
 
 #### Scenario: A flag nothing reads
 - WHEN a flag is set by an effect and no condition names it

@@ -77,6 +77,34 @@ describe("exportGame", () => {
         expect(bundle([zooming, reacting([{ hide: "player" }, { show: "player" }], [{ not: { shown: "star" } }])]).schema).toBe("1.3");
     });
 
+    it("writes what the character knows now and when it says its must-say lines into its sheet, leaving out what is empty", () => {
+        const knowsNow = [
+            { text: "The cat's guitar works now: you heard it.", when: [{ goal: "working-guitar" }] },
+            { text: "The cat's guitar is broken.", when: [{ not: { goal: "working-guitar" } }] },
+            { text: "The bar opens at six." },
+        ];
+        const mustSay = [{ text: "Play me something.", when: [{ goal: "working-guitar" }], unlessHas: "ticket" }, { text: "Evening.", when: [] }];
+        const node = improvNode({ brief: knowsNow, mustSay });
+        const saved = conversation("bartender-talk", [node]);
+        expect(saved.object).toMatchObject({ nodes: [{ brief: knowsNow, mustSay }] });
+        const sheet = (entry: GameObjectEntry) => {
+            const result = exportGame(playable([entry]), clean);
+            if ("refused" in result) throw new Error(result.refused.join("\n"));
+            return JSON.parse(String(result.bundle.files.find((f) => f.path === "characters/bartender.json")?.content));
+        };
+
+        expect(sheet(saved)).toMatchObject({
+            brief: [
+                { line: "The cat's guitar works now: you heard it.", when: [{ goal: "working-guitar" }] },
+                { line: "The cat's guitar is broken.", when: [{ not: { goal: "working-guitar" } }] },
+                { line: "The bar opens at six." },
+            ],
+            must_say: [{ line: "Play me something.", when: [{ goal: "working-guitar" }], unless_carrying: "ticket" }, { line: "Evening." }],
+        });
+        const { brief: _brief, ...stored } = improvNode();
+        expect(sheet(conversation("bartender-talk", [stored]))).not.toHaveProperty("brief");
+    });
+
     it("lists acts in the order they are played, whatever order they were added in", () => {
         const acts = [
             e("act", { id: "4-band", name: "Band", goals: [{ id: "band", name: "Band" }] }),

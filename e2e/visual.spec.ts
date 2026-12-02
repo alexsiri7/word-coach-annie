@@ -1010,6 +1010,7 @@ async function mockGameConversationsApi(page: Page) {
         persona: 'A dry, kind crow who tends the bar.',
         knows: 'Everyone who has played here.',
         mustNotReveal: 'That the kitchen is hiring.',
+        brief: [{ text: "The cat's guitar works now: you heard it.", when: [{ goal: 'working-guitar' }] }],
         mustSay: [{ text: 'The kitchen always needs a pair of paws.', unlessHas: 'map' }],
         goal: 'convince her I am staying',
         escalation: ['polite', 'pushy', 'desperate'],
@@ -1027,6 +1028,7 @@ async function mockGameConversationsApi(page: Page) {
     character: [{ id: 'barb', name: 'Barb', model: 'character/barb' }],
     item: [{ id: 'coin', name: 'Coin', noUse: 'No.' }, { id: 'map', name: 'Map', noUse: 'No.' }],
     flag: [{ id: 'staying' }],
+    act: [{ id: '1', name: 'Act 1', goals: [{ id: 'working-guitar', name: 'A working guitar' }] }],
     game: [{ id: 'game', name: 'Tune Street', start: { room: 'street', items: [] }, protagonist: { name: 'Ann', model: 'character/ann' } }],
   }
   await page.route('**/api/projects/proj-1/game/objects?*', route => {

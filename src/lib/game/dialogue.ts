@@ -153,8 +153,8 @@ export interface ConversationProblem {
 
 /**
  * The problems the editor reports: a node nothing else leads to, a node that leads to a node
- * the conversation does not have, and an improv node without a fallback. A save does not
- * refuse them, so the author can save a graph part-way through building it.
+ * the conversation does not have, an improv node without a fallback, and an improv node's blank
+ * line. A save does not refuse them, so the author can save a graph part-way through building it.
  */
 export function conversationProblems(conversation: Conversation): ConversationProblem[] {
     const ids = new Set(conversation.nodes.map((node) => node.id));
@@ -172,7 +172,15 @@ export function conversationProblems(conversation: Conversation): ConversationPr
     }
     for (const node of conversation.nodes) {
         if (node.id !== conversation.entry && !ledTo.has(node.id)) problems.push({ nodeId: node.id, message: "nothing leads to this node" });
-        if (node.type === "improv" && !node.fallback) problems.push({ nodeId: node.id, message: "this improv node has no fallback outcome" });
+        if (node.type === "improv") {
+            if (!node.fallback) problems.push({ nodeId: node.id, message: "this improv node has no fallback outcome" });
+            node.brief.forEach((line, i) => {
+                if (!line.text.trim()) problems.push({ nodeId: node.id, message: `what they know now ${i + 1} is blank` });
+            });
+            node.mustSay.forEach((line, i) => {
+                if (!line.text.trim()) problems.push({ nodeId: node.id, message: `must say ${i + 1} is blank` });
+            });
+        }
     }
     return problems;
 }

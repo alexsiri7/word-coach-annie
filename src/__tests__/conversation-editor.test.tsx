@@ -54,6 +54,7 @@ describe("ConversationEditor", () => {
                 if (kind === "room") return json({ objects: rooms });
                 if (kind === "conversation") return json({ objects: [conversation] });
                 if (kind === "character") return json({ objects: [{ id: "barb", name: "Barb", model: "character/barb" }] });
+                if (kind === "act") return json({ objects: [{ id: "1", name: "One", goals: [{ id: "working-guitar", name: "Working guitar" }] }] });
                 if (kind === "game") return json({ objects: [{ id: "game", name: "G", start: { room: "r", items: [] }, protagonist: { name: "Ann", model: "m" } }] });
                 return json({ error: "unexpected" }, 500);
             }),
@@ -120,7 +121,7 @@ describe("ConversationEditor", () => {
     });
 
     const improv = (outcomes: string[]): DialogueNode => ({
-        id: "pitch", type: "improv", persona: "", knows: "", mustNotReveal: "", mustSay: [], goal: "", escalation: [],
+        id: "pitch", type: "improv", persona: "", knows: "", mustNotReveal: "", brief: [], mustSay: [], goal: "", escalation: [],
         outcomes: outcomes.map((id) => ({ id, when: "", effects: [], next: null })), canned: "", turnLimit: 5,
     });
 
@@ -223,7 +224,7 @@ describe("ConversationEditor", () => {
         await open(talk([
             line("start", "Hi {protagonist}", "pitch"),
             {
-                id: "pitch", type: "improv", persona: "", knows: "", mustNotReveal: "", mustSay: [], goal: "stay", escalation: [],
+                id: "pitch", type: "improv", persona: "", knows: "", mustNotReveal: "", brief: [], mustSay: [], goal: "stay", escalation: [],
                 outcomes: [{ id: "won", when: "", effects: [], next: "w" }], fallback: { effects: [], next: "f" }, canned: "", turnLimit: 5,
             },
             line("w", "You can stay.", null),
@@ -404,6 +405,59 @@ describe("ConversationEditor", () => {
         expect(second.getAttribute("aria-invalid")).toBe("true");
         expect(document.getElementById(second.getAttribute("aria-errormessage")!)?.textContent).toBe('another outcome of this node has the id "outcome-2"');
         expect(puts).toHaveLength(saves);
+    });
+
+    it("saves what the character knows now, and when it holds, as they are added", async () => {
+        await open(talk([line("start", "Hello.", "pitch"), improv([])]));
+        await tap(node("pitch"));
+
+        await click(button("Add what they know now"));
+        expect(container.querySelector('[data-testid="conversation-node-panel"] fieldset')?.textContent).toContain("Always");
+        await type(container.querySelector<HTMLInputElement>('[aria-label="Knows now 1"]')!, "The cat's guitar works now: you heard it.");
+        await click(button("Add condition"));
+        const kind = container.querySelector<HTMLSelectElement>('[aria-label="Condition 1: kind"]')!;
+        await act(async () => {
+            kind.value = "goal";
+            kind.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+
+        await settle(() => expect((puts.at(-1)?.nodes[1] as ImprovNode | undefined)?.brief).toEqual([
+            { text: "The cat's guitar works now: you heard it.", when: [{ goal: "working-guitar" }] },
+        ]));
+    });
+
+    it("saves when a must-say line holds on that line alone", async () => {
+        const pitch = { ...improv([]), mustSay: [{ text: "Hello." }, { text: "Play it.", unlessHas: "map" }] } as DialogueNode;
+        await open(talk([line("start", "Hello.", "pitch"), pitch]));
+        await tap(node("pitch"));
+
+        const second = container.querySelector('[aria-label="Must say 2"]')!.closest("fieldset")!;
+        await click([...second.querySelectorAll("button")].find((b) => b.textContent?.includes("Add condition"))!);
+        const kind = second.querySelector<HTMLSelectElement>('[aria-label="Condition 1: kind"]')!;
+        await act(async () => {
+            kind.value = "goal";
+            kind.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+
+        await settle(() => expect((puts.at(-1)?.nodes[1] as ImprovNode | undefined)?.mustSay).toEqual([
+            { text: "Hello." },
+            { text: "Play it.", unlessHas: "map", when: [{ goal: "working-guitar" }] },
+        ]));
+    });
+
+    it("adds no condition when a line's When caption or Always is clicked", async () => {
+        const pitch = { ...improv([]), brief: [{ text: "Known." }], mustSay: [{ text: "Hello." }] } as DialogueNode;
+        await open(talk([line("start", "Hello.", "pitch"), pitch]));
+        await tap(node("pitch"));
+
+        for (const line of container.querySelectorAll('[data-testid="conversation-node-panel"] fieldset')) {
+            for (const text of line.querySelectorAll("span, p")) {
+                if (text.textContent === "When" || text.textContent === "Always") await click(text);
+            }
+        }
+
+        expect(container.querySelector('[aria-label="Condition 1: kind"]')).toBeNull();
+        expect(puts).toHaveLength(0);
     });
 
     it("says why a turn limit is refused instead of dropping it", async () => {

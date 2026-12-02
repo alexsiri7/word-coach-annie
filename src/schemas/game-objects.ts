@@ -319,7 +319,9 @@ const DialogueNode = z.discriminatedUnion("type", [
     persona: z.string(),
     knows: z.string(),
     mustNotReveal: z.string(),
-    mustSay: z.array(z.strictObject({ text: z.string(), unlessHas: Id.optional() })),
+    /** Lines the character knows only while every condition of the line holds. */
+    brief: z.array(z.strictObject({ text: z.string(), when: Conditions.optional() })).default([]),
+    mustSay: z.array(z.strictObject({ text: z.string(), when: Conditions.optional(), unlessHas: Id.optional() })),
     goal: z.string(),
     escalation: z.array(z.string()),
     outcomes: z.array(

@@ -5,7 +5,7 @@ import type { Conversation, DialogueNode, ImprovNode } from "@/schemas/game-obje
 const line = (id: string, next: string | null): DialogueNode => ({ id, type: "line", speaker: "barb", text: id, next });
 
 const improv = (extra: Partial<ImprovNode> = {}): ImprovNode => ({
-    id: "pitch", type: "improv", persona: "", knows: "", mustNotReveal: "", mustSay: [], goal: "", escalation: [],
+    id: "pitch", type: "improv", persona: "", knows: "", mustNotReveal: "", brief: [], mustSay: [], goal: "", escalation: [],
     outcomes: [{ id: "won", when: "", effects: [], next: null }], fallback: { effects: [], next: null }, canned: "", turnLimit: 5,
     ...extra,
 });
@@ -46,6 +46,13 @@ describe("the dialogue editor's checks", () => {
     it("reports an improv node without a fallback", () => {
         expect(conversationProblems(talk("pitch", [improv({ fallback: undefined })]))).toEqual([
             { nodeId: "pitch", message: "this improv node has no fallback outcome" },
+        ]);
+    });
+
+    it("reports a blank line in what an improv node's character knows now or must say", () => {
+        expect(conversationProblems(talk("pitch", [improv({ brief: [{ text: "Known." }, { text: "  " }], mustSay: [{ text: "" }] })]))).toEqual([
+            { nodeId: "pitch", message: "what they know now 2 is blank" },
+            { nodeId: "pitch", message: "must say 1 is blank" },
         ]);
     });
 });

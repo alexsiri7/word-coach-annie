@@ -9,6 +9,7 @@ import {
     idProblem,
     outcomeIdClash,
     TurnLimit,
+    type Condition,
     type DialogueNode,
     type ImprovNode,
 } from "@/schemas/game-objects";
@@ -140,6 +141,23 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
 const replaceAt = <T,>(list: T[], index: number, value: T) => list.map((item, i) => (i === index ? value : item));
 const removeAt = <T,>(list: T[], index: number) => list.filter((_, i) => i !== index);
 
+/** A line's conditions, left out of the line when it has none. */
+function WhenField<L extends { when?: Condition[] }>({ line, refs, onChange }: { line: L; refs: GameRefs; onChange: (line: L) => void }) {
+    const withWhen = (when: Condition[]): L => {
+        const changed = { ...line };
+        if (when.length) changed.when = when;
+        else delete changed.when;
+        return changed;
+    };
+    // Not a <label>: a click on its caption would press the list's first button and add a condition.
+    return (
+        <div>
+            <span className="block text-xs font-medium text-text-muted mb-1">When</span>
+            <ConditionList refs={refs} value={line.when ?? []} onChange={(when) => onChange(withWhen(when))} />
+        </div>
+    );
+}
+
 function ImprovFields({ node, nodeIds, refs, onChange }: { node: ImprovNode; nodeIds: string[]; refs: GameRefs; onChange: (node: ImprovNode) => void }) {
     const text = (field: "persona" | "knows" | "mustNotReveal" | "goal" | "canned") => ({
         value: node[field],
@@ -151,16 +169,31 @@ function ImprovFields({ node, nodeIds, refs, onChange }: { node: ImprovNode; nod
             <Field label="Knows"><Textarea rows={2} {...text("knows")} /></Field>
             <Field label="Must not reveal"><Textarea rows={2} {...text("mustNotReveal")} /></Field>
             <div className="space-y-2">
+                <ListHeading label="What they know now" onAdd={() => onChange({ ...node, brief: [...node.brief, { text: "" }] })} />
+                {node.brief.map((line, i) => {
+                    const set = (changed: typeof line) => onChange({ ...node, brief: replaceAt(node.brief, i, changed) });
+                    return (
+                        <fieldset key={i} className="space-y-2 rounded-md border border-border p-2">
+                            <div className="flex items-end gap-1">
+                                <Input aria-label={`Knows now ${i + 1}`} value={line.text} className="h-8 flex-1" onChange={(e) => set({ ...line, text: e.target.value })} />
+                                <RemoveButton label={`Remove knows now ${i + 1}`} onClick={() => onChange({ ...node, brief: removeAt(node.brief, i) })} />
+                            </div>
+                            <WhenField line={line} refs={refs} onChange={set} />
+                        </fieldset>
+                    );
+                })}
+            </div>
+            <div className="space-y-2">
                 <ListHeading label="Must say" onAdd={() => onChange({ ...node, mustSay: [...node.mustSay, { text: "" }] })} />
-                {node.mustSay.map((line, i) => (
-                    <div key={i} className="flex items-end gap-1">
-                        <div className="flex-1 space-y-1">
-                            <Input
-                                aria-label={`Must say ${i + 1}`}
-                                value={line.text}
-                                className="h-8"
-                                onChange={(e) => onChange({ ...node, mustSay: replaceAt(node.mustSay, i, { ...line, text: e.target.value }) })}
-                            />
+                {node.mustSay.map((line, i) => {
+                    const set = (changed: typeof line) => onChange({ ...node, mustSay: replaceAt(node.mustSay, i, changed) });
+                    return (
+                        <fieldset key={i} className="space-y-2 rounded-md border border-border p-2">
+                            <div className="flex items-end gap-1">
+                                <Input aria-label={`Must say ${i + 1}`} value={line.text} className="h-8 flex-1" onChange={(e) => set({ ...line, text: e.target.value })} />
+                                <RemoveButton label={`Remove must say ${i + 1}`} onClick={() => onChange({ ...node, mustSay: removeAt(node.mustSay, i) })} />
+                            </div>
+                            <WhenField line={line} refs={refs} onChange={set} />
                             <label className="flex items-center gap-2">
                                 <span className="shrink-0 text-[11px] text-text-muted">unless carrying</span>
                                 <Input
@@ -170,14 +203,13 @@ function ImprovFields({ node, nodeIds, refs, onChange }: { node: ImprovNode; nod
                                     className="h-7 text-xs"
                                     onChange={(e) => {
                                         const { unlessHas: _unlessHas, ...rest } = line;
-                                        onChange({ ...node, mustSay: replaceAt(node.mustSay, i, e.target.value ? { ...rest, unlessHas: e.target.value } : rest) });
+                                        set(e.target.value ? { ...rest, unlessHas: e.target.value } : rest);
                                     }}
                                 />
                             </label>
-                        </div>
-                        <RemoveButton label={`Remove must say ${i + 1}`} onClick={() => onChange({ ...node, mustSay: removeAt(node.mustSay, i) })} />
-                    </div>
-                ))}
+                        </fieldset>
+                    );
+                })}
             </div>
             <Field label="Goal"><Input className="h-8" {...text("goal")} /></Field>
             <Field label="Escalation (one rung per line)">

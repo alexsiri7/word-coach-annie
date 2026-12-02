@@ -74,6 +74,7 @@ export function improvNode(overrides: Partial<ImprovNode> = {}): ImprovNode {
         persona: "A dry, kind crow who tends the bar.",
         knows: "Everyone who has played here.",
         mustNotReveal: "That the kitchen is hiring.",
+        brief: [],
         mustSay: [],
         goal: "promise to put in a word",
         escalation: ["polite", "pushy", "desperate"],

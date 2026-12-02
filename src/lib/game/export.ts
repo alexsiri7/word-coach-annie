@@ -1,7 +1,7 @@
 import { bundleFile, bundleFilesOf, objectsOf, SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
 import { describeEngineIssue, engineIssues } from "@/lib/game/engine";
 import type { Finding, LintResult } from "@/lib/game/lint";
-import type { Conversation, GameObjectEntry, ImprovNode } from "@/schemas/game-objects";
+import type { Condition, Conversation, GameObjectEntry, ImprovNode } from "@/schemas/game-objects";
 
 export { SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
 
@@ -29,7 +29,8 @@ interface CharacterSheet {
     sheet: string;
     canned: string;
     goal?: string;
-    must_say?: { line: string; unless_carrying?: string }[];
+    brief?: { line: string; when?: Condition[] }[];
+    must_say?: { line: string; when?: Condition[]; unless_carrying?: string }[];
 }
 
 const where = ({ object }: Finding) => (object.kind === "game" ? "game settings" : `${object.kind} "${object.id}"`);
@@ -62,12 +63,15 @@ function sheetOf(name: string, node: ImprovNode): CharacterSheet {
     const sheet = [node.persona, node.knows && `What you know: ${node.knows}`, node.mustNotReveal && `What you must not reveal: ${node.mustNotReveal}`]
         .filter(Boolean)
         .join("\n\n");
-    const mustSay = node.mustSay.map(({ text, unlessHas }) => ({ line: text, ...(unlessHas !== undefined && { unless_carrying: unlessHas }) }));
+    const lineOf = ({ text, when }: { text: string; when?: Condition[] }) => ({ line: text, ...(when && when.length > 0 && { when }) });
+    const brief = node.brief.map(lineOf);
+    const mustSay = node.mustSay.map((must) => ({ ...lineOf(must), ...(must.unlessHas !== undefined && { unless_carrying: must.unlessHas }) }));
     return {
         name,
         sheet,
         canned: node.canned,
         ...(node.goal && { goal: node.goal }),
+        ...(brief.length > 0 && { brief }),
         ...(mustSay.length > 0 && { must_say: mustSay }),
     };
 }
