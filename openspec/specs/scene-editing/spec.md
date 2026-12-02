@@ -52,7 +52,7 @@ A scene MAY contain beats — short structural waypoints, possibly spanning seve
 
 ### Requirement: Focus mode
 
-The author SHALL be able to open any scene in focus mode: a distraction-free layout showing scene information, the editor, and the story elements related to that scene.
+The author SHALL be able to open any scene of a writing (non-GAME) project in focus mode: a distraction-free layout showing scene information, the editor, and the story elements related to that scene. A GAME project's scene leads to its game landing instead (see `game-landing`).
 
 #### Scenario: Enter focus mode
 - GIVEN a scene related to two characters

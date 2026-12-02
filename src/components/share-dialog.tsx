@@ -34,6 +34,8 @@ interface ShareEntry {
 interface ShareDialogProps {
   projectId: string;
   projectTitle: string;
+  /** Whether the project has a manuscript a reader can open; a game has none. */
+  readerLink: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -41,6 +43,7 @@ interface ShareDialogProps {
 export function ShareDialog({
   projectId,
   projectTitle,
+  readerLink,
   open,
   onOpenChange,
 }: ShareDialogProps) {
@@ -280,32 +283,33 @@ export function ShareDialog({
           )}
         </div>
 
-        {/* Reader link */}
-        <div className="space-y-2">
-          <label className="text-xs font-medium text-text-muted uppercase tracking-wider">
-            Reader Link
-          </label>
-          <div className="flex gap-2">
-            <Input
-              value={readerUrl}
-              readOnly
-              className="text-xs font-mono"
-              onClick={(e) => (e.target as HTMLInputElement).select()}
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              className="shrink-0"
-              onClick={handleCopy}
-            >
-              {copied ? (
-                <Check className="h-4 w-4 text-green-500" />
-              ) : (
-                <Copy className="h-4 w-4" />
-              )}
-            </Button>
+        {readerLink && (
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-text-muted uppercase tracking-wider">
+              Reader Link
+            </label>
+            <div className="flex gap-2">
+              <Input
+                value={readerUrl}
+                readOnly
+                className="text-xs font-mono"
+                onClick={(e) => (e.target as HTMLInputElement).select()}
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                onClick={handleCopy}
+              >
+                {copied ? (
+                  <Check className="h-4 w-4 text-green-500" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )}
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -315,9 +319,11 @@ export function ShareDialog({
 export function ShareButton({
   projectId,
   projectTitle,
+  readerLink,
 }: {
   projectId: string;
   projectTitle: string;
+  readerLink: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -336,6 +342,7 @@ export function ShareButton({
       <ShareDialog
         projectId={projectId}
         projectTitle={projectTitle}
+        readerLink={readerLink}
         open={open}
         onOpenChange={setOpen}
       />

@@ -4,6 +4,7 @@ import { isHiddenOutlineScene } from "@/lib/outline-tree";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isAuthEnabled } from "@/lib/auth";
+import { redirectGameToLanding } from "@/lib/game-landing-redirect";
 import { ReaderView } from "./reader-view";
 
 interface OutlineNode {
@@ -154,6 +155,8 @@ export default async function ReaderPage({
       </div>
     );
   }
+
+  await redirectGameToLanding(projectId);
 
   const data = await getManuscriptData(projectId);
 

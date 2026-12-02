@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import SubmissionsPage from "@/app/project/[id]/submissions/page";
+import SubmissionsPage from "@/app/project/[id]/(manuscript)/submissions/page";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/components/breadcrumbs", () => ({ Breadcrumbs: () => null }));

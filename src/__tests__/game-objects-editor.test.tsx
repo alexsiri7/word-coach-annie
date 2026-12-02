@@ -3,6 +3,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { GameObjectsEditor, newObject } from "@/components/game-editor/game-objects-editor";
+import GameObjectsPage from "@/app/project/[id]/game/page";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -58,8 +61,8 @@ describe("GameObjectsEditor", () => {
         vi.unstubAllGlobals();
     });
 
-    async function mount() {
-        await act(async () => root.render(<GameObjectsEditor projectId="p1" />));
+    async function mount(props: { initialKind?: "act"; initialId?: string } = {}) {
+        await act(async () => root.render(<GameObjectsEditor projectId="p1" {...props} />));
         await act(async () => { await vi.runOnlyPendingTimersAsync(); });
     }
 
@@ -86,6 +89,18 @@ describe("GameObjectsEditor", () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(900); });
         expect(puts).toEqual([{ url: "/api/projects/p1/game/objects/item/map", body: { id: "map", name: "Map", noUse: "Not here." } }]);
         expect(container.textContent).toContain("Saved");
+    });
+
+    it("opens on the object it is given, as a check summary links it", async () => {
+        await mount({ initialKind: "act", initialId: "1" });
+        expect(labelled("Name").value).toBe("Act 1");
+    });
+
+    it("opens on the object a check summary link names in its query", async () => {
+        const page = <GameObjectsPage params={Promise.resolve({ id: "p1" })} searchParams={Promise.resolve({ kind: "act", id: "1" })} />;
+        await act(async () => root.render(page));
+        await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+        expect(labelled("Name").value).toBe("Act 1");
     });
 
     it("shows the server's refusal", async () => {

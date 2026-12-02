@@ -17,13 +17,20 @@ import { errorMessage } from "@/lib/response-error";
 import {
     addChildGoal, freshGoalId, goalTree, indentGoal, moveGoal, outdentGoal, removeGoal, replaceGoal, type GoalIndex, type PlacedGoal,
 } from "@/lib/game/goal-tree";
-import { idProblem, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Model, type Prop, type Stat, type World } from "@/schemas/game-objects";
+import { GAME_OBJECT_KINDS, idProblem, isGameObjectKind, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type GameObjectKind, type Model, type Prop, type Stat, type World } from "@/schemas/game-objects";
 import { ConditionList, EffectList, ReactionList, RefSelect, refsFrom, type GameRefs } from "./rule-editor";
 
 const AUTOSAVE_MS = 800;
 
-export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "object", "model"] as const;
-export type EditableKind = (typeof KINDS)[number];
+/** The kinds edited on a page of their own rather than here; every other game object kind is edited here. */
+export const DEDICATED_KINDS = ["room", "conversation", "puzzle"] as const;
+type DedicatedKind = (typeof DEDICATED_KINDS)[number];
+export type EditableKind = Exclude<GameObjectKind, DedicatedKind>;
+
+export const isEditableKind = (kind: unknown): kind is EditableKind =>
+    typeof kind === "string" && isGameObjectKind(kind) && !DEDICATED_KINDS.some((k) => k === kind);
+
+export const KINDS: readonly EditableKind[] = GAME_OBJECT_KINDS.filter(isEditableKind);
 
 export const KIND_LABELS: Record<EditableKind, string> = {
     game: "Game", item: "Items", flag: "Flags", stat: "Stats", act: "Acts", world: "Worlds",
@@ -482,11 +489,11 @@ interface UsedBy { kind: string; id: string; field: string }
 const keyOf = (kind: EditableKind, id: string) => `${kind}/${id}`;
 const objectUrl = (projectId: string, kind: string, id: string) => `/api/projects/${projectId}/game/objects/${kind}/${encodeURIComponent(id)}`;
 
-export function GameObjectsEditor({ projectId, initialKind = "item" }: { projectId: string; initialKind?: EditableKind }) {
+export function GameObjectsEditor({ projectId, initialKind = "item", initialId }: { projectId: string; initialKind?: EditableKind; initialId?: string }) {
     const [objects, setObjects] = useState<Objects | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [kind, setKind] = useState<EditableKind>(initialKind);
-    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [selectedId, setSelectedId] = useState<string | null>(initialId ?? null);
     const [save, setSave] = useState<SaveState>({ state: "saved" });
     const [newId, setNewId] = useState("");
     const [createError, setCreateError] = useState<string | null>(null);

@@ -1301,3 +1301,80 @@ test.describe('Game dialogue editor — acceptance for #1501', () => {
     }
   })
 })
+
+// ── Game landing — acceptance for #1684 ─────────────────────────────────
+// openspec/specs/game-landing: a GAME project opens on its landing, with no manuscript.
+
+test.describe('Game landing — acceptance for #1684', () => {
+  test.describe.configure({ timeout: 90_000 })
+
+  test.beforeEach(async ({ page }) => {
+    await page.setExtraHTTPHeaders(AUTH_HEADERS)
+  })
+
+  const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+
+  test('Opening a game shows its tiles, counts and check summary', async ({ page, request }) => {
+    let projectId: string | undefined
+    try {
+      projectId = await createGameProject(request)
+      await seedConversation(request, projectId, [line('l1', 'Hello.', null)])
+      const lint = await (await request.get(`/api/projects/${projectId}/game/lint`, { headers: AUTH_HEADERS })).json()
+      await page.goto(`/project/${projectId}`)
+
+      const count = (editor: string) => page.getByTestId(`game-tile-${editor}`).getByTestId('game-tile-count')
+      await expect(count('game')).toHaveText('4 objects', SOON)
+      await expect(count('conversations')).toHaveText('1 conversation')
+      await expect(count('cutscenes')).toHaveText('0 cutscenes')
+      await expect(count('puzzles')).toHaveText('0 puzzles')
+      await expect(count('rooms')).toHaveText('1 room')
+      await expect(page.getByTestId('game-check-counts')).toHaveText(
+        `${plural(lint.errors.length, 'error')}, ${plural(lint.warnings.length, 'warning')}`,
+        SOON,
+      )
+      await expect(page.getByRole('button', { name: 'Export' })).toBeVisible()
+      await expect(page.getByRole('tab', { name: 'Locations' })).toBeAttached()
+      await expect(page.getByRole('tab', { name: 'Outline' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Writing progress' })).toHaveCount(0)
+    } finally {
+      if (projectId) await deleteProject(request, projectId)
+    }
+  })
+
+  test("A game's manuscript URLs go to the game's landing", async ({ page, request }) => {
+    let projectId: string | undefined
+    try {
+      projectId = await createGameProject(request)
+      const manuscriptUrls = ['scene/no-such-scene/focus', 'progress', 'timeline', 'graph', 'annotations', 'submissions']
+        .map((route) => `/project/${projectId}/${route}`)
+      // Each landing render spends about 16 reads of the per-user budget (120/min), so the
+      // redirects are checked without rendering, and the browser visits only one of them.
+      // /read needs a signed-in user, which the API token is not; a unit test covers it.
+      for (const url of manuscriptUrls) {
+        const res = await request.get(url, { headers: AUTH_HEADERS, maxRedirects: 0 })
+        expect(res.status(), url).toBe(307)
+        expect(res.headers()['location'], url).toMatch(new RegExp(`/project/${projectId}$`))
+      }
+      await page.goto(manuscriptUrls[0])
+      await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`), SOON)
+      await expect(page.getByTestId('game-tile-rooms')).toBeVisible(SOON)
+    } finally {
+      if (projectId) await deleteProject(request, projectId)
+    }
+  })
+
+  test('A writing project still opens on its manuscript', async ({ page, request }) => {
+    let projectId: string | undefined
+    try {
+      projectId = (await createProject(request, 'manuscript')).id
+      await page.goto(`/project/${projectId}`)
+
+      await expect(page.getByRole('tab', { name: 'Outline' })).toBeAttached(SOON)
+      await expect(page.getByRole('button', { name: 'Writing progress' })).toBeVisible()
+      await expect(page.getByText('Create a chapter to get started')).toBeVisible()
+      await expect(page.getByTestId('game-tile-rooms')).toHaveCount(0)
+    } finally {
+      if (projectId) await deleteProject(request, projectId)
+    }
+  })
+})

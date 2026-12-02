@@ -24,7 +24,7 @@ import { StructureController } from "@/lib/controllers/structure";
 import type { TimelineData } from "@/lib/controllers/timeline";
 
 async function renderTimelinePage(projectId: string): Promise<TimelineData> {
-    const { default: TimelinePage } = await import("@/app/project/[id]/timeline/page");
+    const { default: TimelinePage } = await import("@/app/project/[id]/(manuscript)/timeline/page");
     const page = (await TimelinePage({ params: Promise.resolve({ id: projectId }) })) as ReactElement<{
         children: ReactElement<{ initialData: TimelineData }>;
     }>;
