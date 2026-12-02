@@ -156,7 +156,12 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
             const body = (await res.json()) as { data?: { id: string; width: number; height: number }[] };
             const newest = body?.data?.[0];
             if (!newest || cancelled) return;
-            setBackground({ url: `/api/location-snapshots/${newest.id}/file`, width: newest.width, height: newest.height });
+            // The outlines are in the snapshot itself; without them the picture still shows.
+            const detail = await fetch(`/api/location-snapshots/${newest.id}`).catch(() => null);
+            const read = detail?.ok ? ((await detail.json().catch(() => null)) as { things?: Background["things"] } | null) : null;
+            if (cancelled) return;
+            const things = Array.isArray(read?.things) ? read.things : [];
+            setBackground({ url: `/api/location-snapshots/${newest.id}/file`, width: newest.width, height: newest.height, things });
         })();
         return () => {
             cancelled = true;

@@ -34,6 +34,9 @@ describe("RoomEditor", () => {
                 return json({ object: JSON.parse(init.body as string) });
             }
             if (url.endsWith("/game/export")) return json(exportBundle);
+            if (url === "/api/location-snapshots/snap-1") {
+                return json({ id: "snap-1", width: 1280, height: 800, things: [{ key: "board", name: "Board", description: "", kind: "scene", box: { x: 530, y: 161, w: 242, h: 157 } }] });
+            }
             if (url.includes("/snapshots")) {
                 snapshotFetches.push(url);
                 return json({ data: [{ id: "snap-1", width: 1280, height: 800 }], annotations: [] });
@@ -86,6 +89,21 @@ describe("RoomEditor", () => {
         expect(snapshotFetches).toEqual(["/api/story-objects/loc-pub/snapshots"]);
         expect(container.querySelector('[data-testid="room-background"]')?.getAttribute("href")).toBe("/api/location-snapshots/snap-1/file");
         expect(container.querySelector('select[aria-label="Background location"]')).toBeNull();
+    });
+
+    it("outlines a hotspot where the snapshot shows it, tied to its walk-to point, and selects it on a tap", async () => {
+        pub.hotspots = [{ id: "board", name: "Board", verb: "Look at", target: { node: "board" }, walkTo: { x: 640, y: 560 }, interactions: [] }];
+        try {
+            await open();
+            const outline = container.querySelector('[data-testid="hotspot-outline-board"]')!;
+            expect([outline.getAttribute("x"), outline.getAttribute("y"), outline.getAttribute("width"), outline.getAttribute("height")]).toEqual(["530", "161", "242", "157"]);
+            const tie = container.querySelector('[data-hotspot="board"] line')!;
+            expect([tie.getAttribute("x1"), tie.getAttribute("y1"), tie.getAttribute("x2"), tie.getAttribute("y2")]).toEqual(["651", "318", "640", "560"]);
+            await act(async () => { outline.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); });
+            expect(outline.getAttribute("stroke-dasharray")).toBeNull();
+        } finally {
+            pub.hotspots = [];
+        }
     });
 
     it("saves the floor with a dragged corner, without the read-only link", async () => {

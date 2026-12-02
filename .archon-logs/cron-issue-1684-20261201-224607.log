@@ -1,0 +1,48 @@
+Discovery: root=/mnt/ext-fast/archon-home/repos/word-coach-annie workflows=40 bundled=37 global=3 project=0 installed=0
+Running workflow: archon-ship-block
+Working directory: /mnt/ext-fast/archon-home/repos/word-coach-annie
+
+Dispatching workflow: **archon-ship-block**
+{"level":40,"time":1796165174568,"pid":2631001,"hostname":"interstellar","module":"workflow.executor","repo":"alexsiri7/word-coach-annie","reason":"archon_port_unset","msg":"workflow.gh_token_refresh_unavailable"}
+🚀 **Starting workflow**: `archon-ship-block`
+
+> Ground an issue or request against the current repository before spending on
+it, then take the least speculative path: investigate an unknown cause, plan
+an undecided shape, deliver an implementation-ready work order, or stop when
+no work remains. Actionable paths converge on the reviewed delivery tail.
+One governed run, one artifact store, no inherited issue assumptions.
+The graph of archon-ship, as a building block for a workflow that composes the
+stage and owns what follows its ending. It never pauses for a person: run
+archon-ship, which adds that pause, by hand.
+[workflow] Transcript: /mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/logs/2524b39b-3479-4643-8690-5be0487177a6.jsonl
+[forge] Started
+[forge] Completed (1.1s)
+[triage__triage] Started  (claude/sonnet ← medium)
+{"level":50,"time":1796165485686,"pid":2631001,"hostname":"interstellar","module":"provider.claude","failureClass":"unknown","msg":"provider.plugin.log"}
+{"level":50,"time":1796165485700,"pid":2631001,"hostname":"interstellar","module":"workflow.dag-executor","err":{"type":"NodeFailure","message":"Node 'triage__triage' failed: provider reported unknown: error_max_structured_output_retries: Failed to provide valid structured output after 5 attempts — last StructuredOutput error: Output does not match required schema: root: must have required property 'report'","stack":"Error: Node 'triage__triage' failed: provider reported unknown: error_max_structured_output_retries: Failed to provide valid structured output after 5 attempts — last StructuredOutput error: Output does not match required schema: root: must have required property 'report'\n    at providerReportedFailure (/mnt/ext-fast/archon/packages/workflows/src/dag/ai-turn.ts:126:14)\n    at throwOnResultError (/mnt/ext-fast/archon/packages/workflows/src/dag/nodes/agent/agent-stream.ts:436:11)\n    at runStreamPass (/mnt/ext-fast/archon/packages/workflows/src/dag/nodes/agent/agent-stream.ts:179:64)\n    at async runUntilStructuredOutputValid (unknown)\n    at async runWorkload (unknown)\n    at async executeAgentNode (unknown)\n    at processTicksAndRejections (native:7:39)","kind":"unknown","providerFailure":{"class":"unknown","evidence":"error_max_structured_output_retries: Failed to provide valid structured output after 5 attempts — last StructuredOutput error: Output does not match required schema: root: must have required property 'report'"}},"nodeId":"triage__triage","msg":"dag_node_failed"}
+{"level":40,"time":1796165485704,"pid":2631001,"hostname":"interstellar","module":"workflow.dag-executor","layerIdx":1,"nodeCount":1,"msg":"dag_layer_had_failures"}
+[triage__triage] Failed: Node 'triage__triage' failed: provider reported unknown: error_max_structured_output_retries: Failed to provide valid structured output after 5 attempts — last StructuredOutput error: Output does not match required schema: root: must have required property 'report'
+[triage__verdict] Skipped (upstream failed: triage__triage)
+[inv__investigate] Skipped (upstream failed: triage__triage)
+[intel] Skipped (upstream failed: triage__triage)
+[continues] Skipped (upstream failed: triage__triage)
+[inv__verdict] Skipped (upstream failed: triage__triage)
+[planned__plan] Skipped (upstream failed: triage__triage)
+[deliver__forge] Skipped (upstream failed: triage__triage)
+[deliver__rounds] Skipped (upstream failed: triage__triage)
+[deliver__update-pr-body] Skipped (upstream failed: triage__triage)
+[deliver__outcome] Skipped (upstream failed: triage__triage)
+[deliver__report] Skipped (upstream failed: triage__triage)
+[outcome] Skipped (upstream failed: triage__triage)
+❌ DAG workflow 'archon-ship-block' completed with failures: 'triage__triage': Node 'triage__triage' failed: provider reported unknown: error_max_structured_output_retries: Failed to provide valid structured output after 5 attempts — last StructuredOutput error: Output does not match required schema: root: must have required property 'report'
+[report] Started
+[report] Completed (53ms)
+
+Workflow finished.
+  Status: failed
+  Authored outcome: failed
+  Usage (recorded totals; completeness unknown):
+    Cost: $1.2942097
+    Input tokens: 2312028
+    Output tokens: 31229
+Error: Workflow failed: Workflow did not complete successfully

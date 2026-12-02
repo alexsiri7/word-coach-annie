@@ -15,6 +15,8 @@ export interface Background {
     url: string;
     width: number;
     height: number;
+    /** What the game outlined in the snapshot, by hotspot id, in snapshot pixels. */
+    things: { key: string; box: { x: number; y: number; w: number; h: number } }[];
 }
 
 interface RoomCanvasProps {
@@ -36,6 +38,7 @@ function handleKey(handle: Handle): string {
 /**
  * The room in scene space (1280 × 640): its latest snapshot (or a grid) underneath, the floor
  * polygon, the start point and each hotspot's points, with exits marked by the room they lead to.
+ * A hotspot the snapshot outlines is drawn there too, a scene one tied to its walk-to point.
  * Points drag with a pointer (mouse, pen or touch) and nudge with the arrow keys (Shift: 10 px).
  */
 export function RoomCanvas({ room, background, selectedHotspot, badCorner, onMove, onSelectHotspot, onSplitEdge }: RoomCanvasProps) {
@@ -79,6 +82,12 @@ export function RoomCanvas({ room, background, selectedHotspot, badCorner, onMov
 
     const placed = background ? snapshotPlacement(background.width, background.height) : null;
     const floor = room.walkable.map((p) => `${p.x},${p.y}`).join(" ");
+    // Each hotspot's outline in the snapshot, in scene pixels: where it is on screen, which its
+    // walk-to point on the floor is not.
+    const scale = placed && background ? placed.width / (background.width || 1) : 1;
+    const outlines = new Map(
+        (background?.things ?? []).map((t) => [t.key, { x: t.box.x * scale, y: t.box.y * scale, w: t.box.w * scale, h: t.box.h * scale }]),
+    );
 
     return (
         <svg
@@ -146,8 +155,41 @@ export function RoomCanvas({ room, background, selectedHotspot, badCorner, onMov
                 const exit = exitOf(h);
                 const colour = exit ? "#60a5fa" : "#fbbf24";
                 const entity = "entity" in h.target ? h.target : null;
+                const outline = outlines.get(h.id);
                 return (
                     <g key={h.id} data-hotspot={h.id} opacity={selectedHotspot && !selected ? 0.55 : 1}>
+                        {outline && (
+                            <rect
+                                x={outline.x}
+                                y={outline.y}
+                                width={outline.w}
+                                height={outline.h}
+                                rx={6}
+                                fill={colour}
+                                fillOpacity={selected ? 0.16 : 0.06}
+                                stroke={colour}
+                                strokeWidth={selected ? 3 : 2}
+                                strokeDasharray={selected ? undefined : "8 6"}
+                                className="cursor-pointer"
+                                data-testid={`hotspot-outline-${h.id}`}
+                                onPointerDown={(e) => {
+                                    e.stopPropagation();
+                                    onSelectHotspot(h.id);
+                                }}
+                            />
+                        )}
+                        {outline && !entity && (
+                            <line
+                                x1={outline.x + outline.w / 2}
+                                y1={outline.y + outline.h}
+                                x2={h.walkTo.x}
+                                y2={h.walkTo.y}
+                                stroke={colour}
+                                strokeWidth="2"
+                                strokeDasharray="6 5"
+                                pointerEvents="none"
+                            />
+                        )}
                         {entity && (
                             <line x1={entity.at.x} y1={entity.at.y} x2={h.walkTo.x} y2={h.walkTo.y} stroke={colour} strokeWidth="2" strokeDasharray="6 5" />
                         )}
@@ -163,8 +205,8 @@ export function RoomCanvas({ room, background, selectedHotspot, badCorner, onMov
                         </g>
                         <title>{exit ? `${h.name} → ${exit.to}` : h.name}</title>
                         {(selected || exit) && <text
-                            x={(entity?.at ?? h.walkTo).x}
-                            y={(entity?.at ?? h.walkTo).y - 26}
+                            x={outline && !entity ? outline.x + outline.w / 2 : (entity?.at ?? h.walkTo).x}
+                            y={outline && !entity ? Math.max(outline.y - 10, 22) : (entity?.at ?? h.walkTo).y - 26}
                             textAnchor="middle"
                             fontSize="22"
                             fontWeight={selected ? 700 : 500}

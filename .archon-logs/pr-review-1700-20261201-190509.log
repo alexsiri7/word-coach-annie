@@ -1,0 +1,88 @@
+Discovery: root=/mnt/ext-fast/archon-home/repos/word-coach-annie workflows=40 bundled=37 global=3 project=0 installed=0
+Running workflow: archon-review
+Working directory: /mnt/ext-fast/archon-home/repos/word-coach-annie
+
+Dispatching workflow: **archon-review**
+{"level":40,"time":1796151917548,"pid":2153476,"hostname":"interstellar","module":"workflow.executor","repo":"alexsiri7/word-coach-annie","reason":"archon_port_unset","msg":"workflow.gh_token_refresh_unavailable"}
+🚀 **Starting workflow**: `archon-review`
+
+> Review a change through parallel specialist lenses and produce one evidence-based
+verdict, held to the accepted contract (archon-review-block). Advisory and
+read-only on the code: it judges, it never edits, and it posts its report to the
+pull request as one canonical comment. When the verdict is Ready on a pull
+request that is still a draft, the run pauses as one attention item instead of
+ending with nothing to hand it on. The answer takes the pull request out of draft
+for review and merge, or ends the run with the draft as it stands.
+"is this ready to merge".
+or writing code.
+[workflow] Transcript: /mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/logs/4e4139ff-732d-4304-b566-9cb1e5dff36c.jsonl
+[cycle] Started
+[go] Started
+[go] Completed (18ms)
+[stage__review-dir] Started
+[stage__review-dir] Completed (17ms)
+[stage__scope] Started  (claude/sonnet ← medium)
+{"head_matches":true,"pr":{"repo":{"host":"github.com","path":"alexsiri7/word-coach-annie"},"number":1700},"report":{"type":"archon_artifact","run_id":"4e4139ff-732d-4304-b566-9cb1e5dff36c","path":"review/scope.md"}}
+[stage__scope] Completed (2m1s)
+[stage__mode] Started
+[stage__mode] Completed (50ms)
+[stage__route] Started  (claude/haiku ← small)
+{"seams":false,"code":false,"tests":false,"errors":false,"docs":true,"ux":false,"reason":"This change is a pure specification rewrite in a shipped requirements document, shortening and clarifying the dev-site requirement. Only the docs lens applies to verify the condensed language maintains accuracy and doesn't lose critical details."}
+[stage__route] Completed (17.7s)
+[stage__seams] Skipped (condition: $stage__scope.output.head_matches == true && $stage__mode.output.light == false && $stage__route.output.seams == true || $stage__scope.output.head_matches == true && $stage__mode.output.seams == true)
+[stage__code] Skipped (condition: $stage__scope.output.head_matches == true && $stage__mode.output.light == false && $stage__route.output.code == true || $stage__scope.output.head_matches == true && $stage__mode.output.code == true)
+[stage__tests] Skipped (condition: $stage__scope.output.head_matches == true && $stage__mode.output.light == false && $stage__route.output.tests == true || $stage__scope.output.head_matches == true && $stage__mode.output.tests == true)
+[stage__errors] Skipped (condition: $stage__scope.output.head_matches == true && $stage__mode.output.light == false && $stage__route.output.errors == true || $stage__scope.output.head_matches == true && $stage__mode.output.errors == true)
+[stage__ux] Skipped (condition: $stage__scope.output.head_matches == true && $stage__mode.output.light == false && $stage__route.output.ux == true || $stage__scope.output.head_matches == true && $stage__mode.output.ux == true)
+[stage__docs] Started  (claude/sonnet ← medium)
+Both files verified to exist at the paths cited.
+
+review findings: /mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/artifacts/runs/4e4139ff-732d-4304-b566-9cb1e5dff36c/review/docs.md — 1 finding
+[stage__docs] Completed (4m57s)
+[stage__review-complete] Started
+[stage__review-complete] Completed (40ms)
+[stage__synthesize] Started  (claude/sonnet ← medium)
+{"ready":false,"action":"correct","findings_summary":"Review report: /mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/artifacts/runs/4e4139ff-732d-4304-b566-9cb1e5dff36c/review/report.md. 1 blocking finding, 1 note: the route agent selected only the docs lens, reasoning the change was \"a pure specification rewrite\" — true only of the branch's final commit in isolation, but scope.md's accepted contract is the full PR diff (CORS/preflight auth exception, a new token-minting page, a URL-param parser), which engages full-review-policy categories (auth/security/isolation boundary, integration boundary, parser over user text) that no seams/code/tests/errors lens examined. That incomplete coverage blocks readiness on its own. Separately, docs found one confirmed blocking gap (R1): the new CORS/preflight exception for the game-export token is undocumented in docs/ARCHITECTURE.md's \"Personal API Tokens\" section. My own contract-coverage pass (all 13 acceptance items, 2 invariants, 2 steering items, plus the 3 updated screenshots) found everything met with no defects on direct inspection, but that is not a substitute for the missing specialist review.","report":{"type":"archon_artifact","run_id":"4e4139ff-732d-4304-b566-9cb1e5dff36c","path":"review/report.md"},"discoveries":[{"title":"game-export personal-token scope undocumented in docs/API.md and docs/ARCHITECTURE.md","claim":"Both the REST API reference and the architecture doc enumerate personal-token scopes as exactly read/write/snapshots/mark-sent, omitting the game-export scope that already exists and is already selectable in the Settings UI.","evidence":["docs/API.md:203 (POST /api/account/api-tokens body spec) lists only \"read\" | \"write\" | \"snapshots\" | \"mark-sent\"","docs/ARCHITECTURE.md:218 (\"Scope and surface\") lists the same four","src/lib/personal-token-scopes.ts:6 defines PERSONAL_TOKEN_SCOPES including \"game-export\", added in PR #1685, before PR #1700","src/components/api-tokens-card.tsx:34 already labels \"game-export\" as \"Read a game's export\", a selectable scope in the Settings → API tokens UI"],"relation":"unrelated","source_nodes":["docs"]}],"contract_left":[]}
+[stage__synthesize] Completed (6m10s)
+[stage__publish] Started
+[stage__prune-scratch] Started
+[stage__prune-scratch] Completed (46ms)
+{"level":40,"time":1796152731664,"pid":2153476,"hostname":"interstellar","module":"workflow.dag-executor","nodeId":"stage__publish","stderr":"publish-review: canonical review comment at https://github.com/alexsiri7/word-coach-annie/pull/1700#issuecomment-7320713896","msg":"script_node_stderr"}
+Script node 'stage__publish' stderr:
+```
+publish-review: canonical review comment at https://github.com/alexsiri7/word-coach-annie/pull/1700#issuecomment-7320713896
+```
+[stage__publish] Completed (3.5s)
+[stage__result] Started
+[stage__result] Completed (24ms)
+[attend__answer] Started
+[attend__answer] Completed (40ms)
+[attend__decide] Started  (claude/sonnet ← medium)
+{"attention":{"what":"PR #1700's archon-review stage finished with ready:false (1 blocking finding: the CORS/preflight exception for the game-export personal token is undocumented in docs/ARCHITECTURE.md's \"Personal API Tokens\" section; plus a coverage gap — the route agent ran only the docs lens, missing auth/security, integration-boundary and parser lenses the full PR diff should have engaged). But `forge pr.view` shows PR #1700 is already state: merged (merged_at 2026-12-01T19:15:55Z, head 8ab1806e — the same SHA the review examined), so the merge raced ahead of (or ignored) the review's not-ready verdict.","why":"Because the PR is already merged, the normal \"findings on the PR for the author to fix before merge\" path has no gating effect — the doc gap and the unreviewed categories are already live in main. A person needs to decide whether to open a follow-up PR/issue for the ARCHITECTURE.md doc fix and the skipped specialist review, or accept the gap as-is.","recommendation":{"choice":"finish","why":"The PR is merged and not a draft, so there is no PR left to gate: rerun can't attach new findings to a closed review target, and ready doesn't apply to an already-merged PR. This matches the established pattern from PR #1557 and #1693, where the same merge-before-review-finished race was resolved as ask/finish with no rerun or ready offered.","evidence":"forge pr.view: state=\"merged\", merged_at=\"2026-12-01T19:15:55Z\", head_revision=8ab1806e matching the review's reviewed head; review/report.md's 1 blocking finding (R1 undocumented CORS exception) and the noted docs-only coverage gap.","confidence":"high","would_change":"If the operator wants the doc gap and missing specialist coverage addressed, that requires opening new follow-up work (a new PR/issue), not resuming this finished review against an already-merged PR."},"choices":[{"id":"finish","label":"Finish the run","does":"Ends the run accepting the review's not-ready findings as informational only, since they arrived after the PR had already merged to main."}],"if_unanswered":"The run stays paused and spends nothing. Nothing goes stale on a branch (the PR is already merged), but docs/ARCHITECTURE.md's Personal API Tokens section stays missing the game-export CORS/preflight exception, and the full-review-policy categories (auth/security, integration boundary, URL-param parsing) that the route agent skipped remain unexamined until someone opens follow-up work.","links":["https://github.com/alexsiri7/word-coach-annie/pull/1700","/mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/artifacts/runs/4e4139ff-732d-4304-b566-9cb1e5dff36c/review/report.md","/mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/artifacts/runs/4e4139ff-732d-4304-b566-9cb1e5dff36c/review/scope.md"]},"decision":"ask","pull_request":{"repo":{"host":"github.com","path":"alexsiri7/word-coach-annie"},"number":1700},"reason":"PR #1700 is already merged (merged_at 2026-12-01T19:15:55Z, same head SHA the review examined), so the review's not-ready verdict (1 blocking finding + incomplete specialist coverage) never gated the merge and needs a person to decide on follow-up work."}
+⏸️ **Workflow run `4e4139ff-732d-4304-b566-9cb1e5dff36c` needs attention**
+
+**archon-review: a person decides how this run continues**
+
+**What it is.** PR #1700's archon-review stage finished with ready:false (1 blocking finding: the CORS/preflight exception for the game-export personal token is undocumented in docs/ARCHITECTURE.md's "Personal API Tokens" section; plus a coverage gap — the route agent ran only the docs lens, missing auth/security, integration-boundary and parser lenses the full PR diff should have engaged). But `forge pr.view` shows PR #1700 is already state: merged (merged_at 2026-12-01T19:15:55Z, head 8ab1806e — the same SHA the review examined), so the merge raced ahead of (or ignored) the review's not-ready verdict.
+
+**Why it matters.** Because the PR is already merged, the normal "findings on the PR for the author to fix before merge" path has no gating effect — the doc gap and the unreviewed categories are already live in main. A person needs to decide whether to open a follow-up PR/issue for the ARCHITECTURE.md doc fix and the skipped specialist review, or accept the gap as-is.
+
+**Evidence for the recommendation.** forge pr.view: state="merged", merged_at="2026-12-01T19:15:55Z", head_revision=8ab1806e matching the review's reviewed head; review/report.md's 1 blocking finding (R1 undocumented CORS exception) and the noted docs-only coverage gap.
+What would change it: If the operator wants the doc gap and missing specialist coverage addressed, that requires opening new follow-up work (a new PR/issue), not resuming this finished review against an already-merged PR.
+
+**If nobody answers.** The run stays paused and spends nothing. Nothing goes stale on a branch (the PR is already merged), but docs/ARCHITECTURE.md's Personal API Tokens section stays missing the game-export CORS/preflight exception, and the full-review-policy categories (auth/security, integration boundary, URL-param parsing) that the route agent skipped remain unexamined until someone opens follow-up work.
+
+**Evidence links.**
+- https://github.com/alexsiri7/word-coach-annie/pull/1700
+- /mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/artifacts/runs/4e4139ff-732d-4304-b566-9cb1e5dff36c/review/report.md
+- /mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/artifacts/runs/4e4139ff-732d-4304-b566-9cb1e5dff36c/review/scope.md
+
+Recommended: finish (high confidence). The PR is merged and not a draft, so there is no PR left to gate: rerun can't attach new findings to a closed review target, and ready doesn't apply to an already-merged PR. This matches the established pattern from PR #1557 and #1693, where the same merge-before-review-finished race was resolved as ask/finish with no rerun or ready offered.
+Finish the run (finish): Ends the run accepting the review's not-ready findings as informational only, since they arrived after the PR had already merged to main. `archon workflow respond 4e4139ff-732d-4304-b566-9cb1e5dff36c finish [text]`
+Abandon: `archon workflow abandon 4e4139ff-732d-4304-b566-9cb1e5dff36c`
+[attend__decide] Completed (1m8s)
+[attend__settle] Started
+[attend__settle] Completed (43ms)
+[attend__ask] Started
+
+Workflow paused — waiting for approval.
