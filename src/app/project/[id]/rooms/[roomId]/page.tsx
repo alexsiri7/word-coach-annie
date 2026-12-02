@@ -62,7 +62,7 @@ export default function RoomPage({ params }: { params: Promise<{ id: string; roo
   };
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
+    <div className="flex flex-col h-dvh overflow-hidden">
       <header className="flex items-center gap-3 px-4 py-2.5 border-b border-border bg-surface-raised flex-shrink-0">
         <Button
           variant="ghost"
