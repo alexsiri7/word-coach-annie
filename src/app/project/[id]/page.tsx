@@ -74,6 +74,7 @@ import { SubmissionActivitySummary } from "@/components/submission-activity-summ
 import { UserMenu } from "@/components/user-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ShareButton } from "@/components/share-dialog";
+import { GameLanding } from "@/components/game-editor/game-landing";
 import { cn } from "@/lib/utils";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { PROJECT_TYPE_LABELS } from "@/lib/constants";
@@ -411,6 +412,10 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
     );
   }
 
+  // A game opens on its landing; ?view=story shows its story bible (characters, locations, notes).
+  const isGame = project.projectType === "GAME";
+  if (isGame && searchParams.get("view") !== "story") return <GameLanding projectId={projectId} title={project.title} />;
+
   return (
     <div className="flex h-screen flex-col">
       {/* Top accent line */}
@@ -469,33 +474,39 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         >
           <ListTodo className="h-4 w-4" />
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => router.push(`/project/${projectId}/progress`)}
-          aria-label="Writing progress"
-        >
-          <TrendingUp className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => router.push(`/project/${projectId}/timeline`)}
-          aria-label="Timeline view"
-        >
-          <Activity className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => router.push(`/project/${projectId}/graph`)}
-          aria-label="Story graph"
-        >
-          <Network className="h-4 w-4" />
-        </Button>
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/project/${projectId}/progress`)}
+            aria-label="Writing progress"
+          >
+            <TrendingUp className="h-4 w-4" />
+          </Button>
+        )}
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/project/${projectId}/timeline`)}
+            aria-label="Timeline view"
+          >
+            <Activity className="h-4 w-4" />
+          </Button>
+        )}
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/project/${projectId}/graph`)}
+            aria-label="Story graph"
+          >
+            <Network className="h-4 w-4" />
+          </Button>
+        )}
         {project.projectType === "GAME" && (
           <Button
             variant="ghost"
@@ -554,46 +565,54 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             <DoorOpen className="h-4 w-4" />
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => router.push(`/read/${projectId}`)}
-          aria-label="Preview as reader"
-          title="Preview as reader"
-        >
-          <Eye className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => router.push(`/project/${projectId}/submissions`)}
-          aria-label="Submissions"
-        >
-          <SendHorizontal className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => router.push("/opportunities")}
-          aria-label="Contests"
-        >
-          <Trophy className="h-4 w-4" />
-        </Button>
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/read/${projectId}`)}
+            aria-label="Preview as reader"
+            title="Preview as reader"
+          >
+            <Eye className="h-4 w-4" />
+          </Button>
+        )}
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/project/${projectId}/submissions`)}
+            aria-label="Submissions"
+          >
+            <SendHorizontal className="h-4 w-4" />
+          </Button>
+        )}
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push("/opportunities")}
+            aria-label="Contests"
+          >
+            <Trophy className="h-4 w-4" />
+          </Button>
+        )}
         <ShareButton projectId={projectId} projectTitle={project.title} />
-        <Button
-          variant="ghost"
-          size="icon"
-          className={cn("h-8 w-8", showManuscriptAI && "text-accent bg-accent/10")}
-          onClick={() => setShowManuscriptAI(!showManuscriptAI)}
-          aria-label="Manuscript AI analysis"
-          aria-pressed={showManuscriptAI}
-          title="Manuscript AI"
-        >
-          <BookOpen className="h-4 w-4" />
-        </Button>
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn("h-8 w-8", showManuscriptAI && "text-accent bg-accent/10")}
+            onClick={() => setShowManuscriptAI(!showManuscriptAI)}
+            aria-label="Manuscript AI analysis"
+            aria-pressed={showManuscriptAI}
+            title="Manuscript AI"
+          >
+            <BookOpen className="h-4 w-4" />
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"
