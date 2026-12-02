@@ -57,6 +57,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("gather" in effect) return direction(`Gathers ${effect.gather}.`);
         if ("set" in effect) return direction(`(Flag ${effect.set} is now ${String(effect.to)}.)`);
         if ("talk" in effect) return direction(`Starts talking to ${names.character(effect.talk)}.`);
+        if ("chat" in effect) return direction(`Chats with ${names.character(effect.chat)}: the lines go in the conversation bar, close up.`);
         if ("changeStat" in effect) {
             const by = effect.by >= 0 ? `+${effect.by}` : String(effect.by);
             return direction(`${names.stat(effect.changeStat)} ${by}.`);

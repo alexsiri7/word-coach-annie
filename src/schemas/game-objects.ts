@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "act", "goal", "shown", "visited", "world", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut",
+  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
@@ -80,7 +80,9 @@ export type Effect =
    * does, or back to the room's view (`zoomOut`). Every zoom needs a zoomOut after it in the same effects.
    */
   | { zoom: string }
-  | { zoomOut: true };
+  | { zoomOut: true }
+  /** A cutscene's lines from here on go between the protagonist and the character, in the conversation bar, close up, until the cutscene ends. */
+  | { chat: string };
 
 /**
  * A condition or effect is an object keyed by its name. The name is found first, so an
@@ -149,6 +151,7 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   show: z.strictObject({ show: z.literal("player"), at: FloorPoint.optional() }),
   zoom: z.strictObject({ zoom: Id }),
   zoomOut: z.strictObject({ zoomOut: z.literal(true) }),
+  chat: z.strictObject({ chat: Id }),
 });
 
 const Conditions = z.array(ConditionSchema);

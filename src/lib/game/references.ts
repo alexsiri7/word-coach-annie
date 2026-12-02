@@ -47,6 +47,7 @@ function effectRefs(effect: Effect, path: Path): Reference[] {
     if ("take" in effect) return ref("item", effect.take, "take");
     if ("set" in effect) return ref("flag", effect.set, "set");
     if ("talk" in effect) return ref("character", effect.talk, "talk");
+    if ("chat" in effect) return ref("character", effect.chat, "chat");
     if ("changeStat" in effect) return ref("stat", effect.changeStat, "changeStat");
     if ("reachGoal" in effect) return ref("goal", effect.reachGoal, "reachGoal");
     if ("addGoal" in effect) return ref("goal", effect.addGoal, "addGoal");
