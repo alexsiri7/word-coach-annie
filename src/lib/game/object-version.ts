@@ -8,7 +8,7 @@
 export const DERIVED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     act: ["final"],
     puzzle: ["dependsOn", "unlocks"],
-    model: ["placeholder"],
+    model: ["placeholder", "storyObjectId"],
     room: ["storyObjectId"],
 };
 
