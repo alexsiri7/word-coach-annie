@@ -20,6 +20,8 @@ run_setup() {
 run_lint() {
     echo "=== Lint ==="
     npm run lint
+    # src/lib/game/punland must match Punland main's content validator byte for byte.
+    npm run punland:check
 }
 
 run_typecheck() {

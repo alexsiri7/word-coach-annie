@@ -6,10 +6,19 @@ import { improvNode } from "./game-fixtures";
 const e = (kind: string, object: object) => GameObjectEntrySchema.parse({ kind, object }) as GameObjectEntry;
 const settings = e("game", { id: "game", name: "G", start: { room: "street", items: [] }, protagonist: { name: "P", model: "character/c" } });
 const clean = { errors: [], warnings: [] };
+const floor = [{ x: 0, y: 500 }, { x: 1280, y: 500 }, { x: 1280, y: 640 }, { x: 0, y: 640 }];
+/** A world, its room and, unless `entries` have acts, an act: what the engine needs to play anything. */
+const playable = (entries: GameObjectEntry[]) => [
+    settings,
+    e("world", { id: "street", name: "Street", start: "street" }),
+    e("room", { id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "", start: { x: 640, y: 600 }, walkable: floor, hotspots: [] }),
+    ...(entries.some((entry) => entry.kind === "act") ? [] : [e("act", { id: "1", name: "One", goals: [{ id: "start", name: "Start" }] })]),
+    ...entries,
+];
 const conversation = (id: string, nodes: object[]) => e("conversation", { id, character: "bartender", entry: "improv", nodes });
 
 const refusal = (entries: GameObjectEntry[]) => {
-    const result = exportGame([settings, ...entries], clean);
+    const result = exportGame(playable(entries), clean);
     return "refused" in result ? result.refused : [];
 };
 
@@ -33,14 +42,14 @@ describe("exportGame", () => {
 
     it("refuses with the linter's errors, before building anything", () => {
         const error = { severity: "error" as const, message: "no way in", object: { kind: "room" as const, id: "shop" }, field: "" };
-        expect(exportGame([settings], { errors: [error], warnings: [] })).toEqual({ refused: ['room "shop": no way in'] });
+        expect(exportGame(playable([]), { errors: [error], warnings: [] })).toEqual({ refused: ['room "shop": no way in'] });
         const nameless = { ...error, message: "no name", object: { kind: "game" as const, id: "game" }, field: "name" };
-        expect(exportGame([settings], { errors: [nameless], warnings: [] })).toEqual({ refused: ["game settings at name: no name"] });
+        expect(exportGame(playable([]), { errors: [nameless], warnings: [] })).toEqual({ refused: ["game settings at name: no name"] });
     });
 
     it("names schema 1.1 when the game uses a move, 1.0 otherwise", () => {
         const manifest = (entries: GameObjectEntry[]) => {
-            const result = exportGame([settings, ...entries], clean);
+            const result = exportGame(playable(entries), clean);
             if ("refused" in result) throw new Error(result.refused.join("\n"));
             return JSON.parse(String(result.bundle.files.find((f) => f.path === "manifest.json")?.content)).schemaVersion;
         };
@@ -51,7 +60,7 @@ describe("exportGame", () => {
 
     it("writes nested and hidden goals as authored, and names schema 1.3 when the game uses them, addGoal or shown", () => {
         const bundle = (entries: GameObjectEntry[]) => {
-            const result = exportGame([settings, ...entries], clean);
+            const result = exportGame(playable(entries), clean);
             if ("refused" in result) throw new Error(result.refused.join("\n"));
             const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
             return { schema: read("manifest.json").schemaVersion, acts: read("content/acts.json").acts };
@@ -64,19 +73,19 @@ describe("exportGame", () => {
         expect(bundle([zooming, e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ zoom: "fame" }, { zoomOut: true }] }] })]).schema).toBe("1.4");
         expect(bundle([zooming, e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ chat: "c" }] }] })]).schema).toBe("1.5");
         const reacting = (effects: object[], when?: object[]) => e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects, ...(when && { when }) }] });
-        expect(bundle([reacting([{ addGoal: "star" }])]).schema).toBe("1.3");
-        expect(bundle([reacting([{ hide: "player" }, { show: "player" }], [{ not: { shown: "star" } }])]).schema).toBe("1.3");
+        expect(bundle([zooming, reacting([{ addGoal: "star" }])]).schema).toBe("1.3");
+        expect(bundle([zooming, reacting([{ hide: "player" }, { show: "player" }], [{ not: { shown: "star" } }])]).schema).toBe("1.3");
     });
 
     it("lists acts in the order they are played, whatever order they were added in", () => {
         const acts = [
-            e("act", { id: "4-band", name: "Band", goals: [] }),
-            e("act", { id: "4-star", name: "Star", goals: [] }),
-            e("act", { id: "3", name: "Three", goals: [], next: [{ act: "4-star", when: [{ stat: "followers", atLeast: 10 }] }, { act: "4-band" }] }),
-            e("act", { id: "2", name: "Two", goals: [], next: [{ act: "3" }] }),
-            e("act", { id: "1", name: "One", goals: [], next: [{ act: "2" }] }),
+            e("act", { id: "4-band", name: "Band", goals: [{ id: "band", name: "Band" }] }),
+            e("act", { id: "4-star", name: "Star", goals: [{ id: "star", name: "Star" }] }),
+            e("act", { id: "3", name: "Three", goals: [{ id: "three", name: "Three" }], next: [{ act: "4-star", when: [{ stat: "followers", atLeast: 10 }] }, { act: "4-band" }] }),
+            e("act", { id: "2", name: "Two", goals: [{ id: "two", name: "Two" }], next: [{ act: "3" }] }),
+            e("act", { id: "1", name: "One", goals: [{ id: "one", name: "One" }], next: [{ act: "2" }] }),
         ];
-        const result = exportGame([settings, ...acts], clean);
+        const result = exportGame(playable([e("stat", { id: "followers", name: "Followers", start: 0 }), ...acts]), clean);
         if ("refused" in result) throw new Error(result.refused.join("\n"));
         const file = result.bundle.files.find((f) => f.path === "content/acts.json");
         expect(JSON.parse(String(file?.content)).acts.map((a: { id: string }) => a.id)).toEqual(["1", "2", "3", "4-star", "4-band"]);

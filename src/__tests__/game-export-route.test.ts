@@ -59,3 +59,21 @@ describe("exporting a game whose ids the engine cannot find a file by", () => {
         }
     });
 });
+
+describe("exporting a game the engine's own validator refuses", () => {
+    it("refuses, in the app and through MCP, with the validator's message, which lint_game reports too", async () => {
+        const { game, projectId } = await seededGame();
+        // Only the engine checks that a world starts in one of its own rooms.
+        await game.save(projectId, "world", { id: "dream", name: "Dream", start: "street" });
+        const problem = "content/worlds.json worlds[1].start: is a room in another world";
+
+        const engine = (await game.lint(projectId)).errors.filter((f) => f.message.includes(problem));
+        expect(engine).toEqual([expect.objectContaining({ object: { kind: "world", id: "dream" }, field: "start" })]);
+
+        const reason = await game.refusal("export_game", { projectId });
+        const res = await app.exportGame(projectId);
+        expect(res.status).toBe(400);
+        expect(reason).toContain(problem);
+        expect(res.body.error).toContain(problem);
+    });
+});

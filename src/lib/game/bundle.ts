@@ -1,0 +1,126 @@
+import type { GameObjectEntry, Model } from "@/schemas/game-objects";
+
+/**
+ * The files of a game's Punland bundle (openspec/specs/game-export), the files the engine loads a
+ * game from (alexsiri7/punland docs/ARCHITECTURE.md, "Bundles"): manifest.json, content/*.json and
+ * content/rooms/<room>.json, assets/models.json and the character sheets the export adds. Built
+ * whatever the linter says, so the linter can run the engine's own validator over them.
+ */
+
+/** The schema version the bundle follows. Version 1 gives a character one improvised conversation with one outcome. */
+export const SCHEMA_VERSION = 1;
+
+/** Whether any object uses an effect or a condition keyed `key`. */
+function usesRule(entries: GameObjectEntry[], key: string): boolean {
+    const has = (value: unknown): boolean =>
+        Array.isArray(value) ? value.some(has) : typeof value === "object" && value !== null && Object.entries(value).some(([k, v]) => k === key || has(v));
+    return entries.some((e) => has(e.object));
+}
+
+/** Whether an act's goals are more than a flat list: nested, or marked hidden. */
+const usesGoalTree = (entries: GameObjectEntry[]) =>
+    entries.some((e) => e.kind === "act" && e.object.goals.some((goal) => goal.goals !== undefined || goal.hidden !== undefined));
+
+/**
+ * The bundle's minor version: the oldest engine schema that plays everything the game uses.
+ * Minor 1 adds `move`, minor 2 `hide` and `show`, minor 3 nested and hidden goals, `addGoal` and
+ * `shown`, minor 4 `zoom` and `zoomOut`, minor 5 `chat`.
+ */
+function schemaMinor(entries: GameObjectEntry[]): number {
+    if (usesRule(entries, "chat")) return 5;
+    if (usesRule(entries, "zoom") || usesRule(entries, "zoomOut")) return 4;
+    if (usesGoalTree(entries) || usesRule(entries, "addGoal") || usesRule(entries, "shown")) return 3;
+    if (usesRule(entries, "hide") || usesRule(entries, "show")) return 2;
+    return usesRule(entries, "move") ? 1 : 0;
+}
+
+export const CONTENT = "content";
+const MODELS = "assets/models.json";
+
+export interface BundleFile {
+    path: string;
+    encoding: "utf8";
+    content: string;
+}
+
+/** The game's id in the engine, which names its bundle's folder and its saves: its name in lowercase words joined by dashes. */
+export const gameIdOf = (name: string) =>
+    name
+        .normalize("NFKD")
+        .replace(/\p{M}/gu, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+
+export const bundleFile = (path: string, value: unknown): BundleFile => ({ path, encoding: "utf8", content: `${JSON.stringify(value, null, 2)}\n` });
+
+const objectOf = <E extends { object: unknown }>(entry: E): E["object"] => entry.object;
+
+const withoutId = <T extends { id: string }>({ id: _id, ...rest }: T): Omit<T, "id"> => rest;
+
+const byPath = (a: BundleFile, b: BundleFile) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+
+/** The objects of a kind, in the order they are given in, the order they were added. */
+export const objectsOf = <K extends GameObjectEntry["kind"]>(entries: GameObjectEntry[], kind: K) =>
+    entries.filter((e): e is Extract<GameObjectEntry, { kind: K }> => e.kind === kind).map(objectOf);
+
+function registryEntry({ id, kind, file, height, status }: Model) {
+    return { id, kind, model3d: { file, placeholder: status !== "final", ...(height !== undefined && { height }) } };
+}
+
+/**
+ * Acts in the order they are played: the engine starts on the first act in the file. From the acts
+ * no act leads to, following each act's next entries in order; acts nothing reaches go last, in
+ * creation order.
+ */
+export function inStoryOrder<A extends { id: string; next?: { act: string }[] }>(acts: A[]): A[] {
+    const byId = new Map(acts.map((a) => [a.id, a]));
+    const targeted = new Set(acts.flatMap((a) => (a.next ?? []).map((n) => n.act)));
+    const queue = acts.filter((a) => !targeted.has(a.id));
+    const seen = new Set(queue.map((a) => a.id));
+    const ordered: A[] = [];
+    while (queue.length) {
+        const act = queue.shift()!;
+        ordered.push(act);
+        for (const { act: id } of act.next ?? []) {
+            const next = byId.get(id);
+            if (next && !seen.has(id)) {
+                seen.add(id);
+                queue.push(next);
+            }
+        }
+    }
+    return [...ordered, ...acts.filter((a) => !seen.has(a.id))];
+}
+
+/**
+ * The bundle's files sorted by path, with `extra` files (the character sheets) beside the content,
+ * or null for a game without settings, which has nothing to start from.
+ */
+export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = []): BundleFile[] | null {
+    const [game] = objectsOf(entries, "game");
+    if (!game) return null;
+    const files = [
+        bundleFile(`${CONTENT}/worlds.json`, { worlds: objectsOf(entries, "world") }),
+        bundleFile(`${CONTENT}/items.json`, {
+            start: game.start.items,
+            items: Object.fromEntries(objectsOf(entries, "item").map((item) => [item.id, withoutId(item)])),
+        }),
+        bundleFile(`${CONTENT}/characters.json`, { protagonist: game.protagonist, characters: objectsOf(entries, "character") }),
+        bundleFile(`${CONTENT}/objects.json`, { objects: objectsOf(entries, "object") }),
+        bundleFile(`${CONTENT}/stats.json`, { stats: objectsOf(entries, "stat") }),
+        bundleFile(`${CONTENT}/acts.json`, { acts: inStoryOrder(objectsOf(entries, "act")) }),
+        ...objectsOf(entries, "room").map((room) => bundleFile(`${CONTENT}/rooms/${room.id}.json`, withoutId(room))),
+        bundleFile(MODELS, { models: objectsOf(entries, "model").map(registryEntry) }),
+        ...extra,
+    ].sort(byPath);
+    // The engine reads only the files its manifest lists: a static host can't list a folder.
+    const manifest = bundleFile("manifest.json", {
+        game: gameIdOf(game.name),
+        name: game.name,
+        schemaVersion: `${SCHEMA_VERSION}.${schemaMinor(entries)}`,
+        start: game.start,
+        files: files.map((f) => f.path),
+    });
+    return [manifest, ...files].sort(byPath);
+}

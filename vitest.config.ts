@@ -22,6 +22,8 @@ export default defineConfig({
         "src/app/**/page.tsx",
         "src/app/**/layout.tsx",
         "src/hooks/**",
+        // Punland's validator, copied byte for byte: Punland tests it.
+        "src/lib/game/punland/**",
       ],
       // Coverage threshold — keep above 50% floor, raise as tests improve
       thresholds: {

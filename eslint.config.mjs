@@ -29,6 +29,7 @@ export default [
     },
   },
   {
-    ignores: [".next/", "node_modules/", "scripts/"],
+    // src/lib/game/punland is Punland's validator, copied byte for byte (scripts/punland-validator.mjs).
+    ignores: [".next/", "node_modules/", "scripts/", "src/lib/game/punland/"],
   },
 ];
