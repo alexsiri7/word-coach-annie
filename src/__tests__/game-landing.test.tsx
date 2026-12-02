@@ -18,12 +18,13 @@ const OBJECTS: Record<string, unknown[]> = {
 
 const NO_FINDINGS: LintResult = { errors: [], warnings: [] };
 
-function serve(lint: LintResult) {
+function serve(lint: LintResult, failing?: string) {
     vi.stubGlobal(
         "fetch",
         vi.fn(async (url: string) => {
             if (url.endsWith("/game/lint")) return Response.json(lint);
             const kind = new URL(url, "http://x").searchParams.get("kind") ?? "";
+            if (kind === failing) return Response.json({ error: `Could not load the ${kind}s` }, { status: 500 });
             return Response.json({ objects: OBJECTS[kind] ?? [] });
         }),
     );
@@ -72,11 +73,22 @@ describe("the game landing", () => {
         ]);
     });
 
-    it("says the game has no errors or warnings when the linter finds none", async () => {
+    it("blanks only the tiles that count a list that failed to load", async () => {
+        serve(NO_FINDINGS, "room");
+        await open();
+
+        const counts = ["game", "conversations", "cutscenes", "puzzles", "rooms"].map(
+            (editor) => tile(editor).querySelector('[data-testid="game-tile-count"]')!.textContent,
+        );
+        expect(counts).toEqual(["5 objects", "1 conversation", "", "1 puzzle", ""]);
+        expect(container.querySelector("nav")!.textContent).toContain("Could not load the rooms");
+    });
+
+    it("says the linter found no errors or warnings when it finds none", async () => {
         serve(NO_FINDINGS);
         await open();
 
-        expect(container.textContent).toContain("No errors or warnings.");
+        expect(container.textContent).toContain("The linter found no errors or warnings.");
         expect(container.querySelector('[data-testid="game-check-counts"]')).toBeNull();
     });
 
@@ -89,17 +101,19 @@ describe("the game landing", () => {
             warnings: [
                 { severity: "warning", message: "flag \"arrived\" is set but never read", object: { kind: "flag", id: "arrived" }, field: "" },
                 { severity: "warning", message: "the game has no protagonist", object: { kind: "game", id: "game" }, field: "" },
+                { severity: "warning", message: "improv node \"open\" has no fallback outcome", object: { kind: "conversation", id: "bartender" }, field: "" },
             ],
         });
         await open();
 
-        expect(container.querySelector('[data-testid="game-check-counts"]')!.textContent).toBe("2 errors, 2 warnings");
+        expect(container.querySelector('[data-testid="game-check-counts"]')!.textContent).toBe("2 errors, 3 warnings");
         const findings = [...container.querySelectorAll("section li")].map((li) => [li.textContent, li.querySelector("a")!.getAttribute("href")]);
         expect(findings).toEqual([
             ['there is no room "cellar"room pub', "/project/g1/rooms/pub"],
             ["the puzzle can never be solvedpuzzle fix-guitar", "/project/g1/puzzles"],
             ['flag "arrived" is set but never readflag arrived', "/project/g1/game?kind=flag&id=arrived"],
             ["the game has no protagonistGame settings", "/project/g1/game?kind=game&id=game"],
+            ['improv node "open" has no fallback outcomeconversation bartender', "/project/g1/conversations/bartender"],
         ]);
     });
 });

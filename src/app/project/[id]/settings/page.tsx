@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { HashnodePublishDialog } from "@/components/hashnode-publish-dialog";
+import type { ProjectType } from "@/lib/types";
 
 interface ProjectSettings {
   id: string;
@@ -18,6 +19,7 @@ interface ProjectSettings {
   author: string;
   synopsis: string;
   genre: string;
+  projectType: ProjectType;
   archivedAt: string | null;
   wordCount: number;
   sceneCount: number;
@@ -323,6 +325,9 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
     );
   }
 
+  // A game has no manuscript: its export is the game bundle on its landing.
+  const isGame = project.projectType === "GAME";
+
   return (
     <main className="min-h-screen">
       <div className="h-1 accent-gradient" />
@@ -380,89 +385,94 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
         <div className="glass-card p-6 mt-6">
           <h2 className="text-lg font-semibold text-text-primary mb-4">Export</h2>
 
-          {/* Export options */}
-          <div className="mb-5 p-4 rounded-lg bg-surface-overlay/30 border border-border-subtle space-y-3">
-            <p className="text-xs font-medium text-text-muted uppercase tracking-wider mb-2">Export Options</p>
+          {!isGame && (
+            <div className="mb-5 p-4 rounded-lg bg-surface-overlay/30 border border-border-subtle space-y-3">
+              <p className="text-xs font-medium text-text-muted uppercase tracking-wider mb-2">Export Options</p>
 
-            <label className="flex items-center gap-3 cursor-pointer group">
-              <div className="relative">
-                <input
-                  type="checkbox"
-                  checked={includeSynopsis}
-                  onChange={(e) => setIncludeSynopsis(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="w-9 h-5 rounded-full bg-surface-overlay border border-border peer-checked:bg-accent/30 peer-checked:border-accent/50 transition-all" />
-                <div className="absolute left-0.5 top-0.5 w-4 h-4 rounded-full bg-text-muted peer-checked:bg-accent peer-checked:translate-x-4 transition-all" />
-              </div>
-              <span className="text-sm text-text-secondary group-hover:text-text-primary transition-colors">
-                Include synopses
-              </span>
-            </label>
+              <label className="flex items-center gap-3 cursor-pointer group">
+                <div className="relative">
+                  <input
+                    type="checkbox"
+                    checked={includeSynopsis}
+                    onChange={(e) => setIncludeSynopsis(e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-9 h-5 rounded-full bg-surface-overlay border border-border peer-checked:bg-accent/30 peer-checked:border-accent/50 transition-all" />
+                  <div className="absolute left-0.5 top-0.5 w-4 h-4 rounded-full bg-text-muted peer-checked:bg-accent peer-checked:translate-x-4 transition-all" />
+                </div>
+                <span className="text-sm text-text-secondary group-hover:text-text-primary transition-colors">
+                  Include synopses
+                </span>
+              </label>
 
-            <label className="flex items-center gap-3 cursor-pointer group">
-              <div className="relative">
-                <input
-                  type="checkbox"
-                  checked={includeSceneBreaks}
-                  onChange={(e) => setIncludeSceneBreaks(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="w-9 h-5 rounded-full bg-surface-overlay border border-border peer-checked:bg-accent/30 peer-checked:border-accent/50 transition-all" />
-                <div className="absolute left-0.5 top-0.5 w-4 h-4 rounded-full bg-text-muted peer-checked:bg-accent peer-checked:translate-x-4 transition-all" />
-              </div>
-              <span className="text-sm text-text-secondary group-hover:text-text-primary transition-colors">
-                Scene break dividers
-              </span>
-            </label>
+              <label className="flex items-center gap-3 cursor-pointer group">
+                <div className="relative">
+                  <input
+                    type="checkbox"
+                    checked={includeSceneBreaks}
+                    onChange={(e) => setIncludeSceneBreaks(e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-9 h-5 rounded-full bg-surface-overlay border border-border peer-checked:bg-accent/30 peer-checked:border-accent/50 transition-all" />
+                  <div className="absolute left-0.5 top-0.5 w-4 h-4 rounded-full bg-text-muted peer-checked:bg-accent peer-checked:translate-x-4 transition-all" />
+                </div>
+                <span className="text-sm text-text-secondary group-hover:text-text-primary transition-colors">
+                  Scene break dividers
+                </span>
+              </label>
 
-            <label className="flex items-center gap-3 cursor-pointer group">
-              <div className="relative">
-                <input
-                  type="checkbox"
-                  checked={chapterNumbering}
-                  onChange={(e) => setChapterNumbering(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="w-9 h-5 rounded-full bg-surface-overlay border border-border peer-checked:bg-accent/30 peer-checked:border-accent/50 transition-all" />
-                <div className="absolute left-0.5 top-0.5 w-4 h-4 rounded-full bg-text-muted peer-checked:bg-accent peer-checked:translate-x-4 transition-all" />
-              </div>
-              <span className="text-sm text-text-secondary group-hover:text-text-primary transition-colors">
-                Chapter numbering
-              </span>
-            </label>
-          </div>
+              <label className="flex items-center gap-3 cursor-pointer group">
+                <div className="relative">
+                  <input
+                    type="checkbox"
+                    checked={chapterNumbering}
+                    onChange={(e) => setChapterNumbering(e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-9 h-5 rounded-full bg-surface-overlay border border-border peer-checked:bg-accent/30 peer-checked:border-accent/50 transition-all" />
+                  <div className="absolute left-0.5 top-0.5 w-4 h-4 rounded-full bg-text-muted peer-checked:bg-accent peer-checked:translate-x-4 transition-all" />
+                </div>
+                <span className="text-sm text-text-secondary group-hover:text-text-primary transition-colors">
+                  Chapter numbering
+                </span>
+              </label>
+            </div>
+          )}
 
           {/* Export buttons */}
           <p className="text-xs font-medium text-text-muted uppercase tracking-wider mb-2">Markdown</p>
-          <div className="grid gap-3 sm:grid-cols-3 mb-4">
-            <Button
-              variant="outline"
-              onClick={() => handleExport("manuscript")}
-              disabled={!!exporting}
-              className="gap-1.5 h-auto py-3 flex-col"
-            >
-              {exporting === "manuscript" ? (
-                <div className="h-4 w-4 border-2 border-accent border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <FileText className="h-4 w-4" />
-              )}
-              <span className="text-xs">Full Manuscript</span>
-            </Button>
+          <div className={isGame ? "grid gap-3 sm:grid-cols-2 mb-4" : "grid gap-3 sm:grid-cols-3 mb-4"}>
+            {!isGame && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => handleExport("manuscript")}
+                  disabled={!!exporting}
+                  className="gap-1.5 h-auto py-3 flex-col"
+                >
+                  {exporting === "manuscript" ? (
+                    <div className="h-4 w-4 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <FileText className="h-4 w-4" />
+                  )}
+                  <span className="text-xs">Full Manuscript</span>
+                </Button>
 
-            <Button
-              variant="outline"
-              onClick={handleChapterExport}
-              disabled={!!exporting}
-              className="gap-1.5 h-auto py-3 flex-col"
-            >
-              {exporting === "chapters" ? (
-                <div className="h-4 w-4 border-2 border-accent border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <BookOpen className="h-4 w-4" />
-              )}
-              <span className="text-xs">Per Chapter</span>
-            </Button>
+                <Button
+                  variant="outline"
+                  onClick={handleChapterExport}
+                  disabled={!!exporting}
+                  className="gap-1.5 h-auto py-3 flex-col"
+                >
+                  {exporting === "chapters" ? (
+                    <div className="h-4 w-4 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <BookOpen className="h-4 w-4" />
+                  )}
+                  <span className="text-xs">Per Chapter</span>
+                </Button>
+              </>
+            )}
 
             <Button
               variant="outline"
@@ -510,165 +520,169 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
             </Button>
           </div>
 
-          {hashnodeConnected && (
+          {!isGame && (
             <>
-              <p className="text-xs font-medium text-text-muted uppercase tracking-wider mt-5 mb-2">Publish</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Button
-                  variant="outline"
-                  onClick={() => setHashnodeDialogOpen(true)}
-                  className="gap-1.5 h-auto py-3 flex-col"
-                >
-                  <svg
-                    role="img"
-                    viewBox="0 0 24 24"
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="h-4 w-4 fill-current"
-                    aria-hidden="true"
-                  >
-                    <path d="M22.351 8.019l-6.37-6.37a5.63 5.63 0 0 0-7.962 0l-6.37 6.37a5.63 5.63 0 0 0 0 7.962l6.37 6.37a5.63 5.63 0 0 0 7.962 0l6.37-6.37a5.63 5.63 0 0 0 0-7.962zM12 15.953a3.953 3.953 0 1 1 0-7.906 3.953 3.953 0 0 1 0 7.906z" />
-                  </svg>
-                  <span className="text-xs">Publish to Hashnode</span>
-                </Button>
-              </div>
-            </>
-          )}
+              {hashnodeConnected && (
+                <>
+                  <p className="text-xs font-medium text-text-muted uppercase tracking-wider mt-5 mb-2">Publish</p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Button
+                      variant="outline"
+                      onClick={() => setHashnodeDialogOpen(true)}
+                      className="gap-1.5 h-auto py-3 flex-col"
+                    >
+                      <svg
+                        role="img"
+                        viewBox="0 0 24 24"
+                        xmlns="http://www.w3.org/2000/svg"
+                        className="h-4 w-4 fill-current"
+                        aria-hidden="true"
+                      >
+                        <path d="M22.351 8.019l-6.37-6.37a5.63 5.63 0 0 0-7.962 0l-6.37 6.37a5.63 5.63 0 0 0 0 7.962l6.37 6.37a5.63 5.63 0 0 0 7.962 0l6.37-6.37a5.63 5.63 0 0 0 0-7.962zM12 15.953a3.953 3.953 0 1 1 0-7.906 3.953 3.953 0 0 1 0 7.906z" />
+                      </svg>
+                      <span className="text-xs">Publish to Hashnode</span>
+                    </Button>
+                  </div>
+                </>
+              )}
 
-          {!hashnodeConnected && (
-            <p className="text-xs text-text-muted mt-4">
-              Connect Hashnode in{" "}
-              <a href="/settings" className="text-accent hover:underline">
-                Settings
-              </a>{" "}
-              to publish directly to Hashnode.
-            </p>
-          )}
-
-          <>
-            <p className="text-xs font-medium text-text-muted uppercase tracking-wider mt-5 mb-2">Google Docs</p>
-            <div className="space-y-3">
-              {!googleDocsConnected ? (
-                <p className="text-xs text-text-muted">
-                  Connect Google Docs in{" "}
+              {!hashnodeConnected && (
+                <p className="text-xs text-text-muted mt-4">
+                  Connect Hashnode in{" "}
                   <a href="/settings" className="text-accent hover:underline">
                     Settings
                   </a>{" "}
-                  to export directly to Google Docs.
+                  to publish directly to Hashnode.
                 </p>
-              ) : (
-                <>
-              <div className="flex gap-4">
-                <label className="flex items-center gap-2 cursor-pointer text-sm text-text-secondary">
-                  <input
-                    type="radio"
-                    name="googleExportMode"
-                    value="STORY_READER"
-                    checked={googleExportMode === "STORY_READER"}
-                    onChange={() => setGoogleExportMode("STORY_READER")}
-                    className="accent-accent"
-                  />
-                  Reader Copy
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer text-sm text-text-secondary">
-                  <input
-                    type="radio"
-                    name="googleExportMode"
-                    value="STORY_INTERNAL"
-                    checked={googleExportMode === "STORY_INTERNAL"}
-                    onChange={() => setGoogleExportMode("STORY_INTERNAL")}
-                    className="accent-accent"
-                  />
-                  Internal Draft
-                </label>
-              </div>
-              <Button
-                variant="outline"
-                onClick={handleGoogleDocsExport}
-                disabled={exportingToGoogleDocs}
-                className="gap-1.5 h-auto py-2 px-3"
-              >
-                {exportingToGoogleDocs ? (
-                  <div className="h-4 w-4 border-2 border-accent border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  <svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 fill-current" aria-hidden="true">
-                    <path d="M14.727 6.727H14V0H4.91C4.085 0 3.818.272 3.818 1.091v21.818c0 .82.267 1.091 1.09 1.091h14.19c.82 0 1.09-.271 1.09-1.09V6.727h-5.46zm.545 10.455H8.727v-1.364h6.545v1.364zm0-3.273H8.727v-1.364h6.545v1.364zm0-3.273H8.727V9.273h6.545v1.363zM14.727 6h6l-6-6v6z"/>
-                  </svg>
-                )}
-                <span className="text-xs">Export to Google Docs</span>
-              </Button>
+              )}
 
-              {googleDocExports.length > 0 && (
-                <>
-                  {googleDocExports.map((exp) => (
-                    <div key={exp.id} className="flex items-center justify-between gap-3 text-sm">
-                      <div className="min-w-0 flex-1">
-                        <a
-                          href={exp.googleDocUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-accent hover:underline truncate flex items-center gap-1"
-                        >
-                          <ExternalLink className="h-3 w-3 shrink-0" />
-                          {exp.exportMode === "STORY_READER"
-                            ? "Reader Copy"
-                            : exp.exportMode === "STORY_INTERNAL"
-                            ? "Internal Draft"
-                            : "Export"}
-                        </a>
-                        {exp.lastCommentSyncAt && (
-                          <p className="text-xs text-text-muted">
-                            Comments synced {new Date(exp.lastCommentSyncAt).toLocaleDateString()}
-                          </p>
-                        )}
-                      </div>
-                      <div className="relative">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleCopyGoogleDocUrl(exp.googleDocUrl)}
-                          className="gap-1.5 h-auto py-1 px-2 text-xs"
-                          title="Copy URL to import into Medium at medium.com/p/import"
-                        >
-                          {copiedGoogleDocUrl === exp.googleDocUrl ? (
-                            <Check className="h-3 w-3" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
-                          )}
-                          {copiedGoogleDocUrl === exp.googleDocUrl ? "Copied!" : "Copy URL"}
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
+              <>
+                <p className="text-xs font-medium text-text-muted uppercase tracking-wider mt-5 mb-2">Google Docs</p>
+                <div className="space-y-3">
+                  {!googleDocsConnected ? (
+                    <p className="text-xs text-text-muted">
+                      Connect Google Docs in{" "}
+                      <a href="/settings" className="text-accent hover:underline">
+                        Settings
+                      </a>{" "}
+                      to export directly to Google Docs.
+                    </p>
+                  ) : (
+                    <>
+                  <div className="flex gap-4">
+                    <label className="flex items-center gap-2 cursor-pointer text-sm text-text-secondary">
+                      <input
+                        type="radio"
+                        name="googleExportMode"
+                        value="STORY_READER"
+                        checked={googleExportMode === "STORY_READER"}
+                        onChange={() => setGoogleExportMode("STORY_READER")}
+                        className="accent-accent"
+                      />
+                      Reader Copy
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer text-sm text-text-secondary">
+                      <input
+                        type="radio"
+                        name="googleExportMode"
+                        value="STORY_INTERNAL"
+                        checked={googleExportMode === "STORY_INTERNAL"}
+                        onChange={() => setGoogleExportMode("STORY_INTERNAL")}
+                        className="accent-accent"
+                      />
+                      Internal Draft
+                    </label>
+                  </div>
                   <Button
                     variant="outline"
-                    onClick={handleSyncComments}
-                    disabled={syncingComments}
+                    onClick={handleGoogleDocsExport}
+                    disabled={exportingToGoogleDocs}
                     className="gap-1.5 h-auto py-2 px-3"
                   >
-                    {syncingComments ? (
+                    {exportingToGoogleDocs ? (
                       <div className="h-4 w-4 border-2 border-accent border-t-transparent rounded-full animate-spin" />
                     ) : (
-                      <RefreshCw className="h-4 w-4" />
+                      <svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 fill-current" aria-hidden="true">
+                        <path d="M14.727 6.727H14V0H4.91C4.085 0 3.818.272 3.818 1.091v21.818c0 .82.267 1.091 1.09 1.091h14.19c.82 0 1.09-.271 1.09-1.09V6.727h-5.46zm.545 10.455H8.727v-1.364h6.545v1.364zm0-3.273H8.727v-1.364h6.545v1.364zm0-3.273H8.727V9.273h6.545v1.363zM14.727 6h6l-6-6v6z"/>
+                      </svg>
                     )}
-                    <span className="text-xs">Sync comments from Google Docs</span>
+                    <span className="text-xs">Export to Google Docs</span>
                   </Button>
-                  {syncResult && (
-                    <p className="text-xs text-text-muted">
-                      Imported {syncResult.imported} comment{syncResult.imported !== 1 ? "s" : ""} as annotations
-                      {syncResult.skipped > 0 ? `, ${syncResult.skipped} already imported` : ""}
-                      {syncResult.unresolvable > 0 ? `, ${syncResult.unresolvable} unresolvable` : ""}
-                      .
-                    </p>
+
+                  {googleDocExports.length > 0 && (
+                    <>
+                      {googleDocExports.map((exp) => (
+                        <div key={exp.id} className="flex items-center justify-between gap-3 text-sm">
+                          <div className="min-w-0 flex-1">
+                            <a
+                              href={exp.googleDocUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-accent hover:underline truncate flex items-center gap-1"
+                            >
+                              <ExternalLink className="h-3 w-3 shrink-0" />
+                              {exp.exportMode === "STORY_READER"
+                                ? "Reader Copy"
+                                : exp.exportMode === "STORY_INTERNAL"
+                                ? "Internal Draft"
+                                : "Export"}
+                            </a>
+                            {exp.lastCommentSyncAt && (
+                              <p className="text-xs text-text-muted">
+                                Comments synced {new Date(exp.lastCommentSyncAt).toLocaleDateString()}
+                              </p>
+                            )}
+                          </div>
+                          <div className="relative">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleCopyGoogleDocUrl(exp.googleDocUrl)}
+                              className="gap-1.5 h-auto py-1 px-2 text-xs"
+                              title="Copy URL to import into Medium at medium.com/p/import"
+                            >
+                              {copiedGoogleDocUrl === exp.googleDocUrl ? (
+                                <Check className="h-3 w-3" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                              {copiedGoogleDocUrl === exp.googleDocUrl ? "Copied!" : "Copy URL"}
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                      <Button
+                        variant="outline"
+                        onClick={handleSyncComments}
+                        disabled={syncingComments}
+                        className="gap-1.5 h-auto py-2 px-3"
+                      >
+                        {syncingComments ? (
+                          <div className="h-4 w-4 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+                        ) : (
+                          <RefreshCw className="h-4 w-4" />
+                        )}
+                        <span className="text-xs">Sync comments from Google Docs</span>
+                      </Button>
+                      {syncResult && (
+                        <p className="text-xs text-text-muted">
+                          Imported {syncResult.imported} comment{syncResult.imported !== 1 ? "s" : ""} as annotations
+                          {syncResult.skipped > 0 ? `, ${syncResult.skipped} already imported` : ""}
+                          {syncResult.unresolvable > 0 ? `, ${syncResult.unresolvable} unresolvable` : ""}
+                          .
+                        </p>
+                      )}
+                    </>
                   )}
                 </>
               )}
+                </div>
+              </>
             </>
           )}
-            </div>
-          </>
         </div>
 
-        {project && (
+        {!isGame && (
           <HashnodePublishDialog
             projectId={projectId}
             projectTitle={title || project.title}

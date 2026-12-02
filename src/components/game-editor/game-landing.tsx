@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, Clapperboard, DoorOpen, Gamepad2, MessagesSquare, Puzzle, XCircle, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Clapperboard, DoorOpen, Gamepad2, MessagesSquare, Puzzle, XCircle, type LucideIcon } from "lucide-react";
 import { ExportGameButton } from "@/components/game-editor/export-game-button";
 import { KINDS, type EditableKind } from "@/components/game-editor/game-objects-editor";
 import { errorMessage } from "@/lib/response-error";
@@ -11,7 +11,7 @@ import type { Character, GameObjectKind, Room } from "@/schemas/game-objects";
 import { cn } from "@/lib/utils";
 
 type Editor = "game" | "conversations" | "cutscenes" | "puzzles" | "rooms";
-type Counts = Record<Editor, number>;
+type Count = { count: number } | { error: string };
 
 const TILES: { editor: Editor; name: string; icon: LucideIcon; description: string; noun: [string, string] }[] = [
     { editor: "game", name: "Game objects", icon: Gamepad2, description: "Items, flags, stats, acts, worlds, characters, props and models.", noun: ["object", "objects"] },
@@ -29,23 +29,22 @@ async function getJson<T>(url: string, failure: string): Promise<T> {
     return (await res.json()) as T;
 }
 
-async function countGame(projectId: string): Promise<Counts> {
-    const list = async (kind: GameObjectKind) =>
-        (await getJson<{ objects: Listed[] }>(`/api/projects/${projectId}/game/objects?kind=${kind}`, "Could not load the game's objects")).objects;
+/** Each tile's count; a list that fails to load fails only the tiles that count it. */
+function countGame(projectId: string): Record<Editor, Promise<number>> {
+    const list = (kind: GameObjectKind) =>
+        getJson<{ objects: Listed[] }>(`/api/projects/${projectId}/game/objects?kind=${kind}`, "Could not load the game's objects").then((r) => r.objects);
     const objectKinds = KINDS.filter((k) => k !== "game");
-    const [objectLists, puzzles, rooms, conversations] = await Promise.all([
-        Promise.all(objectKinds.map(list)),
-        list("puzzle"),
-        list("room"),
-        list("conversation"),
-    ]);
-    const characters = objectLists[objectKinds.indexOf("character")];
+    const objectLists = Promise.all(objectKinds.map(list));
+    const characters = objectLists.then((lists) => lists[objectKinds.indexOf("character")]);
+    const rooms = list("room");
     return {
-        game: objectLists.reduce((n, l) => n + l.length, 0),
-        conversations: conversations.length,
-        cutscenes: rooms.filter((r) => r.onStart?.length).length + characters.filter((c) => c.onGoal?.length).length,
-        puzzles: puzzles.length,
-        rooms: rooms.length,
+        game: objectLists.then((lists) => lists.reduce((n, l) => n + l.length, 0)),
+        conversations: list("conversation").then((l) => l.length),
+        cutscenes: Promise.all([rooms, characters]).then(
+            ([r, c]) => r.filter((room) => room.onStart?.length).length + c.filter((character) => character.onGoal?.length).length,
+        ),
+        puzzles: list("puzzle").then((l) => l.length),
+        rooms: rooms.then((r) => r.length),
     };
 }
 
@@ -72,17 +71,19 @@ const plural = (n: number, [one, many]: [string, string]) => `${n} ${n === 1 ? o
 
 /** A GAME project's home: a tile per game editor with its count, the linter's findings and the export. */
 export function GameLanding({ projectId }: { projectId: string }) {
-    const [counts, setCounts] = useState<Counts | null>(null);
-    const [countError, setCountError] = useState<string | null>(null);
+    const [counts, setCounts] = useState<Partial<Record<Editor, Count>>>({});
     const [lint, setLint] = useState<LintResult | null>(null);
     const [lintError, setLintError] = useState<string | null>(null);
 
     useEffect(() => {
         let live = true;
-        countGame(projectId).then(
-            (c) => live && setCounts(c),
-            (error: Error) => live && setCountError(error.message),
-        );
+        const counting = countGame(projectId);
+        for (const { editor } of TILES) {
+            counting[editor].then(
+                (count) => live && setCounts((c) => ({ ...c, [editor]: { count } })),
+                (error: Error) => live && setCounts((c) => ({ ...c, [editor]: { error: error.message } })),
+            );
+        }
         getJson<LintResult>(`/api/projects/${projectId}/game/lint`, "Could not check the game").then(
             (result) => live && setLint(result),
             (error: Error) => live && setLintError(error.message),
@@ -91,6 +92,8 @@ export function GameLanding({ projectId }: { projectId: string }) {
             live = false;
         };
     }, [projectId]);
+
+    const countErrors = new Set(Object.values(counts).flatMap((count) => ("error" in count ? [count.error] : [])));
 
     return (
         <div className="h-full overflow-y-auto">
@@ -102,26 +105,31 @@ export function GameLanding({ projectId }: { projectId: string }) {
 
                 <nav aria-label="Game editors">
                     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        {TILES.map(({ editor, name, icon: Icon, description, noun }) => (
-                            <li key={editor}>
-                                <Link
-                                    href={`/project/${projectId}/${editor}`}
-                                    className="glass-card p-4 h-full flex flex-col gap-2 hover:border-accent/40"
-                                    data-testid={`game-tile-${editor}`}
-                                >
-                                    <span className="flex items-center gap-2">
-                                        <Icon className="h-4 w-4 text-accent" aria-hidden="true" />
-                                        <span className="font-medium text-sm text-text-primary">{name}</span>
-                                        <span className="ml-auto text-xs text-text-muted tabular-nums" data-testid="game-tile-count">
-                                            {counts ? plural(counts[editor], noun) : countError ? "" : "…"}
+                        {TILES.map(({ editor, name, icon: Icon, description, noun }) => {
+                            const count = counts[editor];
+                            return (
+                                <li key={editor}>
+                                    <Link
+                                        href={`/project/${projectId}/${editor}`}
+                                        className="glass-card p-4 h-full flex flex-col gap-2 hover:border-accent/40"
+                                        data-testid={`game-tile-${editor}`}
+                                    >
+                                        <span className="flex items-center gap-2">
+                                            <Icon className="h-4 w-4 text-accent" aria-hidden="true" />
+                                            <span className="font-medium text-sm text-text-primary">{name}</span>
+                                            <span className="ml-auto text-xs text-text-muted tabular-nums" data-testid="game-tile-count">
+                                                {!count ? "…" : "count" in count ? plural(count.count, noun) : ""}
+                                            </span>
                                         </span>
-                                    </span>
-                                    <span className="text-xs text-text-muted leading-relaxed">{description}</span>
-                                </Link>
-                            </li>
-                        ))}
+                                        <span className="text-xs text-text-muted leading-relaxed">{description}</span>
+                                    </Link>
+                                </li>
+                            );
+                        })}
                     </ul>
-                    {countError && <p className="mt-2 text-sm text-danger">{countError}</p>}
+                    {[...countErrors].map((error) => (
+                        <p key={error} className="mt-2 text-sm text-danger">{error}</p>
+                    ))}
                 </nav>
 
                 <section aria-labelledby="game-check-heading" className="space-y-3">
@@ -143,10 +151,7 @@ function CheckSummary({ projectId, lint }: { projectId: string; lint: LintResult
     const findings = [...lint.errors, ...lint.warnings];
     if (findings.length === 0) {
         return (
-            <p className="flex items-center gap-2 text-sm text-text-secondary">
-                <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
-                No errors or warnings.
-            </p>
+            <p className="text-sm text-text-secondary">The linter found no errors or warnings.</p>
         );
     }
     return (

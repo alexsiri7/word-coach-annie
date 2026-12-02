@@ -18,7 +18,7 @@ A GAME project's page SHALL be its game landing: a tile for each game editor (ga
 - THEN Annie lists the project's locations and opens one in the story object panel
 
 ### Requirement: The check summary
-The landing SHALL show how many errors and warnings the game linter finds, and list each finding with its message and a link to the editor of the object it names. A game with no findings SHALL say so.
+The landing SHALL show how many errors and warnings the game linter finds, and list each finding with its message and a link to the editor of the object it names. A game with no findings SHALL say the linter found none.
 
 #### Scenario: A game with findings
 - WHEN the linter finds an error in room "pub" and a warning on a flag
@@ -26,10 +26,10 @@ The landing SHALL show how many errors and warnings the game linter finds, and l
 
 #### Scenario: A game with no findings
 - WHEN the linter finds nothing
-- THEN the landing says the game has no errors or warnings
+- THEN the landing says the linter found no errors or warnings
 
 ### Requirement: No manuscript in a game
-A GAME project MUST NOT offer the manuscript: no outline tree, no scene editor, no reader link when sharing, and none of the manuscript-only tools (writing progress, timeline, story graph, preview as reader, submissions, contests, manuscript AI, annotations, word count). Its manuscript URLs SHALL lead to its landing. Every other project type SHALL keep its manuscript view.
+A GAME project MUST NOT offer the manuscript: no outline tree, no scene editor, no reader link when sharing, and none of the manuscript-only tools (writing progress, timeline, story graph, preview as reader, submissions, contests, manuscript AI, annotations, word count, manuscript exports and publishing). Its manuscript URLs SHALL lead to its landing. Every other project type SHALL keep its manuscript view.
 
 #### Scenario: A manuscript URL in a game
 - WHEN the author opens a focus-mode scene, writing progress, timeline, story graph, annotations, submissions or reader URL of a GAME project
@@ -38,6 +38,10 @@ A GAME project MUST NOT offer the manuscript: no outline tree, no scene editor, 
 #### Scenario: A scene link in a game
 - WHEN the author follows a link to the project page naming a scene of a GAME project
 - THEN Annie shows the game landing and no scene editor
+
+#### Scenario: Exporting from a game's settings
+- WHEN the author opens the settings of a GAME project
+- THEN Annie offers its story bible and data exports but no manuscript or per-chapter export, export options, Hashnode publishing or Google Docs export
 
 #### Scenario: Sharing a game
 - WHEN the author shares a GAME project
