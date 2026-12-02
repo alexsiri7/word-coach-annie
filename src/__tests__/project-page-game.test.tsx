@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// A GAME project has no manuscript (issue 1684): it opens on its landing, its story view is the
-// story bible without the outline or a scene, and its scene URLs lead to the landing. A writing
-// project keeps its manuscript.
+// A GAME project opens on its landing (issue 1684); its story view is the outline with its scenes
+// and the story bible, without the manuscript-only buttons, and its scene URLs open the scene.
+// A writing project keeps its manuscript.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, Suspense } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -32,7 +32,7 @@ vi.mock("@/lib/offline/cache-reads", () => ({
 
 const SCENE = { id: "s1", title: "The Opening Scene", type: "SCENE", status: "DRAFT", orderIndex: 0, children: [] };
 
-describe("a GAME project has no manuscript", () => {
+describe("a GAME project's landing and story view", () => {
     let root: Root;
     let container: HTMLDivElement;
 
@@ -95,14 +95,15 @@ describe("a GAME project has no manuscript", () => {
         expect(tabs()).not.toContain("Outline");
     });
 
-    it("shows a game's story view as the story bible, without the outline, a scene or the manuscript buttons", async () => {
+    it("shows a game's story view with the outline and the story bible, without the manuscript buttons", async () => {
         serve("GAME");
-        nav.search = "view=story&scene=s1";
+        nav.search = "view=story";
         await openProject();
-        expect(tabs()).not.toContain("Outline");
-        expect(container.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute("aria-label")).toBe("Characters");
-        expect(container.textContent).not.toContain("The Opening Scene");
-        expect(container.querySelector('[data-testid="scene-editor"]')).toBeNull();
+        expect(container.querySelector('[data-testid="check-summary"]')).toBeNull();
+        expect(tabs()).toContain("Outline");
+        expect(tabs()).toContain("Characters");
+        expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe("Outline");
+        expect(container.textContent).toContain("The Opening Scene");
         for (const label of ["Writing progress", "Timeline view", "Story graph", "Preview as reader", "Submissions", "Contests", "Manuscript AI analysis", "Annotations", "Peer Review"]) {
             expect(button(label), label).toBeNull();
         }
@@ -134,21 +135,36 @@ describe("a GAME project has no manuscript", () => {
         expect(results).toContain("2 results found");
     });
 
-    it("leaves scenes out of a game's search", async () => {
+    it("opens a game's scene in its story view", async () => {
+        serve("GAME");
+        nav.search = "view=story&scene=s1";
+        await openProject();
+        expect(container.querySelector('[data-testid="scene-editor"]')).not.toBeNull();
+    });
+
+    it("opens a game's scene address in its story view, not the landing", async () => {
+        serve("GAME");
+        nav.search = "scene=s1";
+        await openProject();
+        expect(container.querySelector('[data-testid="check-summary"]')).toBeNull();
+        expect(container.querySelector('[data-testid="scene-editor"]')).not.toBeNull();
+    });
+
+    it("searches a game's scenes", async () => {
         serve("GAME");
         nav.search = "view=story";
         await openProject();
         const results = await search("harbour");
         expect(results).toContain("Harbourmaster");
-        expect(results).not.toContain("Harbour at Dawn");
-        expect(results).toContain("1 result found");
+        expect(results).toContain("Harbour at Dawn");
+        expect(results).toContain("2 results found");
     });
 
-    it("sends a game's scene URL to the landing", async () => {
+    it("keeps a game's scene URL on its scene", async () => {
         serve("GAME");
         await open(<FocusModePage />);
-        expect(nav.replace).toHaveBeenCalledWith("/project/p1");
-        expect(container.querySelector('[data-testid="scene-editor"]')).toBeNull();
+        expect(nav.replace).not.toHaveBeenCalled();
+        expect(container.querySelector('[data-testid="scene-editor"]')).not.toBeNull();
     });
 
     it("keeps a writing project's scene URL on its scene", async () => {

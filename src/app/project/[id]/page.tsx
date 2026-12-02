@@ -117,7 +117,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
   const [selectedObjectSource, setSelectedObjectSource] = useState<"project" | "universe">("project");
   const [selectedObjectTab, setSelectedObjectTab] = useState<StoryObjectPanelTab>("details");
-  const [chosenTab, setActiveTab] = useState<SidebarTab>("outline");
+  const [activeTab, setActiveTab] = useState<SidebarTab>("outline");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [fromCache, setFromCache] = useState(false);
 
@@ -338,10 +338,9 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
     return null;
   };
 
-  // A game has no manuscript: its story view is the story bible, without the outline or a scene.
+  // A game's story view is the outline and its scenes plus the story bible, without the manuscript-only buttons.
   const isGame = project?.projectType === "GAME";
-  const activeTab: SidebarTab = isGame && chosenTab === "outline" ? "characters" : chosenTab;
-  const selectedNode = !isGame && selectedNodeId ? findNode(outline, selectedNodeId) : null;
+  const selectedNode = selectedNodeId ? findNode(outline, selectedNodeId) : null;
 
   // Build flat scene list for the timeline strip (derived from outline)
   const timelineScenes = useMemo(() => {
@@ -416,8 +415,8 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
     );
   }
 
-  // A game opens on its landing; ?view=story shows its story bible (characters, locations, notes).
-  if (isGame && searchParams.get("view") !== "story") return <GameLanding projectId={projectId} title={project.title} />;
+  // A game opens on its landing; ?view=story (or a scene's address) shows its story: outline, scenes and story bible.
+  if (isGame && searchParams.get("view") !== "story" && !searchParams.get("scene")) return <GameLanding projectId={projectId} title={project.title} />;
 
   return (
     <div className="flex h-screen flex-col">
@@ -439,6 +438,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
           <Breadcrumbs
             items={[
               { label: project.title, href: isGame || selectedNode ? `/project/${projectId}` : undefined },
+              ...(isGame ? [{ label: "Story", href: selectedNode ? `/project/${projectId}?view=story` : undefined }] : []),
               ...(selectedNode ? [{ label: selectedNode.title }] : []),
             ]}
           />
@@ -637,7 +637,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
       {showSearch && (
         <SearchPanel
           projectId={projectId}
-          onSelectScene={isGame ? undefined : handleSearchSelectScene}
+          onSelectScene={handleSearchSelectScene}
           onSelectObject={handleSearchSelectObject}
           onClose={() => setShowSearch(false)}
         />
@@ -669,21 +669,19 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
 
           {/* Sidebar tabs */}
           <div className="flex items-center gap-0.5 px-2 py-2 border-b border-border overflow-x-auto" role="tablist" aria-label="Sidebar navigation">
-            {!isGame && (
-              <button
-                role="tab"
-                aria-selected={activeTab === "outline"}
-                onClick={() => { setActiveTab("outline"); setSelectedObjectId(null); }}
-                className={cn(
-                  "px-2.5 py-1.5 rounded-md text-xs font-medium transition-all whitespace-nowrap",
-                  activeTab === "outline"
-                    ? "bg-accent/15 text-accent"
-                    : "text-text-muted hover:text-text-secondary hover:bg-surface-overlay/50"
-                )}
-              >
-                Outline
-              </button>
-            )}
+            <button
+              role="tab"
+              aria-selected={activeTab === "outline"}
+              onClick={() => { setActiveTab("outline"); setSelectedObjectId(null); }}
+              className={cn(
+                "px-2.5 py-1.5 rounded-md text-xs font-medium transition-all whitespace-nowrap",
+                activeTab === "outline"
+                  ? "bg-accent/15 text-accent"
+                  : "text-text-muted hover:text-text-secondary hover:bg-surface-overlay/50"
+              )}
+            >
+              Outline
+            </button>
             {STORY_TABS.map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
@@ -923,11 +921,9 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                     <PenLine className="h-7 w-7 text-accent/50" />
                   </div>
                   <p className="text-sm">
-                    {isGame
-                      ? "Select a character, location or note"
-                      : outline.length === 0
-                        ? "Create a chapter to get started"
-                        : "Select a scene to start writing"}
+                    {outline.length === 0
+                      ? "Create a chapter to get started"
+                      : "Select a scene to start writing"}
                   </p>
                   {!isGame && <SubmissionActivitySummary projectId={projectId} />}
                 </div>
