@@ -88,7 +88,7 @@ describe("exportGame", () => {
         const saved = conversation("bartender-talk", [node]);
         expect(saved.object).toMatchObject({ nodes: [{ brief: knowsNow, mustSay }] });
         const sheet = (entry: GameObjectEntry) => {
-            const result = exportGame([settings, entry], clean);
+            const result = exportGame(playable([entry]), clean);
             if ("refused" in result) throw new Error(result.refused.join("\n"));
             return JSON.parse(String(result.bundle.files.find((f) => f.path === "characters/bartender.json")?.content));
         };
