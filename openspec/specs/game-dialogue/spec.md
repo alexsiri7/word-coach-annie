@@ -18,7 +18,7 @@ A conversation SHALL belong to a character and be a graph of nodes with an entry
 - THEN the player is not offered that option
 
 ### Requirement: Improv nodes
-An improv node SHALL hold the character's persona, what the character knows and must not reveal, lines the character knows only while their conditions hold, any lines the character must say (optionally only while conditions hold, and only unless the player carries an item), the player's goal, an escalation ladder that shapes the three suggested replies, one or more outcomes (each with when it applies, its effects and the node that follows), a canned line for when the AI cannot be reached, and a limit on turns.
+An improv node SHALL hold the character's persona, what the character knows and must not reveal, lines it knows only while their conditions hold, any lines it must say (optionally only while conditions hold, and only unless the player carries an item), the player's goal, an escalation ladder that shapes the three suggested replies, one or more outcomes (each with when it applies, its effects and the node that follows), a canned line for when the AI cannot be reached, and a limit on turns.
 
 #### Scenario: Defining an improv goal
 - WHEN the author gives a bartender an improv node with the goal 'convince her I am staying' and one outcome that sets a flag
@@ -55,7 +55,7 @@ The editor SHALL edit every condition and effect of a conversation (an option's 
 - THEN the row still shows that item, marked missing
 
 ### Requirement: Checked as it is edited
-The editor SHALL report a node that nothing leads to, a node that leads to a node that does not exist, and an improv node without a fallback outcome.
+The editor SHALL report a node that nothing leads to, a node that leads to a node that does not exist, an improv node without a fallback outcome, and an improv node's blank brief or must-say line.
 
 #### Scenario: A node that leads nowhere
 - WHEN a node names a next node that has been deleted
