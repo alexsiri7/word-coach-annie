@@ -78,3 +78,6 @@ state.json
 
 # Beads credential key (added by bd)
 .beads-credential-key
+
+# Punland's content validator, fetched from Punland main before builds and tests (scripts/punland-validator.mjs)
+/src/lib/game/punland/

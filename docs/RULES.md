@@ -19,6 +19,7 @@ For project origins: `docs/memory-bank/projectBrief.md`
 - View logs: `docker compose -f docker-compose.dev.yml logs -f`
 - Run MCP Server (manual): `docker compose -f docker-compose.dev.yml exec app npx tsx src/mcp/index.ts`
 - **Gemini CLI**: Run `gemini` in project root (auto-connects to MCP)
+- Punland's content validator (`src/lib/game/punland/`, not in git) is fetched from Punland main by `scripts/punland-validator.mjs` before `dev`, `build`, `typecheck` and every vitest run; `npm run punland:fetch` refreshes it by hand. Without GitHub it fails, unless a copy is already there outside CI (kept with a warning). `PUNLAND_SRC=<punland>/frontend/src` uses a local Punland checkout instead.
 
 ## Workflow
 1. Edit source files directly (they're volume-mounted into the container)

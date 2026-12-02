@@ -42,11 +42,19 @@ Annie MUST refuse to export a game that has linter errors, and list them.
 - THEN no bundle is made and the linter's errors are shown
 
 ### Requirement: The engine's validator
-Annie MUST refuse an export that the game engine's content validator refuses, listing each problem in the validator's words, by file and field, so a bundle Annie gives is never refused by the game. Annie SHALL run Punland's own validator from its main branch, never a hand-written copy: a copy kept byte for byte by a sync script, which CI checks against Punland main and fails on when they differ.
+Annie MUST refuse an export that the game engine's content validator refuses, listing each problem in the validator's words, by file and field, so a bundle Annie gives is never refused by the game. Annie SHALL run Punland's own validator from its main branch, never a hand-written or committed copy: every build, test run, typecheck and dev server SHALL fetch it from Punland main first, and SHALL fail with a message naming what could not be reached when GitHub can't be, rather than build with an older copy (a developer's machine MAY keep the copy it has, with a warning, when offline). A change to Punland's validator on its main branch SHALL redeploy Annie, so the deployed Annie runs the validator the game runs.
 
 #### Scenario: A rule only the engine has
 - WHEN a world starts in a room of another world, which only the engine's validator checks
 - THEN the export is refused with the validator's message for the world's start field
+
+#### Scenario: Punland changes its validator
+- WHEN a commit to Punland's main branch changes its content validator
+- THEN Annie is rebuilt with that validator and redeployed, through staging to production
+
+#### Scenario: Building without GitHub
+- WHEN Annie is built in CI or Docker and GitHub can't be reached
+- THEN the build fails, naming the validator file it could not fetch
 
 ### Requirement: Engine compatibility
 The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. Until the schema version allows it, an improv node with more than one outcome is such a case. The minor version SHALL be the oldest that plays everything the game uses: 1 for move, 2 for hide and show, 3 for nested or hidden goals, addGoal and shown, 4 for zoom and zoomOut, 5 for chat.

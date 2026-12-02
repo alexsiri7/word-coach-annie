@@ -1,4 +1,4 @@
-import { execSync } from "child_process";
+import { execFileSync, execSync } from "child_process";
 
 /**
  * Vitest global setup: ensure the test database schema exists.
@@ -6,6 +6,10 @@ import { execSync } from "child_process";
  * to prevent accidentally running db push against production.
  */
 export function setup() {
+  // Punland's content validator is not in git: fetch it from Punland main before any test
+  // imports it (scripts/punland-validator.mjs; fails when GitHub can't be reached and no copy is there).
+  execFileSync(process.execPath, ["scripts/punland-validator.mjs"], { stdio: "inherit" });
+
   const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
   if (!TEST_DATABASE_URL) {
     throw new Error(
