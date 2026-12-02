@@ -165,6 +165,20 @@ describe("RoomEditor", () => {
         expect([...select.options].map((o) => o.textContent)).not.toContain("lamp (missing)");
     });
 
+    it("says an entity hotspot's name is still loading while the characters and props load", async () => {
+        rooms = [{
+            ...pub,
+            hotspots: [{ id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 600, y: 580 } }, walkTo: { x: 600, y: 590 }, interactions: [] }],
+        }];
+        const ok = vi.mocked(fetch).getMockImplementation()!;
+        vi.mocked(fetch).mockImplementation(async (url, init) =>
+            String(url).includes("kind=object") ? new Promise<Response>(() => {}) : ok(url, init));
+        await open();
+        await act(async () => { (container.querySelector('[aria-label="Hotspots"] button') as HTMLButtonElement).click(); });
+        expect(container.querySelector('[data-testid="hotspot-entity-name"]')?.textContent).toBe("cop");
+        expect(container.querySelector('[data-testid="room-panel"]')?.textContent).toContain("Loading the character's or prop's name");
+    });
+
     it("keeps the rest of the room editable when the characters or props fail to load, and loads them again on Retry", async () => {
         rooms = [{
             ...pub,

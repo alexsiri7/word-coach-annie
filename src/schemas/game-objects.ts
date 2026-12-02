@@ -193,7 +193,8 @@ const NodeHotspot = z.strictObject({
   presentWhen: Conditions.optional(),
 });
 
-const isEntityTarget = (value: unknown) => {
+/** Whether `value`, a hotspot as stored or sent, targets a character or an object. */
+export const isEntityTarget = (value: unknown) => {
   const target: unknown = typeof value === "object" && value !== null ? Reflect.get(value, "target") : undefined;
   return typeof target === "object" && target !== null && "entity" in target;
 };

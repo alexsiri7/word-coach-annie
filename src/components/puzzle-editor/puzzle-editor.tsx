@@ -68,7 +68,7 @@ export function PuzzleEditor({ projectId, puzzleId = null }: { projectId: string
 
     useEffect(() => {
         let live = true;
-        Promise.all([listOf<Puzzle>(projectId, "puzzle"), listOf<Act>(projectId, "act"), listOf<NamedRoom>(projectId, "room").catch(() => [])])
+        Promise.all([listOf<Puzzle>(projectId, "puzzle"), listOf<Act>(projectId, "act"), listOf<NamedRoom>(projectId, "room")])
             .then(([p, a, rooms]) => {
                 if (!live) return;
                 setPuzzles(p.map(savable));

@@ -3,6 +3,7 @@
  * the server. An editor sends the version of the object it loaded with each save (If-Match); a
  * save made from an older copy is refused instead of overwriting someone else's change.
  */
+import { isEntityTarget } from "@/schemas/game-objects";
 
 /** The fields a read adds to an object, by kind; never stored, so never part of a version. */
 export const DERIVED_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -36,9 +37,9 @@ function fnv(text: string, seed: number): string {
 
 /** A hotspot as stored: a read names an entity hotspot after its character or object (hotspot-names.ts). */
 function storedHotspot(hotspot: unknown): unknown {
-    if (typeof hotspot !== "object" || hotspot === null) return hotspot;
-    const { target, name: _name, ...rest } = hotspot as Record<string, unknown>;
-    return typeof target === "object" && target !== null && "entity" in target ? { ...rest, target } : hotspot;
+    if (!isEntityTarget(hotspot)) return hotspot;
+    const { name: _name, ...rest } = hotspot as Record<string, unknown>;
+    return rest;
 }
 
 /** The version of `object` of `kind`, from its stored fields only. */
