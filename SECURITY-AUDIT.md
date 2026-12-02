@@ -8,9 +8,11 @@
 
 ## Executive Summary
 
-Annie is designed as a **local-first, single-user application** with no authentication by design. This is explicitly documented in `docs/memory-bank/decisionLog.md`. The findings below should be interpreted in that context — many are acceptable for localhost use but become critical if the app is exposed to a network (e.g., via the Cloudflare tunnel overlay in `docker-compose.tunnel.yml`).
+Annie is designed as a **local-first, single-user application** with no authentication by design. This is explicitly documented in `docs/memory-bank/decisionLog.md`. The findings below should be interpreted in that context — many are acceptable for localhost use but become critical if the app is exposed to a network.
 
-**Key concern:** The `docker-compose.tunnel.yml` overlay adds a Cloudflare tunnel service, which means this app *is* designed to be network-accessible. Combined with zero authentication, this makes several findings genuinely critical.
+**Key concern:** At the time of this audit a dev-stack overlay published the app through a Cloudflare tunnel, which meant this app *was* designed to be network-accessible. Combined with zero authentication, this made several findings genuinely critical.
+
+**Resolved since — SEC-012 (#1568):** the dev tunnel overlay served `next dev` publicly (non-Secure cookies, `DISABLE_RATE_LIMIT` honored, production startup checks skipped, stack traces shown). The overlay and its `CLOUDFLARE_TUNNEL_TOKEN` have been removed; Annie is deployed on Railway only. This also retires LOW-02 below.
 
 ---
 
@@ -50,19 +52,19 @@ Annie is designed as a **local-first, single-user application** with no authenti
 
 ### CRITICAL-02: No Authentication on Any API Endpoint
 
-**Severity:** CRITICAL (when network-accessible via Cloudflare tunnel)
+**Severity:** CRITICAL (when network-accessible)
 **Files:** All 30+ route files in `src/app/api/`
 
-**Description:** Zero authentication or authorization on any endpoint. All API routes are publicly accessible. This is by design for local use, but the Cloudflare tunnel overlay in `docker-compose.tunnel.yml` means the app can be exposed to the internet.
+**Description:** Zero authentication or authorization on any endpoint. All API routes are publicly accessible. This is by design for local use, but the app can be exposed to the internet.
 
-**Impact when tunneled:**
+**Impact when exposed:**
 - Anyone can read all projects, scenes, and story content
 - Anyone can delete projects and data
 - Anyone can invoke MCP tools including `restore_snapshot` (database rollback)
 - Anyone can read/write AI settings including API keys
 - Anyone can trigger Google OAuth flows
 
-**Recommended fix:** Add authentication middleware (even a simple shared secret/bearer token) that gates all `/api/*` routes when `NODE_ENV=production` or when a tunnel is configured.
+**Recommended fix:** Add authentication middleware (even a simple shared secret/bearer token) that gates all `/api/*` routes when `NODE_ENV=production`.
 
 ---
 
@@ -171,7 +173,7 @@ USER nextjs
 **Severity:** MEDIUM
 **File:** `next.config.ts`
 
-**Description:** No explicit CORS configuration. While Next.js defaults to same-origin for API routes, the lack of explicit CORS headers means any origin could potentially interact with the API when accessed through the Cloudflare tunnel (browser same-origin policy varies by setup).
+**Description:** No explicit CORS configuration. While Next.js defaults to same-origin for API routes, the lack of explicit CORS headers means any origin could potentially interact with the API when exposed to a network (browser same-origin policy varies by setup).
 
 **Recommended fix:** Add explicit CORS headers restricting to known origins.
 
@@ -199,14 +201,11 @@ USER nextjs
 
 ---
 
-### LOW-02: Cloudflare Tunnel Token in Environment
+### LOW-02: Cloudflare Tunnel Token in Environment — RESOLVED
 
 **Severity:** LOW
-**File:** `docker-compose.tunnel.yml:14`
 
-**Description:** `CLOUDFLARE_TUNNEL_TOKEN` is passed via environment variable interpolation from the host's shell environment or `.env`. This is standard practice but the token appears in `docker inspect` output and container process listing.
-
-**Recommended fix:** Use Docker secrets or a secrets manager for production deployments.
+**Description:** The tunnel token was passed to the dev tunnel container via environment variable interpolation, so it appeared in `docker inspect` output. Resolved by SEC-012 (#1568): the tunnel overlay and its token were removed.
 
 ---
 
@@ -226,7 +225,7 @@ USER nextjs
 | ID | Severity | Category | Summary |
 |----|----------|----------|---------|
 | CRITICAL-01 | CRITICAL | Input Validation | Command injection in snapshot system via execSync |
-| CRITICAL-02 | CRITICAL | Auth | No authentication on any endpoint (tunneled to internet) |
+| CRITICAL-02 | CRITICAL | Auth | No authentication on any endpoint (when exposed to internet) |
 | CRITICAL-03 | CRITICAL | Secrets | API key readable/writable via unauthenticated endpoint |
 | HIGH-01 | HIGH | Secrets | OAuth tokens stored unencrypted in SQLite |
 | HIGH-02 | HIGH | Auth/MCP | 70+ destructive MCP tools with no access control |
@@ -237,7 +236,7 @@ USER nextjs
 | MEDIUM-04 | MEDIUM | CORS | No CORS configuration |
 | MEDIUM-05 | MEDIUM | Info Leak | Hardcoded git identity in snapshots |
 | LOW-01 | LOW | Validation | parseInt without bounds checking |
-| LOW-02 | LOW | Secrets | Tunnel token in docker environment |
+| LOW-02 | LOW | Secrets | Tunnel token in docker environment (resolved, SEC-012) |
 | LOW-03 | LOW | Docker | Unnecessary packages in build stages |
 
 ---

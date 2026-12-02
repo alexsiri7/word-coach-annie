@@ -98,23 +98,9 @@ A stored value that no configured key can decrypt is treated as disconnected: th
 | Variable | Description |
 |----------|-------------|
 | `REDIS_URL` | Redis connection URL for distributed rate limiting (e.g. `redis://localhost:6379`). When unset, rate limiting uses a per-process in-memory store. Production requires `rediss://` (startup refuses `redis://`). The server must speak RESP3 (Redis 6+ / `HELLO 3`): ioredis 6 negotiates RESP3 by default and does not fall back, and because the limiter fails open (only the auth bucket falls back to the in-memory store) a RESP2-only server would silently disable most rate limiting. |
-| `CLOUDFLARE_TUNNEL_TOKEN` | Cloudflare Tunnel token for public access |
 | `MCP_ALLOW_DESTRUCTIVE` | Set `true` to enable destructive tools (delete tools) in MCP and delete tools in the in-app AI chat. Default: `false` |
 | `GITHUB_FEEDBACK_TOKEN` | GitHub personal access token with `issues:write` for the feedback repo |
 | `GITHUB_FEEDBACK_REPO` | GitHub repo for feedback issues (e.g., `myorg/myrepo`) |
-
----
-
-## Public Access (Cloudflare Tunnel)
-
-The app binds only to `127.0.0.1:3000` by default. For secure public access without opening a firewall port:
-
-1. Create a tunnel at the [Cloudflare Zero Trust dashboard](https://one.dash.cloudflare.com/)
-2. Set `CLOUDFLARE_TUNNEL_TOKEN` and `API_TOKEN` in your shell environment or `.env` (Compose reads them, not the app's `.env.local`)
-3. Configure the tunnel to route to `http://localhost:3000`
-4. Set `APP_BASE_URL` to the tunnel's public origin (e.g., `https://annie.yourdomain.com`) — the calendar feed and MCP OAuth discovery metadata build their links from it, not from forwarded request headers
-
-Start it with the dev tunnel overlay (see [Development](#development)).
 
 ---
 
@@ -140,12 +126,6 @@ docker compose -f docker-compose.dev.yml up -d
 ```
 
 The dev setup mounts the source directory into the container, so file changes are reflected immediately without rebuilding.
-
-The dev stack does not start a Cloudflare tunnel. To expose the dev server publicly, add the tunnel overlay; Compose refuses to start it unless `API_TOKEN` and `CLOUDFLARE_TUNNEL_TOKEN` are set (shell environment or `.env`), and the app receives that `API_TOKEN` so auth is on:
-
-```bash
-docker compose -f docker-compose.dev.yml -f docker-compose.tunnel.yml up
-```
 
 **Run commands inside the container:**
 
