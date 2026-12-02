@@ -156,20 +156,25 @@ export function RefSelect({ value, options, onChange, label, allowNone, depths, 
 }) {
     const missing = value !== undefined && value !== "" && !options.includes(value);
     const target = open && value && !missing ? (typeof open === "function" ? open(value) : { kind: open, id: value }) : null;
+    const select = (
+        <select
+            aria-label={label}
+            value={value ?? ""}
+            onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)}
+            className={cn(inputClass, "min-w-24 max-w-48", missing && "border-danger text-danger")}
+        >
+            {(allowNone !== undefined || value === undefined || value === "") && <option value="">{allowNone ?? "(pick one)"}</option>}
+            {missing && <option value={value}>{`${value} (missing)`}</option>}
+            {options.map((id) => <option key={id} value={id}>{"\u00a0\u00a0\u00a0".repeat(depths?.[id] ?? 0) + id}</option>)}
+        </select>
+    );
+    if (!open) return select;
+    // The picker and its link wrap as one, so the link never lands on a line of its own.
     return (
-        <>
-            <select
-                aria-label={label}
-                value={value ?? ""}
-                onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)}
-                className={cn(inputClass, "min-w-24 max-w-48", missing && "border-danger text-danger")}
-            >
-                {(allowNone !== undefined || value === undefined || value === "") && <option value="">{allowNone ?? "(pick one)"}</option>}
-                {missing && <option value={value}>{`${value} (missing)`}</option>}
-                {options.map((id) => <option key={id} value={id}>{"\u00a0\u00a0\u00a0".repeat(depths?.[id] ?? 0) + id}</option>)}
-            </select>
+        <span className="inline-flex items-center gap-1">
+            {select}
             <OpenLink target={target} label={`Open ${value}`} />
-        </>
+        </span>
     );
 }
 
