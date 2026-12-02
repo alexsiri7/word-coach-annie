@@ -426,6 +426,40 @@ describe("ConversationEditor", () => {
         ]));
     });
 
+    it("saves when a must-say line holds on that line alone", async () => {
+        const pitch = { ...improv([]), mustSay: [{ text: "Hello." }, { text: "Play it.", unlessHas: "map" }] } as DialogueNode;
+        await open(talk([line("start", "Hello.", "pitch"), pitch]));
+        await tap(node("pitch"));
+
+        const second = container.querySelector('[aria-label="Must say 2"]')!.closest("fieldset")!;
+        await click([...second.querySelectorAll("button")].find((b) => b.textContent?.includes("Add condition"))!);
+        const kind = second.querySelector<HTMLSelectElement>('[aria-label="Condition 1: kind"]')!;
+        await act(async () => {
+            kind.value = "goal";
+            kind.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+
+        await settle(() => expect((puts.at(-1)?.nodes[1] as ImprovNode | undefined)?.mustSay).toEqual([
+            { text: "Hello." },
+            { text: "Play it.", unlessHas: "map", when: [{ goal: "working-guitar" }] },
+        ]));
+    });
+
+    it("adds no condition when a line's When caption or Always is clicked", async () => {
+        const pitch = { ...improv([]), brief: [{ text: "Known." }], mustSay: [{ text: "Hello." }] } as DialogueNode;
+        await open(talk([line("start", "Hello.", "pitch"), pitch]));
+        await tap(node("pitch"));
+
+        for (const line of container.querySelectorAll('[data-testid="conversation-node-panel"] fieldset')) {
+            for (const text of line.querySelectorAll("span, p")) {
+                if (text.textContent === "When" || text.textContent === "Always") await click(text);
+            }
+        }
+
+        expect(container.querySelector('[aria-label="Condition 1: kind"]')).toBeNull();
+        expect(puts).toHaveLength(0);
+    });
+
     it("says why a turn limit is refused instead of dropping it", async () => {
         await open(talk([line("start", "Hello.", "pitch"), improv([])]));
         await tap(node("pitch"));

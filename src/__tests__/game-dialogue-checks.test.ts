@@ -48,4 +48,11 @@ describe("the dialogue editor's checks", () => {
             { nodeId: "pitch", message: "this improv node has no fallback outcome" },
         ]);
     });
+
+    it("reports a blank line in what an improv node's character knows now or must say", () => {
+        expect(conversationProblems(talk("pitch", [improv({ brief: [{ text: "Known." }, { text: "  " }], mustSay: [{ text: "" }] })]))).toEqual([
+            { nodeId: "pitch", message: "what they know now 2 is blank" },
+            { nodeId: "pitch", message: "must say 1 is blank" },
+        ]);
+    });
 });

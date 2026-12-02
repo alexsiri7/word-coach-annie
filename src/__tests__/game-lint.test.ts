@@ -209,6 +209,30 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("counts what a character knows now and its must-say lines as reading their flags and items", () => {
+        const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ set: "tuned", to: "yes" }, { set: "strung", to: "yes" }] }] };
+        const node = improvNode({
+            brief: [{ text: "The guitar is tuned.", when: [{ flag: "tuned", is: "yes" }] }],
+            mustSay: [{ text: "Show me that map.", when: [{ has: "map" }, { not: { flag: "strung", is: "yes" } }] }],
+        });
+        const talk = e("conversation", { id: "talk", character: "c", entry: "improv", nodes: [node] });
+        const { warnings } = lintGame([
+            ...base, e("flag", { id: "tuned" }), e("flag", { id: "strung" }), e("item", { id: "map", name: "Map", noUse: "No." }),
+            room("street", [bell]), e("character", { id: "c", name: "C", model: "character/c" }), talk,
+        ]);
+        expect(warnings.filter((f) => ["tuned", "strung", "map"].includes(f.object.id))).toEqual([]);
+    });
+
+    it("warns of a blank line in what a character knows now or must say", () => {
+        const node = improvNode({ brief: [{ text: "Known." }, { text: " " }], mustSay: [{ text: "" }] });
+        const talk = e("conversation", { id: "talk", character: "c", entry: "improv", nodes: [node] });
+        const { warnings } = lintGame([...base, room("street", []), e("character", { id: "c", name: "C", model: "character/c" }), talk]);
+        expect(warnings.filter((f) => f.message.includes("blank")).map((f) => `${f.field}: ${f.message}`)).toEqual([
+            'nodes[improv].brief[1].text: improv node "improv" has a blank line in what they know now',
+            'nodes[improv].mustSay[0].text: improv node "improv" has a blank must-say line',
+        ]);
+    });
+
     it("reports ids the engine cannot find a file by, naming the fix", () => {
         const named = (name: string) => e("game", { id: "game", name, start: { room: "street", items: [] }, protagonist: { name: "P", model: "character/c" } });
         const others = base.filter((entry) => entry.kind !== "game");

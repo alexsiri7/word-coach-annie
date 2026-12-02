@@ -1,4 +1,4 @@
-import type { Condition, Effect, FloorPoint, GameObjectEntry, Model, Path, Puzzle } from "@/schemas/game-objects";
+import type { Condition, DialogueNode, Effect, FloorPoint, GameObjectEntry, Model, Path, Puzzle } from "@/schemas/game-objects";
 
 /** What an object can name: an object of one of these kinds, or a goal of any act. */
 export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model";
@@ -67,6 +67,40 @@ const reactionRefs = (reaction: Reaction, path: Path) => [
 const reactionsRefs = (reactions: Reaction[] | undefined, path: Path) =>
     (reactions ?? []).flatMap((r, i) => reactionRefs(r, [...path, i]));
 
+/** A dialogue node's condition lists, with where each is in the node: the references and the linter's reads both walk these. */
+export function nodeConditionsOf(node: DialogueNode): { when: Condition[] | undefined; path: Path }[] {
+    switch (node.type) {
+        case "choice":
+            return node.options.map((option, i) => ({ when: option.when, path: ["options", i, "when"] }));
+        case "branch":
+            return [{ when: node.if, path: ["if"] }];
+        case "improv":
+            return [
+                ...node.brief.map((line, i) => ({ when: line.when, path: ["brief", i, "when"] })),
+                ...node.mustSay.map((must, i) => ({ when: must.when, path: ["mustSay", i, "when"] })),
+            ];
+        case "line":
+        case "action":
+            return [];
+    }
+}
+
+function nodeEffectsRefs(node: DialogueNode, path: Path): Reference[] {
+    switch (node.type) {
+        case "action":
+            return effectsRefs(node.effects, [...path, "effects"]);
+        case "improv":
+            return [
+                ...node.outcomes.flatMap((outcome, i) => effectsRefs(outcome.effects, [...path, "outcomes", i, "effects"])),
+                ...(node.fallback ? effectsRefs(node.fallback.effects, [...path, "fallback", "effects"]) : []),
+            ];
+        case "line":
+        case "choice":
+        case "branch":
+            return [];
+    }
+}
+
 /**
  * Every object a game object's rules name, with where it names it. Its other links (a
  * world's start room, a room's model…) are `linksOf`'s.
@@ -113,23 +147,10 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
         case "conversation":
             return object.nodes.flatMap((node, n) => {
                 const path = ["nodes", n];
-                switch (node.type) {
-                    case "choice":
-                        return node.options.flatMap((option, i) => conditionsRefs(option.when, [...path, "options", i, "when"]));
-                    case "action":
-                        return effectsRefs(node.effects, [...path, "effects"]);
-                    case "branch":
-                        return conditionsRefs(node.if, [...path, "if"]);
-                    case "improv":
-                        return [
-                            ...node.brief.flatMap((line, i) => conditionsRefs(line.when, [...path, "brief", i, "when"])),
-                            ...node.mustSay.flatMap((must, i) => conditionsRefs(must.when, [...path, "mustSay", i, "when"])),
-                            ...node.outcomes.flatMap((outcome, i) => effectsRefs(outcome.effects, [...path, "outcomes", i, "effects"])),
-                            ...(node.fallback ? effectsRefs(node.fallback.effects, [...path, "fallback", "effects"]) : []),
-                        ];
-                    case "line":
-                        return [];
-                }
+                return [
+                    ...nodeConditionsOf(node).flatMap(({ when, path: at }) => conditionsRefs(when, [...path, ...at])),
+                    ...nodeEffectsRefs(node, path),
+                ];
             });
         case "game":
         case "flag":

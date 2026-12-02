@@ -2,7 +2,7 @@ import { gameIdOf } from "@/lib/game/bundle";
 import { engineFindings } from "@/lib/game/engine";
 import { isOnFloor } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
-import { linksOf, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
+import { linksOf, nodeConditionsOf, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
 import {
     formatPath,
     type Act,
@@ -148,13 +148,7 @@ function conditionsOf(entries: GameObjectEntry[]): Condition[] {
         if (entry.kind === "world") (entry.object.unlockWhen ?? []).forEach(walk);
         if (entry.kind === "room") entry.object.hotspots.forEach((h) => (h.presentWhen ?? []).forEach(walk));
         if (entry.kind === "puzzle") walk(entry.object.solvedWhen);
-        if (entry.kind === "conversation") {
-            for (const node of entry.object.nodes) {
-                if (node.type === "choice") node.options.forEach((o) => (o.when ?? []).forEach(walk));
-                if (node.type === "branch") node.if.forEach(walk);
-                if (node.type === "improv") [...node.brief, ...node.mustSay].forEach((line) => (line.when ?? []).forEach(walk));
-            }
-        }
+        if (entry.kind === "conversation") entry.object.nodes.flatMap(nodeConditionsOf).forEach(({ when }) => (when ?? []).forEach(walk));
     }
     return out;
 }
@@ -539,7 +533,14 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         if (entry.kind === "model" && entry.object.status !== "final") warn(entry, ["status"], `model "${entry.object.id}" is still ${entry.object.status}`);
         if (entry.kind === "conversation") {
             entry.object.nodes.forEach((node, n) => {
-                if (node.type === "improv" && !node.fallback) warn(entry, ["nodes", n, "fallback"], `improv node "${node.id}" has no fallback outcome`);
+                if (node.type !== "improv") return;
+                if (!node.fallback) warn(entry, ["nodes", n, "fallback"], `improv node "${node.id}" has no fallback outcome`);
+                node.brief.forEach((line, i) => {
+                    if (!line.text.trim()) warn(entry, ["nodes", n, "brief", i, "text"], `improv node "${node.id}" has a blank line in what they know now`);
+                });
+                node.mustSay.forEach((line, i) => {
+                    if (!line.text.trim()) warn(entry, ["nodes", n, "mustSay", i, "text"], `improv node "${node.id}" has a blank must-say line`);
+                });
             });
         }
     }
