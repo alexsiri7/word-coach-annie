@@ -103,8 +103,8 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange, onLeave }: R
         Promise.all([
             list<Room & { storyObjectId?: string | null }>("room"),
             list<Model>("model"),
-            list<Character>("character").catch(() => []),
-            list<Prop>("object").catch(() => []),
+            list<Character>("character"),
+            list<Prop>("object"),
         ]).then(
             ([rooms, models, characters, props]) => {
                 if (cancelled) return;

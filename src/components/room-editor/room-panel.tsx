@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -210,6 +210,8 @@ interface HotspotFieldsProps {
 export function HotspotFields({ projectId, hotspot, room, refs, entities, onLeave, onChange, onRename, onDelete }: HotspotFieldsProps) {
     const exit = exitOf(hotspot);
     const placeable = [...refs.characters, ...[...entities].filter(([id, e]) => e.kind === "object" && !refs.characters.includes(id)).map(([id]) => id)];
+    /** The name a node hotspot had before it was switched to an entity, by id, so switching back restores it. */
+    const nodeNames = useRef(new Map<string, string>());
     return (
         <div className="space-y-4">
             <Section title={exit ? `Exit to ${exit.to}` : "Hotspot"}>
@@ -231,10 +233,11 @@ export function HotspotFields({ projectId, hotspot, room, refs, entities, onLeav
                         value={isEntityHotspot(hotspot) ? "entity" : "node"}
                         onChange={(e) => {
                             if (e.target.value === "entity" && !isEntityHotspot(hotspot)) {
-                                const { name: _name, ...rest } = hotspot;
+                                const { name, ...rest } = hotspot;
+                                nodeNames.current.set(hotspot.id, name);
                                 onChange({ ...rest, target: { entity: refs.characters[0] ?? "", at: centroid(room.walkable) } });
                             } else if (e.target.value === "node" && isEntityHotspot(hotspot)) {
-                                const name = entities.get(hotspot.target.entity)?.name || hotspot.id;
+                                const name = nodeNames.current.get(hotspot.id) || entities.get(hotspot.target.entity)?.name || hotspot.id;
                                 onChange({ ...hotspot, name, target: { node: hotspot.id } });
                             }
                         }}

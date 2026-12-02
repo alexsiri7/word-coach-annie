@@ -177,6 +177,43 @@ describe("RoomEditor", () => {
         expect([...select.options].map((o) => o.textContent)).not.toContain("lamp (missing)");
     });
 
+    it("says the characters could not load, rather than that an entity hotspot's character is missing", async () => {
+        rooms = [{
+            ...pub,
+            hotspots: [{ id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 600, y: 580 } }, walkTo: { x: 600, y: 590 }, interactions: [] }],
+        }];
+        const ok = vi.mocked(fetch).getMockImplementation()!;
+        vi.mocked(fetch).mockImplementation(async (url, init) =>
+            String(url).includes("kind=character") ? (json({ error: "Database unavailable" }, 500) as unknown as Response) : ok(url, init));
+        await act(async () => root.render(<RoomEditor projectId="proj-1" roomId="pub" onLeave={(href) => leaves.push(href)} />));
+        expect(container.textContent).toContain("Database unavailable");
+        expect(container.textContent).not.toContain("no character or prop");
+    });
+
+    it("gives a node hotspot back its own name when it is switched to a character and back", async () => {
+        rooms = [{
+            ...pub,
+            hotspots: [{ id: "door", name: "Shop door", verb: "Go out", target: { node: "door" }, walkTo: { x: 1100, y: 590 }, interactions: [] }],
+        }];
+        await open();
+        await act(async () => { (container.querySelector('[aria-label="Hotspots"] button') as HTMLButtonElement).click(); });
+        const kind = () => container.querySelector<HTMLSelectElement>('select[aria-label="Target kind"]')!;
+        const pick = async (value: string) => {
+            await act(async () => {
+                kind().value = value;
+                kind().dispatchEvent(new Event("change", { bubbles: true }));
+            });
+        };
+
+        await pick("entity");
+        expect(container.querySelector('[data-testid="hotspot-entity-name"]')?.textContent).toBe("Beet cop");
+        await pick("node");
+        const field = [...container.querySelectorAll('[data-testid="room-panel"] label')].find((l) => l.textContent?.startsWith("Name"));
+        expect(field?.querySelector("input")?.value).toBe("Shop door");
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        expect(puts.at(-1)?.hotspots[0]).toMatchObject({ name: "Shop door", target: { node: "door" } });
+    });
+
     it("saves a floor with a dent", async () => {
         await open();
         await drag("corner:1", 640, 600);
