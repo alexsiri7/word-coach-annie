@@ -416,6 +416,8 @@ describe("project JSON export and import", () => {
     /** A project's objects of a kind; a room's location is the project's own, so it is checked, then left out. */
     async function objects(game: GameClient, projectId: string, kind: GameObjectKind): Promise<unknown[]> {
         const listed = await game.list(projectId, kind);
+        // A model's MODEL story object, like a room's location, is the project's own.
+        if (kind === "model") return (listed as { storyObjectId?: unknown }[]).map(({ storyObjectId: _own, ...model }) => model);
         if (kind !== "room") return listed;
         const locations = await testPrisma.storyObject.findMany({ where: { projectId, type: "LOCATION" }, select: { id: true, name: true } });
         return (listed as GameObjectOutput["room"][]).map(({ storyObjectId, ...room }) => {
