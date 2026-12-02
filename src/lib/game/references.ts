@@ -85,14 +85,15 @@ export function nodeConditionsOf(node: DialogueNode): { when: Condition[] | unde
     }
 }
 
-function nodeEffectsRefs(node: DialogueNode, path: Path): Reference[] {
+/** A dialogue node's effect lists, with where each one's owner is in the node: the references and the linter's triggers both walk these. */
+export function nodeEffectsOf(node: DialogueNode): { effects: Effect[]; path: Path }[] {
     switch (node.type) {
         case "action":
-            return effectsRefs(node.effects, [...path, "effects"]);
+            return [{ effects: node.effects, path: [] }];
         case "improv":
             return [
-                ...node.outcomes.flatMap((outcome, i) => effectsRefs(outcome.effects, [...path, "outcomes", i, "effects"])),
-                ...(node.fallback ? effectsRefs(node.fallback.effects, [...path, "fallback", "effects"]) : []),
+                ...node.outcomes.map((outcome, i) => ({ effects: outcome.effects, path: ["outcomes", i] })),
+                ...(node.fallback ? [{ effects: node.fallback.effects, path: ["fallback"] }] : []),
             ];
         case "line":
         case "choice":
@@ -100,6 +101,9 @@ function nodeEffectsRefs(node: DialogueNode, path: Path): Reference[] {
             return [];
     }
 }
+
+const nodeEffectsRefs = (node: DialogueNode, path: Path) =>
+    nodeEffectsOf(node).flatMap(({ effects, path: at }) => effectsRefs(effects, [...path, ...at, "effects"]));
 
 /**
  * Every object a game object's rules name, with where it names it. Its other links (a

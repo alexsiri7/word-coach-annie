@@ -2,7 +2,7 @@ import { gameIdOf } from "@/lib/game/bundle";
 import { engineFindings } from "@/lib/game/engine";
 import { isOnFloor } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
-import { linksOf, nodeConditionsOf, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
+import { linksOf, nodeConditionsOf, nodeEffectsOf, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
 import {
     formatPath,
     type Act,
@@ -119,17 +119,9 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
         case "puzzle":
             return [{ object, entry, path: ["grants"], when: entry.object.requires, effects: entry.object.grants, label: entry.object.id }];
         case "conversation":
-            return entry.object.nodes.flatMap((node, n): Trigger[] => {
-                const at = (path: Path, effects: Effect[]): Trigger => ({ object, entry, path: ["nodes", n, ...path], when: [], effects, label: `${entry.object.id} ${node.id}` });
-                if (node.type === "action") return [at([], node.effects)];
-                if (node.type === "improv") {
-                    return [
-                        ...node.outcomes.map((o, i) => at(["outcomes", i], o.effects)),
-                        ...(node.fallback ? [at(["fallback"], node.fallback.effects)] : []),
-                    ];
-                }
-                return [];
-            });
+            return entry.object.nodes.flatMap((node, n) =>
+                nodeEffectsOf(node).map(({ effects, path }): Trigger => ({ object, entry, path: ["nodes", n, ...path], when: [], effects, label: `${entry.object.id} ${node.id}` })),
+            );
         default:
             return [];
     }
