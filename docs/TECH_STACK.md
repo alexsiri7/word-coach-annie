@@ -117,7 +117,6 @@ destructive DDL (DROP/TRUNCATE) if the database has live data.
 
 The local dev stack (`docker-compose.dev.yml`) adds:
 - **Phoenix** (arizephoenix/phoenix:6006) — OpenTelemetry tracing
-- **Cloudflare Tunnel** — Public access for local dev, via the `docker-compose.tunnel.yml` overlay
 
 ### CI/CD (GitHub Actions)
 
@@ -198,7 +197,6 @@ See `.env.example` for the full list.
 | Google Docs/Drive | Document export & sync | OAuth2 |
 | Medium | Story publishing | Self-issued integration token |
 | Sentry | Error tracking | Auth token |
-| Cloudflare Tunnel | Local dev public access | Tunnel token |
 | Phoenix | OpenTelemetry tracing (local) | None |
 
 ## Database Safety Rules

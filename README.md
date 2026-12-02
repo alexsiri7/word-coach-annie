@@ -83,7 +83,6 @@ Open [http://localhost:3000](http://localhost:3000).
 | `JWT_SECRET` | No | JWT signing secret for Google OAuth sessions |
 | `ENCRYPTION_KEY` | Production | Key for encrypting API keys at rest (see [docs/SETUP.md](docs/SETUP.md)) |
 | `ALLOWED_EMAILS` | No | Comma-separated list of allowed Google accounts |
-| `CLOUDFLARE_TUNNEL_TOKEN` | No | Cloudflare Tunnel for public access |
 
 ## MCP Server (for AI Agents)
 

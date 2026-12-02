@@ -4,7 +4,7 @@
 Post-M9: All core milestones complete. Focus on AI chat upgrade and infrastructure hardening.
 
 ## Current State
-- Docker container running on port 3000 (Cloudflare Tunnel for public access)
+- Docker container running on port 3000
 - Database: 11 Prisma models, SQLite at `./data/word-coach-annie.db` (2.6MB)
 - All CRUD APIs complete for Projects, Nodes, StoryObjects, Relationships, Universes, WorldObjects
 - Content versioning with save, history, restore, and pruning
