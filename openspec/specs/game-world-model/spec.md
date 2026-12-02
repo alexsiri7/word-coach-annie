@@ -17,12 +17,15 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - WHEN the author deletes an item or flag that a rule or interaction names
 - THEN Annie lists where it is used and does not delete it until the author confirms
 
-### Requirement: Conditions and effects
-Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least), act, goal, shown, visited, world and not. Effects are say (optionally by a character), goTo (optionally at a floor point), goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom (on a hotspot of the room) and zoomOut. Annie MUST refuse a condition or effect outside that vocabulary, and one that names an object that does not exist.
+### Requirement: Conditions
+Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least), act, goal, shown, visited, world and not. Annie MUST refuse a condition outside that vocabulary, and one that names an object that does not exist.
 
 #### Scenario: Building a rule
 - WHEN the author gives an interaction the condition 'has the map' and the effect 'say a line'
 - THEN the rule is saved and shows in the interaction
+
+### Requirement: Effects
+Rules SHALL be written only from the engine's vocabulary. Effects are say (optionally by a character), goTo (optionally at a floor point), goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom (on a hotspot of the room) and zoomOut. Annie MUST refuse an effect outside that vocabulary, and one that names an object that does not exist.
 
 #### Scenario: An unknown effect
 - WHEN a rule names an effect the engine does not have
