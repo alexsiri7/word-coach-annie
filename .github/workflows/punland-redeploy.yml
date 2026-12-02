@@ -1,0 +1,121 @@
+name: Redeploy for Punland's validator
+
+# Annie runs Punland's content validator, fetched from Punland main when Annie is built
+# (scripts/punland-validator.mjs). When that validator changes, alexsiri7/punland's
+# redeploy-annie.yml workflow dispatches this one, which checks Annie against the new
+# validator, rebuilds staging from main and then runs the Staging → Production Pipeline.
+# The Dockerfile busts its build cache on every Punland commit, so the rebuilds fetch afresh.
+
+on:
+  workflow_dispatch:
+    inputs:
+      punland_sha:
+        description: "The Punland commit that changed the validator (for the log)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: punland-redeploy
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check Annie against Punland's validator
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+      CI: "true"
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/annie_test
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/annie_test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: annie_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Game tests
+        run: npx vitest run scripts/__tests__/punland-validator.test.ts src/__tests__/game-
+
+  redeploy-staging:
+    name: Rebuild staging
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - name: Deploy main to staging and wait for it
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_STAGING_SERVICE_ID: ${{ secrets.RAILWAY_STAGING_SERVICE_ID }}
+          RAILWAY_STAGING_ENVIRONMENT_ID: ${{ secrets.RAILWAY_STAGING_ENVIRONMENT_ID }}
+          SHA: ${{ github.sha }}
+          PUNLAND_SHA: ${{ inputs.punland_sha }}
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ] || [ -z "$RAILWAY_STAGING_SERVICE_ID" ] || [ -z "$RAILWAY_STAGING_ENVIRONMENT_ID" ]; then
+            echo "::error::RAILWAY_TOKEN / RAILWAY_STAGING_SERVICE_ID / RAILWAY_STAGING_ENVIRONMENT_ID not set — cannot rebuild staging"
+            exit 1
+          fi
+          echo "Rebuilding staging at ${SHA:0:7} for Punland ${PUNLAND_SHA:0:7}"
+          railway() {
+            curl -s -X POST https://backboard.railway.app/graphql/v2 \
+              -H "Authorization: Bearer $RAILWAY_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data-raw "$(jq -nc --arg q "$1" '{query: $q}')"
+          }
+          RESPONSE=$(railway "mutation { serviceInstanceDeployV2(serviceId: \"$RAILWAY_STAGING_SERVICE_ID\", environmentId: \"$RAILWAY_STAGING_ENVIRONMENT_ID\", commitSha: \"$SHA\") }")
+          DEPLOYMENT=$(echo "$RESPONSE" | jq -r '.data.serviceInstanceDeployV2 // empty')
+          if [ -z "$DEPLOYMENT" ]; then
+            echo "::error::Railway did not start a staging deploy: $(echo "$RESPONSE" | jq -c '.errors // .')"
+            exit 1
+          fi
+          echo "Staging deployment $DEPLOYMENT started"
+          for i in $(seq 1 30); do
+            sleep 30
+            STATUS=$(railway "query { deployment(id: \"$DEPLOYMENT\") { status } }" | jq -r '.data.deployment.status // empty')
+            echo "Attempt $i/30: $STATUS"
+            case "$STATUS" in
+              SUCCESS) echo "✓ Staging rebuilt"; exit 0 ;;
+              FAILED|CRASHED|REMOVED|SKIPPED) echo "::error::Staging deployment $DEPLOYMENT ended $STATUS"; exit 1 ;;
+            esac
+          done
+          echo "::error::Staging deployment $DEPLOYMENT did not succeed within 15 minutes"
+          exit 1
+
+  promote:
+    name: Run the Staging → Production Pipeline
+    runs-on: ubuntu-latest
+    needs: redeploy-staging
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch staging-smoke pipeline
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh workflow run staging-smoke.yml --repo "$REPO" --ref main
+          echo "✓ Dispatched staging-smoke.yml"
