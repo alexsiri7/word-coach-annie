@@ -7,14 +7,16 @@ import { ExportGameButton } from "./export-game-button";
 import { KINDS } from "./game-objects-editor";
 import { ShareButton } from "@/components/share-dialog";
 import { Button } from "@/components/ui/button";
-import type { Finding, LintResult } from "@/lib/game/lint";
+import { editorHref, type EditorTarget } from "@/lib/game/editor-href";
+import type { LintResult } from "@/lib/game/lint";
 import { errorMessage } from "@/lib/response-error";
 
 type Counts = Record<"objects" | "conversations" | "cutscenes" | "puzzles" | "rooms", number>;
 
 interface Tile {
     key: keyof Counts;
-    href: string;
+    /** The editor's list. */
+    target: EditorTarget;
     name: string;
     description: string;
     icon: typeof Gamepad2;
@@ -22,11 +24,11 @@ interface Tile {
 }
 
 const TILES: Tile[] = [
-    { key: "objects", href: "game", name: "Game objects", description: "Items, characters, props, flags, stats, acts, worlds and models.", icon: Gamepad2, noun: ["object", "objects"] },
-    { key: "conversations", href: "conversations", name: "Conversations", description: "What each character improvises, and the goal of the talk.", icon: MessagesSquare, noun: ["conversation", "conversations"] },
-    { key: "cutscenes", href: "cutscenes", name: "Cutscenes", description: "Each room's opening scene and each character's goal reaction, as a screenplay.", icon: Clapperboard, noun: ["cutscene", "cutscenes"] },
-    { key: "puzzles", href: "puzzles", name: "Puzzle chart", description: "How the puzzles depend on each other, from the first to the last.", icon: PuzzleIcon, noun: ["puzzle", "puzzles"] },
-    { key: "rooms", href: "rooms", name: "Rooms", description: "Floors, hotspots and exits, drawn over the game's own screenshots.", icon: DoorOpen, noun: ["room", "rooms"] },
+    { key: "objects", target: { kind: "item" }, name: "Game objects", description: "Items, characters, props, flags, stats, acts, worlds and models.", icon: Gamepad2, noun: ["object", "objects"] },
+    { key: "conversations", target: { kind: "conversation" }, name: "Conversations", description: "What each character improvises, and the goal of the talk.", icon: MessagesSquare, noun: ["conversation", "conversations"] },
+    { key: "cutscenes", target: { kind: "cutscene" }, name: "Cutscenes", description: "Each room's opening scene and each character's goal reaction, as a screenplay.", icon: Clapperboard, noun: ["cutscene", "cutscenes"] },
+    { key: "puzzles", target: { kind: "puzzle" }, name: "Puzzle chart", description: "How the puzzles depend on each other, from the first to the last.", icon: PuzzleIcon, noun: ["puzzle", "puzzles"] },
+    { key: "rooms", target: { kind: "room" }, name: "Rooms", description: "Floors, hotspots and exits, drawn over the game's own screenshots.", icon: DoorOpen, noun: ["room", "rooms"] },
 ];
 
 /** The game objects page's kinds, less the game's own settings. */
@@ -39,21 +41,6 @@ async function listOf(projectId: string, kind: string): Promise<Record<string, u
 }
 
 const reactionsIn = (object: Record<string, unknown>, field: string) => (Array.isArray(object[field]) ? (object[field] as unknown[]).length : 0);
-
-/** Where the author fixes a finding: the object's own editor. */
-export function findingHref(projectId: string, finding: Finding): string {
-    const base = `/project/${projectId}`;
-    switch (finding.object.kind) {
-        case "room":
-            return `${base}/rooms/${encodeURIComponent(finding.object.id)}`;
-        case "conversation":
-            return `${base}/conversations`;
-        case "puzzle":
-            return `${base}/puzzles`;
-        default:
-            return `${base}/game`;
-    }
-}
 
 /**
  * A GAME project's home (issue 1684): a tile per game editor with what it holds, the linter's
@@ -140,7 +127,7 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
                             return (
                                 <Link
                                     key={tile.key}
-                                    href={`/project/${projectId}/${tile.href}`}
+                                    href={editorHref(projectId, tile.target)}
                                     className="group rounded-xl border border-border bg-surface-raised p-4 transition-colors hover:border-accent/50"
                                 >
                                     <div className="flex items-center gap-2">
@@ -188,7 +175,7 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
                                         ) : (
                                             <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500" aria-label="Warning" />
                                         )}
-                                        <Link href={findingHref(projectId, f)} className="hover:underline">
+                                        <Link href={editorHref(projectId, f.object)} className="hover:underline">
                                             {f.message}
                                         </Link>
                                     </li>

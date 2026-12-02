@@ -29,6 +29,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { offlineFetch } from "@/lib/offline/sync-queue";
+import { editorHref } from "@/lib/game/editor-href";
 import { logger } from "@/lib/logger";
 import {
   cacheProjects,
@@ -518,7 +519,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             variant="ghost"
             size="icon"
             className="h-8 w-8"
-            onClick={() => router.push(`/project/${projectId}/game`)}
+            onClick={() => router.push(editorHref(projectId, { kind: "item" }))}
             aria-label="Game objects"
             title="Game objects"
           >
@@ -530,7 +531,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             variant="ghost"
             size="icon"
             className="h-8 w-8"
-            onClick={() => router.push(`/project/${projectId}/conversations`)}
+            onClick={() => router.push(editorHref(projectId, { kind: "conversation" }))}
             aria-label="Conversations"
           >
             <MessagesSquare className="h-4 w-4" />
@@ -541,7 +542,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             variant="ghost"
             size="icon"
             className="h-8 w-8"
-            onClick={() => router.push(`/project/${projectId}/cutscenes`)}
+            onClick={() => router.push(editorHref(projectId, { kind: "cutscene" }))}
             aria-label="Cutscenes"
           >
             <Clapperboard className="h-4 w-4" />
@@ -552,7 +553,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             variant="ghost"
             size="icon"
             className="h-8 w-8"
-            onClick={() => router.push(`/project/${projectId}/puzzles`)}
+            onClick={() => router.push(editorHref(projectId, { kind: "puzzle" }))}
             aria-label="Puzzle chart"
             title="Puzzle chart"
           >
@@ -564,7 +565,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             variant="ghost"
             size="icon"
             className="h-8 w-8"
-            onClick={() => router.push(`/project/${projectId}/rooms`)}
+            onClick={() => router.push(editorHref(projectId, { kind: "room" }))}
             aria-label="Rooms"
             title="Rooms"
           >

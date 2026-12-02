@@ -1,15 +1,20 @@
 "use client";
 
 import { use } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Gamepad2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ExportGameButton } from "@/components/game-editor/export-game-button";
+import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { GameObjectsEditor } from "@/components/game-editor/game-objects-editor";
+import { isGamePageKind } from "@/lib/game/editor-href";
 
 export default function GameObjectsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: projectId } = use(params);
   const router = useRouter();
+  // The address (editorHref): ?kind=<kind>&id=<id> opens on that object.
+  const searchParams = useSearchParams();
+  const kind = searchParams.get("kind");
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <header className="flex items-center gap-3 px-4 py-2.5 border-b border-border bg-surface-raised flex-shrink-0">
@@ -32,7 +37,9 @@ export default function GameObjectsPage({ params }: { params: Promise<{ id: stri
         </Button>
       </header>
       <div className="flex-1 min-h-0">
-        <GameObjectsEditor projectId={projectId} />
+        <EditorLinkProvider projectId={projectId}>
+          <GameObjectsEditor projectId={projectId} initialKind={isGamePageKind(kind) ? kind : undefined} initialId={searchParams.get("id")} />
+        </EditorLinkProvider>
       </div>
     </div>
   );

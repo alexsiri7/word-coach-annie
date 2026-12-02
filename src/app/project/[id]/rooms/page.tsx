@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { defaultFloor, exitsOf } from "@/components/room-editor/geometry";
+import { editorHref } from "@/lib/game/editor-href";
 import { errorMessage } from "@/lib/response-error";
 import { idProblem, type Model, type Room, type World } from "@/schemas/game-objects";
 
@@ -86,7 +87,7 @@ export default function RoomsPage({ params }: { params: Promise<{ id: string }> 
                     const exits = exitsOf(room);
                     return (
                       <li key={room.id}>
-                        <Link href={`/project/${projectId}/rooms/${encodeURIComponent(room.id)}`} className="flex items-center gap-3 py-2.5 px-2 rounded-md hover:bg-surface-raised">
+                        <Link href={editorHref(projectId, { kind: "room", id: room.id })} className="flex items-center gap-3 py-2.5 px-2 rounded-md hover:bg-surface-raised">
                           <span className="flex-1 min-w-0">
                             <span className="block text-sm text-text-primary truncate">
                               {room.place.verb} {room.place.name}
@@ -114,7 +115,7 @@ export default function RoomsPage({ params }: { params: Promise<{ id: string }> 
           taken={loaded.rooms.map((r) => r.id)}
           worlds={loaded.worlds}
           sceneModels={loaded.models.filter((m) => m.kind === "scene").map((m) => m.id)}
-          onCreated={(id) => router.push(`/project/${projectId}/rooms/${encodeURIComponent(id)}`)}
+          onCreated={(id) => router.push(editorHref(projectId, { kind: "room", id }))}
         />
       )}
     </div>

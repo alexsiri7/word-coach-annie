@@ -17,10 +17,20 @@ export function formatPause(ms: number): string {
     return ms < 1000 ? `${ms} ms` : `${Number((ms / 1000).toFixed(1))} s`;
 }
 
-/** One beat of a cutscene read as a screenplay: a spoken line, or a stage direction. */
+/** An object a screenplay beat names, by its kind and id, and the name it is shown as in the text. */
+export interface ScreenplayRef {
+    kind: "room" | "character" | "item" | "stat";
+    id: string;
+    name: string;
+}
+
+/**
+ * One beat of a cutscene read as a screenplay: a spoken line (`by`: the speaking character's id,
+ * none for the protagonist), or a stage direction, with the object it names, if any.
+ */
 export type ScreenplayStep =
-    | { type: "line"; speaker: string; text: string }
-    | { type: "direction"; text: string };
+    | { type: "line"; speaker: string; text: string; by?: string }
+    | { type: "direction"; text: string; ref?: ScreenplayRef };
 
 export interface ScreenplayNames {
     protagonist: string;
@@ -43,24 +53,29 @@ export function offScreen(p: { x: number; y: number }): boolean {
 /** The effects of a cutscene as a screenplay, in order. */
 export function screenplay(effects: Effect[], names: ScreenplayNames): ScreenplayStep[] {
     return effects.map((effect): ScreenplayStep => {
-        const direction = (text: string): ScreenplayStep => ({ type: "direction", text });
+        const direction = (text: string, ref?: ScreenplayRef): ScreenplayStep => (ref ? { type: "direction", text, ref } : { type: "direction", text });
+        const named = (kind: ScreenplayRef["kind"], id: string): ScreenplayRef => ({ kind, id, name: names[kind](id) });
         if ("say" in effect) {
             const speaker = effect.by ? names.character(effect.by) : names.protagonist;
-            return { type: "line", speaker, text: effect.say.replaceAll("{protagonist}", names.protagonist) };
+            const text = effect.say.replaceAll("{protagonist}", names.protagonist);
+            return effect.by ? { type: "line", speaker, text, by: effect.by } : { type: "line", speaker, text };
         }
-        if ("goTo" in effect) return direction(`Goes to ${names.room(effect.goTo)}${effect.at ? ` (at ${effect.at.x}, ${effect.at.y})` : ""}.`);
+        if ("goTo" in effect) {
+            const room = named("room", effect.goTo);
+            return direction(`Goes to ${room.name}${effect.at ? ` (at ${effect.at.x}, ${effect.at.y})` : ""}.`, room);
+        }
         if ("goBack" in effect) return direction("Goes back to the previous room.");
         if ("wait" in effect) return direction(`A pause of ${formatPause(effect.wait)}.`);
-        if ("pickUp" in effect) return direction(`Picks up ${names.item(effect.pickUp)}.`);
-        if ("give" in effect) return direction(`Gets ${names.item(effect.give)}.`);
-        if ("take" in effect) return direction(`Loses ${names.item(effect.take)}.`);
+        if ("pickUp" in effect) return direction(`Picks up ${names.item(effect.pickUp)}.`, named("item", effect.pickUp));
+        if ("give" in effect) return direction(`Gets ${names.item(effect.give)}.`, named("item", effect.give));
+        if ("take" in effect) return direction(`Loses ${names.item(effect.take)}.`, named("item", effect.take));
         if ("gather" in effect) return direction(`Gathers ${effect.gather}.`);
         if ("set" in effect) return direction(`(Flag ${effect.set} is now ${String(effect.to)}.)`);
-        if ("talk" in effect) return direction(`Starts talking to ${names.character(effect.talk)}.`);
-        if ("chat" in effect) return direction(`Chats with ${names.character(effect.chat)}: the lines go in the conversation bar, close up.`);
+        if ("talk" in effect) return direction(`Starts talking to ${names.character(effect.talk)}.`, named("character", effect.talk));
+        if ("chat" in effect) return direction(`Chats with ${names.character(effect.chat)}: the lines go in the conversation bar, close up.`, named("character", effect.chat));
         if ("changeStat" in effect) {
             const by = effect.by >= 0 ? `+${effect.by}` : String(effect.by);
-            return direction(`${names.stat(effect.changeStat)} ${by}.`);
+            return direction(`${names.stat(effect.changeStat)} ${by}.`, named("stat", effect.changeStat));
         }
         if ("hide" in effect) return direction(`${names.protagonist} is out of sight.`);
         if ("zoom" in effect) return direction(`The camera moves in on ${effect.zoom}.`);

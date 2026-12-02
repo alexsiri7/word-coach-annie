@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { CutsceneEditor } from "@/components/game-editor/cutscene-editor";
+import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { screenplay, whenSummary } from "@/lib/game/cutscene";
 import { DEV_SITE_ORIGIN } from "@/lib/dev-site";
 import { exportBundle, startOf } from "./play-link";
@@ -27,10 +28,10 @@ describe("screenplay", () => {
             { reachGoal: "lives-here" },
             { addGoal: "lives-here" },
         ], names)).toEqual([
-            { type: "line", speaker: "Third crow", text: "I'll vouch for Paws." },
+            { type: "line", speaker: "Third crow", text: "I'll vouch for Paws.", by: "third-crow" },
             { type: "line", speaker: "Paws", text: "My first show!" },
-            { type: "direction", text: "Followers +10." },
-            { type: "direction", text: "Gets Guitar." },
+            { type: "direction", text: "Followers +10.", ref: { kind: "stat", id: "followers", name: "Followers" } },
+            { type: "direction", text: "Gets Guitar.", ref: { kind: "item", id: "guitar", name: "Guitar" } },
             { type: "direction", text: "A pause of 2 s." },
             { type: "direction", text: "A pause of 800 ms." },
             { type: "direction", text: "Goal reached: Someone who lives here." },
@@ -173,5 +174,46 @@ describe("CutsceneEditor", () => {
         await settle();
         expect(puts.at(-1)?.url).toBe("/api/projects/p1/game/objects/room/pub");
         expect(puts.at(-1)?.body).not.toHaveProperty("onStart");
+    });
+
+    describe("at an address (issue 1698)", () => {
+        afterEach(() => window.history.replaceState(null, "", "/"));
+        const linked = (owner: string | null, scene = 0) => (
+            <EditorLinkProvider projectId="p1"><CutsceneEditor projectId="p1" owner={owner} scene={scene} /></EditorLinkProvider>
+        );
+        const href = (text: string) => [...container.querySelectorAll("a")].find((a) => a.textContent?.trim() === text || a.getAttribute("aria-label") === text)?.getAttribute("href");
+
+        it("opens on the address's owner and scene, and follows the address when it changes", async () => {
+            objects.room = [{ ...(objects.room[0] as object), onStart: [{ effects: [{ wait: 1 }] }, { effects: [{ say: "Second." }] }] }];
+            act(() => root.render(linked("room:pub", 1)));
+            await settle();
+            expect(container.textContent).toContain("Entering The Three Crows");
+            expect(container.querySelector<HTMLSelectElement>('select[aria-label="Scene to preview"]')!.value).toBe("1");
+            expect(window.location.search).toBe("?owner=room%3Apub&scene=1");
+            act(() => root.render(linked("character:bartender")));
+            await settle();
+            expect(container.textContent).toContain("Bartender reaches the goal");
+            expect(window.location.search).toBe("?owner=character%3Abartender");
+        });
+
+        it("links the header, the screenplay's speaker and the character's other pages to their editors", async () => {
+            objects.conversation = [{ id: "crow-talk", character: "third-crow" }, { id: "bar-talk", character: "bartender" }];
+            act(() => root.render(linked("character:bartender")));
+            await settle();
+            expect(href("Bartender")).toBe("/project/p1/game?kind=character&id=bartender");
+            expect(href("Third crow")).toBe("/project/p1/game?kind=character&id=third-crow");
+            expect(href("Third crow's conversation")).toBe("/project/p1/conversations/crow-talk");
+            expect(href("Conversation")).toBe("/project/p1/conversations/bar-talk");
+            expect(href("Open third-crow")).toBe("/project/p1/game?kind=character&id=third-crow");
+            delete objects.conversation;
+        });
+
+        it("links a room's header and the room a scene goes to", async () => {
+            objects.room = [{ ...(objects.room[0] as object), onStart: [{ effects: [{ goTo: "pub" }] }] }];
+            act(() => root.render(linked("room:pub")));
+            await settle();
+            expect(href("The Three Crows")).toBe("/project/p1/rooms/pub");
+            expect(container.querySelector('[aria-label="Screenplay"] a')?.getAttribute("href")).toBe("/project/p1/rooms/pub");
+        });
     });
 });

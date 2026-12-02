@@ -167,3 +167,26 @@ An editor's save SHALL name the version of the object it was made from. When the
 #### Scenario: Building an objectives tree
 - WHEN the author adds a goal, a goal under it and a goal under that, marks the deepest one as appearing during play, then indents, outdents and reorders goals
 - THEN the act is saved with the goals nested as the page shows them, and the rule editor lists them indented under their parents
+
+### Requirement: Links between game editors
+Wherever a game editor shows a reference to another game object, the author SHALL be able to open that object's editor with one click, on that object. Every editor address SHALL come from one helper, and each editor SHALL open on the object its address names and keep the address showing what is selected, so the browser's Back returns to it.
+
+#### Scenario: From a cutscene to a character and back
+- WHEN a cutscene has a line said by the cop and the author clicks the cop's name in its screenplay
+- THEN the game objects page opens with the cop selected, and the browser's Back returns to that cutscene
+
+#### Scenario: A character's pages
+- WHEN the author looks at a character in the game objects page or at a character's cutscene
+- THEN it links to the character's game object, its conversation and its cutscenes
+
+#### Scenario: References in rules and rooms
+- WHEN a rule names an item, flag, stat, act, goal, room, world or character, or a room hotspot names a character or leads to a room
+- THEN an open link beside it opens that object's editor; a goal opens its act
+
+#### Scenario: Opening at an address
+- WHEN the game objects page, a room, a conversation, the cutscenes page or the puzzle chart is opened at an address
+- THEN it shows the addressed object selected
+
+#### Scenario: No address by hand
+- WHEN any page links to a game editor
+- THEN its address comes from the shared helper, which a test checks

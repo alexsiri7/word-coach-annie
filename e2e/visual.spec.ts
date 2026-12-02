@@ -1724,3 +1724,19 @@ test.describe('Visual regression – Annie', () => {
     })
   })
 })
+
+test.describe('Game editor links (issue 1698)', () => {
+  test('walks from a cutscene to a character and back', async ({ page }) => {
+    await mockGameCutscenesApi(page)
+    await page.goto('/project/proj-1/cutscenes?owner=room:coach-station')
+    const screenplay = page.getByLabel('Screenplay')
+    await screenplay.getByRole('link', { name: 'Beetroot cop' }).click()
+
+    await expect(page).toHaveURL(/\/project\/proj-1\/game\?kind=character&id=cop$/, { timeout: 20_000 })
+    await expect(page.getByTestId('game-object-panel')).toHaveAttribute('aria-label', 'character cop', { timeout: 20_000 })
+
+    await page.goBack()
+    await expect(page).toHaveURL(/\/project\/proj-1\/cutscenes\?owner=room%3Acoach-station$/)
+    await expect(page.getByRole('heading', { name: 'Entering the coach station' })).toBeVisible({ timeout: 20_000 })
+  })
+})

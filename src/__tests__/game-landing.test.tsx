@@ -7,7 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 
 vi.mock("@/components/share-dialog", () => ({ ShareButton: () => null }));
 
-import { GameLanding, findingHref } from "@/components/game-editor/game-landing";
+import { GameLanding } from "@/components/game-editor/game-landing";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -63,7 +63,7 @@ describe("GameLanding", () => {
         expect(text("count-puzzles")).toBe("3 puzzles");
         expect(text("count-rooms")).toBe("2 rooms");
         const links = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-        for (const page of ["game", "conversations", "cutscenes", "puzzles", "rooms"]) expect(links).toContain(`/project/p/${page}`);
+        for (const page of ["game?kind=item", "conversations", "cutscenes", "puzzles", "rooms"]) expect(links).toContain(`/project/p/${page}`);
         expect(links).toContain("/project/p?view=story");
         expect(container.textContent).toContain("Export");
     });
@@ -112,10 +112,19 @@ describe("GameLanding", () => {
         expect(finding?.getAttribute("href")).toBe("/project/p/rooms/pub");
     });
 
-    it("sends each finding to its object's editor", () => {
-        const at = (kind: string, id = "a") => findingHref("p", { severity: "error", message: "", object: { kind, id } as never, field: "" });
-        expect(at("conversation")).toBe("/project/p/conversations");
-        expect(at("puzzle")).toBe("/project/p/puzzles");
-        expect(at("item")).toBe("/project/p/game");
+    it("sends each finding to its object's editor, on that object", async () => {
+        lint = {
+            errors: [],
+            warnings: [
+                { severity: "warning", message: "talk unused", object: { kind: "conversation", id: "cop-talk" }, field: "" },
+                { severity: "warning", message: "puzzle unreachable", object: { kind: "puzzle", id: "fix" }, field: "" },
+                { severity: "warning", message: "item unused", object: { kind: "item", id: "map" }, field: "" },
+            ],
+        };
+        await show();
+        const href = (text: string) => [...container.querySelectorAll("li a")].find((a) => a.textContent?.includes(text))?.getAttribute("href");
+        expect(href("talk unused")).toBe("/project/p/conversations/cop-talk");
+        expect(href("puzzle unreachable")).toBe("/project/p/puzzles?id=fix");
+        expect(href("item unused")).toBe("/project/p/game?kind=item&id=map");
     });
 });

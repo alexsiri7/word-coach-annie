@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, MessagesSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConversationEditor } from "@/components/conversation-editor/conversation-editor";
+import { EditorLinkProvider } from "@/components/game-editor/editor-link";
+import { editorHref } from "@/lib/game/editor-href";
 
 const LEAVE_UNSAVED = "The last save failed, so your recent edits are not saved. Leave and lose them?";
 
@@ -55,7 +57,7 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
   const back = () => {
     if (saveFailed && !window.confirm(LEAVE_UNSAVED)) return;
     // Taking the extra entry's place keeps it from turning a later Back into a dead press.
-    const list = `/project/${projectId}/conversations`;
+    const list = editorHref(projectId, { kind: "conversation" });
     if (guarding.current) router.replace(list);
     else router.push(list);
   };
@@ -78,7 +80,9 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
         </div>
       </header>
       <div className="flex-1 overflow-hidden">
-        <ConversationEditor projectId={projectId} conversationId={conversationId} onFailedSaveChange={setSaveFailed} />
+        <EditorLinkProvider projectId={projectId}>
+          <ConversationEditor projectId={projectId} conversationId={conversationId} onFailedSaveChange={setSaveFailed} />
+        </EditorLinkProvider>
       </div>
     </div>
   );

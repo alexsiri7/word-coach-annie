@@ -1,13 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clapperboard, DoorOpen, Pause, Play, SkipForward, Trophy } from "lucide-react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { Clapperboard, DoorOpen, MessagesSquare, Pause, Play, SkipForward, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
 import { screenplay, whenSummary, type CutsceneReaction, type ScreenplayStep } from "@/lib/game/cutscene";
+import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { goalTree } from "@/lib/game/goal-tree";
 import type { Act, Character, GameSettings, Item, Room, Stat } from "@/schemas/game-objects";
+import { CharacterPages, useConversationsByCharacter } from "./character-pages";
+import { EditorLinkContext, NameLink } from "./editor-link";
 import { PlayInGameButton } from "./play-in-game";
 import { ReactionList } from "./rule-editor";
 import { useGameRefs } from "./use-game-refs";
@@ -40,8 +44,21 @@ async function listOf<T>(projectId: string, kind: string): Promise<T[]> {
     return ((await res.json()) as { objects: T[] }).objects;
 }
 
-/** Plays one reaction's effects as a screenplay, a beat at a time. */
-function ScreenplayPreview({ steps }: { steps: ScreenplayStep[] }) {
+/** A direction's text with the object it names linked to that object's editor. */
+function DirectionText({ step }: { step: Extract<ScreenplayStep, { type: "direction" }> }) {
+    const at = step.ref ? step.text.indexOf(step.ref.name) : -1;
+    if (!step.ref || at < 0) return <>{step.text}</>;
+    return (
+        <>
+            {step.text.slice(0, at)}
+            <NameLink target={{ kind: step.ref.kind, id: step.ref.id }}>{step.ref.name}</NameLink>
+            {step.text.slice(at + step.ref.name.length)}
+        </>
+    );
+}
+
+/** Plays one reaction's effects as a screenplay, a beat at a time; names open their editors. */
+function ScreenplayPreview({ steps, conversations }: { steps: ScreenplayStep[]; conversations: Map<string, string[]> }) {
     const [shown, setShown] = useState(steps.length);
     const [playing, setPlaying] = useState(false);
     const [lastSteps, setLastSteps] = useState(steps);
@@ -88,11 +105,16 @@ function ScreenplayPreview({ steps }: { steps: ScreenplayStep[] }) {
                 {steps.slice(0, shown).map((step, i) =>
                     step.type === "line" ? (
                         <li key={i} className="pl-0">
-                            <span className="block text-[11px] font-sans font-semibold uppercase tracking-wide text-accent">{step.speaker}</span>
+                            <span className="flex items-center gap-1 text-[11px] font-sans font-semibold uppercase tracking-wide text-accent">
+                                <NameLink target={step.by ? { kind: "character", id: step.by } : null}>{step.speaker}</NameLink>
+                                {step.by && conversations.get(step.by)?.[0] && (
+                                    <SpeakerConversation id={conversations.get(step.by)![0]} speaker={step.speaker} />
+                                )}
+                            </span>
                             <span className="block pl-3">{step.text || <em className="text-text-muted">(an empty line)</em>}</span>
                         </li>
                     ) : (
-                        <li key={i} className="text-text-muted italic">{step.text}</li>
+                        <li key={i} className="text-text-muted italic"><DirectionText step={step} /></li>
                     ),
                 )}
             </ol>
@@ -100,19 +122,39 @@ function ScreenplayPreview({ steps }: { steps: ScreenplayStep[] }) {
     );
 }
 
+/** A speaker's conversation, as an icon beside their name. */
+function SpeakerConversation({ id, speaker }: { id: string; speaker: string }): ReactNode {
+    const projectId = useContext(EditorLinkContext);
+    if (!projectId) return null;
+    return (
+        <Link href={editorHref(projectId, { kind: "conversation", id })} aria-label={`${speaker}'s conversation`} title={`${speaker}'s conversation`} className="text-text-muted hover:text-accent">
+            <MessagesSquare className="h-3 w-3" aria-hidden />
+        </Link>
+    );
+}
+
 /**
  * Every cutscene in a game: each room's opening (`onStart`) and each character's goal reaction
  * (`onGoal`), edited as reactions and played back as a screenplay. Edits save shortly after they are made.
+ * `owner` (`room:<id>` or `character:<id>`) and `scene` are the page's address (`editorHref`): the
+ * editor opens on that cutscene, follows the address when it changes, and keeps it showing what is selected.
  */
-export function CutsceneEditor({ projectId }: { projectId: string }) {
+export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: addressScene = 0 }: { projectId: string; owner?: string | null; scene?: number }) {
     const { refs } = useGameRefs(projectId);
     const [owners, setOwners] = useState<Owner[] | null>(null);
     const [names, setNames] = useState<{ items: Item[]; stats: Stat[]; goals: Map<string, string>; protagonist: string }>({
         items: [], stats: [], goals: new Map(), protagonist: "The protagonist",
     });
     const [loadError, setLoadError] = useState<string | null>(null);
-    const [selected, setSelected] = useState<string | null>(null);
-    const [previewIndex, setPreviewIndex] = useState(0);
+    const [selected, setSelected] = useState<string | null>(addressOwner);
+    const [previewIndex, setPreviewIndex] = useState(addressScene);
+    const [address, setAddress] = useState({ owner: addressOwner, scene: addressScene });
+    if (address.owner !== addressOwner || address.scene !== addressScene) {
+        setAddress({ owner: addressOwner, scene: addressScene });
+        if (addressOwner) setSelected(addressOwner);
+        setPreviewIndex(addressScene);
+    }
+    const conversations = useConversationsByCharacter(useContext(EditorLinkContext));
     const [save, setSave] = useState<SaveState>({ state: "saved" });
     const pending = useRef<Owner | null>(null);
     // The version of each room or character as last loaded or saved: sent with a save, so one made
@@ -145,7 +187,7 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
                     protagonist: game[0]?.protagonist.name ?? "The protagonist",
                 });
                 const first = all.find((o) => reactionsOf(o).length > 0) ?? all[0];
-                setSelected((s) => s ?? (first ? keyOf(first) : null));
+                setSelected((s) => (s && all.some((o) => keyOf(o) === s) ? s : first ? keyOf(first) : null));
             },
             (error: Error) => live && setLoadError(error.message),
         );
@@ -218,6 +260,13 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
     const current = owners?.find((o) => keyOf(o) === selected) ?? null;
     const reactions = current ? reactionsOf(current) : [];
     const shownIndex = Math.min(previewIndex, Math.max(0, reactions.length - 1));
+
+    const currentKind = current?.kind;
+    const currentId = current?.object.id;
+    useEffect(() => {
+        if (!currentKind || currentId === undefined) return;
+        showAddress(editorHref(projectId, { kind: "cutscene", owner: { kind: currentKind, id: currentId }, scene: shownIndex || undefined }));
+    }, [projectId, currentKind, currentId, shownIndex]);
 
     const steps = useMemo(() => {
         const reaction = reactions[shownIndex];
@@ -303,7 +352,11 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
                         <div className="space-y-3 min-w-0">
                             <div className="flex flex-wrap items-baseline gap-2">
                                 <h2 className="text-base font-medium">
-                                    {current.kind === "room" ? `Entering ${current.object.place.name || current.object.id}` : `${current.object.name} reaches the goal`}
+                                    {current.kind === "room" ? (
+                                        <>Entering <NameLink target={{ kind: "room", id: current.object.id }}>{current.object.place.name || current.object.id}</NameLink></>
+                                    ) : (
+                                        <><NameLink target={{ kind: "character", id: current.object.id }}>{current.object.name}</NameLink> reaches the goal</>
+                                    )}
                                 </h2>
                                 <span
                                     role={save.state === "failed" ? "alert" : "status"}
@@ -312,6 +365,7 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
                                     {saveText}{save.state === "failed" ? `: ${save.reason}` : ""}
                                 </span>
                             </div>
+                            {current.kind === "character" && <CharacterPages id={current.object.id} except="cutscene" />}
                             <p className="text-xs text-text-muted">
                                 {current.kind === "room"
                                     ? "Plays once, the first time the room is shown in a play. The first scene whose conditions hold runs."
@@ -335,7 +389,7 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
                                     ))}
                                 </select>
                             )}
-                            <ScreenplayPreview steps={steps} />
+                            <ScreenplayPreview steps={steps} conversations={conversations} />
                             {current.kind === "room" && reactions[shownIndex] && (
                                 <PlayInGameButton
                                     projectId={projectId}

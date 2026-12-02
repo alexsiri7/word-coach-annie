@@ -20,6 +20,8 @@ import {
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 import { idProblem, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Model, type Prop, type Stat, type World } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
+import { editorHref, showAddress } from "@/lib/game/editor-href";
+import { CharacterPages } from "./character-pages";
 import { ConditionList, EffectList, ReactionList, RefSelect, refsFrom, type GameRefs } from "./rule-editor";
 
 const AUTOSAVE_MS = 800;
@@ -138,10 +140,10 @@ function SelectField<T extends string>({ label, value, options, onChange }: { la
     );
 }
 
-function RefField({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
+function RefField({ label, value, options, open, onChange }: { label: string; value: string; options: string[]; open?: "room" | "model"; onChange: (v: string) => void }) {
     return (
         <Field label={label}>
-            <RefSelect label={label} value={value} options={options} onChange={(v) => onChange(v ?? "")} />
+            <RefSelect label={label} value={value} options={options} open={open} onChange={(v) => onChange(v ?? "")} />
         </Field>
     );
 }
@@ -187,13 +189,13 @@ function GameForm({ value, refs, models, onChange }: FormProps<GameSettings>) {
         <>
             <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
             <Group label="Start">
-                <RefField label="Start room" value={value.start.room} options={refs.rooms} onChange={(room) => onChange({ ...value, start: { ...value.start, room } })} />
+                <RefField label="Start room" value={value.start.room} options={refs.rooms} open="room" onChange={(room) => onChange({ ...value, start: { ...value.start, room } })} />
                 <Field label="Start items">
                     <div className="space-y-1">
                         {value.start.items.length === 0 && <p className="text-xs italic text-text-muted">The player starts empty-handed</p>}
                         {value.start.items.map((item, i) => (
                             <div key={i} className="flex items-center gap-1">
-                                <RefSelect label={`Start item ${i + 1}`} value={item} options={refs.items} onChange={(v) => onChange({ ...value, start: { ...value.start, items: replaceAt(value.start.items, i, v ?? "") } })} />
+                                <RefSelect label={`Start item ${i + 1}`} value={item} options={refs.items} open="item" onChange={(v) => onChange({ ...value, start: { ...value.start, items: replaceAt(value.start.items, i, v ?? "") } })} />
                                 <RemoveRow label={`Remove start item ${i + 1}`} onClick={() => onChange({ ...value, start: { ...value.start, items: removeAt(value.start.items, i) } })} />
                             </div>
                         ))}
@@ -223,7 +225,7 @@ function ItemForm({ value, refs, onChange }: FormProps<Item>) {
                         <section key={i} aria-label={`Use ${i + 1}`} className="space-y-2 rounded-md border border-border p-2">
                             <div className="flex items-center gap-2 text-xs">
                                 <span className="text-text-muted">With</span>
-                                <RefSelect label={`Use ${i + 1}: item`} value={use.item} options={refs.items} onChange={(item) => set({ ...use, item: item ?? "" })} />
+                                <RefSelect label={`Use ${i + 1}: item`} value={use.item} options={refs.items} open="item" onChange={(item) => set({ ...use, item: item ?? "" })} />
                                 <span className="ml-auto"><RemoveRow label={`Remove use ${i + 1}`} onClick={() => onChange(optional(value, "uses", removeAt(uses, i), (l) => l.length === 0))} /></span>
                             </div>
                             <div className="text-[11px] uppercase tracking-wide text-text-muted">When</div>
@@ -305,7 +307,7 @@ function ActForm({ value, refs, onChange }: FormProps<Act>) {
                     <section key={i} aria-label={`Next ${i + 1}`} className="space-y-2 rounded-md border border-border p-2">
                         <div className="flex items-center gap-2 text-xs">
                             <span className="text-text-muted">Go to</span>
-                            <RefSelect label={`Next ${i + 1}: act`} value={entry.act} options={refs.acts.filter((a) => a !== value.id)} onChange={(act) => onChange({ ...value, next: replaceAt(next, i, { ...entry, act: act ?? "" }) })} />
+                            <RefSelect label={`Next ${i + 1}: act`} value={entry.act} options={refs.acts.filter((a) => a !== value.id)} open="act" onChange={(act) => onChange({ ...value, next: replaceAt(next, i, { ...entry, act: act ?? "" }) })} />
                             <span className="ml-auto"><RemoveRow label={`Remove next ${i + 1}`} onClick={() => onChange(optional(value, "next", removeAt(next, i), (l) => l.length === 0))} /></span>
                         </div>
                         <ConditionList value={entry.when ?? []} refs={refs} emptyText="Otherwise" onChange={(when) => onChange({ ...value, next: replaceAt(next, i, optional(entry, "when", when, (l) => l.length === 0)) })} />
@@ -389,7 +391,7 @@ function WorldForm({ value, refs, onChange }: FormProps<World>) {
     return (
         <>
             <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
-            <RefField label="Start room" value={value.start} options={refs.rooms} onChange={(start) => onChange({ ...value, start })} />
+            <RefField label="Start room" value={value.start} options={refs.rooms} open="room" onChange={(start) => onChange({ ...value, start })} />
             <label className="flex items-center gap-2 text-sm">
                 <input
                     type="checkbox"
@@ -416,8 +418,9 @@ function WorldForm({ value, refs, onChange }: FormProps<World>) {
 function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) {
     return (
         <>
+            <CharacterPages id={value.id} except="object" />
             <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
-            <RefField label="Model" value={value.model} options={modelIds(models, "character")} onChange={(model) => onChange({ ...value, model })} />
+            <RefField label="Model" value={value.model} options={modelIds(models, "character")} open="model" onChange={(model) => onChange({ ...value, model })} />
             <Group label="When their conversation's goal is reached">
                 <ReactionList value={value.onGoal ?? []} refs={refs} label="Reaction" onChange={(onGoal) => onChange(optional(value, "onGoal", onGoal, (l) => l.length === 0))} />
             </Group>
@@ -429,7 +432,7 @@ function PropForm({ value, models, onChange }: FormProps<Prop>) {
     return (
         <>
             <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
-            <RefField label="Model" value={value.model} options={modelIds(models, "object")} onChange={(model) => onChange({ ...value, model })} />
+            <RefField label="Model" value={value.model} options={modelIds(models, "object")} open="model" onChange={(model) => onChange({ ...value, model })} />
         </>
     );
 }
@@ -497,13 +500,23 @@ interface UsedBy { kind: string; id: string; field: string }
 const keyOf = (kind: EditableKind, id: string) => `${kind}/${id}`;
 const objectUrl = (projectId: string, kind: string, id: string) => `/api/projects/${projectId}/game/objects/${kind}/${encodeURIComponent(id)}`;
 
-export function GameObjectsEditor({ projectId, initialKind = "item" }: { projectId: string; initialKind?: EditableKind }) {
+/**
+ * `initialKind` and `initialId` are the page's address (`editorHref`): the editor opens on that
+ * object, follows the address when it changes, and keeps it showing what is selected.
+ */
+export function GameObjectsEditor({ projectId, initialKind = "item", initialId = null }: { projectId: string; initialKind?: EditableKind; initialId?: string | null }) {
     const [objects, setObjects] = useState<Objects | null>(null);
     // Model id → the story object the game's renders of it, and the notes on them, are kept on.
     const [modelObjects, setModelObjects] = useState<Map<string, string>>(new Map());
     const [loadError, setLoadError] = useState<string | null>(null);
     const [kind, setKind] = useState<EditableKind>(initialKind);
-    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [selectedId, setSelectedId] = useState<string | null>(initialId);
+    const [address, setAddress] = useState({ kind: initialKind, id: initialId });
+    if (address.kind !== initialKind || address.id !== initialId) {
+        setAddress({ kind: initialKind, id: initialId });
+        setKind(initialKind);
+        setSelectedId(initialId);
+    }
     const [save, setSave] = useState<SaveState>({ state: "saved" });
     const [newId, setNewId] = useState("");
     const [createError, setCreateError] = useState<string | null>(null);
@@ -599,6 +612,10 @@ export function GameObjectsEditor({ projectId, initialKind = "item" }: { project
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => void flush(), AUTOSAVE_MS);
     };
+
+    useEffect(() => {
+        showAddress(editorHref(projectId, kind === "game" ? { kind } : { kind, id: selectedId ?? undefined }));
+    }, [projectId, kind, selectedId]);
 
     const refs = useMemo(() => (objects ? refsFrom(objects as never) : refsFrom({})), [objects]);
     const models = (objects?.model ?? []) as unknown as Model[];

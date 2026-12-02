@@ -4,7 +4,9 @@ import { use, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, DoorOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { RoomEditor } from "@/components/room-editor/room-editor";
+import { editorHref } from "@/lib/game/editor-href";
 
 const LEAVE_UNSAVED = "The last save failed, so your recent edits are not saved. Leave and lose them?";
 
@@ -56,7 +58,7 @@ export default function RoomPage({ params }: { params: Promise<{ id: string; roo
   const back = () => {
     if (saveFailed && !window.confirm(LEAVE_UNSAVED)) return;
     // Taking the extra entry's place keeps it from turning a later Back into a dead press.
-    const list = `/project/${projectId}/rooms`;
+    const list = editorHref(projectId, { kind: "room" });
     if (guarding.current) router.replace(list);
     else router.push(list);
   };
@@ -79,7 +81,9 @@ export default function RoomPage({ params }: { params: Promise<{ id: string; roo
         </div>
       </header>
       <div className="flex-1 overflow-hidden">
-        <RoomEditor projectId={projectId} roomId={roomId} onFailedSaveChange={setSaveFailed} />
+        <EditorLinkProvider projectId={projectId}>
+          <RoomEditor projectId={projectId} roomId={roomId} onFailedSaveChange={setSaveFailed} />
+        </EditorLinkProvider>
       </div>
     </div>
   );

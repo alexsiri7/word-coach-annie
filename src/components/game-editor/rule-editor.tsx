@@ -13,11 +13,13 @@ import { CSS } from "@dnd-kit/utilities";
 import { ArrowDown, ArrowUp, GripVertical, ListPlus, Plus, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { goalTree } from "@/lib/game/goal-tree";
+import type { EditorTarget } from "@/lib/game/editor-href";
 import { cn } from "@/lib/utils";
 import {
     CONDITION_NAMES, EFFECT_NAMES,
-    type Condition, type Effect, type FlagValue, type FloorPoint,
+    type Condition, type Effect, type FlagValue, type FloorPoint, type GameObjectKind,
 } from "@/schemas/game-objects";
+import { OpenLink } from "./editor-link";
 
 /** The ids a rule can name, by what they are. */
 export interface GameRefs {
@@ -36,6 +38,8 @@ export interface GameRefs {
     movers: string[];
     /** Every room's hotspots: what a `zoom` can move the camera in on. */
     hotspots?: string[];
+    /** The act each goal is in: a goal's editor is its act's. */
+    goalActs?: Record<string, string>;
 }
 
 export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], goalDepths: {}, rooms: [], worlds: [], characters: [], movers: [] };
@@ -54,18 +58,30 @@ export function refsFrom(
     byKind: Partial<Record<(typeof REF_KINDS)[number], { id: string; goals?: GoalRef[]; hotspots?: { id: string; target?: object }[] }[]>>,
 ): GameRefs {
     const ids = (kind: (typeof REF_KINDS)[number]) => (byKind[kind] ?? []).map((o) => o.id);
-    const goals = (byKind.act ?? []).flatMap((a) => goalTree(a.goals ?? []));
+    const goals = (byKind.act ?? []).flatMap((a) => goalTree(a.goals ?? []).map((p) => ({ ...p, act: a.id })));
     return {
         items: ids("item"), flags: ids("flag"), stats: ids("stat"), acts: ids("act"),
         goals: goals.map((p) => p.goal.id),
         goalDepths: Object.fromEntries(goals.map((p) => [p.goal.id, p.parents.length])),
+        goalActs: Object.fromEntries(goals.map((p) => [p.goal.id, p.act])),
         rooms: ids("room"), worlds: ids("world"), characters: ids("character"),
         movers: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).filter((h) => h.target && "entity" in h.target).map((h) => h.id)))],
         hotspots: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).map((h) => h.id)))],
     };
 }
 
-type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots">;
+type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots" | "goalActs">;
+
+const REF_OBJECT_KIND: Partial<Record<RefKind, GameObjectKind>> = {
+    items: "item", flags: "flag", stats: "stat", acts: "act", rooms: "room", worlds: "world", characters: "character",
+};
+
+/** Where a picked id of a kind is edited: its own editor, or for a goal its act's. */
+export function refTarget(kind: RefKind, refs: GameRefs): (id: string) => EditorTarget | null {
+    if (kind === "goals") return (id) => (refs.goalActs?.[id] ? { kind: "act", id: refs.goalActs[id] } : null);
+    const objectKind = REF_OBJECT_KIND[kind];
+    return (id) => (objectKind ? { kind: objectKind, id } : null);
+}
 
 export const CONDITION_LABELS: Record<(typeof CONDITION_NAMES)[number], string> = {
     has: "carries item", pickedUp: "has picked up", gathered: "has gathered", flag: "flag is set",
@@ -123,8 +139,11 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
     }
 }
 
-/** A picker for an id of one kind; an id the game lacks is kept and marked missing. */
-export function RefSelect({ value, options, onChange, label, allowNone, depths }: {
+/**
+ * A picker for an id of one kind; an id the game lacks is kept and marked missing. With `open`, an
+ * icon beside it opens the picked object's editor (issue 1698).
+ */
+export function RefSelect({ value, options, onChange, label, allowNone, depths, open }: {
     value: string | undefined;
     options: string[];
     onChange: (value: string | undefined) => void;
@@ -132,19 +151,25 @@ export function RefSelect({ value, options, onChange, label, allowNone, depths }
     allowNone?: string;
     /** How far to indent each option, for goals listed under their parents. */
     depths?: Record<string, number>;
+    /** The editor of a picked id: an object kind, or a function for ids edited elsewhere. */
+    open?: GameObjectKind | ((id: string) => EditorTarget | null);
 }) {
     const missing = value !== undefined && value !== "" && !options.includes(value);
+    const target = open && value && !missing ? (typeof open === "function" ? open(value) : { kind: open, id: value }) : null;
     return (
-        <select
-            aria-label={label}
-            value={value ?? ""}
-            onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)}
-            className={cn(inputClass, "min-w-24 max-w-48", missing && "border-danger text-danger")}
-        >
-            {(allowNone !== undefined || value === undefined || value === "") && <option value="">{allowNone ?? "(pick one)"}</option>}
-            {missing && <option value={value}>{`${value} (missing)`}</option>}
-            {options.map((id) => <option key={id} value={id}>{"\u00a0\u00a0\u00a0".repeat(depths?.[id] ?? 0) + id}</option>)}
-        </select>
+        <>
+            <select
+                aria-label={label}
+                value={value ?? ""}
+                onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)}
+                className={cn(inputClass, "min-w-24 max-w-48", missing && "border-danger text-danger")}
+            >
+                {(allowNone !== undefined || value === undefined || value === "") && <option value="">{allowNone ?? "(pick one)"}</option>}
+                {missing && <option value={value}>{`${value} (missing)`}</option>}
+                {options.map((id) => <option key={id} value={id}>{"\u00a0\u00a0\u00a0".repeat(depths?.[id] ?? 0) + id}</option>)}
+            </select>
+            <OpenLink target={target} label={`Open ${value}`} />
+        </>
     );
 }
 
@@ -324,7 +349,7 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
             ) : name === "gathered" ? (
                 <TextInput label={`${label}: what`} value={String(v.gathered ?? "")} onChange={(s) => onChange({ gathered: s })} />
             ) : (
-                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref!]} depths={ref === "goals" ? refs.goalDepths : undefined} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Condition)} />
+                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref!]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref!, refs)} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Condition)} />
             )}
             {name === "flag" && (
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">
@@ -358,7 +383,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
             </select>
             {name === "say" && (
                 <>
-                    <RefSelect label={`${label}: speaker`} value={v.by as string | undefined} options={refs.characters} allowNone="(protagonist)" onChange={(by) => {
+                    <RefSelect label={`${label}: speaker`} value={v.by as string | undefined} options={refs.characters} allowNone="(protagonist)" open="character" onChange={(by) => {
                         const say = String(v.say ?? "");
                         onChange(by === undefined ? { say } : { say, by });
                     }} />
@@ -375,7 +400,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 <RefSelect label={`${label}: hotspot`} value={String(v.zoom ?? "")} options={refs.hotspots ?? []} onChange={(zoom) => onChange({ zoom: zoom ?? "" })} />
             )}
             {ref && (
-                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} depths={ref === "goals" ? refs.goalDepths : undefined} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Effect)} />
+                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref, refs)} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Effect)} />
             )}
             {name === "goTo" && (
                 <PointInputs label={`${label}: arrival`} value={v.at as FloorPoint | undefined} onChange={(at) => {

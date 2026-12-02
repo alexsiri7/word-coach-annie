@@ -5,7 +5,9 @@ import { createRoot, type Root } from "react-dom/client";
 import {
     ConditionList, EffectList, ReactionList, parseFlagValue, refsFrom, type GameRefs, type Reaction,
 } from "@/components/game-editor/rule-editor";
-import type { Condition, Effect } from "@/schemas/game-objects";
+import type { Condition, Effect, Hotspot, Room } from "@/schemas/game-objects";
+import { EditorLinkProvider } from "@/components/game-editor/editor-link";
+import { HotspotFields } from "@/components/room-editor/room-panel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -167,5 +169,43 @@ describe("rule editor", () => {
         const c = render(<ReactionList value={reactions} refs={refs} onChange={onChange} />);
         act(() => c.querySelector<HTMLButtonElement>('button[aria-label="Remove condition 1"]')!.click());
         expect(onChange).toHaveBeenLastCalledWith([{ effects: [] }]);
+    });
+});
+
+describe("links to the referenced objects' editors (issue 1698)", () => {
+    const hrefs = (c: HTMLElement) => Object.fromEntries([...c.querySelectorAll("a")].map((a) => [a.getAttribute("aria-label") ?? a.textContent, a.getAttribute("href")]));
+    const linked = (node: React.ReactNode) => render(<EditorLinkProvider projectId="p1">{node}</EditorLinkProvider>);
+
+    it("puts an open link beside each picked reference, a goal opening its act", () => {
+        const withActs = { ...refs, goalActs: { star: "1" } };
+        const effects: Effect[] = [{ say: "Hi", by: "bartender" }, { goTo: "pub" }, { give: "map" }, { set: "door-open", to: true }, { changeStat: "followers", by: 1 }, { reachGoal: "star" }];
+        const conditions: Condition[] = [{ visited: "street" }, { world: "street" }, { act: "1" }];
+        const c = linked(<><EffectList value={effects} refs={withActs} onChange={() => {}} /><ConditionList value={conditions} refs={withActs} onChange={() => {}} /></>);
+        expect(hrefs(c)).toEqual({
+            "Open bartender": "/project/p1/game?kind=character&id=bartender",
+            "Open pub": "/project/p1/rooms/pub",
+            "Open map": "/project/p1/game?kind=item&id=map",
+            "Open door-open": "/project/p1/game?kind=flag&id=door-open",
+            "Open followers": "/project/p1/game?kind=stat&id=followers",
+            "Open star": "/project/p1/game?kind=act&id=1",
+            "Open street": "/project/p1/game?kind=world&id=street",
+            "Open 1": "/project/p1/game?kind=act&id=1",
+        });
+    });
+
+    it("links nothing that is missing, unpicked, or outside a game editor", () => {
+        const effects: Effect[] = [{ give: "nope" }, { say: "Hi" }, { goTo: "pub" }];
+        expect(linked(<EffectList value={effects} refs={refs} onChange={() => {}} />).querySelectorAll("a")).toHaveLength(1);
+        expect(render(<EffectList value={effects} refs={refs} onChange={() => {}} />).querySelectorAll("a")).toHaveLength(0);
+    });
+
+    it("links a room hotspot's character and the room its exit leads to", () => {
+        const room = { id: "pub", hotspots: [], walkable: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 10 }] } as unknown as Room;
+        const cop: Hotspot = { id: "cop", name: "Cop", verb: "Talk to", target: { entity: "bartender", at: { x: 1, y: 1 } }, walkTo: { x: 1, y: 1 }, interactions: [] };
+        const door: Hotspot = { id: "door", name: "Door", verb: "Go out", target: { node: "door" }, walkTo: { x: 1, y: 1 }, interactions: [{ verb: "go", effects: [{ goTo: "street" }] }] };
+        const props = { room, refs, onChange: () => {}, onRename: () => {}, onDelete: () => {} };
+        expect(hrefs(linked(<HotspotFields hotspot={cop} {...props} />))["Open bartender"]).toBe("/project/p1/game?kind=character&id=bartender");
+        act(() => root?.unmount());
+        expect(hrefs(linked(<HotspotFields hotspot={door} {...props} />)).street).toBe("/project/p1/rooms/street");
     });
 });
