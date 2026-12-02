@@ -24,6 +24,7 @@ import { ConflictError } from "@/lib/controllers/opportunities";
 import { NotFoundError, UpstreamServiceError } from "@/lib/controllers/errors";
 import { AccessDeniedError } from "@/lib/ownership";
 import { StaleWriteError } from "@/mcp/content-hash";
+import { StorageNotConfiguredError } from "@/lib/storage/object-storage";
 import { mcpRun } from "@/mcp/tool-errors";
 import { logger } from "@/lib/logger";
 
@@ -169,5 +170,15 @@ describe("mcpRun error text", () => {
         expect(result.content[0].text).toBe(`Error testing: ${text}`);
         expect(logger.warn).toHaveBeenCalledWith("test_tool: rejected", error);
         expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it("still reports missing storage configuration as an error", async () => {
+        const error = new StorageNotConfiguredError();
+
+        const result = await mcpRun("test_tool", "Error testing", async () => { throw error; });
+
+        expect(result.content[0].text).toBe("Error testing: Image storage is not configured");
+        expect(logger.error).toHaveBeenCalledWith("test_tool: failed", error);
+        expect(logger.warn).not.toHaveBeenCalled();
     });
 });

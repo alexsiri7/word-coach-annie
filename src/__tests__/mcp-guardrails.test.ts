@@ -284,8 +284,8 @@ describe("run_peer_review and get_peer_reviews tools", () => {
         expect(getSection).toContain("Math.min(Math.max(limit");
     });
 
-    it("get_peer_reviews returns a tool error on failure", () => {
-        expect(getSection).toContain("toolError(");
+    it("get_peer_reviews delegates error handling to mcpRun", () => {
+        expect(getSection).toContain("mcpRun");
     });
 
     it("get_peer_reviews limit description mentions max 20", () => {
