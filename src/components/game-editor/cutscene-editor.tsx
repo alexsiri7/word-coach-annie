@@ -11,6 +11,7 @@ import type { Act, Character, GameSettings, Item, Room, Stat } from "@/schemas/g
 import { PlayInGameButton } from "./play-in-game";
 import { ReactionList } from "./rule-editor";
 import { useGameRefs } from "./use-game-refs";
+import { objectVersion, savedObject } from "@/lib/game/object-version";
 
 const AUTOSAVE_MS = 800;
 const STEP_MS = 1400;
@@ -114,6 +115,9 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
     const [previewIndex, setPreviewIndex] = useState(0);
     const [save, setSave] = useState<SaveState>({ state: "saved" });
     const pending = useRef<Owner | null>(null);
+    // The version of each room or character as last loaded or saved: sent with a save, so one made
+    // from an older copy than the stored one is refused instead of overwriting it.
+    const bases = useRef(new Map<string, string>());
     const timer = useRef<number | null>(null);
     const saving = useRef<Promise<boolean>>(Promise.resolve(true));
 
@@ -133,6 +137,7 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
                     ...rooms.map((object): Owner => ({ kind: "room", object })),
                     ...characters.map((object): Owner => ({ kind: "character", object })),
                 ];
+                for (const o of all) bases.current.set(keyOf(o), objectVersion(o.kind, o.object as unknown as Record<string, unknown>));
                 setOwners(all);
                 setNames({
                     items, stats,
@@ -154,11 +159,28 @@ export function CutsceneEditor({ projectId }: { projectId: string }) {
         if (!owner) return true;
         pending.current = null;
         setSave({ state: "saving" });
+        const base = bases.current.get(keyOf(owner));
         const res = await fetch(`/api/projects/${projectId}/game/objects/${owner.kind}/${encodeURIComponent(owner.object.id)}`, {
             method: "PUT",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", ...(base ? { "If-Match": `"${base}"` } : {}) },
             body: JSON.stringify(owner.object),
         }).catch(() => null);
+        if (res?.status === 409) {
+            // Changed elsewhere since it was loaded: show the stored one, and drop this edit.
+            const body = (await res.json().catch(() => null)) as { error?: string; object?: Owner["object"] } | null;
+            if (body?.object) {
+                const latest = { kind: owner.kind, object: body.object } as Owner;
+                bases.current.set(keyOf(latest), objectVersion(latest.kind, latest.object as unknown as Record<string, unknown>));
+                setOwners((list) => list?.map((o) => (keyOf(o) === keyOf(latest) ? latest : o)) ?? list);
+            }
+            pending.current = null;
+            setSave({ state: "failed", reason: `${body?.error ?? "It was changed elsewhere"}. The latest version is shown now: make your change again.` });
+            return false;
+        }
+        if (res?.ok) {
+            const saved = await savedObject(res);
+            if (saved) bases.current.set(keyOf(owner), objectVersion(owner.kind, saved));
+        }
         if (pending.current) return res?.ok ?? false; // a newer edit is queued; its save reports.
         if (res?.ok) setSave({ state: "saved" });
         else setSave({ state: "failed", reason: res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server" });

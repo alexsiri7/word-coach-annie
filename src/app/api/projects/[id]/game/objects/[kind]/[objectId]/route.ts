@@ -17,7 +17,9 @@ export async function PUT(request: NextRequest, { params }: Params) {
     if (typeof bodyId === "string" && bodyId !== objectId) {
       return NextResponse.json({ error: `The object's id "${bodyId}" does not match the address "${objectId}"` }, { status: 400 });
     }
-    return NextResponse.json({ object: await GameObjectsController.save(id, kind, body) });
+    // If-Match: the version of the copy this edit was made from; a stale one is refused with 409.
+    const base = request.headers.get("if-match")?.replace(/^(W\/)?"|"$/g, "") || undefined;
+    return NextResponse.json({ object: await GameObjectsController.save(id, kind, body, base) });
   } catch (error) {
     return gameObjectErrorResponse("PUT /api/projects/[id]/game/objects/[kind]/[objectId]", error);
   }

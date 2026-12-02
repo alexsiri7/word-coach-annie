@@ -17,6 +17,7 @@ import { importProjectJson } from "@/lib/import-json";
 import { GET } from "@/app/api/projects/[id]/game/objects/route";
 import { DELETE, PUT } from "@/app/api/projects/[id]/game/objects/[kind]/[objectId]/route";
 import { ProjectsController } from "@/lib/controllers/projects";
+import { objectVersion } from "@/lib/game/object-version";
 import {
     DOOR, FLYER, PROTAGONIST, improvNode, model, room, seededGame, type Condition, type GameClient, type GameObjectOutput, type Hotspot,
 } from "./game-acceptance";
@@ -350,6 +351,43 @@ describe("PUT /api/projects/[id]/game/objects/[kind]/[objectId]", () => {
 
         expect(res.status).toBe(400);
         expect((await res.json()).error).toBe('The object\'s id "door-open" does not match the address "lamp-on"');
+    });
+});
+
+describe("a save made from an older copy (If-Match)", () => {
+    function put(projectId: string, body: object, base?: string) {
+        const params = { id: projectId, kind: "flag", objectId: "lamp-on" };
+        return PUT(new NextRequest(`http://localhost/api/projects/${projectId}/game/objects/flag/lamp-on`, {
+            method: "PUT",
+            headers: { "content-type": "application/json", "x-csrf-protection": "1", ...(base ? { "if-match": `"${base}"` } : {}) },
+            body: JSON.stringify(body),
+        }), { params: Promise.resolve(params) });
+    }
+
+    it("saves over the copy it was made from, refuses one changed since with the stored object, and without If-Match the last write wins", async () => {
+        const { projectId } = await seededGame();
+        const first = { id: "lamp-on", description: "first" };
+        expect((await put(projectId, first)).status).toBe(200);
+        const loaded = objectVersion("flag", first);
+
+        const mine = await put(projectId, { id: "lamp-on", description: "mine" }, loaded);
+        expect(mine.status).toBe(200);
+
+        const stale = await put(projectId, { id: "lamp-on", description: "stale" }, loaded);
+        expect(stale.status).toBe(409);
+        const body = await stale.json();
+        expect(body.error).toMatch(/changed elsewhere/);
+        expect(body.object).toMatchObject({ id: "lamp-on", description: "mine" });
+
+        expect((await put(projectId, { id: "lamp-on", description: "anyway" })).status).toBe(200);
+    });
+});
+
+describe("objectVersion", () => {
+    it("is the same for equal objects whatever their key order, and ignores the fields a read derives", () => {
+        expect(objectVersion("flag", { id: "a", description: "x" })).toBe(objectVersion("flag", { description: "x", id: "a" }));
+        expect(objectVersion("flag", { id: "a", description: "x" })).not.toBe(objectVersion("flag", { id: "a", description: "y" }));
+        expect(objectVersion("room", { id: "r", storyObjectId: "s1" })).toBe(objectVersion("room", { id: "r", storyObjectId: "s2" }));
     });
 });
 
