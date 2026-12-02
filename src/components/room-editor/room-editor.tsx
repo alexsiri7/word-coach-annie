@@ -12,6 +12,7 @@ import { parseGameObject, type Hotspot, type Model, type Room } from "@/schemas/
 import { RoomCanvas, type Background, type Handle } from "./room-canvas";
 import { HotspotFields, RoomFields } from "./room-panel";
 import { exitsOf, insertCorner, locationGuesses, newHotspot, removeCorner, replaceAt } from "./geometry";
+import { objectVersion, savedObject } from "@/lib/game/object-version";
 
 const AUTOSAVE_MS = 800;
 const RATE_LIMIT_RETRIES = 3;
@@ -82,6 +83,9 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
     const [linked, setLinked] = useState(false);
     const autosave = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const queue = useRef<Promise<void>>(Promise.resolve());
+    // The version of the room as last loaded or saved: sent with a save, so one made from an older
+    // copy than the stored room is refused instead of overwriting it.
+    const base = useRef<string | null>(null);
     /** Why the last save failed, for a play to check after the saves queued before it. */
     const lastSaveError = useRef<string | null>(null);
 
@@ -106,6 +110,7 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                 const { storyObjectId, ...found } = read;
                 linkedLocation.current = storyObjectId ?? null;
                 latest.current = found;
+                base.current = objectVersion("room", found as unknown as Record<string, unknown>);
                 setRoom(found);
                 setLoad({ state: "loaded" });
             },
@@ -172,7 +177,7 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
         (doc: Room) =>
             fetch(`/api/projects/${projectId}/game/objects/room/${encodeURIComponent(doc.id)}`, {
                 method: "PUT",
-                headers: { "Content-Type": "application/json" },
+                headers: { "Content-Type": "application/json", ...(base.current ? { "If-Match": `"${base.current}"` } : {}) },
                 body: JSON.stringify(doc),
                 keepalive: true,
             }),
@@ -192,7 +197,23 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                     if (latest.current !== doc) return;
                     res = await put(doc).catch(() => null);
                 }
+                if (res?.status === 409) {
+                    // Changed elsewhere since it was loaded: show the stored room, and drop this edit.
+                    const body = (await res.json().catch(() => null)) as { error?: string; object?: Room } | null;
+                    if (body?.object) {
+                        const { storyObjectId: _derived, ...fresh } = body.object as Room & { storyObjectId?: string | null };
+                        base.current = objectVersion("room", fresh as unknown as Record<string, unknown>);
+                        latest.current = fresh;
+                        setRoom(fresh);
+                    }
+                    lastSaveError.current = `${body?.error ?? "The room was changed elsewhere"}. The latest version is shown now: make your change again.`;
+                    setSaveError(lastSaveError.current);
+                    setSaveState("saved");
+                    return;
+                }
                 if (res?.ok) {
+                    const saved = await savedObject(res);
+                    if (saved) base.current = objectVersion("room", saved);
                     lastSaveError.current = null;
                     setSaveError(null);
                     setSaveState(latest.current === doc ? "saved" : "unsaved");
