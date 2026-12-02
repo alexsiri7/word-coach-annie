@@ -44,6 +44,20 @@ describe("the engine's validator in the linter and the export", () => {
         expect(exportGame(entries, { errors: [], warnings: [] })).toEqual({ refused: [ENGINE_PROBLEM] });
     });
 
+    it("says a problem the linter also finds once in the editor, and in the engine's words in the refusal", () => {
+        const zoom = { ...bell, id: "zoom", interactions: [{ verb: "look", effects: [{ zoom: "bell" }] }] };
+        const entries = [...game.filter((entry) => entry.kind !== "room"), room("street", "street", [bell, zoom])];
+        const { errors } = lintGame(entries);
+        expect(errors.map((f) => `${f.field}: ${f.message}`)).toEqual([
+            'hotspots[zoom].interactions[0].effects[0]: zoom: zooms in with no "zoom out" after it, so the camera would stay in',
+        ]);
+        const result = exportGame(entries, { errors, warnings: [] });
+        expect("refused" in result && result.refused).toEqual([
+            expect.stringContaining("zooms in with no \"zoom out\""),
+            "content/rooms/street.json hotspots[1].interactions[0].effects: zooms in with no `zoomOut` after it: the camera would stay in",
+        ]);
+    });
+
     it("names a hotspot by its id, an item by its id, and an act in play order", () => {
         const knock = { ...bell, id: "knock", interactions: [{ verb: "look", effects: [{ wait: 0 }] }] };
         const entries = [

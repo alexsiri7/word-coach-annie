@@ -20,7 +20,10 @@ export const describeEngineIssue = ({ file, field, message }: ContentIssue) => `
 export function engineIssues(files: BundleFile[]): ContentIssue[] {
     const parsed: Record<string, unknown> = Object.fromEntries(files.map((f) => [f.path, JSON.parse(f.content)]));
     const { issues } = readManifest(parsed[MANIFEST_FILE]);
-    return [...issues, ...readContent(parsed).issues];
+    const content = readContent(parsed);
+    // The engine refuses content it cannot read, even should its validator name no problem.
+    const unread = content.content === null && content.issues.length === 0 ? [{ file: "", field: "", message: "the game cannot read the content" }] : [];
+    return [...issues, ...content.issues, ...unread];
 }
 
 /** An engine field path (`hotspots[0].target.at`, `items.key.uses[0]`) as segments. */

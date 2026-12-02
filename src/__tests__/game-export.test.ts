@@ -18,7 +18,7 @@ const playable = (entries: GameObjectEntry[]) => [
 const conversation = (id: string, nodes: object[]) => e("conversation", { id, character: "bartender", entry: "improv", nodes });
 
 const refusal = (entries: GameObjectEntry[]) => {
-    const result = exportGame([settings, ...entries], clean);
+    const result = exportGame(playable(entries), clean);
     return "refused" in result ? result.refused : [];
 };
 
@@ -42,9 +42,9 @@ describe("exportGame", () => {
 
     it("refuses with the linter's errors, before building anything", () => {
         const error = { severity: "error" as const, message: "no way in", object: { kind: "room" as const, id: "shop" }, field: "" };
-        expect(exportGame([settings], { errors: [error], warnings: [] })).toEqual({ refused: ['room "shop": no way in'] });
+        expect(exportGame(playable([]), { errors: [error], warnings: [] })).toEqual({ refused: ['room "shop": no way in'] });
         const nameless = { ...error, message: "no name", object: { kind: "game" as const, id: "game" }, field: "name" };
-        expect(exportGame([settings], { errors: [nameless], warnings: [] })).toEqual({ refused: ["game settings at name: no name"] });
+        expect(exportGame(playable([]), { errors: [nameless], warnings: [] })).toEqual({ refused: ["game settings at name: no name"] });
     });
 
     it("names schema 1.1 when the game uses a move, 1.0 otherwise", () => {

@@ -43,7 +43,7 @@ async function fetchSource(path) {
     const url = `https://raw.githubusercontent.com/${REPO}/${BRANCH}/${SOURCE_DIR}/${path}`;
     for (let attempt = 1; ; attempt++) {
         try {
-            const response = await fetch(url);
+            const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
             if (response.status === 404) return null;
             if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
             return await response.text();

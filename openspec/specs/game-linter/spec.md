@@ -65,7 +65,7 @@ The linter SHALL warn about flags that are set but never read, items nothing use
 - THEN the linter reports a warning naming the flag
 
 ### Requirement: The engine's own checks
-The linter SHALL run the game engine's content validator (game-export, "The engine's validator") over the bundle the game exports to, and report each problem it finds as an error at the object and field it is about, in the engine's words. The linter's own checks, such as reachability and softlocks, SHALL stay, so Annie is as strict as the engine or stricter.
+The linter SHALL run the game engine's content validator (game-export, "The engine's validator") over the bundle the game exports to, and report each problem it finds as an error at the object and field it is about, in the engine's words, unless it already reports an error at that field. The linter's own checks, such as reachability and softlocks, SHALL stay, so Annie is as strict as the engine or stricter.
 
 #### Scenario: A rule only the engine has
 - WHEN a world starts in a room of another world

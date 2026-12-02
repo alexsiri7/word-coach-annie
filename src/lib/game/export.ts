@@ -97,16 +97,15 @@ export function exportGame(entries: GameObjectEntry[], lint: LintResult): Export
         sheets.set(conversation.character, { conversation: conversation.id, node: improv.node });
     }
 
-    // A game without settings has a lint error, so it is refused here.
-    if (refused.length > 0) return { refused };
     const names = new Map(characters.map((c) => [c.id, c.name]));
     const files = bundleFilesOf(
         entries,
         [...sheets].map(([character, { node }]) => bundleFile(`${SHEETS}/${character}.json`, sheetOf(names.get(character) ?? character, node))),
     );
-    if (!files) return { refused: ["game settings: the game has no settings"] };
-    // The bytes the game will read, checked as the game checks them: the lint ran the same validator, so this refuses only what it missed.
-    const engine = engineIssues(files);
-    if (engine.length > 0) return { refused: engine.map(describeEngineIssue) };
+    // The bytes the game would read, checked as the game checks them: every problem in the engine's words, unless the lint already quoted it.
+    const engine = files ? engineIssues(files).map(describeEngineIssue) : [];
+    refused.push(...engine.filter((problem) => !refused.some((line) => line.includes(problem))));
+    // A game without settings has a lint error, so it is refused here.
+    if (refused.length > 0 || !files) return { refused };
     return { bundle: { files, warnings: lint.warnings } };
 }
