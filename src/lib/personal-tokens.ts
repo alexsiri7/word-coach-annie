@@ -118,7 +118,7 @@ export function isUnder(pathname: string, prefix: string): boolean {
 }
 
 /** POST /api/projects/{id}/locations/{slug}/snapshots: the one route a snapshots token reaches. */
-export const SNAPSHOT_INGEST_PATH = /^\/api\/projects\/[^/]+\/locations\/[^/]+\/snapshots$/;
+export const SNAPSHOT_INGEST_PATH = /^\/api\/projects\/[^/]+\/(locations\/[^/]+|models\/[^/]+\/[^/]+)\/snapshots$/;
 
 /** POST /api/projects/{id}/snapshot-annotations/sent: the one route a mark-sent token reaches. */
 /** The one route a game-export token reaches: a game's bundle, read only. */

@@ -32,6 +32,8 @@ interface ViewContext {
     dependencies: ReturnType<typeof puzzleDependencies>;
     /** Room id → the LOCATION story object that holds the room. */
     locations: Map<string, string>;
+    /** Model id → the MODEL story object its renders and their notes are kept on. */
+    models: Map<string, string>;
 }
 type Derive<O> = (object: O, context: ViewContext) => unknown;
 
@@ -44,7 +46,10 @@ const DERIVED = {
         dependsOn: (puzzle: Puzzle, { dependencies }) => (dependencies.get(puzzle.id) ?? NO_DEPENDENCIES).dependsOn,
         unlocks: (puzzle: Puzzle, { dependencies }) => (dependencies.get(puzzle.id) ?? NO_DEPENDENCIES).unlocks,
     },
-    model: { placeholder: (model: Model) => model.status !== "final" },
+    model: {
+        placeholder: (model: Model) => model.status !== "final",
+        storyObjectId: (model: Model, { models }) => models.get(model.id) ?? null,
+    },
     room: { storyObjectId: (room: Room, { locations }) => locations.get(room.id) ?? null },
 } satisfies { [K in GameObjectKind]?: Record<string, Derive<ObjectOf<K>>> };
 type Derived = typeof DERIVED;
@@ -116,9 +121,38 @@ async function roomLocations(db: DbClient, projectId: string, roomIds: string[])
     return byName;
 }
 
+/**
+ * A model's renders are kept on the project's MODEL story object named with its id (a type the
+ * story bible doesn't list), the oldest if there are several.
+ */
+async function modelObjects(db: DbClient, projectId: string, modelIds: string[]): Promise<Map<string, string>> {
+    if (modelIds.length === 0) return new Map();
+    const objects = await db.storyObject.findMany({
+        where: { projectId, type: "MODEL", name: { in: modelIds } },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { id: true, name: true },
+    });
+    const byName = new Map<string, string>();
+    for (const { id, name } of objects) if (!byName.has(name)) byName.set(name, id);
+    return byName;
+}
+
+/** The model's MODEL story object, made when it has none. */
+export async function ensureModelObject(tx: DbClient, projectId: string, modelId: string): Promise<string> {
+    const existing = (await modelObjects(tx, projectId, [modelId])).get(modelId);
+    if (existing) return existing;
+    const created = await tx.storyObject.create({ data: { projectId, type: "MODEL", name: modelId }, select: { id: true } });
+    return created.id;
+}
+
 async function viewContext(db: DbClient, projectId: string, entries: GameObjectEntry[]): Promise<ViewContext> {
     const roomIds = entries.flatMap((e) => (e.kind === "room" ? [e.object.id] : []));
-    return { dependencies: dependenciesOf(entries), locations: await roomLocations(db, projectId, roomIds) };
+    const modelIds = entries.flatMap((e) => (e.kind === "model" ? [e.object.id] : []));
+    return {
+        dependencies: dependenciesOf(entries),
+        locations: await roomLocations(db, projectId, roomIds),
+        models: await modelObjects(db, projectId, modelIds),
+    };
 }
 
 /** The room's LOCATION, made when it has none. */
@@ -305,7 +339,8 @@ async function write(tx: DbClient, projectId: string, entry: GameObjectEntry): P
         update: { data: json },
     });
     const locations = new Map(entry.kind === "room" ? [[id, await ensureLocation(tx, projectId, id)]] : []);
-    return view(entry, { dependencies: dependenciesOf(game), locations });
+    const models = new Map(entry.kind === "model" ? [[id, await ensureModelObject(tx, projectId, id)]] : []);
+    return view(entry, { dependencies: dependenciesOf(game), locations, models });
 }
 
 /** A GAME project's objects, for a check of the whole game. */

@@ -107,6 +107,13 @@ Everything above SHALL be readable and writable through Annie's MCP tools, with 
 - WHEN an agent creates a flag through the MCP tools
 - THEN it appears in the app's game objects, and an invalid one is refused with the same message the app gives
 
+### Requirement: Model renders and notes
+The game SHALL be able to post a render of each of its models to Annie, with the token that posts location snapshots. Annie SHALL keep a model's renders on a story object of its own that the story bible does not list, and the game objects page SHALL show the latest render with the author's notes pinned on it, as a location's snapshots are.
+
+#### Scenario: Noting a change on a character
+- WHEN the game has posted a render of the dog's model
+- THEN the dog's model in the game objects page shows the render, and a note the author pins on it is kept with it
+
 ### Requirement: Editing in the app
 Annie SHALL give a GAME project a game objects page where the author edits every kind of game object with forms, never written JSON, and the rules inside them as structured rows. An edit SHALL be saved shortly after it is made. Deleting an object that others use SHALL first list where it is used.
 

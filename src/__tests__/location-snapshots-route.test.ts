@@ -31,6 +31,8 @@ import { StoryObjectController } from "@/lib/controllers/story-objects";
 import { IMAGE_FILE_CACHE_SECONDS } from "@/lib/controllers/location-images";
 import { MAX_SNAPSHOTS_PER_LOCATION } from "@/lib/controllers/location-snapshots";
 import { POST as ingestRoute } from "@/app/api/projects/[id]/locations/[slug]/snapshots/route";
+import { POST as ingestModelRoute } from "@/app/api/projects/[id]/models/[kind]/[name]/snapshots/route";
+import { SNAPSHOT_INGEST_PATH } from "@/lib/personal-tokens";
 import { GET as listRoute } from "@/app/api/story-objects/[id]/snapshots/route";
 import { GET as getRoute } from "@/app/api/location-snapshots/[id]/route";
 import { GET as fileRoute } from "@/app/api/location-snapshots/[id]/file/route";
@@ -485,5 +487,45 @@ describe("location snapshots", () => {
                 .rejects.toThrow("This location has game snapshots and can't be moved to the universe");
             expect(await prisma.storyObject.count({ where: { id: location.id } })).toBe(1);
         });
+    });
+});
+
+describe("model renders", () => {
+    function ingestModel(projectId: string, kind: string, name: string, headers: Record<string, string> = { "x-csrf-protection": "1" }) {
+        const form = new FormData();
+        form.set("file", new Blob([new Uint8Array(png)], { type: "image/png" }));
+        form.set("build", "build-1");
+        form.set("takenAt", "2026-11-01T10:00:00Z");
+        form.set("things", "[]");
+        const req = new NextRequest(`http://localhost/api/projects/${projectId}/models/${kind}/${name}/snapshots`, { method: "POST", headers, body: form });
+        return ingestModelRoute(req, { params: Promise.resolve({ id: projectId, kind, name }) });
+    }
+
+    beforeEach(async () => {
+        png ??= await sharp({ create: { width: 64, height: 48, channels: 3, background: "#c84" } }).png().toBuffer();
+        vi.mocked(getCurrentUserId).mockReturnValue(OWNER);
+        await prisma.user.upsert({ where: { id: OWNER }, update: {}, create: { id: OWNER, email: "owner@test.com", googleId: "g-owner" } });
+    });
+
+    it("keeps a model's render on its MODEL story object, once per model, and refuses a model the game lacks", async () => {
+        const project = await prisma.project.create({ data: { title: "Game", userId: OWNER, projectType: "GAME" } });
+        await prisma.gameObject.create({ data: { projectId: project.id, kind: "model", key: "character/rival", data: {} } });
+
+        const first = await ingestModel(project.id, "character", "rival");
+        expect(first.status).toBe(201);
+        const holder = await prisma.storyObject.findMany({ where: { projectId: project.id, type: "MODEL" } });
+        expect(holder.map((o) => o.name)).toEqual(["character/rival"]);
+        expect((await first.json()).snapshot.storyObjectId).toBe(holder[0]!.id);
+
+        expect((await ingestModel(project.id, "character", "rival")).status).toBe(200);
+        expect(await prisma.storyObject.count({ where: { projectId: project.id, type: "MODEL" } })).toBe(1);
+
+        expect((await ingestModel(project.id, "character", "ghost")).status).toBe(404);
+    });
+
+    it("lets a snapshots token post to a model's renders", () => {
+        expect(SNAPSHOT_INGEST_PATH.test("/api/projects/p1/models/character/rival/snapshots")).toBe(true);
+        expect(SNAPSHOT_INGEST_PATH.test("/api/projects/p1/locations/pub/snapshots")).toBe(true);
+        expect(SNAPSHOT_INGEST_PATH.test("/api/projects/p1/models/character/snapshots")).toBe(false);
     });
 });

@@ -328,14 +328,15 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         });
     }
 
-    // ── Placed entities stand on the floor ────────────────────────────────────
-    // The engine stands a placed character or object on its room's floor (punland content/validate.ts).
+    // ── Placed entities off the walkable floor ────────────────────────────────
+    // The engine stands a placed character or object anywhere on its room's 3D floor, which only
+    // the engine can check: behind a counter, where the player can't walk, is fine. A warning, then.
     for (const room of entries) {
         if (room.kind !== "room") continue;
         room.object.hotspots.forEach((h, index) => {
             if ("entity" in h.target && !isOnFloor(h.target.at, room.object.walkable)) {
                 const { x, y } = h.target.at;
-                error(room, ["hotspots", index, "target", "at"], `Room ${room.object.id}: ${h.name || h.id} stands at (${x}, ${y}), off the room's floor; to start it off-screen, give its first move a "from" point instead`);
+                warn(room, ["hotspots", index, "target", "at"], `Room ${room.object.id}: ${h.name || h.id} stands at (${x}, ${y}), off the room's walkable floor: fine behind a counter, if it is on the room's 3D floor; to start it off-screen, give its first move a "from" point instead`);
             }
         });
     }
