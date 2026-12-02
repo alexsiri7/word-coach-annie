@@ -18,6 +18,7 @@ import {
     addChildGoal, freshGoalId, goalTree, indentGoal, moveGoal, outdentGoal, removeGoal, replaceGoal, type GoalIndex, type PlacedGoal,
 } from "@/lib/game/goal-tree";
 import { idProblem, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Model, type Prop, type Stat, type World } from "@/schemas/game-objects";
+import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
 import { ConditionList, EffectList, ReactionList, RefSelect, refsFrom, type GameRefs } from "./rule-editor";
 
 const AUTOSAVE_MS = 800;
@@ -48,7 +49,7 @@ type Objects = Record<EditableKind | "room", AnyObject[]>;
 const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], object: [], model: [], room: [] };
 
 /** Fields a read adds that a write ignores; kept out of the editor's copy so saves send only the object. */
-const DERIVED: Partial<Record<EditableKind, string[]>> = { act: ["final"], model: ["placeholder"] };
+const DERIVED: Partial<Record<EditableKind, string[]>> = { act: ["final"], model: ["placeholder", "storyObjectId"] };
 
 function withoutDerived(kind: EditableKind, object: AnyObject): AnyObject {
     const drop = DERIVED[kind];
@@ -457,6 +458,19 @@ function ModelForm({ value, onChange }: FormProps<Model>) {
     );
 }
 
+/** A model's renders from the game, with notes pinned on them (the snapshot panel rooms use too). */
+function ModelRenders({ projectId, storyObjectId }: { projectId: string; storyObjectId: string | null }) {
+    return (
+        <Group label="Renders and notes">
+            {storyObjectId ? (
+                <LocationSnapshots storyObjectId={storyObjectId} projectId={projectId} />
+            ) : (
+                <p className="text-sm text-text-muted">No renders yet: the game posts one of each model after it deploys.</p>
+            )}
+        </Group>
+    );
+}
+
 function KindForm({ kind, ...props }: { kind: EditableKind } & FormProps<AnyObject>) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each form narrows the object to its kind
     const p = props as unknown as FormProps<any>;
@@ -484,6 +498,8 @@ const objectUrl = (projectId: string, kind: string, id: string) => `/api/project
 
 export function GameObjectsEditor({ projectId, initialKind = "item" }: { projectId: string; initialKind?: EditableKind }) {
     const [objects, setObjects] = useState<Objects | null>(null);
+    // Model id → the story object the game's renders of it, and the notes on them, are kept on.
+    const [modelObjects, setModelObjects] = useState<Map<string, string>>(new Map());
     const [loadError, setLoadError] = useState<string | null>(null);
     const [kind, setKind] = useState<EditableKind>(initialKind);
     const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -503,6 +519,10 @@ export function GameObjectsEditor({ projectId, initialKind = "item" }: { project
                 const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${k}`);
                 if (!res.ok) throw new Error(await errorMessage(res, "Could not load the game's objects"));
                 const list = ((await res.json()) as { objects: AnyObject[] }).objects;
+                if (k === "model") {
+                    const linked = list.flatMap((o) => (typeof o.storyObjectId === "string" ? [[o.id, o.storyObjectId] as const] : []));
+                    setModelObjects(new Map(linked));
+                }
                 return [k, k === "room" ? list : list.map((o) => withoutDerived(k, o))] as const;
             }),
         ).then(
@@ -705,6 +725,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item" }: { project
                                         blocked={blocked?.kind === kind && blocked.id === selected.id ? blocked.usedBy : null}
                                         onDeleteAnyway={() => void remove(kind, selected.id, true)}
                                         deleteError={deleteError}
+                                        extra={kind === "model" ? <ModelRenders projectId={projectId} storyObjectId={modelObjects.get(selected.id) ?? null} /> : undefined}
                                     />
                                 ) : (
                                     list.length > 0 && <p className="text-sm text-text-muted">Pick one to edit it.</p>
@@ -741,7 +762,9 @@ function SaveIndicator({ save }: { save: SaveState }) {
     );
 }
 
-function ObjectPanel({ kind, object, refs, models, onChange, onDelete, blocked, onDeleteAnyway, deleteError }: {
+function ObjectPanel({ kind, object, refs, models, onChange, onDelete, blocked, onDeleteAnyway, deleteError, extra }: {
+    /** Shown below the form: a model's renders and the notes on them. */
+    extra?: ReactNode;
     kind: EditableKind;
     object: AnyObject;
     refs: GameRefs;
@@ -772,6 +795,7 @@ function ObjectPanel({ kind, object, refs, models, onChange, onDelete, blocked, 
                 </div>
             )}
             <KindForm kind={kind} value={object} refs={refs} models={models} onChange={onChange} />
+            {extra}
         </section>
     );
 }
