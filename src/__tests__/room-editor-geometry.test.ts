@@ -38,9 +38,11 @@ describe("room editor geometry", () => {
         expect(locationGuesses({ id: "opening", place: { verb: "Outside", name: "The Three Crows" } })[0]).toBe("outside-the-three-crows");
     });
 
-    it("reports a dented floor at its corner, and a start off the floor", () => {
+    it("allows a dent but reports crossing edges at their corner, and a start off the floor", () => {
         const dented = { ...room, walkable: [room.walkable[0], { x: 640, y: 600 }, ...room.walkable.slice(1)] };
-        expect(roomProblem(dented)?.corner).toBe(1);
+        expect(roomProblem(dented)).toBeNull();
+        const crossed = { ...room, walkable: [room.walkable[0], { x: 640, y: 630 }, ...room.walkable.slice(1)] };
+        expect(roomProblem(crossed)?.corner).toBe(3);
         expect(roomProblem({ ...room, start: { x: 5, y: 5 } })?.message).toContain("off the floor");
         expect(roomProblem(room)).toBeNull();
     });

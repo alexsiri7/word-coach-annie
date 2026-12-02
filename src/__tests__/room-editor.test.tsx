@@ -115,12 +115,20 @@ describe("RoomEditor", () => {
         expect(puts[0]).not.toHaveProperty("storyObjectId");
     });
 
-    it("marks a dent in the floor and does not save it", async () => {
+    it("saves a floor with a dent", async () => {
         await open();
         await drag("corner:1", 640, 600);
         await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        expect(puts).toHaveLength(1);
+        expect(puts[0].walkable[1]).toEqual({ x: 640, y: 600 });
+    });
+
+    it("marks a floor whose edges cross and does not save it", async () => {
+        await open();
+        await drag("corner:1", 640, 630);
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
         expect(puts).toHaveLength(0);
-        expect(container.querySelector('[data-testid="room-problem"]')?.textContent).toContain("not convex");
+        expect(container.querySelector('[data-testid="room-problem"]')?.textContent).toContain("cross");
         expect(container.querySelector('[data-testid="room-save-state"]')?.textContent).toContain("fix");
     });
 });

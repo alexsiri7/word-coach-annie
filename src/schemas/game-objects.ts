@@ -268,7 +268,7 @@ const Room = z
     place: z.strictObject({ verb: z.string(), name: z.string() }),
     hint: z.string(),
     start: FloorPoint,
-    /** The floor: a convex polygon. */
+    /** The floor: a polygon whose edges don't cross; it may have dents, which the player walks round. */
     walkable: z.array(FloorPoint),
     hotspots: z.array(Hotspot),
     onStart: z.array(Reaction).optional(),
