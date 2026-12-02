@@ -70,6 +70,7 @@ const SearchPanel = dynamic(() => import("@/components/search-panel").then(m => 
 const SceneAwareChatPanel = dynamic(() => import("@/components/scene-aware-chat-panel").then(m => m.SceneAwareChatPanel));
 const ManuscriptAiPanel = dynamic(() => import("@/components/manuscript-ai-panel").then(m => m.ManuscriptAiPanel));
 const PeerReviewPanel = dynamic(() => import("@/components/editor/peer-review-panel").then(m => m.PeerReviewPanel));
+const GameLanding = dynamic(() => import("@/components/game-editor/game-landing").then(m => m.GameLanding));
 import { SubmissionActivitySummary } from "@/components/submission-activity-summary";
 import { UserMenu } from "@/components/user-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -115,7 +116,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
   const [selectedObjectSource, setSelectedObjectSource] = useState<"project" | "universe">("project");
   const [selectedObjectTab, setSelectedObjectTab] = useState<StoryObjectPanelTab>("details");
-  const [activeTab, setActiveTab] = useState<SidebarTab>("outline");
+  const [chosenTab, setActiveTab] = useState<SidebarTab>("outline");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [fromCache, setFromCache] = useState(false);
 
@@ -336,7 +337,10 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
     return null;
   };
 
-  const selectedNode = selectedNodeId ? findNode(outline, selectedNodeId) : null;
+  // A game has no manuscript: its story view is the story bible, without the outline or a scene.
+  const isGame = project?.projectType === "GAME";
+  const activeTab: SidebarTab = isGame && chosenTab === "outline" ? "characters" : chosenTab;
+  const selectedNode = !isGame && selectedNodeId ? findNode(outline, selectedNodeId) : null;
 
   // Build flat scene list for the timeline strip (derived from outline)
   const timelineScenes = useMemo(() => {
@@ -411,6 +415,9 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
     );
   }
 
+  // A game opens on its landing; ?view=story shows its story bible (characters, locations, notes).
+  if (isGame && searchParams.get("view") !== "story") return <GameLanding projectId={projectId} title={project.title} />;
+
   return (
     <div className="flex h-screen flex-col">
       {/* Top accent line */}
@@ -430,7 +437,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         <div className="flex items-center gap-2 flex-1 min-w-0">
           <Breadcrumbs
             items={[
-              { label: project.title, href: selectedNode ? `/project/${projectId}` : undefined },
+              { label: project.title, href: isGame || selectedNode ? `/project/${projectId}` : undefined },
               ...(selectedNode ? [{ label: selectedNode.title }] : []),
             ]}
           />
@@ -438,9 +445,11 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             <span className="tag-pill hidden sm:inline">{project.genre}</span>
           )}
         </div>
-        <span className="text-xs text-text-muted tabular-nums hidden sm:block">
-          {totalWordCount.toLocaleString()} words
-        </span>
+        {!isGame && (
+          <span className="text-xs text-text-muted tabular-nums hidden sm:block">
+            {totalWordCount.toLocaleString()} words
+          </span>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -451,15 +460,17 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         >
           <Search className="h-4 w-4" />
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => router.push(`/project/${projectId}/annotations`)}
-          aria-label="Annotations"
-        >
-          <ClipboardList className="h-4 w-4" />
-        </Button>
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/project/${projectId}/annotations`)}
+            aria-label="Annotations"
+          >
+            <ClipboardList className="h-4 w-4" />
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -469,33 +480,39 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         >
           <ListTodo className="h-4 w-4" />
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => router.push(`/project/${projectId}/progress`)}
-          aria-label="Writing progress"
-        >
-          <TrendingUp className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => router.push(`/project/${projectId}/timeline`)}
-          aria-label="Timeline view"
-        >
-          <Activity className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => router.push(`/project/${projectId}/graph`)}
-          aria-label="Story graph"
-        >
-          <Network className="h-4 w-4" />
-        </Button>
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/project/${projectId}/progress`)}
+            aria-label="Writing progress"
+          >
+            <TrendingUp className="h-4 w-4" />
+          </Button>
+        )}
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/project/${projectId}/timeline`)}
+            aria-label="Timeline view"
+          >
+            <Activity className="h-4 w-4" />
+          </Button>
+        )}
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/project/${projectId}/graph`)}
+            aria-label="Story graph"
+          >
+            <Network className="h-4 w-4" />
+          </Button>
+        )}
         {project.projectType === "GAME" && (
           <Button
             variant="ghost"
@@ -554,46 +571,54 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             <DoorOpen className="h-4 w-4" />
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => router.push(`/read/${projectId}`)}
-          aria-label="Preview as reader"
-          title="Preview as reader"
-        >
-          <Eye className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => router.push(`/project/${projectId}/submissions`)}
-          aria-label="Submissions"
-        >
-          <SendHorizontal className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => router.push("/opportunities")}
-          aria-label="Contests"
-        >
-          <Trophy className="h-4 w-4" />
-        </Button>
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/read/${projectId}`)}
+            aria-label="Preview as reader"
+            title="Preview as reader"
+          >
+            <Eye className="h-4 w-4" />
+          </Button>
+        )}
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/project/${projectId}/submissions`)}
+            aria-label="Submissions"
+          >
+            <SendHorizontal className="h-4 w-4" />
+          </Button>
+        )}
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push("/opportunities")}
+            aria-label="Contests"
+          >
+            <Trophy className="h-4 w-4" />
+          </Button>
+        )}
         <ShareButton projectId={projectId} projectTitle={project.title} />
-        <Button
-          variant="ghost"
-          size="icon"
-          className={cn("h-8 w-8", showManuscriptAI && "text-accent bg-accent/10")}
-          onClick={() => setShowManuscriptAI(!showManuscriptAI)}
-          aria-label="Manuscript AI analysis"
-          aria-pressed={showManuscriptAI}
-          title="Manuscript AI"
-        >
-          <BookOpen className="h-4 w-4" />
-        </Button>
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn("h-8 w-8", showManuscriptAI && "text-accent bg-accent/10")}
+            onClick={() => setShowManuscriptAI(!showManuscriptAI)}
+            aria-label="Manuscript AI analysis"
+            aria-pressed={showManuscriptAI}
+            title="Manuscript AI"
+          >
+            <BookOpen className="h-4 w-4" />
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -611,7 +636,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
       {showSearch && (
         <SearchPanel
           projectId={projectId}
-          onSelectScene={handleSearchSelectScene}
+          onSelectScene={isGame ? undefined : handleSearchSelectScene}
           onSelectObject={handleSearchSelectObject}
           onClose={() => setShowSearch(false)}
         />
@@ -643,19 +668,21 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
 
           {/* Sidebar tabs */}
           <div className="flex items-center gap-0.5 px-2 py-2 border-b border-border overflow-x-auto" role="tablist" aria-label="Sidebar navigation">
-            <button
-              role="tab"
-              aria-selected={activeTab === "outline"}
-              onClick={() => { setActiveTab("outline"); setSelectedObjectId(null); }}
-              className={cn(
-                "px-2.5 py-1.5 rounded-md text-xs font-medium transition-all whitespace-nowrap",
-                activeTab === "outline"
-                  ? "bg-accent/15 text-accent"
-                  : "text-text-muted hover:text-text-secondary hover:bg-surface-overlay/50"
-              )}
-            >
-              Outline
-            </button>
+            {!isGame && (
+              <button
+                role="tab"
+                aria-selected={activeTab === "outline"}
+                onClick={() => { setActiveTab("outline"); setSelectedObjectId(null); }}
+                className={cn(
+                  "px-2.5 py-1.5 rounded-md text-xs font-medium transition-all whitespace-nowrap",
+                  activeTab === "outline"
+                    ? "bg-accent/15 text-accent"
+                    : "text-text-muted hover:text-text-secondary hover:bg-surface-overlay/50"
+                )}
+              >
+                Outline
+              </button>
+            )}
             {STORY_TABS.map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
@@ -689,21 +716,23 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
               <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="text-xs font-medium hidden lg:inline">AI</span>
             </button>
-            <button
-              role="tab"
-              aria-selected={activeTab === "peer-review"}
-              onClick={() => { setActiveTab("peer-review"); setSelectedNodeId(null); setSelectedObjectId(null); }}
-              className={cn(
-                "px-2 py-1.5 rounded-md transition-all flex items-center gap-1 whitespace-nowrap",
-                activeTab === "peer-review"
-                  ? "bg-accent/15 text-accent"
-                  : "text-text-muted hover:text-text-secondary hover:bg-surface-overlay/50"
-              )}
-              aria-label="Peer Review"
-            >
-              <Users className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="text-xs font-medium hidden lg:inline">Review</span>
-            </button>
+            {!isGame && (
+              <button
+                role="tab"
+                aria-selected={activeTab === "peer-review"}
+                onClick={() => { setActiveTab("peer-review"); setSelectedNodeId(null); setSelectedObjectId(null); }}
+                className={cn(
+                  "px-2 py-1.5 rounded-md transition-all flex items-center gap-1 whitespace-nowrap",
+                  activeTab === "peer-review"
+                    ? "bg-accent/15 text-accent"
+                    : "text-text-muted hover:text-text-secondary hover:bg-surface-overlay/50"
+                )}
+                aria-label="Peer Review"
+              >
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="text-xs font-medium hidden lg:inline">Review</span>
+              </button>
+            )}
           </div>
 
           {/* Sidebar content */}
@@ -893,11 +922,13 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                     <PenLine className="h-7 w-7 text-accent/50" />
                   </div>
                   <p className="text-sm">
-                    {outline.length === 0
-                      ? "Create a chapter to get started"
-                      : "Select a scene to start writing"}
+                    {isGame
+                      ? "Select a character, location or note"
+                      : outline.length === 0
+                        ? "Create a chapter to get started"
+                        : "Select a scene to start writing"}
                   </p>
-                  <SubmissionActivitySummary projectId={projectId} />
+                  {!isGame && <SubmissionActivitySummary projectId={projectId} />}
                 </div>
               </div>
             )}

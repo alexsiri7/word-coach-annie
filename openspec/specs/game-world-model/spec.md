@@ -114,6 +114,25 @@ The game SHALL be able to post a render of each of its models to Annie, with the
 - WHEN the game has posted a render of the dog's model
 - THEN the dog's model in the game objects page shows the render, and a note the author pins on it is kept with it
 
+### Requirement: Game landing
+A GAME project SHALL open on a landing with a tile per game editor (game objects, conversations, cutscenes, puzzle chart, rooms) and what each holds, the linter's errors and warnings each linking to the editor that fixes it, Export, and a link to the story bible. A game SHALL show no outline, scene editor or manuscript-only buttons, and its scene URLs SHALL lead to the landing. A writing project SHALL open on its manuscript as before.
+
+#### Scenario: Opening a game
+- WHEN the author opens a GAME project
+- THEN the landing shows the five editor tiles with their counts, the check's findings, Export, and the story bible link
+
+#### Scenario: A game's story bible
+- WHEN the author follows the story bible link of a GAME project
+- THEN the characters, locations, world and notes show, with no outline, scene editor, peer review, or Writing progress, Timeline, Story graph, Preview as reader, Submissions, Contests, Manuscript AI or Annotations button
+
+#### Scenario: A game's scene URL
+- WHEN the author opens a scene URL of a GAME project
+- THEN the game's landing opens instead
+
+#### Scenario: Opening a novel
+- WHEN the author opens a writing project
+- THEN the manuscript view opens as before
+
 ### Requirement: Editing in the app
 Annie SHALL give a GAME project a game objects page where the author edits every kind of game object with forms, never written JSON, and the rules inside them as structured rows. An edit SHALL be saved shortly after it is made. Deleting an object that others use SHALL first list where it is used.
 
