@@ -152,7 +152,7 @@ describe("save_game_object", () => {
         expect(await game.saveRefusal(projectId, "room", room("street", [], { start: { x: 10, y: 10 } })))
             .toBe("start: (10, 10) is off the floor");
         expect(await game.saveRefusal(projectId, "room", room("street", [], { walkable: star, start: { x: 640, y: 600 } })))
-            .toBe("walkable: the floor's edges cross each other");
+            .toBe("walkable[2]: the floor's edges cross near the corner (602, 588)");
     });
 
     it("refuses a floor that would leave another room's arrival off it", async () => {

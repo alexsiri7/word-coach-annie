@@ -7,15 +7,19 @@ Where a game happens: the rooms the player walks around, the things to look at a
 ## Requirements
 
 ### Requirement: Rooms
-A room SHALL have a label, a place (a verb and a name), a hint, a world, a scene model from the registry, a start point and a walkable floor given as a convex polygon of floor points. It MAY have an onStart cutscene. A floor point is a position in the room's 1280 by 640 scene pixels, as seen through the room's camera. Annie MUST refuse a floor that is not convex and a start point outside the floor.
+A room SHALL have a label, a place (a verb and a name), a hint, a world, a scene model from the registry, a start point and a walkable floor given as a polygon of floor points whose edges don't cross; it MAY have dents, which the player walks round. It MAY have an onStart cutscene. A floor point is a position in the room's 1280 by 640 scene pixels, as seen through the room's camera. Annie MUST refuse a floor whose edges cross and a start point outside the floor.
 
 #### Scenario: Creating a room
 - WHEN the author creates a room in a world with a scene model, a floor and a start point
 - THEN the room is listed in that world and can be the target of exits
 
-#### Scenario: A floor that is not convex
-- WHEN the author saves a floor polygon that is not convex
+#### Scenario: A floor whose edges cross
+- WHEN the author saves a floor polygon whose edges cross
 - THEN Annie refuses it and says which corner breaks it
+
+#### Scenario: A floor with a dent
+- WHEN the author saves a floor polygon with a dent, round an obstacle the player walks behind
+- THEN Annie keeps it
 
 ### Requirement: Hotspots
 A hotspot SHALL have an id that is unique in its room, a name, a default verb, a target, a walk-to point on the floor, its interactions and, optionally, conditions for when it is present. The target is either a character or object placed at a floor point, or a named node of the scene model. A hotspot MUST NOT carry a screen shape: where it is drawn comes from its model.
@@ -66,7 +70,7 @@ Annie's top-down location map SHALL stay available for the rooms of a game as th
 - THEN the hotspot's name changes once the request is applied, and the request closes when a later snapshot carries the new name
 
 ### Requirement: Room editor
-Annie SHALL let the author edit a room visually: its floor, start point and each hotspot's points drawn in the room's scene space over the latest snapshot of the location it depicts, with the room's and the selected hotspot's fields, conditions and interactions edited beside it without JSON. The editor SHALL not save a room whose floor is not convex or whose start point is off the floor.
+Annie SHALL let the author edit a room visually: its floor, start point and each hotspot's points drawn in the room's scene space over the latest snapshot of the location it depicts, with the room's and the selected hotspot's fields, conditions and interactions edited beside it without JSON. The editor SHALL not save a room whose floor's edges cross or whose start point is off the floor.
 
 #### Scenario: The backdrop
 - WHEN the room's location has a snapshot of the whole game canvas
@@ -85,8 +89,8 @@ Annie SHALL let the author edit a room visually: its floor, start point and each
 - WHEN the author drags a corner of the floor to a new point
 - THEN the room's floor has that corner there once it saves
 
-#### Scenario: A dent in the floor
-- WHEN a drag leaves the floor not convex
+#### Scenario: Crossing edges
+- WHEN a drag leaves the floor with edges that cross
 - THEN the editor marks the corner, says why, and does not save until it is fixed
 
 ### Requirement: Cutscenes

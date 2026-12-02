@@ -69,14 +69,23 @@ describe("game-scenes-and-hotspots", () => {
             expect(street.hotspots.find((h) => h.id === "stairs")?.interactions).toEqual(stairs.interactions);
         });
 
-        it("A floor that is not convex", async () => {
+        it("A floor whose edges cross", async () => {
             const { game, projectId } = await seededGame();
-            const dented = [FLOOR[0], { x: 640, y: 600 }, ...FLOOR.slice(1)];
+            const crossed = [FLOOR[0], FLOOR[2], FLOOR[1], FLOOR[3]];
 
-            const reason = await game.saveRefusal(projectId, "room", room("street", [FLYER, DOOR], { walkable: dented, start: { x: 640, y: 615 } }));
+            const reason = await game.saveRefusal(projectId, "room", room("street", [FLYER, DOOR], { walkable: crossed, start: { x: 640, y: 615 } }));
 
-            expect(reason).toContain("640");
-            expect(reason).toContain("600");
+            expect(reason).toContain("1180");
+            expect(reason).toContain("560");
+        });
+
+        it("A floor with a dent", async () => {
+            const { game, projectId } = await seededGame();
+            const dented = [FLOOR[0], { x: 600, y: 560 }, { x: 640, y: 600 }, { x: 680, y: 560 }, ...FLOOR.slice(1)];
+
+            await game.save(projectId, "room", room("street", [FLYER, DOOR], { walkable: dented, start: { x: 640, y: 615 } }));
+
+            expect((await game.get(projectId, "room", "street")).walkable).toEqual(dented);
         });
     });
 
