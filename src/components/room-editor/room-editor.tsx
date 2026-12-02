@@ -265,8 +265,10 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
     const exits = exitsOf(room);
 
     return (
-        <div className="flex flex-col lg:flex-row h-full overflow-hidden">
-            <div className="flex-1 min-w-0 overflow-y-auto p-3 space-y-2">
+        // The picture stays in view while the panel scrolls: side by side, each column scrolls on
+        // its own; stacked (narrow screens), the picture sticks to the top over the panel.
+        <div className="flex flex-col lg:flex-row h-full overflow-y-auto lg:overflow-hidden">
+            <div className="sticky top-0 z-10 bg-surface lg:static lg:flex-1 min-w-0 lg:overflow-y-auto p-3 space-y-2" data-testid="room-stage">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className={saveState === "saved" ? "text-text-muted" : saveState === "invalid" ? "text-danger" : "text-text-secondary"} data-testid="room-save-state">
                         {SAVE_LABELS[saveState]}
@@ -352,7 +354,7 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                     ))}
                 </ul>
             </div>
-            <aside className="lg:w-[26rem] lg:border-l border-t lg:border-t-0 border-border overflow-y-auto p-3 bg-surface" data-testid="room-panel">
+            <aside className="lg:w-[26rem] lg:border-l border-t lg:border-t-0 border-border lg:overflow-y-auto p-3 bg-surface" data-testid="room-panel">
                 {hotspot ? (
                     <HotspotFields
                         hotspot={hotspot}
