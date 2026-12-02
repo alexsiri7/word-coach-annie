@@ -130,6 +130,13 @@ Annie SHALL give a GAME project a game objects page where the author edits every
 - WHEN the author changes an item's line for when it does not fit
 - THEN the item is saved with the new line
 
+### Requirement: Saves from an older copy
+An editor's save SHALL name the version of the object it was made from. When the stored object has changed since, Annie SHALL refuse the save instead of overwriting the change, and the editor SHALL show the stored object and say the edit was not saved. A save that names no version, as an agent's does, SHALL replace the object as before.
+
+#### Scenario: Someone else changed the room
+- WHEN the author edits a room that was changed by someone else after the page loaded it
+- THEN the edit is not saved, the page shows the changed room, and it says the change has to be made again
+
 #### Scenario: Deleting an object in use
 - WHEN the author deletes an item a room's hotspot uses
 - THEN the page lists that hotspot and keeps the item until the author deletes it anyway

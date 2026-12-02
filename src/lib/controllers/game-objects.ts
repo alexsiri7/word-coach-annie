@@ -1,11 +1,12 @@
 import type { Prisma } from "@prisma/client";
 import { prisma, type DbClient } from "@/lib/db";
-import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
+import { NotFoundError, StaleObjectError, UserFacingError } from "@/lib/controllers/errors";
 import { runSerializable } from "@/lib/controllers/serializable";
 import { previewConversation, type PreviewResult, type PreviewStep } from "@/lib/game/dialogue";
 import { exportGame, type Bundle } from "@/lib/game/export";
 import { isOnFloor, pointLabel } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
+import { objectVersion } from "@/lib/game/object-version";
 import { lintGame, type LintResult } from "@/lib/game/lint";
 import { linksOf, modelLinksOf, puzzleDependencies, referencesOf, type ReferenceKind } from "@/lib/game/references";
 import {
@@ -382,15 +383,33 @@ export class GameObjectsController {
         return result.bundle;
     }
 
-    /** Creates or replaces the object of its kind with its id; the last write wins. */
-    static async save(projectId: string, kind: string, input: unknown): Promise<GameObjectView> {
+    /**
+     * Creates or replaces the object of its kind with its id. With `base`, the version of the copy
+     * the edit was made from (object-version.ts), a save over a stored object that has changed since
+     * is refused with StaleObjectError, carrying the stored one; without it, the last write wins.
+     */
+    static async save(projectId: string, kind: string, input: unknown, base?: string): Promise<GameObjectView> {
         const checked = checkedKind(kind);
         const parsed = parseGameObject(checked, withoutDerived(checked, input));
         if (!parsed.success) throw new UserFacingError(parsed.error);
         const { entry } = parsed;
-        return runSerializable("game object save conflict", CONFLICT, { projectId, kind: checked, id: entry.object.id }, (tx) =>
-            write(tx, projectId, entry),
-        );
+        return runSerializable("game object save conflict", CONFLICT, { projectId, kind: checked, id: entry.object.id }, async (tx) => {
+            if (base !== undefined) {
+                const row = await tx.gameObject.findUnique({
+                    where: { projectId_kind_key: { projectId, kind: checked, key: entry.object.id } },
+                    select: { kind: true, key: true, data: true },
+                });
+                if (row) {
+                    const stored = entryOf(row);
+                    if (objectVersion(checked, stored.object as Record<string, unknown>) !== base) {
+                        const others = checked === "puzzle" ? await projectEntries(tx, projectId, "puzzle") : [];
+                        const current = view(stored, await viewContext(tx, projectId, [...others, stored]));
+                        throw new StaleObjectError(`${checked} "${entry.object.id}" was changed elsewhere since it was loaded; this edit was not saved`, current);
+                    }
+                }
+            }
+            return write(tx, projectId, entry);
+        });
     }
 
     /** Plays a conversation without the AI, as the preview does, for the items the player carries. */
