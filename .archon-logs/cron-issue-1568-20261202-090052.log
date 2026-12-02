@@ -1,0 +1,147 @@
+Discovery: root=/mnt/ext-fast/archon-home/repos/word-coach-annie workflows=40 bundled=37 global=3 project=0 installed=0
+Running workflow: archon-ship-block
+Working directory: /mnt/ext-fast/archon-home/repos/word-coach-annie
+
+Dispatching workflow: **archon-ship-block**
+{"level":40,"time":1796202058594,"pid":3875328,"hostname":"interstellar","module":"workflow.executor","repo":"alexsiri7/word-coach-annie","reason":"archon_port_unset","msg":"workflow.gh_token_refresh_unavailable"}
+🚀 **Starting workflow**: `archon-ship-block`
+
+> Ground an issue or request against the current repository before spending on
+it, then take the least speculative path: investigate an unknown cause, plan
+an undecided shape, deliver an implementation-ready work order, or stop when
+no work remains. Actionable paths converge on the reviewed delivery tail.
+One governed run, one artifact store, no inherited issue assumptions.
+The graph of archon-ship, as a building block for a workflow that composes the
+stage and owns what follows its ending. It never pauses for a person: run
+archon-ship, which adds that pause, by hand.
+[workflow] Transcript: /mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/logs/e99473e3-9aa3-494e-b0cd-2d78477372ea.jsonl
+[forge] Started
+[forge] Completed (1.1s)
+[triage__triage] Started  (claude/sonnet ← medium)
+{"decision":{"contract":"READY","route":"deliver"},"type":{"value":"bug","reason":"SEC-012 is a security-audit finding describing insecure public exposure of next dev through the tunnel overlay; the fix is a corrective removal, not new behavior."},"size":{"value":"m","reason":"One compose file deletion plus doc edits across ~8 files (README.md, docs/SETUP.md, docs/ARCHITECTURE.md, docs/TECH_STACK.md, docs/API.md, two docs/memory-bank files, SECURITY-AUDIT.md) — several files on one surface (removing a documented dev-tunnel capability)."},"complexity":{"value":"low","reason":"Pure deletion and doc cleanup per an explicit owner-specified file list; no design unknowns remain since the owner's 2026-12-02 comment already resolved the only open decision."},"importance":{"value":"medium","reason":"A real but already auth-gated security finding (owner's 2026-11-21 comment confirms API_TOKEN/CLOUDFLARE_TUNNEL_TOKEN gating via src/proxy.ts); worth cleaning up but not an active incident."},"urgency":{"value":"soon","reason":"Not a live regression or release blocker — the overlay is auth-gated — but it's a standing documented security finding the owner just decided to resolve, so it should land without lingering."},"item":{"repo":{"host":"github.com","path":"alexsiri7/word-coach-annie"},"number":1568},"area_labels":["security","infrastructure","documentation"],"related":[],"summary":"Issue #1568 (SEC-012) was blocked on an owner-level product decision after two prior planning runs parked on the same fork (remove vs. partially harden the dev-tunnel overlay). The owner resolved it on 2026-12-02 with an explicit, fully-scoped removal order (delete docker-compose.tunnel.yml, strip tunnel references from docs, mark SEC-012 resolved in SECURITY-AUDIT.md, don't touch Railway or docker-compose.dev.yml) and explicit acceptance criteria. Verified on current HEAD that none of this has been done yet and no PR exists for it. Routed READY/deliver — the owner's comment is itself the implementation-ready work order. Full evidence in triage.md.","report":{"type":"archon_artifact","run_id":"e99473e3-9aa3-494e-b0cd-2d78477372ea","path":"triage.md"}}
+[triage__triage] Completed (2m16s)
+[triage__verdict] Started
+[triage__verdict] Completed (53ms)
+[inv__investigate] Skipped (condition: $triage__verdict.output.route == 'investigate')
+[intel] Skipped (condition: $triage__verdict.output.route == 'plan')
+[continues] Started
+[continues] Completed (34ms)
+[inv__verdict] Skipped (condition: $triage__verdict.output.route == 'investigate')
+[planned__plan] Skipped (upstream skipped: intel)
+[deliver__forge] Started
+[deliver__forge] Completed (1.1s)
+[deliver__rounds] Started
+[implement__implement] Started  (claude/claude-opus-5-5[1m] ← large)
+{"done":true,"green":true,"red_cause":"","summary":"Fixed #1568 (SEC-012) by removing the Cloudflare dev tunnel overlay, as the owner decided. Deleted docker-compose.tunnel.yml and its tests (the phoenix image-pin test stays). Removed CLOUDFLARE_TUNNEL_TOKEN and the tunnel sections from .env.example, README, SETUP, API, ARCHITECTURE, TECH_STACK and the memory-bank docs. Marked SEC-012 and LOW-02 resolved in SECURITY-AUDIT.md. No dependabot or CI entry existed only for cloudflared. docker-compose.dev.yml and Railway are untouched. The focused vitest on the compose test passes (1/1). Docker can't run here (permission denied), so `docker compose config` was not run. The dev compose file itself is unchanged. One commit: 5acbde6c."}
+Loop node 'implement__implement' completed after 1 iteration
+[implement__implement] Completed (1m45s)
+[pr__forge] Started
+[pr__forge] Completed (1s)
+[pr__prepare] Started  (claude/sonnet ← medium)
+{"repo":{"host":"github.com","path":"alexsiri7/word-coach-annie"},"head_repo":{"host":"github.com","path":"alexsiri7/word-coach-annie"},"head":"archon/task-archon-ship-block-1796202056507","base":"main","existing":null,"title":"Remove the Cloudflare dev tunnel overlay (SEC-012)","body":{"type":"archon_artifact","run_id":"e99473e3-9aa3-494e-b0cd-2d78477372ea","path":"pr-body.md"},"description":{"type":"archon_artifact","run_id":"e99473e3-9aa3-494e-b0cd-2d78477372ea","path":"pr-description.md"},"summary":"Pull request from archon/task-archon-ship-block-1796202056507 into main at alexsiri7/word-coach-annie, removing the Cloudflare dev tunnel overlay per the owner's SEC-012 decision on #1568."}
+[pr__prepare] Completed (1m20s)
+[pr__publish] Started
+[pr__publish] Completed (10.1s)
+[review__review-dir] Started
+[review__review-dir] Completed (19ms)
+[review__scope] Started  (claude/sonnet ← medium)
+{"head_matches":true,"pr":{"repo":{"host":"github.com","path":"alexsiri7/word-coach-annie"},"number":1709},"report":{"type":"archon_artifact","run_id":"e99473e3-9aa3-494e-b0cd-2d78477372ea","path":"review/scope.md"}}
+[review__scope] Completed (1m17s)
+[review__mode] Started
+[review__mode] Completed (50ms)
+[review__route] Started  (claude/haiku ← small)
+{"seams":true,"code":true,"tests":true,"errors":false,"docs":true,"ux":false,"reason":"The diff removes the Cloudflare tunnel overlay across config files, documentation, and tests. Seams verifies no environment/contract boundaries are broken; code checks for dangling references and test correctness; tests verifies the tunnel-test removals are sound; docs ensures all tunnel references are cleaned up from all docs and no cross-references remain stale. Errors and UX are off: no error handling changed and this is dev infrastructure removal, not user-facing."}
+[review__route] Completed (40.4s)
+[review__errors] Skipped (condition: $review__scope.output.head_matches == true && $review__mode.output.light == false && $review__route.output.errors == true || $review__scope.output.head_matches == true && $review__mode.output.errors == true)
+[review__ux] Skipped (condition: $review__scope.output.head_matches == true && $review__mode.output.light == false && $review__route.output.ux == true || $review__scope.output.head_matches == true && $review__mode.output.ux == true)
+[review__seams] Started  (claude/sonnet ← medium)
+[review__docs] Started  (claude/sonnet ← medium)
+[review__tests] Started  (claude/sonnet ← medium)
+[review__code] Started  (claude/claude-opus-5-5[1m] ← large)
+review findings: /mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/artifacts/runs/e99473e3-9aa3-494e-b0cd-2d78477372ea/review/code.md (0 findings)
+
+I didn't run the edited compose test, because vitest's setup stops without a test database. I checked that test by reading it.
+[review__code] Completed (26.9s)
+review findings: /mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/artifacts/runs/e99473e3-9aa3-494e-b0cd-2d78477372ea/review/docs.md — 0 findings
+[review__docs] Completed (1m24s)
+No discoveries file is needed since nothing unrelated-but-proved turned up.
+
+review findings: /mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/artifacts/runs/e99473e3-9aa3-494e-b0cd-2d78477372ea/review/seams.md — 0 findings
+[review__seams] Completed (1m38s)
+No discoveries file is needed since no unrelated defect was found.
+
+review findings: /mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/artifacts/runs/e99473e3-9aa3-494e-b0cd-2d78477372ea/review/tests.md — 0 findings
+[review__tests] Completed (1m50s)
+[review__review-complete] Started
+[review__review-complete] Completed (44ms)
+[review__synthesize] Started  (claude/sonnet ← medium)
+{"ready":true,"action":"none","findings_summary":"Review report: /mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/artifacts/runs/e99473e3-9aa3-494e-b0cd-2d78477372ea/review/report.md. Zero blocking findings and zero notes: all four selected lenses (seams, code, tests, docs) completed and reported clean, and independent spot-checks (full diff read, repo-wide grep for cloudflare/tunnel references, gh pr checks) found nothing they missed. The required outcome and seven of eight acceptance/steering/invariant items are met; the third acceptance item (\"CI passes\") is deferred to the still-pending `Test` CI check on this open PR, which blocks merge on its own and doesn't affect this verdict.","report":{"type":"archon_artifact","run_id":"e99473e3-9aa3-494e-b0cd-2d78477372ea","path":"review/report.md"},"discoveries":[],"contract_left":[]}
+[review__synthesize] Completed (2m49s)
+[review__prune-scratch] Started
+[review__publish] Started
+[review__prune-scratch] Completed (46ms)
+{"level":40,"time":1796202795775,"pid":3875328,"hostname":"interstellar","module":"workflow.dag-executor","nodeId":"review__publish","stderr":"publish-review: canonical review comment at https://github.com/alexsiri7/word-coach-annie/pull/1709#issuecomment-7340558294","msg":"script_node_stderr"}
+Script node 'review__publish' stderr:
+```
+publish-review: canonical review comment at https://github.com/alexsiri7/word-coach-annie/pull/1709#issuecomment-7340558294
+```
+[review__publish] Completed (3.5s)
+[review__result] Started
+[review__result] Completed (24ms)
+[simplify__simplify] Started  (claude/sonnet ← medium)
+{"findings":false}
+[simplify__simplify] Completed (46.1s)
+[simplify__prune-scratch] Started
+[simplify__prune-scratch] Completed (48ms)
+[reshape__implement] Skipped (condition: $simplify__simplify.output.findings == true)
+[rereview__review-dir] Skipped (upstream skipped: reshape__implement)
+[rereview__scope] Skipped (upstream skipped: reshape__implement)
+[rereview__mode] Skipped (upstream skipped: reshape__implement)
+[rereview__route] Skipped (upstream skipped: reshape__implement)
+[rereview__seams] Skipped (upstream skipped: reshape__implement)
+[rereview__code] Skipped (upstream skipped: reshape__implement)
+[rereview__tests] Skipped (upstream skipped: reshape__implement)
+[rereview__errors] Skipped (upstream skipped: reshape__implement)
+[rereview__docs] Skipped (upstream skipped: reshape__implement)
+[rereview__ux] Skipped (upstream skipped: reshape__implement)
+[rereview__review-complete] Skipped (upstream skipped: reshape__implement)
+[rereview__synthesize] Skipped (upstream skipped: reshape__implement)
+[rereview__publish] Skipped (upstream skipped: reshape__implement)
+[rereview__prune-scratch] Skipped (upstream skipped: reshape__implement)
+[rereview__result] Skipped (upstream skipped: reshape__implement)
+[settle-threads] Skipped (condition: $LOOP_PREV.threads.output.open > 0)
+[ci] Started  (claude/sonnet ← medium)
+{"state":"green","rerun":"green","summary":"PR #1709 marked ready and all 14 checks concluded at head 5acbde6c...: CodeQL, Build, Lint & Typecheck, Test, E2E Integration Tests, Trigger Staging Pipeline, Validate specs, unsafe-change checker tests, both Analyze jobs, Dependency review, and three unsafe-change runs all green. One unsafe-change run (46847682589) was initially cancelled by the workflow's own PR-number concurrency group (fired 4s after start, right as the PR was created then immediately marked ready) — not PR-caused, since two sibling unsafe-change runs on the same head already passed and the diff touches no workflow/checker files; same pattern as PR #1682. Re-ran it once; the rerun call itself returned a read-back error but a follow-up checks.state read showed it at a newer attempt, green. Final state: 14/14 green, 0 pending, 0 red, PR still ready (not draft) at the same head."}
+[ci] Completed (10m38s)
+[threads] Started
+Loop-group node 'deliver__rounds' completed after 1 iteration
+[threads] Completed (1.7s)
+[round] Started
+[round] Completed (43ms)
+[deliver__rounds] Completed (21m21s)
+[deliver__update-pr-body] Started  (claude/sonnet ← medium)
+{"changed":true,"summary":"Verified the full diff against every claim in the description (file list, docker-compose.tunnel.yml deletion, test trimming, .env.example/README/docs removals, SECURITY-AUDIT.md rewording and LOW-02/SEC-012 resolution notes) and found all of them accurate — no correction needed there. The one fix: the description's main body said \"Refs #1568\" while the embedded archon-delivery-description block already said \"Fixes #1568\". No review has run on this PR (pr.reviews returned empty) and issue #1568's body has no dated scope sections ruling anything open, so the left-open list is empty — the issue should close. Replaced \"Refs #1568\" with \"Closes #1568\" in the main body to match; left the already-closing \"Fixes #1568\" inside the delivery-description block untouched."}
+[deliver__update-pr-body] Completed (1m50s)
+[deliver__outcome] Started
+[deliver__outcome] Completed (48ms)
+[deliver__report] Started
+[deliver__report] Completed (43ms)
+[outcome] Started
+[outcome] Completed (41ms)
+[report] Started
+[report] Completed (44ms)
+{"level":40,"time":1796203594040,"pid":3875328,"hostname":"interstellar","module":"isolation.verification-images","err":{"type":"VerificationImageInventoryError","message":"Verification image cleanup failed for run e99473e3-9aa3-494e-b0cd-2d78477372ea: IsolationFailure: docker image ls failed: EACCES: permission denied, posix_spawn 'docker'","stack":"Error: Verification image cleanup failed for run e99473e3-9aa3-494e-b0cd-2d78477372ea: IsolationFailure: docker image ls failed: EACCES: permission denied, posix_spawn 'docker'\n    at new VerificationImageInventoryError (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:10:5)\n    at ownedImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:68:15)\n    at async releaseRunVerificationImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:141:48)\n    at processTicksAndRejections (native:7:39)","aggregateErrors":[{"type":"IsolationFailure","message":"docker image ls failed: EACCES: permission denied, posix_spawn 'docker': EACCES: permission denied, posix_spawn 'docker'","stack":"IsolationFailure: docker image ls failed: EACCES: permission denied, posix_spawn 'docker'\n    at <anonymous> (/mnt/ext-fast/archon/packages/isolation/src/container/docker-exec.ts:73:15)\n    at processTicksAndRejections (native:7:39)\ncaused by: Error: EACCES: permission denied, posix_spawn 'docker'\n    at spawn (unknown)\n    at spawn (node:child_process:727:35)\n    at spawn (node:child_process:22:39)\n    at execFile (node:child_process:70:20)\n    at <anonymous> (node:child_process:193:30)\n    at dockerCli (/mnt/ext-fast/archon/packages/isolation/src/container/docker-exec.ts:61:24)\n    at output (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:38:17)\n    at ownedImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:58:23)\n    at releaseRunVerificationImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:141:48)\n    at <anonymous> (/mnt/ext-fast/archon/packages/core/src/services/cleanup/run-verification-images.ts:65:20)\n    at async releaseResourcesOnExit (/mnt/ext-fast/archon/packages/workflows/src/executor.ts:675:23)\n    at async executeWorkflow (/mnt/ext-fast/archon/packages/workflows/src/executor.ts:403:13)","kind":"unclassified","name":"IsolationFailure"}]},"runId":"e99473e3-9aa3-494e-b0cd-2d78477372ea","msg":"verification_images.cleanup_failed"}
+{"level":40,"time":1796203594040,"pid":3875328,"hostname":"interstellar","module":"cleanup.verification-images","err":{"type":"VerificationImageInventoryError","message":"Verification image cleanup failed for run e99473e3-9aa3-494e-b0cd-2d78477372ea: IsolationFailure: docker image ls failed: EACCES: permission denied, posix_spawn 'docker'","stack":"Error: Verification image cleanup failed for run e99473e3-9aa3-494e-b0cd-2d78477372ea: IsolationFailure: docker image ls failed: EACCES: permission denied, posix_spawn 'docker'\n    at new VerificationImageInventoryError (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:10:5)\n    at ownedImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:68:15)\n    at async releaseRunVerificationImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:141:48)\n    at processTicksAndRejections (native:7:39)","aggregateErrors":[{"type":"IsolationFailure","message":"docker image ls failed: EACCES: permission denied, posix_spawn 'docker': EACCES: permission denied, posix_spawn 'docker'","stack":"IsolationFailure: docker image ls failed: EACCES: permission denied, posix_spawn 'docker'\n    at <anonymous> (/mnt/ext-fast/archon/packages/isolation/src/container/docker-exec.ts:73:15)\n    at processTicksAndRejections (native:7:39)\ncaused by: Error: EACCES: permission denied, posix_spawn 'docker'\n    at spawn (unknown)\n    at spawn (node:child_process:727:35)\n    at spawn (node:child_process:22:39)\n    at execFile (node:child_process:70:20)\n    at <anonymous> (node:child_process:193:30)\n    at dockerCli (/mnt/ext-fast/archon/packages/isolation/src/container/docker-exec.ts:61:24)\n    at output (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:38:17)\n    at ownedImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:58:23)\n    at releaseRunVerificationImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:141:48)\n    at <anonymous> (/mnt/ext-fast/archon/packages/core/src/services/cleanup/run-verification-images.ts:65:20)\n    at async releaseResourcesOnExit (/mnt/ext-fast/archon/packages/workflows/src/executor.ts:675:23)\n    at async executeWorkflow (/mnt/ext-fast/archon/packages/workflows/src/executor.ts:403:13)","kind":"unclassified","name":"IsolationFailure"}]},"runId":"e99473e3-9aa3-494e-b0cd-2d78477372ea","msg":"verification_images.inventory_inconclusive"}
+WARNING: Run e99473e3-9aa3-494e-b0cd-2d78477372ea verification image inventory failed; cleanup is inconclusive. Restore access to the intended Docker context, confirm the run cannot resume or write, then list its images with docker image ls --all --no-trunc --filter "label=archon.run_id=e99473e3-9aa3-494e-b0cd-2d78477372ea". Inspect each full ID with docker image inspect <full-id> and check all containers with docker container ls --all --filter ancestor=<full-id>. Remove only confirmed owned, unused images with docker image rm --no-prune <full-id>. Multiple tags require manual recovery under exclusive control of their references. Never force removal or prune shared images/cache.
+{"level":40,"time":1796203594041,"pid":3875328,"hostname":"interstellar","module":"isolation.verification-images","err":{"type":"VerificationImageInventoryError","message":"Verification image cleanup failed for run e99473e3-9aa3-494e-b0cd-2d78477372ea: IsolationFailure: docker image ls failed: EACCES: permission denied, posix_spawn 'docker'","stack":"Error: Verification image cleanup failed for run e99473e3-9aa3-494e-b0cd-2d78477372ea: IsolationFailure: docker image ls failed: EACCES: permission denied, posix_spawn 'docker'\n    at new VerificationImageInventoryError (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:10:5)\n    at ownedImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:68:15)\n    at async releaseRunVerificationImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:141:48)\n    at processTicksAndRejections (native:7:39)","aggregateErrors":[{"type":"IsolationFailure","message":"docker image ls failed: EACCES: permission denied, posix_spawn 'docker': EACCES: permission denied, posix_spawn 'docker'","stack":"IsolationFailure: docker image ls failed: EACCES: permission denied, posix_spawn 'docker'\n    at <anonymous> (/mnt/ext-fast/archon/packages/isolation/src/container/docker-exec.ts:73:15)\n    at processTicksAndRejections (native:7:39)\ncaused by: Error: EACCES: permission denied, posix_spawn 'docker'\n    at spawn (unknown)\n    at spawn (node:child_process:727:35)\n    at spawn (node:child_process:22:39)\n    at execFile (node:child_process:70:20)\n    at <anonymous> (node:child_process:193:30)\n    at dockerCli (/mnt/ext-fast/archon/packages/isolation/src/container/docker-exec.ts:61:24)\n    at output (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:38:17)\n    at ownedImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:58:23)\n    at releaseRunVerificationImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:141:48)\n    at <anonymous> (/mnt/ext-fast/archon/packages/core/src/services/cleanup/run-verification-images.ts:65:20)\n    at async releaseRunResources (/mnt/ext-fast/archon/packages/cli/src/commands/workflow-run-execution.ts:553:38)","kind":"unclassified","name":"IsolationFailure"}]},"runId":"e99473e3-9aa3-494e-b0cd-2d78477372ea","msg":"verification_images.cleanup_failed"}
+{"level":40,"time":1796203594041,"pid":3875328,"hostname":"interstellar","module":"cleanup.verification-images","err":{"type":"VerificationImageInventoryError","message":"Verification image cleanup failed for run e99473e3-9aa3-494e-b0cd-2d78477372ea: IsolationFailure: docker image ls failed: EACCES: permission denied, posix_spawn 'docker'","stack":"Error: Verification image cleanup failed for run e99473e3-9aa3-494e-b0cd-2d78477372ea: IsolationFailure: docker image ls failed: EACCES: permission denied, posix_spawn 'docker'\n    at new VerificationImageInventoryError (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:10:5)\n    at ownedImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:68:15)\n    at async releaseRunVerificationImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:141:48)\n    at processTicksAndRejections (native:7:39)","aggregateErrors":[{"type":"IsolationFailure","message":"docker image ls failed: EACCES: permission denied, posix_spawn 'docker': EACCES: permission denied, posix_spawn 'docker'","stack":"IsolationFailure: docker image ls failed: EACCES: permission denied, posix_spawn 'docker'\n    at <anonymous> (/mnt/ext-fast/archon/packages/isolation/src/container/docker-exec.ts:73:15)\n    at processTicksAndRejections (native:7:39)\ncaused by: Error: EACCES: permission denied, posix_spawn 'docker'\n    at spawn (unknown)\n    at spawn (node:child_process:727:35)\n    at spawn (node:child_process:22:39)\n    at execFile (node:child_process:70:20)\n    at <anonymous> (node:child_process:193:30)\n    at dockerCli (/mnt/ext-fast/archon/packages/isolation/src/container/docker-exec.ts:61:24)\n    at output (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:38:17)\n    at ownedImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:58:23)\n    at releaseRunVerificationImages (/mnt/ext-fast/archon/packages/isolation/src/container/verification-images.ts:141:48)\n    at <anonymous> (/mnt/ext-fast/archon/packages/core/src/services/cleanup/run-verification-images.ts:65:20)\n    at async releaseRunResources (/mnt/ext-fast/archon/packages/cli/src/commands/workflow-run-execution.ts:553:38)","kind":"unclassified","name":"IsolationFailure"}]},"runId":"e99473e3-9aa3-494e-b0cd-2d78477372ea","msg":"verification_images.inventory_inconclusive"}
+WARNING: Run e99473e3-9aa3-494e-b0cd-2d78477372ea verification image inventory failed; cleanup is inconclusive. Restore access to the intended Docker context, confirm the run cannot resume or write, then list its images with docker image ls --all --no-trunc --filter "label=archon.run_id=e99473e3-9aa3-494e-b0cd-2d78477372ea". Inspect each full ID with docker image inspect <full-id> and check all containers with docker container ls --all --filter ancestor=<full-id>. Remove only confirmed owned, unused images with docker image rm --no-prune <full-id>. Multiple tags require manual recovery under exclusive control of their references. Never force removal or prune shared images/cache.
+{"delivered":true,"reason":"delivered","pr_url":"https://github.com/alexsiri7/word-coach-annie/pull/1709","summary":"Ready: Round 1: delivered. PR #1709 marked ready and all 14 checks concluded at head 5acbde6c...: CodeQL, Build, Lint & Typecheck, Test, E2E Integration Tests, Trigger Staging Pipeline, Validate specs, unsafe-change checker tests, both Analyze jobs, Dependency review, and three unsafe-change runs all green. One unsafe-change run (46847682589) was initially cancelled by the workflow's own PR-number concurrency group (fired 4s after start, right as the PR was created then immediately marked ready) — not PR-caused, since two sibling unsafe-change runs on the same head already passed and the diff touches no workflow/checker files; same pattern as PR #1682. Re-ran it once; the rerun call itself returned a read-back error but a follow-up checks.state read showed it at a newer attempt, green. Final state: 14/14 green, 0 pending, 0 red, PR still ready (not draft) at the same head.\nhttps://github.com/alexsiri7/word-coach-annie/pull/1709"}
+
+Workflow finished.
+  Status: completed
+  Authored outcome: succeeded
+  Usage (recorded totals; completeness unknown):
+    Cost: $6.4380389
+    Input tokens: 12245468
+    Output tokens: 98757

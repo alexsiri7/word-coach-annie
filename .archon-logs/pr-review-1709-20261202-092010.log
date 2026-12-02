@@ -1,0 +1,44 @@
+Discovery: root=/mnt/ext-fast/archon-home/repos/word-coach-annie workflows=40 bundled=37 global=3 project=0 installed=0
+Running workflow: archon-review
+Working directory: /mnt/ext-fast/archon-home/repos/word-coach-annie
+
+Dispatching workflow: **archon-review**
+{"level":40,"time":1796203217633,"pid":3921869,"hostname":"interstellar","module":"workflow.executor","repo":"alexsiri7/word-coach-annie","reason":"archon_port_unset","msg":"workflow.gh_token_refresh_unavailable"}
+🚀 **Starting workflow**: `archon-review`
+
+> Review a change through parallel specialist lenses and produce one evidence-based
+verdict, held to the accepted contract (archon-review-block). Advisory and
+read-only on the code: it judges, it never edits, and it posts its report to the
+pull request as one canonical comment. When the verdict is Ready on a pull
+request that is still a draft, the run pauses as one attention item instead of
+ending with nothing to hand it on. The answer takes the pull request out of draft
+for review and merge, or ends the run with the draft as it stands.
+"is this ready to merge".
+or writing code.
+[workflow] Transcript: /mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/logs/94311afd-fbd0-4978-9823-41da51502ae8.jsonl
+[cycle] Started
+[go] Started
+[go] Completed (17ms)
+[stage__review-dir] Started
+[stage__review-dir] Completed (16ms)
+[stage__scope] Started  (claude/sonnet ← medium)
+{"head_matches":true,"pr":{"repo":{"host":"github.com","path":"alexsiri7/word-coach-annie"},"number":1709},"report":{"type":"archon_artifact","run_id":"94311afd-fbd0-4978-9823-41da51502ae8","path":"review/scope.md"}}
+[stage__scope] Completed (2m39s)
+[stage__mode] Started
+[stage__mode] Completed (50ms)
+[stage__route] Started  (claude/haiku ← small)
+{"seams":false,"code":false,"tests":false,"errors":false,"docs":true,"ux":false,"reason":"This commit removes the Cloudflare tunnel overlay and all references to it. The changes are infrastructure cleanup and documentation updates only: deletion of docker-compose.tunnel.yml, removal of CLOUDFLARE_TUNNEL_TOKEN env var, cleanup of tunnel tests, and substantial updates to security audit, architecture, setup, and tech stack docs to reflect the tunnel's removal and that SEC-012 and LOW-02 are now resolved. No application code behavior changes, no internal type or boundary issues."}
+[stage__route] Completed (22.7s)
+[stage__seams] Skipped (condition: $stage__scope.output.head_matches == true && $stage__mode.output.light == false && $stage__route.output.seams == true || $stage__scope.output.head_matches == true && $stage__mode.output.seams == true)
+[stage__code] Skipped (condition: $stage__scope.output.head_matches == true && $stage__mode.output.light == false && $stage__route.output.code == true || $stage__scope.output.head_matches == true && $stage__mode.output.code == true)
+[stage__tests] Skipped (condition: $stage__scope.output.head_matches == true && $stage__mode.output.light == false && $stage__route.output.tests == true || $stage__scope.output.head_matches == true && $stage__mode.output.tests == true)
+[stage__errors] Skipped (condition: $stage__scope.output.head_matches == true && $stage__mode.output.light == false && $stage__route.output.errors == true || $stage__scope.output.head_matches == true && $stage__mode.output.errors == true)
+[stage__ux] Skipped (condition: $stage__scope.output.head_matches == true && $stage__mode.output.light == false && $stage__route.output.ux == true || $stage__scope.output.head_matches == true && $stage__mode.output.ux == true)
+[stage__docs] Started  (claude/sonnet ← medium)
+No discoveries file is needed since no unrelated/pre-existing defect was found.
+
+review findings: /mnt/ext-fast/archon-home/.archon/workspaces/alexsiri7/word-coach-annie/artifacts/runs/94311afd-fbd0-4978-9823-41da51502ae8/review/docs.md — 0 findings
+[stage__docs] Completed (2m3s)
+[stage__review-complete] Started
+[stage__review-complete] Completed (47ms)
+[stage__synthesize] Started  (claude/sonnet ← medium)
