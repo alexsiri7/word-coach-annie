@@ -2,9 +2,11 @@ import { gameIdOf } from "@/lib/game/bundle";
 import { engineFindings } from "@/lib/game/engine";
 import { isOnFloor } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
+import { entityNames, hotspotName } from "@/lib/game/hotspot-names";
 import { linksOf, nodeConditionsOf, nodeEffectsOf, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
 import {
     formatPath,
+    isEntityHotspot,
     type Act,
     type Condition,
     type Effect,
@@ -311,12 +313,13 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     // ── Placed entities off the walkable floor ────────────────────────────────
     // The engine stands a placed character or object anywhere on its room's 3D floor, which only
     // the engine can check: behind a counter, where the player can't walk, is fine. A warning, then.
+    const entities = entityNames(entries);
     for (const room of entries) {
         if (room.kind !== "room") continue;
         room.object.hotspots.forEach((h, index) => {
-            if ("entity" in h.target && !isOnFloor(h.target.at, room.object.walkable)) {
+            if (isEntityHotspot(h) && !isOnFloor(h.target.at, room.object.walkable)) {
                 const { x, y } = h.target.at;
-                warn(room, ["hotspots", index, "target", "at"], `Room ${room.object.id}: ${h.name || h.id} stands at (${x}, ${y}), off the room's walkable floor: fine behind a counter, if it is on the room's 3D floor; to start it off-screen, give its first move a "from" point instead`);
+                warn(room, ["hotspots", index, "target", "at"], `Room ${room.object.id}: ${hotspotName(h, entities)} stands at (${x}, ${y}), off the room's walkable floor: fine behind a counter, if it is on the room's 3D floor; to start it off-screen, give its first move a "from" point instead`);
             }
         });
     }

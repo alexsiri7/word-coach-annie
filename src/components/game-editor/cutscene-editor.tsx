@@ -9,7 +9,8 @@ import { errorMessage } from "@/lib/response-error";
 import { screenplay, whenSummary, type CutsceneReaction, type ScreenplayStep } from "@/lib/game/cutscene";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { goalTree } from "@/lib/game/goal-tree";
-import type { Act, Character, GameSettings, Item, Room, Stat } from "@/schemas/game-objects";
+import { moverNames, type NamedRoom } from "@/lib/game/hotspot-names";
+import type { Act, Character, GameSettings, Item, Stat } from "@/schemas/game-objects";
 import { CharacterPages, useConversationsByCharacter } from "./character-pages";
 import { EditorLinkContext, NameLink } from "./editor-link";
 import { PlayInGameButton } from "./play-in-game";
@@ -20,7 +21,7 @@ import { objectVersion, savedObject } from "@/lib/game/object-version";
 const AUTOSAVE_MS = 800;
 const STEP_MS = 1400;
 
-type Owner = { kind: "room"; object: Room } | { kind: "character"; object: Character };
+type Owner = { kind: "room"; object: NamedRoom } | { kind: "character"; object: Character };
 type SaveState = { state: "saved" } | { state: "unsaved" } | { state: "saving" } | { state: "failed"; reason: string };
 
 const keyOf = (o: { kind: string; object: { id: string } }) => `${o.kind}:${o.object.id}`;
@@ -166,7 +167,7 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
     useEffect(() => {
         let live = true;
         Promise.all([
-            listOf<Room>(projectId, "room"),
+            listOf<NamedRoom>(projectId, "room"),
             listOf<Character>(projectId, "character"),
             listOf<Item>(projectId, "item").catch(() => []),
             listOf<Stat>(projectId, "stat").catch(() => []),
@@ -268,6 +269,8 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
         showAddress(editorHref(projectId, { kind: "cutscene", owner: { kind: currentKind, id: currentId }, scene: shownIndex || undefined }));
     }, [projectId, currentKind, currentId, shownIndex]);
 
+    const movers = useMemo(() => moverNames(owners?.flatMap((o) => (o.kind === "room" ? [o.object] : [])) ?? []), [owners]);
+
     const steps = useMemo(() => {
         const reaction = reactions[shownIndex];
         if (!reaction || !owners) return [];
@@ -283,16 +286,9 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
             item: (id) => names.items.find((i) => i.id === id)?.name ?? id,
             stat: (id) => names.stats.find((s) => s.id === id)?.name ?? id,
             goal: (id) => names.goals.get(id) ?? id,
-            mover: (id) => {
-                for (const o of owners) {
-                    if (o.kind !== "room") continue;
-                    const hotspot = o.object.hotspots.find((h) => h.id === id);
-                    if (hotspot) return hotspot.name;
-                }
-                return id;
-            },
+            mover: (id) => movers.get(id) ?? id,
         });
-    }, [reactions, shownIndex, owners, names]);
+    }, [reactions, shownIndex, owners, names, movers]);
 
     if (loadError) return <p className="p-4 text-sm text-danger">{loadError}</p>;
     if (!owners) {

@@ -203,7 +203,7 @@ describe("links to the referenced objects' editors (issue 1698)", () => {
         const room = { id: "pub", hotspots: [], walkable: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 10 }] } as unknown as Room;
         const cop: Hotspot = { id: "cop", name: "Cop", verb: "Talk to", target: { entity: "bartender", at: { x: 1, y: 1 } }, walkTo: { x: 1, y: 1 }, interactions: [] };
         const door: Hotspot = { id: "door", name: "Door", verb: "Go out", target: { node: "door" }, walkTo: { x: 1, y: 1 }, interactions: [{ verb: "go", effects: [{ goTo: "street" }] }] };
-        const props = { room, refs, onChange: () => {}, onRename: () => {}, onDelete: () => {} };
+        const props = { room, refs, entities: { state: "loaded", byId: new Map() } as const, onChange: () => {}, onRename: () => {}, onDelete: () => {} };
         expect(hrefs(linked(<HotspotFields hotspot={cop} {...props} />))["Open bartender"]).toBe("/project/p1/game?kind=character&id=bartender");
         act(() => root?.unmount());
         expect(hrefs(linked(<HotspotFields hotspot={door} {...props} />)).street).toBe("/project/p1/rooms/street");

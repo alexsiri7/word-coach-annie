@@ -24,7 +24,8 @@ import {
 const streetWith = (...extra: Hotspot[]) => room("street", [FLYER, DOOR, ...extra]);
 
 function hotspot(id: string, target: Hotspot["target"]): Hotspot {
-    return { id, name: id, verb: "Look at", target, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ say: `A ${id}.` }] }] };
+    const rest = { id, verb: "Look at", walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look" as const, effects: [{ say: `A ${id}.` }] }] };
+    return "entity" in target ? { ...rest, target } : { ...rest, name: id, target };
 }
 
 /** A snapshot of the room's location, whose things are keyed by hotspot id. */
@@ -100,7 +101,7 @@ describe("game-scenes-and-hotspots", () => {
             await game.save(projectId, "room", streetWith(bar));
 
             const saved = (await game.get(projectId, "room", "street")).hotspots.find((h) => h.id === "bar");
-            expect(saved).toEqual(bar);
+            expect(saved).toEqual({ ...bar, name: "Bartender" });
             // The bundle carrying it unchanged is game-export's "Exporting rooms with a character and an exit".
         });
 
@@ -125,6 +126,24 @@ describe("game-scenes-and-hotspots", () => {
             const reason = await game.saveRefusal(projectId, "room", streetWith(rear));
 
             expect(reason).toContain("door");
+        });
+
+        it("Renaming a placed character", async () => {
+            const { game, projectId } = await seededGame();
+            await game.save(projectId, "room", room("shop", [{ ...COUNTER, name: "Beetroot bartender" }]));
+
+            await game.save(projectId, "character", { id: "bartender", name: "Beet bartender", model: "character/bartender" });
+
+            const shop = await game.get(projectId, "room", "shop");
+            expect(shop.hotspots.find((h) => h.id === "counter")?.name).toBe("Beet bartender");
+            const stored = await testPrisma.gameObject.findFirstOrThrow({ where: { projectId, kind: "room", key: "shop" } });
+            expect(JSON.stringify(stored.data)).not.toContain("Beetroot");
+            const { storyObjectId } = await game.get(projectId, "room", "street");
+            const shot = await snapshot(projectId, storyObjectId, 1, "Shop door");
+            const request = await game.call<{ id: string }>("add_snapshot_annotation", {
+                snapshotId: shot.id, kind: "name", thingKey: "flyer", text: "Old flyer",
+            });
+            expect(await game.refusal("apply_snapshot_annotation", { annotationId: request.id })).toContain("rename that instead");
         });
     });
 

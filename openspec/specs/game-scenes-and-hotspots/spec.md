@@ -22,7 +22,7 @@ A room SHALL have a label, a place (a verb and a name), a hint, a world, a scene
 - THEN Annie keeps it
 
 ### Requirement: Hotspots
-A hotspot SHALL have an id that is unique in its room, a name, a default verb, a target, a walk-to point on the floor, its interactions and, optionally, conditions for when it is present. The target is either a character or object placed at a floor point, or a named node of the scene model. A hotspot MUST NOT carry a screen shape: where it is drawn comes from its model.
+A hotspot SHALL have an id that is unique in its room, a default verb, a target, a walk-to point on the floor, its interactions and, optionally, conditions for when it is present. The target is a character or object placed at a floor point, or a named node of the scene model. A hotspot on a node SHALL have a name; one placing a character or object SHALL take that entity's name, and Annie drops a name stored or sent on it. A hotspot MUST NOT carry a screen shape: its model places it.
 
 #### Scenario: Placing a character
 - WHEN the author adds a hotspot targeting a character at a floor point
@@ -35,6 +35,10 @@ A hotspot SHALL have an id that is unique in its room, a name, a default verb, a
 #### Scenario: A duplicate id
 - WHEN the author gives a hotspot an id another hotspot in the same room already has
 - THEN Annie refuses it
+
+#### Scenario: Renaming a placed character
+- WHEN a room's hotspot places a character, and the author renames the character
+- THEN the hotspot is called by the character's new name, and a name saved on the hotspot itself is not kept, nor one a snapshot requests for it, which Annie refuses
 
 ### Requirement: Exits
 An exit SHALL be a hotspot with a goTo effect to another room, arriving at a floor point on that room's floor. Annie MUST refuse an exit to a room that does not exist and an arrival point that is off the floor.
@@ -63,14 +67,14 @@ The registry SHALL list every model by id and kind (scene, character or object),
 - THEN Annie refuses it
 
 ### Requirement: Map and snapshots
-Annie's top-down location map SHALL stay available for the rooms of a game as the author's overview of the layout. Game snapshots SHALL stay the review loop: the things in a snapshot are the room's hotspots, and a requested change to a thing's name SHALL apply to that hotspot. Hotspots have no description of their own (the engine's hotspot has none), so a requested description change applies to the room's location, not to a hotspot.
+Annie's top-down location map SHALL stay available for the rooms of a game as the author's overview of the layout. Game snapshots SHALL stay the review loop: the things in a snapshot are the room's hotspots, and a requested change to a thing's name SHALL apply to that hotspot when it has a name of its own. Hotspots have no description of their own (the engine's hotspot has none), so a requested description change applies to the room's location, not to a hotspot.
 
 #### Scenario: A requested rename
 - WHEN a snapshot annotation asks for a hotspot to be renamed
 - THEN the hotspot's name changes once the request is applied, and the request closes when a later snapshot carries the new name
 
 ### Requirement: Room editor
-Annie SHALL let the author edit a room visually: its floor, start point and each hotspot's points drawn in the room's scene space over the latest snapshot of the location it depicts, with the room's and the selected hotspot's fields, conditions and interactions edited beside it without JSON. The editor SHALL not save a room whose floor's edges cross or whose start point is off the floor.
+Annie SHALL let the author edit a room visually: its floor, start point and each hotspot's points drawn in the room's scene space over the latest snapshot of the location it depicts, with the room's and the selected hotspot's fields, conditions and interactions edited beside it without JSON. A hotspot placing an entity SHALL show its name read-only, linked to the entity. The editor SHALL not save a room whose floor's edges cross or whose start point is off the floor.
 
 #### Scenario: The backdrop
 - WHEN the room's location has a snapshot of the whole game canvas

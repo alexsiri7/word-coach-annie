@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import type { FloorPoint, Room } from "@/schemas/game-objects";
+import type { FloorPoint, Hotspot, Room } from "@/schemas/game-objects";
 import { SCENE_HEIGHT, SCENE_WIDTH, exitOf, nudge, snapshotPlacement, toScene } from "./geometry";
 
 /** A point on the canvas the author can drag: a floor corner, the start, or a hotspot's walk-to or character spot. */
@@ -23,6 +23,8 @@ interface RoomCanvasProps {
     room: Room;
     background: Background | null;
     selectedHotspot: string | null;
+    /** What a hotspot is called: an entity hotspot by its character's or object's name. */
+    nameOf: (hotspot: Hotspot) => string;
     /** The floor corner a problem names, drawn as the culprit. */
     badCorner?: number;
     onMove: (handle: Handle, to: FloorPoint) => void;
@@ -41,7 +43,7 @@ function handleKey(handle: Handle): string {
  * A hotspot the snapshot outlines is drawn there too, a scene one tied to its walk-to point.
  * Points drag with a pointer (mouse, pen or touch) and nudge with the arrow keys (Shift: 10 px).
  */
-export function RoomCanvas({ room, background, selectedHotspot, badCorner, onMove, onSelectHotspot, onSplitEdge }: RoomCanvasProps) {
+export function RoomCanvas({ room, background, selectedHotspot, nameOf, badCorner, onMove, onSelectHotspot, onSplitEdge }: RoomCanvasProps) {
     const svg = useRef<SVGSVGElement>(null);
     const [dragging, setDragging] = useState<string | null>(null);
 
@@ -156,6 +158,7 @@ export function RoomCanvas({ room, background, selectedHotspot, badCorner, onMov
                 const colour = exit ? "#60a5fa" : "#fbbf24";
                 const entity = "entity" in h.target ? h.target : null;
                 const outline = outlines.get(h.id);
+                const name = nameOf(h);
                 return (
                     <g key={h.id} data-hotspot={h.id} opacity={selectedHotspot && !selected ? 0.55 : 1}>
                         {outline && (
@@ -194,16 +197,16 @@ export function RoomCanvas({ room, background, selectedHotspot, badCorner, onMov
                             <line x1={entity.at.x} y1={entity.at.y} x2={h.walkTo.x} y2={h.walkTo.y} stroke={colour} strokeWidth="2" strokeDasharray="6 5" />
                         )}
                         {entity && (
-                            <g {...dragProps({ type: "at", hotspot: h.id }, entity.at, `${h.name}: where ${entity.entity} stands`)}>
+                            <g {...dragProps({ type: "at", hotspot: h.id }, entity.at, `${name}: where ${entity.entity} stands`)}>
                                 <circle className="ring" cx={entity.at.x} cy={entity.at.y} r={30} fill="transparent" stroke="transparent" strokeWidth="2" />
                                 <rect x={entity.at.x - 12} y={entity.at.y - 12} width={24} height={24} transform={`rotate(45 ${entity.at.x} ${entity.at.y})`} fill={colour} stroke={selected ? "#ffffff" : "#0f172a"} strokeWidth="3" />
                             </g>
                         )}
-                        <g {...dragProps({ type: "walkTo", hotspot: h.id }, h.walkTo, `${h.name}: where the player walks to`)}>
+                        <g {...dragProps({ type: "walkTo", hotspot: h.id }, h.walkTo, `${name}: where the player walks to`)}>
                             <circle className="ring" cx={h.walkTo.x} cy={h.walkTo.y} r={30} fill="transparent" stroke="transparent" strokeWidth="2" />
                             <circle cx={h.walkTo.x} cy={h.walkTo.y} r={10} fill={colour} stroke={selected ? "#ffffff" : "#0f172a"} strokeWidth="3" />
                         </g>
-                        <title>{exit ? `${h.name} → ${exit.to}` : h.name}</title>
+                        <title>{exit ? `${name} → ${exit.to}` : name}</title>
                         {(selected || exit) && <text
                             x={outline && !entity ? outline.x + outline.w / 2 : (entity?.at ?? h.walkTo).x}
                             y={outline && !entity ? Math.max(outline.y - 10, 22) : (entity?.at ?? h.walkTo).y - 26}
@@ -216,7 +219,7 @@ export function RoomCanvas({ room, background, selectedHotspot, badCorner, onMov
                             paintOrder="stroke"
                             pointerEvents="none"
                         >
-                            {exit ? `${h.name} → ${exit.to}` : h.name}
+                            {exit ? `${name} → ${exit.to}` : name}
                         </text>}
                     </g>
                 );

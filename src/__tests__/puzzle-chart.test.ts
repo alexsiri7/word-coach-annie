@@ -48,6 +48,8 @@ describe("puzzle chart layout", () => {
         const goalName = (id: string) => ({ crows: "The Three Crows" }[id] ?? id);
         expect(effectText({ addGoal: "crows" }, goalName)).toBe("New objective: The Three Crows");
         expect(conditionText({ not: { shown: "crows" } }, goalName)).toBe("not The Three Crows is shown");
+        const moverName = (id: string) => ({ cop: "Beet cop" }[id] ?? id);
+        expect(effectText({ move: "cop", to: { x: 1, y: 2 } }, goalName, moverName)).toBe("move Beet cop");
         expect(goalsGranted(chain[2])).toEqual(["working-guitar"]);
     });
 
