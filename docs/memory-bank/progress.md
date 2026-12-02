@@ -132,7 +132,6 @@
 ### 2026-03: Infrastructure & Stability
 - CI/CD pipeline: GitHub Actions (typecheck, lint, build, test with coverage)
 - Deploy via Tailscale VPN + SSH (Docker registry deploy in progress: an-yoz)
-- Cloudflare Tunnel for public access
 - Database backup: every 6h to /mnt/steam-fast + Google Drive (rclone)
 - Annie DB moved to volume mount (was inside container — data loss risk)
 - Coverage threshold at 1%, raising incrementally (actual ~6.6%)

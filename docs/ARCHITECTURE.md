@@ -23,8 +23,8 @@ the system architecture, data model, and key subsystems.
 │                                    └──────────────────┘         │
 └──────────────────────────────────────────────────────────────────┘
               │                                  │
-     Cloudflare Tunnel                    MCP Server (stdio)
-     (public access)                  External agents (Claude, Gemini)
+       Web clients                        MCP Server (stdio)
+       (browser)                      External agents (Claude, Gemini)
 ```
 
 ## Directory Structure
@@ -266,6 +266,6 @@ Three export modes: `UNIVERSE` (world-building bible), `STORY_INTERNAL` (full ma
 See [SETUP.md](SETUP.md) for detailed deployment instructions.
 
 - **Container**: Node 20 slim base, Docker + Docker Compose
-- **Networking**: Port 3000 bound to `127.0.0.1` only; Cloudflare Tunnel for public access
+- **Networking**: Port 3000 bound to `127.0.0.1` only
 - **CI/CD**: GitHub Actions — typecheck → lint → build → test → deploy via SSH over Tailscale VPN
 - **Backups**: `data/` directory backed up every 6 hours to local mount + Google Drive (rclone)
