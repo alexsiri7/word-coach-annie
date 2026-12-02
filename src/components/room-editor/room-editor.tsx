@@ -9,9 +9,9 @@ import { errorMessage } from "@/lib/response-error";
 import { floorProblem, isOnFloor, pointLabel } from "@/lib/game/floor";
 import { hotspotName } from "@/lib/game/hotspot-names";
 import { locationSlugs } from "@/lib/location-snapshots/slug";
-import { parseGameObject, type Character, type Hotspot, type Model, type Prop, type Room } from "@/schemas/game-objects";
+import { isEntityHotspot, parseGameObject, type Character, type Hotspot, type Model, type Prop, type Room } from "@/schemas/game-objects";
 import { RoomCanvas, type Background, type Handle } from "./room-canvas";
-import { HotspotFields, RoomFields, type Entities, type EntityRef } from "./room-panel";
+import { EntitiesStatus, HotspotFields, RoomFields, type Entities, type EntityRef } from "./room-panel";
 import { exitsOf, insertCorner, locationGuesses, newHotspot, removeCorner, replaceAt } from "./geometry";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 
@@ -361,6 +361,7 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                         {problem ? problem.message : `Not saved: ${saveError}`}
                     </p>
                 )}
+                {room.hotspots.some(isEntityHotspot) && <EntitiesStatus entities={entities} />}
                 <RoomCanvas
                     room={room}
                     background={background}

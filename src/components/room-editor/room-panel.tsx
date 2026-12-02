@@ -166,6 +166,24 @@ export type Entities =
     | { state: "failed"; message: string; retry: () => void }
     | { state: "loaded"; byId: ReadonlyMap<string, EntityRef> };
 
+/** Whether the characters and props have loaded, said once for every entity hotspot name the room shows. */
+export function EntitiesStatus({ entities }: { entities: Entities }) {
+    if (entities.state === "loaded") return null;
+    return entities.state === "failed" ? (
+        <p className="flex items-center gap-2 text-xs text-danger" role="alert" data-testid="entities-status">
+            {entities.message}
+            <span className="text-text-muted">Characters and props show by id until they load.</span>
+            <Button variant="outline" size="sm" className="h-6 text-xs" onClick={entities.retry}>
+                Retry
+            </Button>
+        </p>
+    ) : (
+        <p className="text-xs text-text-muted" data-testid="entities-status">
+            Loading the characters and props; they show by id until then.
+        </p>
+    );
+}
+
 /** An entity hotspot's name: its entity's, read-only here, with a link to where it is edited. */
 function EntityName({ hotspot, entities }: { hotspot: EntityHotspot; entities: Entities }) {
     const id = hotspot.target.entity;
@@ -176,22 +194,15 @@ function EntityName({ hotspot, entities }: { hotspot: EntityHotspot; entities: E
             <p className="text-sm text-text-primary" data-testid="hotspot-entity-name">
                 {entity ? <NameLink target={{ kind: entity.kind, id }} className="text-accent">{entity.name}</NameLink> : id}
             </p>
-            {entities.state === "failed" ? (
-                <span className="flex items-center gap-2 mt-1 text-xs text-danger" role="alert">
-                    {entities.message}
-                    <Button variant="outline" size="sm" className="h-6 text-xs" onClick={entities.retry}>
-                        Retry
-                    </Button>
-                </span>
-            ) : (
-                <span className="block mt-1 text-xs text-text-muted">
-                    {entities.state === "loading"
-                        ? "Loading the character's or prop's name…"
-                        : entity
-                          ? `The ${entity.kind === "character" ? "character" : "prop"}'s name; rename it there.`
-                          : `This game has no character or prop "${id}".`}
-                </span>
-            )}
+            <span className="block mt-1 text-xs text-text-muted">
+                {entities.state === "loading"
+                    ? "Loading the character's or prop's name…"
+                    : entities.state === "failed"
+                      ? "Its name could not be loaded."
+                      : entity
+                        ? `The ${entity.kind === "character" ? "character" : "prop"}'s name; rename it there.`
+                        : `This game has no character or prop "${id}".`}
+            </span>
         </div>
     );
 }
@@ -212,6 +223,8 @@ export function HotspotFields({ hotspot, room, refs, entities, onChange, onRenam
     const exit = exitOf(hotspot);
     const byId = entities.state === "loaded" ? entities.byId : new Map<string, EntityRef>();
     const placeable = [...refs.characters, ...[...byId].filter(([id, e]) => e.kind === "object" && !refs.characters.includes(id)).map(([id]) => id)];
+    // Until the props load, the hotspot's own pick is not "(missing)": EntitiesStatus says why it is unconfirmed.
+    if (entities.state !== "loaded" && isEntityHotspot(hotspot) && !placeable.includes(hotspot.target.entity)) placeable.push(hotspot.target.entity);
     /** The name a node hotspot had before it was switched to an entity, by its id, so switching back restores it. */
     const nodeNames = useRef(new Map<string, string>());
     const rename = (id: string) => {

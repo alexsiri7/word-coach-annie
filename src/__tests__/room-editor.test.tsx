@@ -174,9 +174,13 @@ describe("RoomEditor", () => {
         vi.mocked(fetch).mockImplementation(async (url, init) =>
             String(url).includes("kind=object") ? new Promise<Response>(() => {}) : ok(url, init));
         await open();
+        expect(container.querySelector('[data-testid="entities-status"]')?.textContent).toContain("Loading the characters and props");
         await act(async () => { (container.querySelector('[aria-label="Hotspots"] button') as HTMLButtonElement).click(); });
         expect(container.querySelector('[data-testid="hotspot-entity-name"]')?.textContent).toBe("cop");
         expect(container.querySelector('[data-testid="room-panel"]')?.textContent).toContain("Loading the character's or prop's name");
+        const select = container.querySelector<HTMLSelectElement>('select[aria-label="Character or prop"]')!;
+        expect(select.value).toBe("cop");
+        expect([...select.options].map((o) => o.textContent)).not.toContain("cop (missing)");
     });
 
     it("keeps the rest of the room editable when the characters or props fail to load, and loads them again on Retry", async () => {
@@ -193,17 +197,19 @@ describe("RoomEditor", () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
         expect(puts.at(-1)?.walkable[1]).toEqual({ x: 1200, y: 520 });
 
+        const alert = container.querySelector('[data-testid="entities-status"][role="alert"]')!;
+        expect(alert.textContent).toContain("Could not load the game's props");
         await act(async () => { (container.querySelector('[aria-label="Hotspots"] button') as HTMLButtonElement).click(); });
         expect(container.querySelector('[data-testid="hotspot-entity-name"]')?.textContent).toBe("cop");
-        const alert = container.querySelector('[data-testid="room-panel"] [role="alert"]')!;
-        expect(alert.textContent).toContain("Could not load the game's props");
+        expect(container.querySelector('[data-testid="room-panel"]')?.textContent).toContain("Its name could not be loaded");
         expect(container.textContent).not.toContain("no character or prop");
+        expect(container.textContent).not.toContain("(missing)");
 
         failing = false;
         await act(async () => { [...alert.querySelectorAll("button")].find((b) => b.textContent === "Retry")!.click(); });
         await act(async () => { await vi.advanceTimersByTimeAsync(10); });
         expect(container.querySelector('[data-testid="hotspot-entity-name"]')?.textContent).toBe("Beet cop");
-        expect(container.querySelector('[data-testid="room-panel"] [role="alert"]')).toBeNull();
+        expect(container.querySelector('[data-testid="entities-status"]')).toBeNull();
     });
 
     it("gives a node hotspot back its own name when it is switched to a character and back", async () => {
