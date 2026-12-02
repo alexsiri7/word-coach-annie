@@ -1,14 +1,17 @@
 "use client";
 
 import { use } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Puzzle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { PuzzleEditor } from "@/components/puzzle-editor/puzzle-editor";
 
 export default function PuzzlesPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: projectId } = use(params);
   const router = useRouter();
+  // The address (editorHref): ?id=<puzzle> focuses that puzzle.
+  const puzzleId = useSearchParams().get("id");
   return (
     <div className="flex flex-col h-dvh overflow-hidden">
       <header className="flex items-center gap-3 px-4 py-2.5 border-b border-border bg-surface-raised flex-shrink-0">
@@ -21,7 +24,9 @@ export default function PuzzlesPage({ params }: { params: Promise<{ id: string }
         </div>
       </header>
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        <PuzzleEditor projectId={projectId} />
+        <EditorLinkProvider projectId={projectId}>
+          <PuzzleEditor projectId={projectId} puzzleId={puzzleId} />
+        </EditorLinkProvider>
       </div>
     </div>
   );

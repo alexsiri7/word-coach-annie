@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { editorHref } from "@/lib/game/editor-href";
 import { errorMessage } from "@/lib/response-error";
 import { idProblem, type Character, type Conversation } from "@/schemas/game-objects";
 
@@ -77,7 +78,7 @@ export default function ConversationsPage({ params }: { params: Promise<{ id: st
             {loaded.conversations.map((conversation) => (
               <li key={conversation.id}>
                 <Link
-                  href={`/project/${projectId}/conversations/${encodeURIComponent(conversation.id)}`}
+                  href={editorHref(projectId, { kind: "conversation", id: conversation.id })}
                   className="flex items-baseline justify-between gap-3 py-3 hover:text-accent"
                 >
                   <span className="font-medium">{conversation.id}</span>
@@ -97,7 +98,7 @@ export default function ConversationsPage({ params }: { params: Promise<{ id: st
           projectId={projectId}
           characters={loaded.characters}
           takenIds={loaded.conversations.map((c) => c.id)}
-          onCreated={(id) => router.push(`/project/${projectId}/conversations/${encodeURIComponent(id)}`)}
+          onCreated={(id) => router.push(editorHref(projectId, { kind: "conversation", id }))}
         />
       )}
     </div>

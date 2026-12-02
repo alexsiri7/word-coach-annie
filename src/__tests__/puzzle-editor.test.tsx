@@ -105,3 +105,36 @@ describe("PuzzleEditor", () => {
         expect(container.querySelector('[role="alert"]')?.textContent).toContain('unknown flag "nope"');
     });
 });
+
+describe("PuzzleEditor at an address (issue 1698)", () => {
+    let root: Root;
+    let container: HTMLDivElement;
+
+    beforeEach(() => {
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+            const kind = new URL(url, "http://x").searchParams.get("kind");
+            return json({ objects: kind === "puzzle" ? puzzles : kind === "act" ? acts : [] });
+        }));
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+        vi.unstubAllGlobals();
+        window.history.replaceState(null, "", "/");
+    });
+
+    it("focuses the address's puzzle, follows the address, and shows the selection in it", async () => {
+        await act(async () => root.render(<PuzzleEditor projectId="proj-1" puzzleId="fix-guitar" />));
+        await act(async () => { await Promise.resolve(); });
+        const pressed = () => container.querySelector('[aria-pressed="true"]')?.getAttribute("data-puzzle-id");
+        expect(pressed()).toBe("fix-guitar");
+        expect(container.querySelector('[data-testid="puzzle-panel"]')?.textContent).toContain("fix-guitar");
+        expect(window.location.search).toBe("?id=fix-guitar");
+        await act(async () => root.render(<PuzzleEditor projectId="proj-1" puzzleId="get-map" />));
+        expect(pressed()).toBe("get-map");
+        expect(window.location.search).toBe("?id=get-map");
+    });
+});
