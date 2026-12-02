@@ -157,7 +157,7 @@ describe("mcpRun error text", () => {
         const result = await mcpRun("test_tool", "Error testing", async () => { throw stale; });
 
         expect(result.content[0].text).toBe(`Error testing: ${stale.message}`);
-        expect(logger.warn).toHaveBeenCalledWith("test_tool: stale write rejected", stale);
+        expect(logger.warn).toHaveBeenCalledWith("test_tool: rejected", stale);
         expect(logger.error).not.toHaveBeenCalled();
     });
 

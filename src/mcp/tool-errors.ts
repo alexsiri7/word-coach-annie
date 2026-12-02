@@ -1,5 +1,4 @@
 import { UserFacingError } from "@/lib/controllers/errors";
-import { StaleWriteError } from "@/mcp/content-hash";
 import { StorageNotConfiguredError } from "@/lib/storage/object-storage";
 import { logger } from "@/lib/logger";
 
@@ -23,9 +22,7 @@ export function toolError(errorPrefix: string, e: unknown): McpResult {
  * (an operator fault every call will hit), goes to logger.error and Sentry.
  */
 export function logToolError(logLabel: string, e: unknown): void {
-    if (e instanceof StaleWriteError) {
-        logger.warn(`${logLabel}: stale write rejected`, e);
-    } else if (e instanceof UserFacingError && !(e instanceof StorageNotConfiguredError)) {
+    if (e instanceof UserFacingError && !(e instanceof StorageNotConfiguredError)) {
         logger.warn(`${logLabel}: rejected`, e);
     } else {
         logger.error(`${logLabel}: failed`, e);
