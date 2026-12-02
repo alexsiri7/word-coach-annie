@@ -70,11 +70,11 @@ const SearchPanel = dynamic(() => import("@/components/search-panel").then(m => 
 const SceneAwareChatPanel = dynamic(() => import("@/components/scene-aware-chat-panel").then(m => m.SceneAwareChatPanel));
 const ManuscriptAiPanel = dynamic(() => import("@/components/manuscript-ai-panel").then(m => m.ManuscriptAiPanel));
 const PeerReviewPanel = dynamic(() => import("@/components/editor/peer-review-panel").then(m => m.PeerReviewPanel));
+const GameLanding = dynamic(() => import("@/components/game-editor/game-landing").then(m => m.GameLanding));
 import { SubmissionActivitySummary } from "@/components/submission-activity-summary";
 import { UserMenu } from "@/components/user-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ShareButton } from "@/components/share-dialog";
-import { GameLanding } from "@/components/game-editor/game-landing";
 import { cn } from "@/lib/utils";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { PROJECT_TYPE_LABELS } from "@/lib/constants";
@@ -460,15 +460,17 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         >
           <Search className="h-4 w-4" />
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => router.push(`/project/${projectId}/annotations`)}
-          aria-label="Annotations"
-        >
-          <ClipboardList className="h-4 w-4" />
-        </Button>
+        {!isGame && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => router.push(`/project/${projectId}/annotations`)}
+            aria-label="Annotations"
+          >
+            <ClipboardList className="h-4 w-4" />
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -714,21 +716,23 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
               <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="text-xs font-medium hidden lg:inline">AI</span>
             </button>
-            <button
-              role="tab"
-              aria-selected={activeTab === "peer-review"}
-              onClick={() => { setActiveTab("peer-review"); setSelectedNodeId(null); setSelectedObjectId(null); }}
-              className={cn(
-                "px-2 py-1.5 rounded-md transition-all flex items-center gap-1 whitespace-nowrap",
-                activeTab === "peer-review"
-                  ? "bg-accent/15 text-accent"
-                  : "text-text-muted hover:text-text-secondary hover:bg-surface-overlay/50"
-              )}
-              aria-label="Peer Review"
-            >
-              <Users className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="text-xs font-medium hidden lg:inline">Review</span>
-            </button>
+            {!isGame && (
+              <button
+                role="tab"
+                aria-selected={activeTab === "peer-review"}
+                onClick={() => { setActiveTab("peer-review"); setSelectedNodeId(null); setSelectedObjectId(null); }}
+                className={cn(
+                  "px-2 py-1.5 rounded-md transition-all flex items-center gap-1 whitespace-nowrap",
+                  activeTab === "peer-review"
+                    ? "bg-accent/15 text-accent"
+                    : "text-text-muted hover:text-text-secondary hover:bg-surface-overlay/50"
+                )}
+                aria-label="Peer Review"
+              >
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="text-xs font-medium hidden lg:inline">Review</span>
+              </button>
+            )}
           </div>
 
           {/* Sidebar content */}

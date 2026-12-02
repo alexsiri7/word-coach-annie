@@ -56,6 +56,14 @@ describe("a GAME project has no manuscript", () => {
             if (url === "/api/projects/p1/nodes") return Response.json({ tree: [SCENE] });
             if (url.startsWith("/api/projects/p1/game/objects")) return Response.json({ objects: [] });
             if (url === "/api/projects/p1/game/lint") return Response.json({ errors: [], warnings: [] });
+            if (url.startsWith("/api/projects/p1/search")) {
+                return Response.json({
+                    query: "harbour",
+                    scenes: [{ type: "scene", id: "s1", title: "Harbour at Dawn", parentId: null, snippet: "the harbour" }],
+                    storyObjects: [{ type: "story_object", id: "c1", name: "Harbourmaster", objectType: "CHARACTER", snippet: "the harbour" }],
+                    totalResults: 2,
+                });
+            }
             if (url === "/api/focus/s1") return Response.json({ context: { ...SCENE, prevScene: null, nextScene: null }, related: {}, annotations: [] });
             return Response.json([]);
         }));
@@ -83,7 +91,7 @@ describe("a GAME project has no manuscript", () => {
     it("opens a game on its landing", async () => {
         serve("GAME");
         await openProject();
-        expect(container.querySelector('[data-testid="check-summary"]')?.textContent).toBe("0 errors, 0 warnings");
+        await vi.waitFor(() => expect(container.querySelector('[data-testid="check-summary"]')?.textContent).toBe("0 errors, 0 warnings"));
         expect(tabs()).not.toContain("Outline");
     });
 
@@ -95,9 +103,45 @@ describe("a GAME project has no manuscript", () => {
         expect(container.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute("aria-label")).toBe("Characters");
         expect(container.textContent).not.toContain("The Opening Scene");
         expect(container.querySelector('[data-testid="scene-editor"]')).toBeNull();
-        for (const label of ["Writing progress", "Timeline view", "Story graph", "Preview as reader", "Submissions", "Contests", "Manuscript AI analysis"]) {
+        for (const label of ["Writing progress", "Timeline view", "Story graph", "Preview as reader", "Submissions", "Contests", "Manuscript AI analysis", "Annotations", "Peer Review"]) {
             expect(button(label), label).toBeNull();
         }
+    });
+
+    async function search(query: string) {
+        await act(async () => (button("Search project") as HTMLElement).click());
+        const input = await vi.waitFor(() => {
+            const field = container.querySelector<HTMLInputElement>('[role="search"] input');
+            if (!field) throw new Error("the search panel has not loaded");
+            return field;
+        });
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, query);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        return vi.waitFor(() => {
+            const results = container.querySelector('[role="search"]')!.textContent!;
+            if (!results.includes("found")) throw new Error("no results yet");
+            return results;
+        });
+    }
+
+    it("searches a writing project's scenes", async () => {
+        serve("FICTION");
+        await openProject();
+        const results = await search("harbour");
+        expect(results).toContain("Harbour at Dawn");
+        expect(results).toContain("2 results found");
+    });
+
+    it("leaves scenes out of a game's search", async () => {
+        serve("GAME");
+        nav.search = "view=story";
+        await openProject();
+        const results = await search("harbour");
+        expect(results).toContain("Harbourmaster");
+        expect(results).not.toContain("Harbour at Dawn");
+        expect(results).toContain("1 result found");
     });
 
     it("sends a game's scene URL to the landing", async () => {

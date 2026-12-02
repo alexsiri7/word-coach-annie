@@ -123,7 +123,7 @@ A GAME project SHALL open on a landing with a tile per game editor (game objects
 
 #### Scenario: A game's story bible
 - WHEN the author follows the story bible link of a GAME project
-- THEN the characters, locations, world and notes show, with no outline, scene editor, or Writing progress, Timeline, Story graph, Preview as reader, Submissions, Contests or Manuscript AI button
+- THEN the characters, locations, world and notes show, with no outline, scene editor, peer review, or Writing progress, Timeline, Story graph, Preview as reader, Submissions, Contests, Manuscript AI or Annotations button
 
 #### Scenario: A game's scene URL
 - WHEN the author opens a scene URL of a GAME project

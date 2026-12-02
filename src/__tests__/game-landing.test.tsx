@@ -25,12 +25,15 @@ describe("GameLanding", () => {
     let root: Root;
     let container: HTMLDivElement;
     let lint: unknown;
+    let failRooms: boolean;
 
     beforeEach(() => {
         lint = { errors: [], warnings: [] };
+        failRooms = false;
         vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-            if (url.endsWith("/game/lint")) return json(lint);
+            if (url.endsWith("/game/lint")) return lint === undefined ? json({ error: "linter down" }, 500) : json(lint);
             const kind = new URL(url, "http://x").searchParams.get("kind") ?? "";
+            if (kind === "room" && failRooms) return json({ error: "rooms unavailable" }, 500);
             return json({ objects: OBJECTS[kind] ?? [] });
         }));
         container = document.createElement("div");
@@ -49,6 +52,7 @@ describe("GameLanding", () => {
         await act(async () => {});
     }
 
+    const retry = (within: Element) => [...within.querySelectorAll("button")].find((b) => b.textContent === "Retry")!;
     const text = (id: string) => container.querySelector(`[data-testid="${id}"]`)?.textContent;
 
     it("shows a tile per game editor with what it holds, linking to its page", async () => {
@@ -64,10 +68,37 @@ describe("GameLanding", () => {
         expect(container.textContent).toContain("Export");
     });
 
-    it("says there is nothing to fix when the check finds nothing", async () => {
+    it("says the check found nothing, and claims no more", async () => {
         await show();
         expect(text("check-summary")).toBe("0 errors, 0 warnings");
-        expect(container.textContent).toContain("Nothing to fix");
+        expect(container.textContent).toContain("No errors or warnings.");
+        expect(container.textContent).not.toContain("exported");
+    });
+
+    it("says when the check could not run, and runs it again on Retry", async () => {
+        lint = undefined;
+        await show();
+        expect(text("check-summary")).toBe("Not checked");
+        const check = container.querySelector('[aria-label="Check"]')!;
+        expect(check.querySelector('[role="alert"]')?.textContent).toContain("linter down");
+        lint = { errors: [], warnings: [] };
+        await act(async () => retry(check).click());
+        await act(async () => {});
+        expect(text("check-summary")).toBe("0 errors, 0 warnings");
+        expect(check.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it("shows no count as pending when counting failed, and counts again on Retry", async () => {
+        failRooms = true;
+        await show();
+        expect(text("count-rooms")).toBe("–");
+        expect(text("count-objects")).toBe("–");
+        expect(text("check-summary")).toBe("0 errors, 0 warnings");
+        failRooms = false;
+        await act(async () => retry(container).click());
+        await act(async () => {});
+        expect(text("count-rooms")).toBe("2 rooms");
+        expect(container.querySelector('[role="alert"]')).toBeNull();
     });
 
     it("lists the check's findings, each linking to the editor that fixes it", async () => {

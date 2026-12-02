@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, BookOpen, CheckCircle2, Clapperboard, DoorOpen, Gamepad2, MessagesSquare, Puzzle as PuzzleIcon, XCircle } from "lucide-react";
 import { ExportGameButton } from "./export-game-button";
+import { KINDS } from "./game-objects-editor";
 import { ShareButton } from "@/components/share-dialog";
+import { Button } from "@/components/ui/button";
 import type { Finding, LintResult } from "@/lib/game/lint";
 import { errorMessage } from "@/lib/response-error";
 
@@ -27,8 +29,8 @@ const TILES: Tile[] = [
     { key: "rooms", href: "rooms", name: "Rooms", description: "Floors, hotspots and exits, drawn over the game's own screenshots.", icon: DoorOpen, noun: ["room", "rooms"] },
 ];
 
-/** The kinds counted as the game objects page's. */
-const OBJECT_KINDS = ["item", "flag", "stat", "act", "world", "character", "object", "model"] as const;
+/** The game objects page's kinds, less the game's own settings. */
+const OBJECT_KINDS = KINDS.filter((kind) => kind !== "game");
 
 async function listOf(projectId: string, kind: string): Promise<Record<string, unknown>[]> {
     const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
@@ -59,8 +61,11 @@ export function findingHref(projectId: string, finding: Finding): string {
  */
 export function GameLanding({ projectId, title }: { projectId: string; title: string }) {
     const [counts, setCounts] = useState<Counts | null>(null);
+    const [countsError, setCountsError] = useState<string | null>(null);
+    const [countsAttempt, setCountsAttempt] = useState(0);
     const [lint, setLint] = useState<LintResult | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    const [lintError, setLintError] = useState<string | null>(null);
+    const [lintAttempt, setLintAttempt] = useState(0);
 
     useEffect(() => {
         let live = true;
@@ -81,15 +86,31 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
                     rooms: rooms.length,
                 });
             },
-            (e: Error) => live && setError(e.message),
+            (e: Error) => live && setCountsError(e.message),
         );
-        fetch(`/api/projects/${projectId}/game/lint`)
-            .then(async (res) => (res.ok ? ((await res.json()) as LintResult) : Promise.reject(new Error(await errorMessage(res, "Could not check the game")))))
-            .then((result) => live && setLint(result), (e: Error) => live && setError(e.message));
         return () => {
             live = false;
         };
-    }, [projectId]);
+    }, [projectId, countsAttempt]);
+
+    useEffect(() => {
+        let live = true;
+        fetch(`/api/projects/${projectId}/game/lint`)
+            .then(async (res) => (res.ok ? ((await res.json()) as LintResult) : Promise.reject(new Error(await errorMessage(res, "Could not check the game")))))
+            .then((result) => live && setLint(result), (e: Error) => live && setLintError(e.message));
+        return () => {
+            live = false;
+        };
+    }, [projectId, lintAttempt]);
+
+    const retryCounts = () => {
+        setCountsError(null);
+        setCountsAttempt((n) => n + 1);
+    };
+    const retryLint = () => {
+        setLintError(null);
+        setLintAttempt((n) => n + 1);
+    };
 
     const findings = lint ? [...lint.errors, ...lint.warnings] : [];
 
@@ -111,7 +132,7 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
             </header>
             <main className="flex-1 overflow-y-auto">
                 <div className="mx-auto max-w-5xl space-y-8 p-6">
-                    {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
+                    {countsError && <Failure message={countsError} onRetry={retryCounts} />}
                     <section aria-label="Game editors" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {TILES.map((tile) => {
                             const Icon = tile.icon;
@@ -128,7 +149,7 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
                                     </div>
                                     <p className="mt-2 text-sm text-text-muted">{tile.description}</p>
                                     <p className="mt-3 text-xs tabular-nums text-text-muted" data-testid={`count-${tile.key}`}>
-                                        {n === undefined ? "…" : `${n} ${tile.noun[n === 1 ? 0 : 1]}`}
+                                        {n === undefined ? (countsError ? "–" : "…") : `${n} ${tile.noun[n === 1 ? 0 : 1]}`}
                                     </p>
                                 </Link>
                             );
@@ -136,19 +157,28 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
                     </section>
                     <section aria-label="Check" className="rounded-xl border border-border bg-surface-raised p-4">
                         <div className="flex items-center gap-2">
-                            {lint && lint.errors.length === 0 ? (
+                            {lintError ? (
+                                <XCircle className="h-5 w-5 text-red-500" aria-hidden />
+                            ) : lint && lint.errors.length === 0 ? (
                                 <CheckCircle2 className="h-5 w-5 text-green-600" aria-hidden />
                             ) : (
                                 <AlertTriangle className="h-5 w-5 text-amber-500" aria-hidden />
                             )}
                             <h2 className="font-medium">Check</h2>
                             <span className="text-sm text-text-muted" data-testid="check-summary">
-                                {lint === null
+                                {lintError
+                                    ? "Not checked"
+                                    : lint === null
                                     ? "Checking…"
                                     : `${lint.errors.length} ${lint.errors.length === 1 ? "error" : "errors"}, ${lint.warnings.length} ${lint.warnings.length === 1 ? "warning" : "warnings"}`}
                             </span>
                         </div>
-                        {lint && findings.length === 0 && <p className="mt-2 text-sm text-text-muted">Nothing to fix: the game can be exported.</p>}
+                        {lintError && (
+                            <div className="mt-2">
+                                <Failure message={lintError} onRetry={retryLint} />
+                            </div>
+                        )}
+                        {lint && findings.length === 0 && <p className="mt-2 text-sm text-text-muted">No errors or warnings.</p>}
                         {findings.length > 0 && (
                             <ul className="mt-3 space-y-1.5">
                                 {findings.map((f, i) => (
@@ -169,5 +199,16 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
                 </div>
             </main>
         </div>
+    );
+}
+
+function Failure({ message, onRetry }: { message: string; onRetry: () => void }) {
+    return (
+        <p role="alert" className="flex items-center gap-2 text-sm text-red-500">
+            {message}
+            <Button variant="outline" size="sm" onClick={onRetry}>
+                Retry
+            </Button>
+        </p>
     );
 }
