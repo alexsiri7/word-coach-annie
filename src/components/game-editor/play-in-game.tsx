@@ -5,7 +5,6 @@ import { Gamepad2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
-import type { Bundle } from "@/lib/game/export";
 import { playLink, type PlayStart } from "@/lib/game/play";
 
 type PlayState = { state: "idle" } | { state: "opening" } | { state: "blocked"; url: string } | { state: "failed"; reason: string };
@@ -14,9 +13,10 @@ type PlayState = { state: "idle" } | { state: "opening" } | { state: "blocked"; 
 export type PreparePlay = () => Promise<{ start: PlayStart } | { problem: string }>;
 
 /**
- * Plays the game from the draft as it stands, from where the editor says (Punland's "Playing a
- * draft"): the editor saves first, the game is exported, and the game opens on a link that carries
- * the draft. The tab opens on the click, before the awaits, so the browser doesn't block it as a popup.
+ * Plays the game as saved, from where the editor says, on Punland's dev site: the editor saves
+ * first, the export is checked (a game Annie refuses to export can't play), and the dev site opens
+ * there, reading the saved game itself. The tab opens on the click, before the awaits, so the
+ * browser doesn't block it as a popup.
  */
 export function PlayInGameButton({ projectId, label, prepare, className, hint }: { projectId: string; label: string; prepare: PreparePlay; className?: string; hint?: string }) {
     const [play, setPlay] = useState<PlayState>({ state: "idle" });
@@ -33,7 +33,7 @@ export function PlayInGameButton({ projectId, label, prepare, className, hint }:
         const res = await fetch(`/api/projects/${projectId}/game/export`).catch(() => null);
         if (!res) return fail("could not reach the server");
         if (!res.ok) return fail(await errorMessage(res, `the export failed (${res.status})`));
-        const url = await playLink((await res.json()) as Bundle, prepared.start);
+        const url = playLink(projectId, prepared.start);
         if (!tab) return setPlay({ state: "blocked", url });
         tab.opener = null;
         tab.location.href = url;

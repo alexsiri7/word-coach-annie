@@ -4,8 +4,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { CutsceneEditor } from "@/components/game-editor/cutscene-editor";
 import { screenplay, whenSummary } from "@/lib/game/cutscene";
-import { PUNLAND_URL } from "@/lib/game/play";
-import { draftOf, exportBundle } from "./play-link";
+import { DEV_SITE_ORIGIN } from "@/lib/dev-site";
+import { exportBundle, startOf } from "./play-link";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -123,7 +123,7 @@ describe("CutsceneEditor", () => {
         expect(container.textContent).toContain("Saved");
     });
 
-    it("plays a room's scene in the game, on a link carrying the saved draft", async () => {
+    it("plays a room's scene on the dev site, once saved", async () => {
         objects.room = [{ ...(objects.room[0] as object), onStart: [{ effects: [{ wait: 1 }] }, { effects: [{ say: "Second." }] }] }];
         const tab = { location: { href: "" }, opener: {} as unknown, close: vi.fn() };
         vi.stubGlobal("open", vi.fn(() => tab));
@@ -140,11 +140,9 @@ describe("CutsceneEditor", () => {
         vi.useRealTimers();
         await act(async () => { play.click(); });
         await vi.waitFor(() => expect(tab.location.href).not.toBe(""));
-        expect(tab.location.href.startsWith(`${PUNLAND_URL}#draft=`)).toBe(true);
+        expect(tab.location.href.startsWith(`${DEV_SITE_ORIGIN}/#annie=`)).toBe(true);
         expect(tab.opener).toBeNull();
-        const draft = await draftOf(tab.location.href);
-        expect(draft.start).toEqual({ room: "pub", cutscene: 1 });
-        expect(Object.keys(draft.files).sort()).toEqual(["assets/models.json", "content/rooms/pub.json", "manifest.json"]);
+        expect(startOf(tab.location.href)).toEqual({ room: "pub", cutscene: "1" });
     });
 
     it("says why a scene can't be played, and opens no game, when the export is refused", async () => {

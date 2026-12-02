@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { draftOf, exportBundle, fakeTab } from "./play-link";
+import { exportBundle, fakeTab, startOf } from "./play-link";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ConversationEditor } from "@/components/conversation-editor/conversation-editor";
@@ -157,7 +157,7 @@ describe("ConversationEditor", () => {
             const play = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Play in the game"))!;
             await act(async () => { play.click(); });
             await act(async () => { await vi.waitFor(() => expect(tab.location.href).not.toBe("")); });
-            expect((await draftOf(tab.location.href)).start).toEqual({ room, talk: "barb" });
+            expect(startOf(tab.location.href)).toEqual({ room, talk: "barb" });
         }
     });
 

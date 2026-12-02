@@ -345,7 +345,7 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
                     <Play className="h-3.5 w-3.5" />
                     Preview
                 </Button>
-                <PlayInGameButton projectId={projectId} label="Play in the game" prepare={preparePlay} hint="Opens the game in the character's room with this conversation. The character still talks from the sheet the game last synced, not this draft." />
+                <PlayInGameButton projectId={projectId} label="Play in the game" prepare={preparePlay} hint="Opens the game in the character's room with this conversation, as saved." />
                 <span className={cn("ml-auto text-xs", saveError ? "text-danger" : "text-text-muted")} role="status" aria-live="polite">
                     {saveError
                         ? `Not saved: ${saveError.reason}. ${saveError.refused ? "Edits will not save until this is fixed." : "Your next edit will try again."}`

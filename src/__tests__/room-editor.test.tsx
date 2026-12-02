@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { PUNLAND_URL } from "@/lib/game/play";
-import { draftOf, exportBundle, fakeTab } from "./play-link";
+import { DEV_SITE_ORIGIN } from "@/lib/dev-site";
+import { exportBundle, fakeTab, startOf } from "./play-link";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { RoomEditor } from "@/components/room-editor/room-editor";
@@ -79,8 +79,8 @@ describe("RoomEditor", () => {
         const play = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Play this room in the game"))!;
         await act(async () => { play.click(); });
         await act(async () => { await vi.waitFor(() => expect(tab.location.href).not.toBe("")); });
-        expect(tab.location.href.startsWith(`${PUNLAND_URL}#draft=`)).toBe(true);
-        expect((await draftOf(tab.location.href)).start).toEqual({ room: "pub" });
+        expect(tab.location.href).toBe(`${DEV_SITE_ORIGIN}/#annie=proj-1&room=pub`);
+        expect(startOf(tab.location.href)).toEqual({ room: "pub" });
         expect(puts).toHaveLength(1);
     });
 
