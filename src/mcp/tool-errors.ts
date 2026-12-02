@@ -28,6 +28,8 @@ export async function mcpRun(
     } catch (e) {
         if (e instanceof StaleWriteError) {
             logger.warn(`${logLabel}: stale write rejected`, e);
+        } else if (e instanceof UserFacingError) {
+            logger.warn(`${logLabel}: rejected`, e);
         } else {
             logger.error(`${logLabel}: failed`, e);
         }

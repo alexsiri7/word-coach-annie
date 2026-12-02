@@ -160,9 +160,14 @@ describe("mcpRun error text", () => {
         expect(logger.error).not.toHaveBeenCalled();
     });
 
-    it("passes an access-denied error through", async () => {
-        const result = await mcpRun("test_tool", "Error testing", async () => { throw new AccessDeniedError("Project"); });
+    it.each([
+        [new AccessDeniedError("Project"), "Project not found or access denied"],
+        [new NotFoundError('There is no game "punland" in this game'), 'There is no game "punland" in this game'],
+    ])("passes %s through and logs it as a warning, not an error", async (error, text) => {
+        const result = await mcpRun("test_tool", "Error testing", async () => { throw error; });
 
-        expect(result.content[0].text).toBe("Error testing: Project not found or access denied");
+        expect(result.content[0].text).toBe(`Error testing: ${text}`);
+        expect(logger.warn).toHaveBeenCalledWith("test_tool: rejected", error);
+        expect(logger.error).not.toHaveBeenCalled();
     });
 });
