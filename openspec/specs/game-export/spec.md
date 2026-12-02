@@ -42,7 +42,7 @@ Annie MUST refuse to export a game that has linter errors, and list them.
 - THEN no bundle is made and the linter's errors are shown
 
 ### Requirement: Engine compatibility
-The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. Until the schema version allows it, an improv node with more than one outcome is such a case. The minor version SHALL be the oldest that plays everything the game uses: 1 for move, 2 for hide and show, 3 for nested or hidden goals, addGoal and shown, 4 for zoom and zoomOut.
+The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. Until the schema version allows it, an improv node with more than one outcome is such a case. The minor version SHALL be the oldest that plays everything the game uses: 1 for move, 2 for hide and show, 3 for nested or hidden goals, addGoal and shown, 4 for zoom and zoomOut, 5 for chat.
 
 #### Scenario: An objectives tree
 - WHEN an act has a hidden goal with three hidden goals under it
