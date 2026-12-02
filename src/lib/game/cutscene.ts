@@ -62,6 +62,8 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             return direction(`${names.stat(effect.changeStat)} ${by}.`);
         }
         if ("hide" in effect) return direction(`${names.protagonist} is out of sight.`);
+        if ("zoom" in effect) return direction(`The camera moves in on ${effect.zoom}.`);
+        if ("zoomOut" in effect) return direction("The camera goes back to the room.");
         if ("show" in effect) {
             return direction(effect.at ? `${names.protagonist} appears at (${effect.at.x}, ${effect.at.y}).` : `${names.protagonist} appears.`);
         }

@@ -34,6 +34,8 @@ export interface GameRefs {
     characters: string[];
     /** Hotspots that place an entity (a character or an object) in a room: what a `move` can move. */
     movers: string[];
+    /** Every room's hotspots: what a `zoom` can move the camera in on. */
+    hotspots?: string[];
 }
 
 export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], goalDepths: {}, rooms: [], worlds: [], characters: [], movers: [] };
@@ -59,10 +61,11 @@ export function refsFrom(
         goalDepths: Object.fromEntries(goals.map((p) => [p.goal.id, p.parents.length])),
         rooms: ids("room"), worlds: ids("world"), characters: ids("character"),
         movers: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).filter((h) => h.target && "entity" in h.target).map((h) => h.id)))],
+        hotspots: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).map((h) => h.id)))],
     };
 }
 
-type RefKind = Exclude<keyof GameRefs, "goalDepths">;
+type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots">;
 
 export const CONDITION_LABELS: Record<(typeof CONDITION_NAMES)[number], string> = {
     has: "carries item", pickedUp: "has picked up", gathered: "has gathered", flag: "flag is set",
@@ -73,6 +76,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     say: "say", goTo: "go to room", goBack: "go back", wait: "wait", pickUp: "pick up", give: "give item",
     take: "take item", gather: "gather", set: "set flag", talk: "talk to", changeStat: "change stat", reachGoal: "reach goal",
     addGoal: "add objective", move: "move", hide: "hide protagonist", show: "show protagonist",
+    zoom: "zoom in on", zoomOut: "zoom out",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -112,6 +116,8 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "changeStat": return { changeStat: first("stats"), by: 1 };
         case "move": return { move: refs.movers[0] ?? "player", to: { x: 640, y: 600 } };
         case "hide": return { hide: "player" };
+        case "zoom": return { zoom: refs.hotspots?.[0] ?? "" };
+        case "zoomOut": return { zoomOut: true };
         case "show": return { show: "player" };
         default: return { [name]: first(EFFECT_REF[name]!) } as Effect;
     }
@@ -365,6 +371,9 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 </span>
             )}
             {name === "gather" && <TextInput label={`${label}: what`} value={String(v.gather ?? "")} onChange={(gather) => onChange({ gather })} />}
+            {name === "zoom" && (
+                <RefSelect label={`${label}: hotspot`} value={String(v.zoom ?? "")} options={refs.hotspots ?? []} onChange={(zoom) => onChange({ zoom: zoom ?? "" })} />
+            )}
             {ref && (
                 <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} depths={ref === "goals" ? refs.goalDepths : undefined} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Effect)} />
             )}

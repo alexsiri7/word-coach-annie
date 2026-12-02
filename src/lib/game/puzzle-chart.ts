@@ -121,6 +121,8 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId): 
     if ("changeStat" in e) return `${e.changeStat} ${e.by >= 0 ? "+" : ""}${e.by}`;
     if ("move" in e) return `move ${e.move}`;
     if ("hide" in e) return "hide player";
+    if ("zoom" in e) return `zoom on ${e.zoom}`;
+    if ("zoomOut" in e) return "zoom out";
     if ("show" in e) return "show player";
     if ("addGoal" in e) return `New objective: ${goalName(e.addGoal)}`;
     return `goal ${e.reachGoal}`;

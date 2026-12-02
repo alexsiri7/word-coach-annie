@@ -60,6 +60,8 @@ describe("exportGame", () => {
         expect(bundle([e("act", { id: "1", name: "One", goals: tree })])).toEqual({ schema: "1.3", acts: [{ id: "1", name: "One", goals: tree }] });
         expect(bundle([e("act", { id: "1", name: "One", goals: [{ id: "lost", name: "Lost", hidden: false }] })]).schema).toBe("1.3");
         expect(bundle([e("act", { id: "1", name: "One", goals: [{ id: "star", name: "Star" }] })]).schema).toBe("1.0");
+        const zooming = e("act", { id: "1", name: "One", goals: [{ id: "star", name: "Star" }] });
+        expect(bundle([zooming, e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ zoom: "fame" }, { zoomOut: true }] }] })]).schema).toBe("1.4");
         const reacting = (effects: object[], when?: object[]) => e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects, ...(when && { when }) }] });
         expect(bundle([reacting([{ addGoal: "star" }])]).schema).toBe("1.3");
         expect(bundle([reacting([{ hide: "player" }, { show: "player" }], [{ not: { shown: "star" } }])]).schema).toBe("1.3");
