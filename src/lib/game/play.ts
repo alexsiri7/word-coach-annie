@@ -1,32 +1,23 @@
-import type { Bundle } from "./export";
+import { DEV_SITE_ORIGIN, devSiteStart } from "@/lib/dev-site";
 
 /**
- * Playing a draft in the engine (Punland's scenes spec, "Playing a draft"): the export bundle's
- * files the engine reads, and where to start, ride in the link's fragment as
- * `#draft=<base64url of deflate-raw JSON>`. A fragment never reaches a server, so the draft goes
- * from this page to the game with nothing in between, and the game checks it as it checks any bundle.
+ * Playing a game straight from Annie (Punland's bundle-loading spec, "Playing from Annie"): the
+ * engine's dev site reads the project's saved export with the game-export token this browser
+ * connected it with, so an edit plays once it is saved. A browser not connected yet is offered
+ * Annie's connect page there, which brings it back to the same start.
  */
-export const PUNLAND_URL = "https://punland.interstellarai.net/";
 
-/** Where the game starts: a new game in `room`, beginning with its `onStart` reaction number `cutscene`. */
+/** Where the game starts: a new game in `room`, beginning with its `onStart` reaction number `cutscene`, or talking to `talk`. */
 export interface PlayStart {
     room: string;
     cutscene?: number;
+    talk?: string;
 }
 
-/** The bundle's files the engine reads from a draft, parsed: its manifest, content and model registry (not the character sheets, which only the backend reads). */
-export function draftFiles(bundle: Bundle): Record<string, unknown> {
-    const wanted = bundle.files.filter((f) => f.path === "manifest.json" || f.path.startsWith("content/") || f.path === "assets/models.json");
-    return Object.fromEntries(wanted.map((f) => [f.path, JSON.parse(f.content)]));
-}
-
-/** The link that plays `bundle` in the game from `start`. */
-export async function playLink(bundle: Bundle, start: PlayStart, base: string = PUNLAND_URL): Promise<string> {
-    const json = JSON.stringify({ files: draftFiles(bundle), start });
-    const stream = new Response(json).body!.pipeThrough(new CompressionStream("deflate-raw"));
-    const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-    let binary = "";
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    const encoded = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    return `${new URL("/", base).href}#draft=${encoded}`;
+/** The dev site's link that plays the project from `start`, with no token: the dev site keeps its own. */
+export function playLink(projectId: string, start: PlayStart): string {
+    const params = new URLSearchParams({ room: start.room });
+    if (start.cutscene !== undefined) params.set("cutscene", String(start.cutscene));
+    else if (start.talk !== undefined) params.set("talk", start.talk);
+    return `${DEV_SITE_ORIGIN}/#annie=${encodeURIComponent(projectId)}${devSiteStart(params)}`;
 }
