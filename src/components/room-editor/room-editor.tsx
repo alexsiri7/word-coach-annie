@@ -58,6 +58,8 @@ interface RoomEditorProps {
     projectId: string;
     roomId: string;
     onFailedSaveChange?: (failed: boolean) => void;
+    /** Leaves the room for another page of the app, asking first as the page's own Back does. */
+    onLeave: (href: string) => void;
 }
 
 /**
@@ -65,7 +67,7 @@ interface RoomEditorProps {
  * points, and edit the room's and the selected hotspot's fields beside it. Edits save shortly
  * after they are made, once the room is valid; a refusal from the server stays on show.
  */
-export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditorProps) {
+export function RoomEditor({ projectId, roomId, onFailedSaveChange, onLeave }: RoomEditorProps) {
     const [load, setLoad] = useState<Load>({ state: "loading" });
     const [room, setRoom] = useState<Room | null>(null);
     const [sceneModels, setSceneModels] = useState<string[]>([]);
@@ -239,11 +241,28 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
             latest.current = next;
             setRoom(next);
             clearTimeout(autosave.current);
+            autosave.current = undefined;
             if (roomProblem(next)) return setSaveState("invalid");
             setSaveState("unsaved");
-            autosave.current = setTimeout(() => save(next), AUTOSAVE_MS);
+            autosave.current = setTimeout(() => {
+                autosave.current = undefined;
+                save(next);
+            }, AUTOSAVE_MS);
         },
         [save],
+    );
+
+    /** Leaving unmounts the editor, which would drop a save still waiting to go: send it now. */
+    const leave = useCallback(
+        (href: string) => {
+            if (autosave.current !== undefined && latest.current) {
+                clearTimeout(autosave.current);
+                autosave.current = undefined;
+                save(latest.current);
+            }
+            onLeave(href);
+        },
+        [save, onLeave],
     );
 
     const move = useCallback(
@@ -372,6 +391,7 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                         room={room}
                         refs={refs}
                         entities={entities}
+                        onLeave={leave}
                         onChange={(h) => update({ ...room, hotspots: room.hotspots.map((old) => (old.id === hotspot.id ? h : old)) })}
                         onRename={(id) => {
                             update({ ...room, hotspots: room.hotspots.map((old) => (old.id === hotspot.id ? { ...old, id } : old)) });
