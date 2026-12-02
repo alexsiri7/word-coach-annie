@@ -1670,6 +1670,40 @@ test.describe('Visual regression – Annie', () => {
     })
   })
 
+  test('game story view with a scene open', async ({ page }) => {
+    await mockProjectEditorApi(page)
+    // Registered after the editor mocks, so it wins: this project is a game.
+    await page.route(
+      url => /\/api\/projects\/proj-1\/?$/.test(url.pathname),
+      route => route.fulfill({ json: { ...MOCK_PROJECT_DETAIL, title: 'Tune Story', projectType: 'GAME' }, status: 200 })
+    )
+    await page.goto('/project/proj-1?view=story')
+    await page.waitForSelector('main', { timeout: 20_000 })
+    await disableAnimations(page)
+    await expect(page.getByTestId('check-summary')).toHaveCount(0)
+
+    const menuButton = page.locator('button[aria-label="Open sidebar menu"]')
+    if (await menuButton.isVisible().catch(() => false)) await menuButton.click()
+
+    await expect(page.getByRole('tab', { name: 'Outline' })).toHaveAttribute('aria-selected', 'true')
+    const chapterItem = page.getByRole('treeitem', { name: 'The Summons' })
+    await chapterItem.waitFor({ state: 'visible', timeout: 5_000 })
+    const sceneItem = page.getByRole('treeitem', { name: 'Throne Room' })
+    if (!(await sceneItem.isVisible().catch(() => false))) {
+      await chapterItem.click()
+      await sceneItem.waitFor({ state: 'visible', timeout: 5_000 })
+    }
+    await sceneItem.click()
+    await page.getByRole('toolbar', { name: 'Text formatting' }).waitFor({ state: 'visible', timeout: 10_000 })
+    // Still the game's story view: the manuscript-only buttons stay hidden.
+    await expect(page.getByRole('button', { name: 'Writing progress' })).toHaveCount(0)
+
+    await expect(page).toHaveScreenshot('game-story-view.png', {
+      animations: 'disabled',
+      maxDiffPixelRatio: 0.01,
+    })
+  })
+
   test('game objects page with an item selected', async ({ page }) => {
     await mockGameObjectsApi(page)
     await page.goto('/project/proj-1/game')

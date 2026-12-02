@@ -68,6 +68,13 @@ describe("GameLanding", () => {
         expect(container.textContent).toContain("Export");
     });
 
+    it("has a Story tile beside the editor tiles, opening the outline and story bible", async () => {
+        await show();
+        const tiles = container.querySelector('[aria-label="Game editors"]')!;
+        const story = [...tiles.querySelectorAll("a")].find((a) => a.querySelector("h2")?.textContent === "Story");
+        expect(story?.getAttribute("href")).toBe("/project/p?view=story");
+    });
+
     it("says the check found nothing, and claims no more", async () => {
         await show();
         expect(text("check-summary")).toBe("0 errors, 0 warnings");

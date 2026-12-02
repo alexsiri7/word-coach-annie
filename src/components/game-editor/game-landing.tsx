@@ -44,7 +44,7 @@ const reactionsIn = (object: Record<string, unknown>, field: string) => (Array.i
 
 /**
  * A GAME project's home (issue 1684): a tile per game editor with what it holds, the linter's
- * findings, and Export; the story bible is a link away. Writing projects keep the manuscript view.
+ * findings, and Export; the story (outline, scenes and story bible) is a tile and a header link away. Writing projects keep the manuscript view.
  */
 export function GameLanding({ projectId, title }: { projectId: string; title: string }) {
     const [counts, setCounts] = useState<Counts | null>(null);
@@ -112,7 +112,7 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
                     href={`/project/${projectId}?view=story`}
                     className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-text-muted hover:bg-surface hover:text-text-primary"
                 >
-                    <BookOpen className="h-3.5 w-3.5" aria-hidden /> <span className="sr-only sm:not-sr-only">Story bible</span>
+                    <BookOpen className="h-3.5 w-3.5" aria-hidden /> <span className="sr-only sm:not-sr-only">Story</span>
                 </Link>
                 <ExportGameButton projectId={projectId} />
                 <ShareButton projectId={projectId} projectTitle={title} />
@@ -141,6 +141,16 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
                                 </Link>
                             );
                         })}
+                        <Link
+                            href={`/project/${projectId}?view=story`}
+                            className="group rounded-xl border border-border bg-surface-raised p-4 transition-colors hover:border-accent/50"
+                        >
+                            <div className="flex items-center gap-2">
+                                <BookOpen className="h-5 w-5 text-accent" aria-hidden />
+                                <h2 className="font-medium">Story</h2>
+                            </div>
+                            <p className="mt-2 text-sm text-text-muted">The outline&apos;s acts, chapters and scenes with their prose, and the story bible.</p>
+                        </Link>
                     </section>
                     <section aria-label="Check" className="rounded-xl border border-border bg-surface-raised p-4">
                         <div className="flex items-center gap-2">
