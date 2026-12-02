@@ -184,11 +184,13 @@ function EntityName({ hotspot, entities }: { hotspot: EntityHotspot; entities: E
                     </Button>
                 </span>
             ) : (
-                entities.state === "loaded" && (
-                    <span className="block mt-1 text-xs text-text-muted">
-                        {entity ? `The ${entity.kind === "character" ? "character" : "prop"}'s name; rename it there.` : `This game has no character or prop "${id}".`}
-                    </span>
-                )
+                <span className="block mt-1 text-xs text-text-muted">
+                    {entities.state === "loading"
+                        ? "Loading the character's or prop's name…"
+                        : entity
+                          ? `The ${entity.kind === "character" ? "character" : "prop"}'s name; rename it there.`
+                          : `This game has no character or prop "${id}".`}
+                </span>
             )}
         </div>
     );

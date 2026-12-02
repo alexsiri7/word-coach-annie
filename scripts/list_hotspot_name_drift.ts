@@ -9,7 +9,7 @@
  */
 import { prisma } from "../src/lib/db";
 import { entityNames } from "../src/lib/game/hotspot-names";
-import { parseStoredGameObject, type GameObjectEntry } from "../src/schemas/game-objects";
+import { isEntityTarget, parseStoredGameObject, type GameObjectEntry } from "../src/schemas/game-objects";
 
 const record = (value: unknown): Record<string, unknown> | null =>
     typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
@@ -42,6 +42,7 @@ async function main() {
         const hotspots = record(row.data)?.hotspots;
         for (const hotspot of Array.isArray(hotspots) ? hotspots : []) {
             const h = record(hotspot);
+            if (!isEntityTarget(h)) continue;
             const entity = record(h?.target)?.entity;
             if (typeof entity !== "string" || typeof h?.name !== "string") continue;
             const current = names.get(row.projectId)?.get(entity);

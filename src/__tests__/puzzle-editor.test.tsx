@@ -105,6 +105,15 @@ describe("PuzzleEditor", () => {
         expect(node("send-cop").textContent).toContain("move Beet cop");
     });
 
+    it("shows the load as failed when the rooms do not load, rather than naming movers by id", async () => {
+        const ok = vi.mocked(fetch).getMockImplementation()!;
+        vi.mocked(fetch).mockImplementation(async (url, init) =>
+            new URL(String(url), "http://x").searchParams.get("kind") === "room" ? (json({ error: "rooms are down" }, 500) as unknown as Response) : ok(url, init));
+        await mount();
+        expect(container.querySelector('[role="alert"]')).not.toBeNull();
+        expect(container.querySelector('[data-puzzle-id="get-map"]')).toBeNull();
+    });
+
     it("shows the server's reason when a save is refused", async () => {
         refuse = 'unknown flag "nope"';
         await mount();
