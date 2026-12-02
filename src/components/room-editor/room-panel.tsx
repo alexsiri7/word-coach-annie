@@ -161,14 +161,24 @@ export interface EntityRef {
 }
 
 /** An entity hotspot's name: its entity's, read-only here, with a link to where it is edited. */
-function EntityName({ projectId, hotspot, entity }: { projectId: string; hotspot: EntityHotspot; entity: EntityRef | undefined }) {
+function EntityName({ projectId, hotspot, entity, onLeave }: { projectId: string; hotspot: EntityHotspot; entity: EntityRef | undefined; onLeave: (href: string) => void }) {
     const id = hotspot.target.entity;
+    const href = entity && `/project/${projectId}/game?kind=${entity.kind}&id=${encodeURIComponent(id)}`;
     return (
         <div>
             <span className="block text-xs font-medium text-text-muted mb-1">Name</span>
             <p className="text-sm text-text-primary" data-testid="hotspot-entity-name">
-                {entity ? (
-                    <Link className="text-accent hover:underline" href={`/project/${projectId}/game?kind=${entity.kind}&id=${encodeURIComponent(id)}`}>
+                {entity && href ? (
+                    <Link
+                        className="text-accent hover:underline"
+                        href={href}
+                        onClick={(e) => {
+                            // A click meant for a new tab or window leaves this page as it is.
+                            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                            e.preventDefault();
+                            onLeave(href);
+                        }}
+                    >
                         {entity.name}
                     </Link>
                 ) : (
@@ -189,20 +199,23 @@ interface HotspotFieldsProps {
     refs: GameRefs;
     /** The characters and objects a hotspot can place, by id. */
     entities: ReadonlyMap<string, EntityRef>;
+    /** Leaves the room editor for another page of the app. */
+    onLeave: (href: string) => void;
     onChange: (hotspot: Hotspot) => void;
     onRename: (id: string) => void;
     onDelete: () => void;
 }
 
 /** One hotspot: what it is called, what it targets, when it is there, and what each verb on it does. */
-export function HotspotFields({ projectId, hotspot, room, refs, entities, onChange, onRename, onDelete }: HotspotFieldsProps) {
+export function HotspotFields({ projectId, hotspot, room, refs, entities, onLeave, onChange, onRename, onDelete }: HotspotFieldsProps) {
     const exit = exitOf(hotspot);
+    const placeable = [...refs.characters, ...[...entities].filter(([id, e]) => e.kind === "object" && !refs.characters.includes(id)).map(([id]) => id)];
     return (
         <div className="space-y-4">
             <Section title={exit ? `Exit to ${exit.to}` : "Hotspot"}>
                 <HotspotIdField id={hotspot.id} taken={room.hotspots.filter((h) => h.id !== hotspot.id).map((h) => h.id)} onRename={onRename} />
                 {isEntityHotspot(hotspot) ? (
-                    <EntityName projectId={projectId} hotspot={hotspot} entity={entities.get(hotspot.target.entity)} />
+                    <EntityName projectId={projectId} hotspot={hotspot} entity={entities.get(hotspot.target.entity)} onLeave={onLeave} />
                 ) : (
                     <Field label="Name">
                         <Input className="h-8" value={hotspot.name} onChange={(e) => onChange({ ...hotspot, name: e.target.value })} />
@@ -227,13 +240,13 @@ export function HotspotFields({ projectId, hotspot, room, refs, entities, onChan
                         }}
                     >
                         <option value="node">a part of the scene (a node of its model)</option>
-                        <option value="entity">a character, standing on the floor</option>
+                        <option value="entity">a character or prop, standing on the floor</option>
                     </select>
                 </Field>
                 {isEntityHotspot(hotspot) ? (
                     <>
-                        <Field label="Character">
-                            <RefSelect label="Character" value={hotspot.target.entity} options={refs.characters} onChange={(c) => onChange({ ...hotspot, target: { ...hotspot.target, entity: c ?? "" } })} />
+                        <Field label="Character or prop">
+                            <RefSelect label="Character or prop" value={hotspot.target.entity} options={placeable} onChange={(c) => onChange({ ...hotspot, target: { ...hotspot.target, entity: c ?? "" } })} />
                         </Field>
                         <PointFields label="Stands at" value={hotspot.target.at} onChange={(at) => onChange({ ...hotspot, target: { ...hotspot.target, at } })} />
                     </>

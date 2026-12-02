@@ -612,7 +612,7 @@ Change an annotation's text or status, or a note's region or linked story object
 ---
 
 #### `apply_snapshot_annotation`
-In a `GAME` project, apply a `name` request to the hotspot of the location's room whose id is the request's `thingKey`, validated as `save_game_object` validates the room. An `open` request becomes `sent`, and `done` once a later snapshot carries the name. A hotspot has no description, so a `description` request is refused. Returns the annotation.
+In a `GAME` project, apply a `name` request to the hotspot of the location's room whose id is the request's `thingKey`, validated as `save_game_object` validates the room. An `open` request becomes `sent`, and `done` once a later snapshot carries the name. A hotspot has no description, so a `description` request is refused. A hotspot on a character or an object takes that entity's name, so a `name` request for it is refused too: rename the entity instead. Returns the annotation.
 
 | Param | Type | Description |
 |-------|------|-------------|

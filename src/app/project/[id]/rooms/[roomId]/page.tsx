@@ -53,12 +53,11 @@ export default function RoomPage({ params }: { params: Promise<{ id: string; roo
   const [saveFailed, setSaveFailed] = useState(false);
   const guarding = useConfirmBrowserBack(saveFailed);
 
-  const back = () => {
+  const leave = (href: string) => {
     if (saveFailed && !window.confirm(LEAVE_UNSAVED)) return;
     // Taking the extra entry's place keeps it from turning a later Back into a dead press.
-    const list = `/project/${projectId}/rooms`;
-    if (guarding.current) router.replace(list);
-    else router.push(list);
+    if (guarding.current) router.replace(href);
+    else router.push(href);
   };
 
   return (
@@ -68,7 +67,7 @@ export default function RoomPage({ params }: { params: Promise<{ id: string; roo
           variant="ghost"
           size="icon"
           className="h-8 w-8"
-          onClick={back}
+          onClick={() => leave(`/project/${projectId}/rooms`)}
           aria-label="Back to rooms"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -79,7 +78,7 @@ export default function RoomPage({ params }: { params: Promise<{ id: string; roo
         </div>
       </header>
       <div className="flex-1 overflow-hidden">
-        <RoomEditor projectId={projectId} roomId={roomId} onFailedSaveChange={setSaveFailed} />
+        <RoomEditor projectId={projectId} roomId={roomId} onFailedSaveChange={setSaveFailed} onLeave={leave} />
       </div>
     </div>
   );
