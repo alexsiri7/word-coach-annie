@@ -5,10 +5,20 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Gamepad2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ExportGameButton } from "@/components/game-editor/export-game-button";
-import { GameObjectsEditor } from "@/components/game-editor/game-objects-editor";
+import { GameObjectsEditor, KINDS, type EditableKind } from "@/components/game-editor/game-objects-editor";
 
-export default function GameObjectsPage({ params }: { params: Promise<{ id: string }> }) {
+const isEditableKind = (kind: unknown): kind is EditableKind => (KINDS as readonly unknown[]).includes(kind);
+
+/** `?kind=character&id=cop` opens on that object, as the room editor's link to a hotspot's entity does. */
+export default function GameObjectsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ kind?: string | string[]; id?: string | string[] }>;
+}) {
   const { id: projectId } = use(params);
+  const { kind, id } = use(searchParams);
   const router = useRouter();
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -32,7 +42,10 @@ export default function GameObjectsPage({ params }: { params: Promise<{ id: stri
         </Button>
       </header>
       <div className="flex-1 min-h-0">
-        <GameObjectsEditor projectId={projectId} />
+        <GameObjectsEditor
+          projectId={projectId}
+          {...(isEditableKind(kind) && { initialKind: kind, ...(typeof id === "string" && { initialId: id }) })}
+        />
       </div>
     </div>
   );

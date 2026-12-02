@@ -106,8 +106,8 @@ export function conditionText(c: Condition, goalName: (id: string) => string = b
     return `in ${c.world}`;
 }
 
-/** One effect in a few words, for a puzzle card. */
-export function effectText(e: Effect, goalName: (id: string) => string = byId): string {
+/** One effect in a few words, for a puzzle card; `moverName` names what a move moves. */
+export function effectText(e: Effect, goalName: (id: string) => string = byId, moverName: (id: string) => string = byId): string {
     if ("say" in e) return "a line";
     if ("goTo" in e) return `go to ${e.goTo}`;
     if ("goBack" in e) return "go back";
@@ -119,7 +119,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId): 
     if ("set" in e) return e.to === true ? `set ${e.set}` : `${e.set} = ${String(e.to)}`;
     if ("talk" in e) return `talk to ${e.talk}`;
     if ("changeStat" in e) return `${e.changeStat} ${e.by >= 0 ? "+" : ""}${e.by}`;
-    if ("move" in e) return `move ${e.move}`;
+    if ("move" in e) return `move ${moverName(e.move)}`;
     if ("hide" in e) return "hide player";
     if ("zoom" in e) return `zoom on ${e.zoom}`;
     if ("zoomOut" in e) return "zoom out";

@@ -22,6 +22,7 @@ import { testPrisma } from "./setup";
 import type {
     Act, Character, Conversation, Effect, Flag, GameSettings, Item, Model, Prop, Puzzle, Room, Stat, World,
 } from "@/schemas/game-objects";
+import type { NamedRoom } from "@/lib/game/hotspot-names";
 
 export type {
     Act, Character, Condition, Conversation, DialogueNode, Effect, FlagValue, FloorPoint, Flag, GameSettings, Hotspot,
@@ -63,8 +64,8 @@ export interface GameObjectOutput extends Omit<GameObjectInput, "act" | "puzzle"
     /** Puzzle ids, through the flags one's grants set and another's requires read. */
     puzzle: Puzzle & { dependsOn: string[]; unlocks: string[] };
     model: Model & { placeholder: boolean };
-    /** The LOCATION story object that holds the room. */
-    room: Room & { storyObjectId: string };
+    /** The LOCATION story object that holds the room; each hotspot with its name, an entity hotspot's its entity's. */
+    room: NamedRoom & { storyObjectId: string };
 }
 
 export interface ObjectRef { kind: Kind; id: string }

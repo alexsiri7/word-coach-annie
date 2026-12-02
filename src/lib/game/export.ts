@@ -1,3 +1,4 @@
+import { entityNames, withName } from "@/lib/game/hotspot-names";
 import { gameIdOf, type Finding, type LintResult } from "@/lib/game/lint";
 import type { Conversation, GameObjectEntry, ImprovNode, Model } from "@/schemas/game-objects";
 
@@ -173,6 +174,7 @@ export function exportGame(entries: GameObjectEntry[], lint: LintResult): Export
     if (refused.length > 0 || !game) return { refused };
 
     const names = new Map(characters.map((c) => [c.id, c.name]));
+    const entities = entityNames(entries);
     const items = of("item");
     const files = [
         file(`${CONTENT}/worlds.json`, { worlds: of("world") }),
@@ -181,7 +183,7 @@ export function exportGame(entries: GameObjectEntry[], lint: LintResult): Export
         file(`${CONTENT}/objects.json`, { objects: of("object") }),
         file(`${CONTENT}/stats.json`, { stats: of("stat") }),
         file(`${CONTENT}/acts.json`, { acts: inStoryOrder(of("act")) }),
-        ...rooms.map((room) => file(`${CONTENT}/rooms/${room.id}.json`, withoutId(room))),
+        ...rooms.map((room) => file(`${CONTENT}/rooms/${room.id}.json`, withoutId({ ...room, hotspots: room.hotspots.map((h) => withName(h, entities)) }))),
         file(MODELS, { models: of("model").map(registryEntry) }),
         ...[...sheets].map(([character, { node }]) => file(`${SHEETS}/${character}.json`, sheetOf(names.get(character) ?? character, node))),
     ].sort(byPath);

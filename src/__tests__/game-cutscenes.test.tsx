@@ -174,4 +174,14 @@ describe("CutsceneEditor", () => {
         expect(puts.at(-1)?.url).toBe("/api/projects/p1/game/objects/room/pub");
         expect(puts.at(-1)?.body).not.toHaveProperty("onStart");
     });
+
+    it("names a mover by its entity's name, as a room's read gives it", async () => {
+        const cop = { id: "cop", name: "Beet cop", verb: "Talk to", target: { entity: "cop", at: { x: 600, y: 580 } }, walkTo: { x: 600, y: 590 }, interactions: [] };
+        objects.room = [{ ...(objects.room[0] as object), hotspots: [cop], onStart: [{ effects: [{ move: "cop", to: { x: 300, y: 580 } }] }] }];
+        act(() => root.render(<CutsceneEditor projectId="p1" />));
+        await settle();
+        const pub = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("The Three Crows"))!;
+        act(() => pub.click());
+        expect(container.querySelector('[aria-label="Screenplay"]')?.textContent).toContain("Beet cop moves to (300, 580).");
+    });
 });

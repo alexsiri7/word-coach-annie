@@ -105,13 +105,18 @@ function named<T, N extends string>(noun: "condition" | "effect", names: readonl
       ctx.addIssue({ code: "custom", message: `${one} has one name; this one has ${found.join(" and ")}` });
       return z.NEVER;
     }
-    const parsed = shapes[found[0]].safeParse(value);
-    if (!parsed.success) {
-      for (const issue of parsed.error.issues) ctx.addIssue({ code: "custom", message: issue.message, path: issue.path });
-      return z.NEVER;
-    }
-    return parsed.data;
+    return parseAs(shapes[found[0]], value, ctx);
   });
+}
+
+/** `value` parsed with `schema` inside a transform, its issues reported where they are. */
+function parseAs<T>(schema: z.ZodType<T>, value: unknown, ctx: z.RefinementCtx): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) ctx.addIssue({ code: "custom", message: issue.message, path: issue.path });
+    return z.NEVER;
+  }
+  return parsed.data;
 }
 
 export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
@@ -166,14 +171,39 @@ const Interaction = z
     }
   });
 
-const Hotspot = z.strictObject({
+const EntityHotspot = z.strictObject({
   id: Id,
-  name: Name,
   verb: z.string(),
-  target: z.union([z.strictObject({ entity: Id, at: FloorPoint }), z.strictObject({ node: Id })]),
+  target: z.strictObject({ entity: Id, at: FloorPoint }),
   walkTo: FloorPoint,
   interactions: z.array(Interaction),
   presentWhen: Conditions.optional(),
+});
+
+const NodeHotspot = z.strictObject({
+  id: Id,
+  name: Name,
+  verb: z.string(),
+  target: z.strictObject({ node: Id }),
+  walkTo: FloorPoint,
+  interactions: z.array(Interaction),
+  presentWhen: Conditions.optional(),
+});
+
+const isEntityTarget = (value: unknown) => {
+  const target: unknown = typeof value === "object" && value !== null ? Reflect.get(value, "target") : undefined;
+  return typeof target === "object" && target !== null && "entity" in target;
+};
+
+/**
+ * A hotspot on a character or an object (an entity hotspot) is called by that entity's name, so
+ * it has none of its own: a name stored or sent before that is dropped. A hotspot on a part of
+ * the scene (a node hotspot) needs its name.
+ */
+const Hotspot = z.unknown().transform((value, ctx): EntityHotspot | NodeHotspot => {
+  if (!isEntityTarget(value)) return parseAs(NodeHotspot, value, ctx);
+  const { name: _name, ...rest } = value as Record<string, unknown>;
+  return parseAs(EntityHotspot, rest, ctx);
 });
 
 /** The project's one `game` object: what manifest.json and the protagonist are made from. */
@@ -404,8 +434,14 @@ export function unknownKindMessage(kind: string): string {
 export type GameObject = GameObjectEntry["object"];
 export type Reaction = z.infer<typeof Reaction>;
 export type Interaction = z.infer<typeof Interaction>;
-export type Hotspot = z.infer<typeof Hotspot>;
+export type EntityHotspot = z.infer<typeof EntityHotspot>;
+export type NodeHotspot = z.infer<typeof NodeHotspot>;
+export type Hotspot = EntityHotspot | NodeHotspot;
 export type HotspotTarget = Hotspot["target"];
+
+export function isEntityHotspot(hotspot: Hotspot): hotspot is EntityHotspot {
+  return "entity" in hotspot.target;
+}
 export type GameSettings = z.infer<typeof GameSettings>;
 export type Item = z.infer<typeof Item>;
 export type Flag = z.infer<typeof Flag>;
