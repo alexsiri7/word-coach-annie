@@ -17,6 +17,7 @@ import { errorMessage } from "@/lib/response-error";
 import {
     addChildGoal, freshGoalId, goalTree, indentGoal, moveGoal, outdentGoal, removeGoal, replaceGoal, type GoalIndex, type PlacedGoal,
 } from "@/lib/game/goal-tree";
+import { objectVersion, savedObject } from "@/lib/game/object-version";
 import { idProblem, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Model, type Prop, type Stat, type World } from "@/schemas/game-objects";
 import { ConditionList, EffectList, ReactionList, RefSelect, refsFrom, type GameRefs } from "./rule-editor";
 
@@ -494,6 +495,9 @@ export function GameObjectsEditor({ projectId, initialKind = "item" }: { project
     const [deleteError, setDeleteError] = useState<string | null>(null);
     // Objects edited since their last save, by kind/id; a timer flushes them.
     const pending = useRef(new Map<string, { kind: EditableKind; object: AnyObject }>());
+    // The version of each object as last loaded or saved, by kind/id: sent with a save, so one made
+    // from an older copy than the stored one is refused instead of overwriting it.
+    const bases = useRef(new Map<string, string>());
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
@@ -507,7 +511,9 @@ export function GameObjectsEditor({ projectId, initialKind = "item" }: { project
             }),
         ).then(
             (lists) => {
-                if (live) setObjects({ ...EMPTY_OBJECTS, ...Object.fromEntries(lists) });
+                if (!live) return;
+                for (const [k, list] of lists) for (const o of list) bases.current.set(`${k}/${o.id}`, objectVersion(k, o));
+                setObjects({ ...EMPTY_OBJECTS, ...Object.fromEntries(lists) });
             },
             (error: Error) => {
                 if (live) setLoadError(error.message);
@@ -525,12 +531,31 @@ export function GameObjectsEditor({ projectId, initialKind = "item" }: { project
         if (batch.length === 0) return;
         setSave({ state: "saving" });
         for (const { kind: k, object } of batch) {
+            const key = keyOf(k, object.id);
+            const base = bases.current.get(key);
             const res = await fetch(objectUrl(projectId, k, object.id), {
                 method: "PUT",
-                headers: { "Content-Type": "application/json" },
+                headers: { "Content-Type": "application/json", ...(base ? { "If-Match": `"${base}"` } : {}) },
                 body: JSON.stringify(object),
                 keepalive: JSON.stringify(object).length < 60_000,
             }).catch(() => null);
+            if (res?.status === 409) {
+                // Changed elsewhere since it was loaded: show the stored one, and drop this edit.
+                const body = (await res.json().catch(() => null)) as { error?: string; object?: AnyObject } | null;
+                const latest = body?.object;
+                if (latest) {
+                    const shown = withoutDerived(k, latest);
+                    bases.current.set(key, objectVersion(k, shown));
+                    pending.current.delete(key);
+                    setObjects((all) => (all ? { ...all, [k]: all[k].map((o) => (o.id === shown.id ? shown : o)) } : all));
+                }
+                setSave({ state: "failed", reason: `${body?.error ?? "It was changed elsewhere"}. The latest version is shown now: make your change again.` });
+                return;
+            }
+            if (res?.ok) {
+                const saved = (await savedObject(res)) as AnyObject | undefined;
+                if (saved) bases.current.set(key, objectVersion(k, saved));
+            }
             if (!res?.ok) {
                 const reason = res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server";
                 // Kept, so the next edit or flush sends it again.
@@ -580,6 +605,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item" }: { project
             body: JSON.stringify(object),
         }).catch(() => null);
         if (!res?.ok) return setCreateError(res ? await errorMessage(res, "Could not create it") : "Could not reach the server");
+        bases.current.set(keyOf(kind, object.id), objectVersion(kind, object));
         setObjects((all) => (all ? { ...all, [kind]: [...all[kind], object] } : all));
         setSelectedId(object.id);
         setNewId("");
@@ -593,6 +619,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item" }: { project
         const body = (await res.json()) as { deleted: boolean; usedBy: UsedBy[] };
         if (!body.deleted) return setBlocked({ kind: k, id, usedBy: body.usedBy });
         pending.current.delete(keyOf(k, id));
+        bases.current.delete(keyOf(k, id));
         setBlocked(null);
         setObjects((all) => (all ? { ...all, [k]: all[k].filter((o) => o.id !== id) } : all));
         setSelectedId(null);
