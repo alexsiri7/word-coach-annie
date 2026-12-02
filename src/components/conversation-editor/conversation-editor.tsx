@@ -13,6 +13,8 @@ import { ConversationCanvas, TYPE_LABELS } from "./conversation-canvas";
 import { NodePanel } from "./node-panel";
 import { PlayInGameButton, type PreparePlay } from "@/components/game-editor/play-in-game";
 import { useGameRefs } from "@/components/game-editor/use-game-refs";
+import { editorHref } from "@/lib/game/editor-href";
+import { NameLink } from "@/components/game-editor/editor-link";
 import { PreviewPanel } from "./preview-panel";
 import { deleteNode, freshId, layoutConversation, newNode, placeNew, renameNode, setSlot, type NodeType, type Position } from "./graph";
 
@@ -317,7 +319,7 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
         return (
             <div className="flex flex-col items-center justify-center gap-3 h-full p-8 text-center text-sm text-text-muted">
                 <p>{load.state === "failed" ? load.message : `There is no conversation "${conversationId}" in this game.`}</p>
-                <Link href={`/project/${projectId}/conversations`} className="text-accent underline">Back to conversations</Link>
+                <Link href={editorHref(projectId, { kind: "conversation" })} className="text-accent underline">Back to conversations</Link>
             </div>
         );
     }
@@ -346,6 +348,12 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
                     Preview
                 </Button>
                 <PlayInGameButton projectId={projectId} label="Play in the game" prepare={preparePlay} hint="Opens the game in the character's room with this conversation, as saved." />
+                <span className="text-xs text-text-muted">
+                    Character:{" "}
+                    <NameLink target={{ kind: "character", id: conversation.character }} className="text-text-primary">
+                        {characterNames.get(conversation.character) ?? conversation.character}
+                    </NameLink>
+                </span>
                 <span className={cn("ml-auto text-xs", saveError ? "text-danger" : "text-text-muted")} role="status" aria-live="polite">
                     {saveError
                         ? `Not saved: ${saveError.reason}. ${saveError.refused ? "Edits will not save until this is fixed." : "Your next edit will try again."}`

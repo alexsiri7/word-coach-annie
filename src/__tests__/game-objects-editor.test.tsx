@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { GameObjectsEditor, newObject } from "@/components/game-editor/game-objects-editor";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -199,5 +200,56 @@ describe("GameObjectsEditor", () => {
         const objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], object: [], room: [{ id: "pub" }], model: [{ id: "character/crow", kind: "character" }] } as never;
         expect(newObject("character", "barb", objects)).toEqual({ id: "barb", name: "barb", model: "character/crow" });
         expect(newObject("world", "street", objects)).toEqual({ id: "street", name: "street", start: "pub" });
+    });
+});
+
+describe("GameObjectsEditor at an address (issue 1698)", () => {
+    let root: Root;
+    let container: HTMLDivElement;
+    const objects: Record<string, unknown[]> = {
+        ...OBJECTS,
+        character: [{ id: "cop", name: "The cop", model: "character/crow" }],
+        conversation: [{ id: "cop-talk", character: "cop" }],
+    };
+
+    beforeEach(() => {
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => json({ objects: objects[new URL(url, "http://x").searchParams.get("kind") ?? ""] ?? [] })));
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+    afterEach(() => {
+        act(() => root.unmount());
+        document.body.innerHTML = "";
+        vi.unstubAllGlobals();
+        window.history.replaceState(null, "", "/");
+    });
+
+    const linked = (kind: "item" | "character", id: string | null) => (
+        <EditorLinkProvider projectId="p1"><GameObjectsEditor projectId="p1" initialKind={kind} initialId={id} /></EditorLinkProvider>
+    );
+    const panel = () => container.querySelector('[data-testid="game-object-panel"]');
+    const href = (label: string) => [...container.querySelectorAll("a")].find((a) => a.textContent?.trim() === label || a.getAttribute("aria-label") === label)?.getAttribute("href");
+
+    it("opens on the address's object, follows the address, and shows the selection in it", async () => {
+        await act(async () => root.render(linked("character", "cop")));
+        await act(async () => { await Promise.resolve(); });
+        expect(panel()?.getAttribute("aria-label")).toBe("character cop");
+        expect(window.location.search).toBe("?kind=character&id=cop");
+
+        await act(async () => root.render(linked("item", "guitar")));
+        expect(panel()?.getAttribute("aria-label")).toBe("item guitar");
+
+        const map = [...container.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Map"))!;
+        act(() => map.click());
+        expect(window.location.search).toBe("?kind=item&id=map");
+    });
+
+    it("links a character to its conversation and cutscenes, and a picked model to its own", async () => {
+        await act(async () => root.render(linked("character", "cop")));
+        await act(async () => { await Promise.resolve(); });
+        expect(href("Conversation")).toBe("/project/p1/conversations/cop-talk");
+        expect(href("Cutscenes")).toBe("/project/p1/cutscenes?owner=character%3Acop");
+        expect(href("Open character/crow")).toBe("/project/p1/game?kind=model&id=character%2Fcrow");
     });
 });

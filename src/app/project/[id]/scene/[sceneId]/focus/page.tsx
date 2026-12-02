@@ -32,6 +32,7 @@ export default function FocusModePage() {
     const sceneId = params.sceneId as string;
 
     const [loading, setLoading] = useState(true);
+    const [isGame, setIsGame] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [projectTitle, setProjectTitle] = useState<string>("");
     const [sceneContext, setSceneContext] = useState<SceneContext | null>(null);
@@ -61,6 +62,13 @@ export default function FocusModePage() {
                     fetch(`/api/projects/${projectId}/nodes`),
                     fetch(`/api/projects/${projectId}/story-objects?type=CHARACTER`),
                 ]);
+                const projectData = projectRes.ok ? await projectRes.json() : null;
+                // A game has no manuscript: its scene URLs lead to the game's landing.
+                if (projectData?.projectType === "GAME") {
+                    setIsGame(true);
+                    router.replace(`/project/${projectId}`);
+                    return;
+                }
                 if (!focusRes.ok) throw new Error("Failed to load scene data");
 
                 const data = await focusRes.json();
@@ -68,10 +76,7 @@ export default function FocusModePage() {
                 setRelatedElements(data.related);
                 setAnnotations(data.annotations || []);
 
-                if (projectRes.ok) {
-                    const projectData = await projectRes.json();
-                    setProjectTitle(projectData.title || "");
-                }
+                if (projectData) setProjectTitle(projectData.title || "");
 
                 if (nodesRes.ok) {
                     const nodesData = await nodesRes.json();
@@ -115,7 +120,7 @@ export default function FocusModePage() {
     }), [leftCollapsed, rightCollapsed]);
     useKeyboardShortcuts(keyboardActions);
 
-    if (loading) {
+    if (loading || isGame) {
         return (
             <div className="flex items-center justify-center h-screen">
                 <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
