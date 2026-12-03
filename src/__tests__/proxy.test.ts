@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { proxy } from "@/proxy";
+import { proxy, resetBadTokenBlocks } from "@/proxy";
 import { resetRateLimitStore, resetRedisClient } from "@/lib/rate-limit";
 
 const mockRedisEval = vi.fn();
@@ -79,6 +79,7 @@ describe("proxy", () => {
         vi.clearAllMocks();
         vi.mocked(isGoogleAuthMode).mockReturnValue(false);
         resetRateLimitStore();
+        resetBadTokenBlocks();
     });
 
     afterEach(() => {
@@ -1342,6 +1343,122 @@ describe("proxy", () => {
                 expect(res.status, `${origin} ${path}`).not.toBe(204);
                 expect(res.headers.get("access-control-allow-origin"), `${origin} ${path}`).toBeNull();
             }
+        });
+    });
+
+    describe("cookie-authenticated writes come from Annie's own pages", () => {
+        const session = { userId: "u1", email: "u1@example.com", name: "U" };
+
+        beforeEach(() => {
+            vi.mocked(isAuthEnabled).mockReturnValue(true);
+            vi.mocked(isGoogleAuthMode).mockReturnValue(true);
+            vi.mocked(verifySessionToken).mockResolvedValue(session as never);
+            vi.stubEnv("APP_BASE_URL", "https://annie.interstellarai.net");
+        });
+
+        afterEach(() => {
+            vi.mocked(verifySessionToken).mockResolvedValue(null);
+            vi.mocked(verifyMcpToken).mockResolvedValue(null);
+            vi.mocked(verifyPersonalToken).mockResolvedValue(null);
+        });
+
+        function write(headers: Record<string, string>, method = "POST", path = "/api/projects/p1/share") {
+            return proxy(createRequest(path, { method, headers, cookies: { annie_session: "jwt" } }));
+        }
+
+        it("lets same-origin writes through", async () => {
+            const res = await write({ "sec-fetch-site": "same-origin", origin: "https://annie.interstellarai.net" });
+            expect(res.status).toBe(200);
+            expect(res.headers.get("x-middleware-request-x-user-id")).toBe("u1");
+        });
+
+        it.each(["POST", "PUT", "PATCH", "DELETE"])("refuses a %s from a sibling subdomain", async (method) => {
+            const res = await write({ "sec-fetch-site": "same-site", origin: "https://reli.interstellarai.net" }, method);
+            expect(res.status).toBe(403);
+            expect(res.headers.get("x-middleware-request-x-user-id")).toBeNull();
+        });
+
+        it("refuses a cross-site write", async () => {
+            const res = await write({ "sec-fetch-site": "cross-site", origin: "https://evil.example" });
+            expect(res.status).toBe(403);
+        });
+
+        it("judges by Origin when there is no fetch metadata", async () => {
+            expect((await write({ origin: "https://reli.interstellarai.net" })).status).toBe(403);
+            expect((await write({ origin: "null" })).status).toBe(403);
+            expect((await write({ origin: "https://annie.interstellarai.net" })).status).toBe(200);
+            expect((await write({ origin: "http://localhost:3000", host: "localhost:3000" })).status).toBe(200);
+        });
+
+        it("lets a request with neither header through (not from a browser page)", async () => {
+            expect((await write({})).status).toBe(200);
+        });
+
+        it("leaves reads alone", async () => {
+            const res = await write({ "sec-fetch-site": "same-site" }, "GET", "/api/projects");
+            expect(res.status).toBe(200);
+        });
+
+        it("does not apply to bearer requests: MCP", async () => {
+            vi.mocked(verifyMcpToken).mockResolvedValue({ userId: "u1", email: "u1@example.com" } as never);
+            const res = await proxy(createRequest("/api/mcp", {
+                method: "POST",
+                headers: { authorization: "Bearer mcp-token", "sec-fetch-site": "cross-site", origin: "https://claude.ai" },
+            }));
+            expect(res.status).toBe(200);
+        });
+
+        it("does not apply to the dev site's export read", async () => {
+            vi.mocked(verifyPersonalToken).mockResolvedValue({
+                tokenId: "t", userId: "u1", email: "u1@example.com", scope: "game-export",
+            });
+            const res = await proxy(createRequest("/api/projects/p1/game/export", {
+                headers: {
+                    authorization: "Bearer annie_pat_x",
+                    "sec-fetch-site": "cross-site",
+                    origin: "https://punland-dev.pages.dev",
+                },
+            }));
+            expect(res.status).toBe(200);
+            expect(res.headers.get("access-control-allow-origin")).toBe("https://punland-dev.pages.dev");
+        });
+
+        it("does not apply to public paths such as the OAuth token endpoint", async () => {
+            const res = await proxy(createRequest("/oauth/token", {
+                method: "POST",
+                headers: { "sec-fetch-site": "cross-site", origin: "https://claude.ai" },
+                cookies: { annie_session: "jwt" },
+            }));
+            expect(res.status).toBe(200);
+        });
+    });
+
+    describe("bad bearer tokens", () => {
+        beforeEach(() => {
+            vi.mocked(isAuthEnabled).mockReturnValue(true);
+            vi.mocked(verifyPersonalToken).mockResolvedValue(null);
+            vi.mocked(verifyMcpToken).mockResolvedValue(null);
+        });
+
+        it("answers 401, then 429 past the per-IP limit without looking the token up", async () => {
+            const request = (ip: string) => createRequest("/api/nodes/n1", {
+                headers: { authorization: "Bearer annie_pat_wrong", "x-real-ip": ip },
+            });
+            for (let i = 0; i < 20; i++) expect((await proxy(request("203.0.113.1"))).status).toBe(401);
+            expect((await proxy(request("203.0.113.1"))).status).toBe(429);
+            const lookups = vi.mocked(verifyPersonalToken).mock.calls.length;
+            expect((await proxy(request("203.0.113.1"))).status).toBe(429);
+            expect(vi.mocked(verifyPersonalToken).mock.calls.length).toBe(lookups);
+            // Another IP is not affected.
+            expect((await proxy(request("203.0.113.2"))).status).toBe(401);
+        });
+
+        it("counts other invalid bearer tokens too", async () => {
+            const request = createRequest("/api/projects", {
+                headers: { authorization: "Bearer not-a-token", "x-real-ip": "203.0.113.3" },
+            });
+            for (let i = 0; i < 20; i++) expect((await proxy(request)).status).toBe(401);
+            expect((await proxy(request)).status).toBe(429);
         });
     });
 });

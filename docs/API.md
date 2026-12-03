@@ -4,6 +4,8 @@ All endpoints are REST JSON APIs under `/api/`. Requests that modify data requir
 
 **Authentication header**: `Authorization: Bearer <API_TOKEN>` or session cookie from `POST /api/auth/login`. When Google sign-in is configured, `API_TOKEN` is accepted only by `GET /api/metrics`; use a Google session, a personal API token or MCP OAuth. Other apps acting as a user send `Authorization: Bearer <personal API token>` (see [Personal API tokens](#personal-api-tokens)); `read`/`write` tokens reach only `/api/nodes/**` and `/api/mcp`; a `snapshots` token reaches only `POST /api/projects/:id/locations/:slug/snapshots`; a `mark-sent` token reaches only `POST /api/projects/:id/snapshot-annotations/sent`. An MCP OAuth access token (from the `/oauth/*` flow) reaches only `/api/mcp`; other authenticated routes refuse it with 403. (`/api/metrics` instead refuses every bearer other than the `API_TOKEN` with 401.)
 
+**Writes with the session cookie**: a `POST`, `PUT`, `PATCH` or `DELETE` to `/api/*` authenticated by the session cookie must come from Annie's own pages: `Sec-Fetch-Site` must be `same-origin` (or `none`), or, without it, `Origin` must be Annie's. Otherwise `403`. Bearer-token requests are not affected. Requests whose bearer token fails verification are limited per IP (20 a minute, then `429`).
+
 **Base URL**: `http://localhost:3000` (dev) or the Railway deployment's origin (prod)
 
 ---
