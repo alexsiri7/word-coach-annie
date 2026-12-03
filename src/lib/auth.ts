@@ -197,10 +197,17 @@ export function isAuthEnabled(): boolean {
     return authConfigurationProblems(env).length === 0;
 }
 
-/** True when ALLOWED_EMAILS is unset or lists `email` (case-insensitive). */
+/**
+ * True when ALLOWED_EMAILS lists `email` (case-insensitive). In Google-auth mode an unset or
+ * empty list lets no one in (fail closed); in the single-user API_TOKEN mode, with no Google
+ * sign-in, it lets everyone through as before.
+ */
 export function isEmailAllowed(email: string): boolean {
-    if (!env.ALLOWED_EMAILS) return true;
-    const allowed = env.ALLOWED_EMAILS.split(",").map((e) => e.trim().toLowerCase());
+    const allowed = (env.ALLOWED_EMAILS ?? "")
+        .split(",")
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean);
+    if (allowed.length === 0) return !isGoogleAuthMode();
     return allowed.includes(email.toLowerCase());
 }
 

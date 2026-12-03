@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { isEmailAllowed } from "@/lib/auth";
 
 describe("isEmailAllowed", () => {
@@ -11,9 +11,21 @@ describe("isEmailAllowed", () => {
     afterEach(() => {
         if (origAllowedEmails !== undefined) process.env.ALLOWED_EMAILS = origAllowedEmails;
         else delete process.env.ALLOWED_EMAILS;
+        vi.unstubAllEnvs();
     });
 
-    it("allows any email when ALLOWED_EMAILS is unset", () => {
+    it("lets no one in with Google sign-in when ALLOWED_EMAILS is unset or empty", () => {
+        vi.stubEnv("GOOGLE_CLIENT_ID", "client-id");
+        delete process.env.ALLOWED_EMAILS;
+        expect(isEmailAllowed("anyone@x.com")).toBe(false);
+        process.env.ALLOWED_EMAILS = "";
+        expect(isEmailAllowed("anyone@x.com")).toBe(false);
+        process.env.ALLOWED_EMAILS = " , ";
+        expect(isEmailAllowed("anyone@x.com")).toBe(false);
+    });
+
+    it("allows any email without Google sign-in (API_TOKEN mode) when ALLOWED_EMAILS is unset", () => {
+        vi.stubEnv("GOOGLE_CLIENT_ID", "");
         delete process.env.ALLOWED_EMAILS;
         expect(isEmailAllowed("anyone@x.com")).toBe(true);
     });

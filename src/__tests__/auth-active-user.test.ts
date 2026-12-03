@@ -25,8 +25,10 @@ describe("isEmailAllowed / getActiveUser", () => {
     });
 
     describe("isEmailAllowed", () => {
-        it("allows everyone when ALLOWED_EMAILS is unset", () => {
+        it("allows everyone when ALLOWED_EMAILS is unset and there is no Google sign-in", () => {
+            vi.stubEnv("GOOGLE_CLIENT_ID", "");
             expect(isEmailAllowed("anyone@test.com")).toBe(true);
+            vi.unstubAllEnvs();
         });
 
         it("matches listed emails case- and whitespace-insensitively", () => {

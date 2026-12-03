@@ -21,6 +21,8 @@ import { checkRateLimit, isRateLimitBypassed, RATE_LIMITS } from "@/lib/rate-lim
 import type { RateLimitConfig } from "@/lib/rate-limit-config";
 import { getClientIp } from "@/lib/client-ip";
 import { devSiteCorsHeaders, isDevSiteExportRequest } from "@/lib/dev-site-cors";
+import { isOwnOriginRequest, STATE_CHANGING_METHODS } from "@/lib/request-origin";
+import { publicOrigin } from "@/lib/public-origin";
 
 /**
  * Sentry's CSP report endpoint for the project named by the DSN
@@ -188,6 +190,24 @@ async function applyRateLimit(
     return tryLimit(`${isRead ? "read" : "write"}:${userKey}`, config);
 }
 
+/** Annie's own origins for the request-origin check: the public origin, when configured. */
+function ownOrigins(): string[] {
+    try {
+        return [publicOrigin()];
+    } catch {
+        return [];
+    }
+}
+
+/** A 401 for a bearer token that failed verification, or a 429 once its IP has sent too many. */
+async function badToken(ip: string): Promise<NextResponse> {
+    if (!isRateLimitBypassed()) {
+        const result = await checkRateLimit(`badtoken:${ip}`, RATE_LIMITS.badToken);
+        if (!result.allowed) return makeRateLimitResponse(RATE_LIMITS.badToken, result.retryAfterMs!, result.resetMs);
+    }
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+}
+
 const OUT_OF_SCOPE_ERRORS: Record<PersonalTokenScope, string> = {
     read: "Personal API tokens can only access scenes",
     write: "Personal API tokens can only access scenes",
@@ -273,9 +293,11 @@ async function route(request: NextRequest, nonce: string): Promise<NextResponse>
     // to posting location snapshots for a snapshots token, or to marking snapshot annotations
     // sent for a mark-sent token.
     // Scope is checked before rate limiting so refused requests don't spend the token's quota.
+    const clientIp = getClientIp(request.headers);
+
     if (token?.startsWith(PERSONAL_TOKEN_PREFIX)) {
         const pat = await verifyPersonalToken(token);
-        if (!pat) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        if (!pat) return badToken(clientIp);
 
         const allowed = isPersonalTokenRequestAllowed(pathname, request.method, pat.scope);
         if (allowed === "out-of-scope") {
@@ -316,18 +338,24 @@ async function route(request: NextRequest, nonce: string): Promise<NextResponse>
             }
         }
 
-        // Invalid bearer token on API route → 401 immediately
+        // Invalid bearer token on API route → 401 immediately (429 past the per-IP limit)
         if (pathname.startsWith("/api/")) {
-            return NextResponse.json(
-                { error: "Unauthorized" },
-                { status: 401 }
-            );
+            return badToken(clientIp);
         }
     }
 
     // Check session cookie (browser access — JWT or legacy API_TOKEN HMAC cookie)
     const sessionCookie = request.cookies.get(SESSION_COOKIE_NAME)?.value;
     if (sessionCookie) {
+        // A cookie-authenticated write to the API must be same-origin (src/lib/request-origin.ts).
+        // Bearer requests (MCP, personal tokens, the dev site's export) were answered above.
+        if (
+            STATE_CHANGING_METHODS.has(request.method) &&
+            pathname.startsWith("/api/") &&
+            !isOwnOriginRequest(request.headers, ownOrigins())
+        ) {
+            return NextResponse.json({ error: "Cross-origin request refused" }, { status: 403 });
+        }
         // Try JWT verification first (Google OAuth sessions)
         const session = await verifySessionToken(sessionCookie);
         if (session) {

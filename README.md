@@ -82,7 +82,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `API_TOKEN` | Recommended | Bearer token for API access (32-byte hex); only `/api/metrics` accepts it once `GOOGLE_CLIENT_ID` is set; production refuses to start unless `API_TOKEN` or `GOOGLE_CLIENT_ID` is set |
 | `JWT_SECRET` | No | JWT signing secret for Google OAuth sessions |
 | `ENCRYPTION_KEY` | Production | Key for encrypting API keys at rest (see [docs/SETUP.md](docs/SETUP.md)) |
-| `ALLOWED_EMAILS` | No | Comma-separated list of allowed Google accounts |
+| `ALLOWED_EMAILS` | With Google sign-in | Comma-separated list of allowed Google accounts; unset or empty lets no one sign in |
 
 ## MCP Server (for AI Agents)
 

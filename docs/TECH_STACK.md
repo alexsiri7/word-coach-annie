@@ -171,7 +171,7 @@ Visual regression screenshots live in `e2e/visual.spec.ts-snapshots/`.
 | `APP_BASE_URL` | Public origin for absolute URLs (OAuth metadata, calendar feed) | No (falls back to the `GOOGLE_REDIRECT_URI` origin; one of the two must be set) |
 | `GEMINI_API_KEY` | Google AI (Gemini) API key | No (configure in Settings UI) |
 | `AI_MODEL` | Gemini model name (default: `gemini-2.0-flash-001`) | No |
-| `ALLOWED_EMAILS` | Access control (comma-separated) | No |
+| `ALLOWED_EMAILS` | Access control (comma-separated); with Google sign-in, unset or empty lets no one in | With Google sign-in |
 | `API_TOKEN` | Request authentication (32-byte hex) | Recommended (production requires it unless `GOOGLE_CLIENT_ID` is set) |
 | `JWT_SECRET` | OAuth session signing | No |
 | `ENCRYPTION_KEY` | Data-at-rest encryption | Production |
