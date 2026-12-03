@@ -19,7 +19,7 @@ Add submission tracking, scoped per project (one story = one project):
 - **Publication submissions**: venue name, submission date, and status (submitted / accepted / rejected / withdrawn, or similar) for a project.
 - **Contest submissions**: contest name, a Provider reference, submission date, review/result date, submission URL, and status, for a project.
 - Full CRUD for all three (Providers, publication submissions, contest submissions) via the web UI, reachable from the project dashboard the same way Annotations and Tasks are today.
-- A compact submission-activity summary on the project dashboard (active/pending count, upcoming contest review dates) linking through to the full page.
+- A compact submission-activity summary on the project dashboard (a single active-submission count, i.e. submissions still awaiting a result, and the next upcoming contest review date) linking through to the full page.
 - Parity via the MCP server, so an AI collaborator can manage a story's submission activity on the author's behalf, not just read it.
 
 ## Issues
