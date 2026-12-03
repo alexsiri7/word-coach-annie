@@ -8,7 +8,7 @@ import { env } from "@/lib/env";
  * that person's Google ID token as its credential (Punland signs in with this app's Google client),
  * so there is no shared secret, and the answer is only about the account whose token was sent.
  *
- * Fails closed: an unset ALLOWED_EMAILS (which lets anyone into Annie itself) allows no one here.
+ * Fails closed: an unset ALLOWED_EMAILS allows no one here (nor, with Google sign-in, into Annie).
  */
 
 const GOOGLE_ISSUERS = ["accounts.google.com", "https://accounts.google.com"];
