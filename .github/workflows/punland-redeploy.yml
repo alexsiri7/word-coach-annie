@@ -10,7 +10,7 @@ name: Bump Punland's validator
 # Pushes and pull requests made with GITHUB_TOKEN start no pull_request workflows, so this
 # dispatches CI on the branch itself: the required checks then report on its commit.
 # Opening the pull request needs the repository setting "Allow GitHub Actions to create and
-# approve pull requests"; without it, the branch is pushed and the log links to open one by hand.
+# approve pull requests"; without it, the branch is pushed and the run fails, linking to open one.
 
 on:
   workflow_dispatch:
@@ -79,12 +79,14 @@ jobs:
           git commit -m "Punland validator: pin ${COMMIT:0:7}"
           git push --force origin "$BRANCH"
           BODY="Pins Punland's content validator at alexsiri7/punland@${COMMIT} (scripts/punland-validator.lock). Opened by the \"Bump Punland's validator\" workflow."
-          if [ -z "$(gh pr list --repo "$REPO" --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
-            if ! gh pr create --repo "$REPO" --base main --head "$BRANCH" \
-                --title "Punland validator: pin ${COMMIT:0:7}" --body "$BODY"; then
-              echo "::warning::Could not open the pull request; open it at https://github.com/$REPO/compare/main...$BRANCH"
-            fi
-          fi
           # By its name: on this branch only, never main (a dispatched run deploys nothing).
           gh workflow run CI --repo "$REPO" --ref "$BRANCH"
           echo "Dispatched CI on $BRANCH"
+          if [ -z "$(gh pr list --repo "$REPO" --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            if ! gh pr create --repo "$REPO" --base main --head "$BRANCH" \
+                --title "Punland validator: pin ${COMMIT:0:7}" --body "$BODY"; then
+              # Failing the run makes it noticed: the branch is there, the pull request is not.
+              echo "::error::Could not open the pull request; open it at https://github.com/$REPO/compare/main...$BRANCH"
+              exit 1
+            fi
+          fi
