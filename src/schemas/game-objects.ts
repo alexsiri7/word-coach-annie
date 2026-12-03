@@ -314,7 +314,40 @@ const World = z
 /** `requires` makes it available, `solvedWhen` marks it done, `grants` runs when it is. */
 const Puzzle = z.strictObject({ id: Id, name: Name, requires: Conditions, solvedWhen: ConditionSchema, grants: Effects });
 
-const Character = z.strictObject({ id: Id, name: Name, model: Id, onGoal: z.array(Reaction).optional() });
+/**
+ * What a character may set off in a conversation (Punland dialogue spec, "Objectives and triggers"):
+ * the model judges `condition` in plain words; the engine checks `when` and runs `onFire`. `line` is
+ * what the character says as it fires; using `useItem` on the character fires it without the AI.
+ */
+const Trigger = z.strictObject({
+  id: Id,
+  // Left empty while it is being written; the engine's validator refuses an export until it is not.
+  condition: z.string(),
+  when: Conditions.optional(),
+  onFire: z.array(Reaction),
+  line: z.string().optional(),
+  useItem: Id.optional(),
+});
+
+const Character = z
+  .strictObject({
+    id: Id,
+    name: Name,
+    model: Id,
+    onGoal: z.array(Reaction).optional(),
+    /** What the player is trying to do, as the character is told it in improv. */
+    playerObjective: z.string().optional(),
+    /** Improv instructions by situation: each is given to the character while its conditions hold. */
+    briefs: z.array(z.strictObject({ when: Conditions.optional(), text: z.string() })).optional(),
+    triggers: z.array(Trigger).optional(),
+  })
+  .superRefine((character, ctx) => {
+    const seen = new Set<string>();
+    for (const [i, trigger] of (character.triggers ?? []).entries()) {
+      if (seen.has(trigger.id)) ctx.addIssue({ code: "custom", message: `another trigger is already called "${trigger.id}"`, path: ["triggers", i, "id"] });
+      seen.add(trigger.id);
+    }
+  });
 
 const Prop = z.strictObject({ id: Id, name: Name, model: Id });
 
@@ -529,6 +562,7 @@ export type Act = z.infer<typeof Act>;
 export type World = z.infer<typeof World>;
 export type Puzzle = z.infer<typeof Puzzle>;
 export type Character = z.infer<typeof Character>;
+export type CharacterTrigger = z.infer<typeof Trigger>;
 export type Prop = z.infer<typeof Prop>;
 export type Model = z.infer<typeof Model>;
 export type Room = z.infer<typeof Room>;

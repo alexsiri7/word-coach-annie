@@ -98,6 +98,40 @@ describe("GameObjectsEditor", () => {
         expect(container.querySelector('[role="alert"]')?.textContent).toContain('"map" was not saved: A name is required');
     });
 
+    it("edits a character's improv: the player's objective, instructions by situation and triggers", async () => {
+        // Punland dialogue spec, "Objectives and triggers".
+        OBJECTS.character = [{ id: "sheryl", name: "Sheryl Caw", model: "character/crow" }];
+        try {
+            await mount();
+            act(() => button("Characters").click());
+            act(() => button("Sheryl Caw").click());
+            typeInto(labelled("The player is trying to"), "get a slot to play on your stage");
+            act(() => button("Add improv instruction").click());
+            const instruction = container.querySelector('section[aria-label="Improv instruction 1"]')!;
+            act(() => [...instruction.querySelectorAll("button")].find((b) => b.textContent?.includes("Add condition"))!.click());
+            typeInto(instruction.querySelector("textarea")!, "You have not seen the guitar yet.");
+            act(() => button("Add trigger").click());
+            typeInto(labelled("The character sets it off when (in words, judged in the conversation)"), "the cat has shown you a broken guitar");
+            typeInto(labelled("Line said as it fires (optional)"), "This guitar is broken!");
+            const item = container.querySelector<HTMLSelectElement>('select[aria-label="Trigger 1 item"]')!;
+            act(() => {
+                item.value = "guitar";
+                item.dispatchEvent(new Event("change", { bubbles: true }));
+            });
+            await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+            expect(puts.at(-1)?.body).toEqual({
+                id: "sheryl",
+                name: "Sheryl Caw",
+                model: "character/crow",
+                playerObjective: "get a slot to play on your stage",
+                briefs: [{ when: [{ has: "map" }], text: "You have not seen the guitar yet." }],
+                triggers: [{ id: "trigger-1", condition: "the cat has shown you a broken guitar", onFire: [{ effects: [] }], line: "This guitar is broken!", useItem: "guitar" }],
+            });
+        } finally {
+            delete OBJECTS.character;
+        }
+    });
+
     it("never sends the fields a read derives", async () => {
         await mount();
         act(() => button("Acts").click());
