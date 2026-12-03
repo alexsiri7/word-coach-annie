@@ -42,7 +42,6 @@ export function room(id: string, hotspots: Hotspot[], overrides: Partial<Room> =
 
 export const FLYER: Hotspot = {
     id: "flyer",
-    name: "Flyer",
     verb: "Pick up",
     target: { entity: "flyer", at: { x: 300, y: 600 } },
     walkTo: { x: 300, y: 600 },
@@ -60,7 +59,6 @@ export const DOOR: Hotspot = {
 
 export const COUNTER: Hotspot = {
     id: "counter",
-    name: "Bartender",
     verb: "Talk to",
     target: { entity: "bartender", at: { x: 900, y: 600 } },
     walkTo: { x: 850, y: 600 },

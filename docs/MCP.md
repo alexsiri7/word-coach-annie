@@ -612,7 +612,7 @@ Change an annotation's text or status, or a note's region or linked story object
 ---
 
 #### `apply_snapshot_annotation`
-In a `GAME` project, apply a `name` request to the hotspot of the location's room whose id is the request's `thingKey`, validated as `save_game_object` validates the room. An `open` request becomes `sent`, and `done` once a later snapshot carries the name. A hotspot has no description, so a `description` request is refused. Returns the annotation.
+In a `GAME` project, apply a `name` request to the hotspot of the location's room whose id is the request's `thingKey`, validated as `save_game_object` validates the room. An `open` request becomes `sent`, and `done` once a later snapshot carries the name. A hotspot has no description, so a `description` request is refused. A hotspot on a character or an object takes that entity's name, so a `name` request for it is refused too: rename the entity instead. Returns the annotation.
 
 | Param | Type | Description |
 |-------|------|-------------|
@@ -648,7 +648,7 @@ A save is refused, with the field and the problem, when an object has an unknown
 
 Rooms, exits and models are refused too: a `walkable` floor that is not a convex polygon (naming the corner that breaks it), a `start` off the floor, two hotspots with the same id in one room, a `goTo` whose `at` is off the floor of the room it goes to, a room's floor that would leave such an arrival off it, a room, character, object or protagonist naming a model the registry does not have or one of the wrong kind (a room needs a `scene` model, a character or the protagonist a `character` one, an object an `object` one), and a model saved as another kind while objects use it as its old one. A world's start room and a hotspot's entity are not checked on save.
 
-Reads add fields Annie derives; writes ignore them: an act's `final` (it has no `next` entries — an ending), a puzzle's `dependsOn` and `unlocks` (puzzle ids, through the flags one's `grants` set and another's `requires` read), a model's `placeholder` (its `status` is not `final`), and a room's `storyObjectId`: the `LOCATION` that holds the room, named with its id, which a save of the room makes when the project has none. Its map is the room's overview, and the game's snapshots of the room arrive at it, their things keyed by hotspot id.
+Reads add fields Annie derives; writes ignore them: an act's `final` (it has no `next` entries — an ending), a puzzle's `dependsOn` and `unlocks` (puzzle ids, through the flags one's `grants` set and another's `requires` read), a model's `placeholder` (its `status` is not `final`), and a room's `storyObjectId`: the `LOCATION` that holds the room, named with its id, which a save of the room makes when the project has none. Its map is the room's overview, and the game's snapshots of the room arrive at it, their things keyed by hotspot id. An entity hotspot's `name` (one placing a character or object) is derived too: it is that entity's name, and a name sent on one is accepted and dropped, not refused.
 
 #### `list_game_objects`
 List a project's objects of one kind, in the order they were added (objects added in the same millisecond by id).

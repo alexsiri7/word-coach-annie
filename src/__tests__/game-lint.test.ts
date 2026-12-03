@@ -182,9 +182,9 @@ describe("lintGame", () => {
         ]);
     });
 
-    it("warns, without blocking export, on a placed character or object standing off its room's walkable floor", () => {
-        const coach = { id: "coach", name: "Coach", verb: "Look at", target: { entity: "c", at: { x: -350, y: 541 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
-        const { errors, warnings } = lintGame([...base, e("character", { id: "c", name: "C", model: "character/c" }), e("room", roomObject("street", [coach]))]);
+    it("warns, without blocking export, on a placed character or object standing off its room's walkable floor, by the entity's name", () => {
+        const coach = { id: "coach", name: "Old coach", verb: "Look at", target: { entity: "c", at: { x: -350, y: 541 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
+        const { errors, warnings } = lintGame([...base, e("character", { id: "c", name: "Coach", model: "character/c" }), e("room", roomObject("street", [coach]))]);
         expect(errors.filter((f) => f.message.includes("walkable floor"))).toEqual([]);
         expect(warnings.filter((f) => f.message.includes("walkable floor")).map((f) => `${f.field}: ${f.message}`)).toEqual([
             'hotspots[coach].target.at: Room street: Coach stands at (-350, 541), off the room\'s walkable floor: fine behind a counter, if it is on the room\'s 3D floor; to start it off-screen, give its first move a "from" point instead',
@@ -192,7 +192,7 @@ describe("lintGame", () => {
     });
 
     it("checks moves: an unknown mover errs, the player stays on the floor, an object may leave the frame", () => {
-        const coach = { id: "coach", name: "Coach", verb: "Look at", target: { entity: "c", at: { x: 300, y: 541 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
+        const coach = { id: "coach", verb: "Look at", target: { entity: "c", at: { x: 300, y: 541 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
         const street = e("room", { ...roomObject("street", [coach]), onStart: [{ effects: [
             { move: "coach", from: { x: -400, y: 541 }, to: { x: 300, y: 541 } },
             { move: "coach", to: { x: 1700, y: 541 } },

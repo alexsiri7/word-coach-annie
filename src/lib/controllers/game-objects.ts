@@ -6,12 +6,14 @@ import { previewConversation, type PreviewResult, type PreviewStep } from "@/lib
 import { exportGame, type Bundle } from "@/lib/game/export";
 import { isOnFloor, pointLabel } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
+import { entityNames, withName, type NamedRoom } from "@/lib/game/hotspot-names";
 import { objectVersion } from "@/lib/game/object-version";
 import { lintGame, type LintResult } from "@/lib/game/lint";
 import { linksOf, modelLinksOf, puzzleDependencies, referencesOf, type ReferenceKind } from "@/lib/game/references";
 import {
     formatPath,
     GameObjectEntrySchema,
+    isEntityHotspot,
     isGameObjectKind,
     parseGameObject,
     unknownKindMessage,
@@ -19,8 +21,8 @@ import {
     type GameObject,
     type GameObjectEntry,
     type GameObjectKind,
-    type Hotspot,
     type Model,
+    type NodeHotspot,
     type Puzzle,
     type Room,
 } from "@/schemas/game-objects";
@@ -34,6 +36,8 @@ interface ViewContext {
     locations: Map<string, string>;
     /** Model id → the MODEL story object its renders and their notes are kept on. */
     models: Map<string, string>;
+    /** Character and object id → name, for a room's entity hotspots. */
+    entities: Map<string, string>;
 }
 type Derive<O> = (object: O, context: ViewContext) => unknown;
 
@@ -57,10 +61,12 @@ type Derived = typeof DERIVED;
 const derivedFor = (kind: GameObjectKind): Record<string, Derive<never>> | undefined =>
     (DERIVED as Partial<Record<GameObjectKind, Record<string, Derive<never>>>>)[kind];
 
+type Viewed<K extends GameObjectKind> = K extends "room" ? NamedRoom : ObjectOf<K>;
+
 /** What a read returns: the object, plus what Annie derives for it. */
 export type GameObjectView =
     | GameObject
-    | { [K in keyof Derived]: ObjectOf<K> & { [F in keyof Derived[K]]: Derived[K][F] extends Derive<never> ? ReturnType<Derived[K][F]> : never } }[keyof Derived];
+    | { [K in keyof Derived]: Viewed<K> & { [F in keyof Derived[K]]: Derived[K][F] extends Derive<never> ? ReturnType<Derived[K][F]> : never } }[keyof Derived];
 
 export interface UsedBy {
     kind: GameObjectKind;
@@ -98,7 +104,8 @@ function view(entry: GameObjectEntry, context: ViewContext): GameObjectView {
     const derived = derivedFor(entry.kind);
     if (!derived) return entry.object;
     const fields = Object.entries(derived).map(([field, derive]) => [field, derive(entry.object as never, context)]);
-    return { ...entry.object, ...Object.fromEntries(fields) } as GameObjectView;
+    const object = entry.kind === "room" ? { ...entry.object, hotspots: entry.object.hotspots.map((h) => withName(h, context.entities)) } : entry.object;
+    return { ...object, ...Object.fromEntries(fields) } as GameObjectView;
 }
 
 const dependenciesOf = (entries: GameObjectEntry[]) =>
@@ -148,10 +155,12 @@ export async function ensureModelObject(tx: DbClient, projectId: string, modelId
 async function viewContext(db: DbClient, projectId: string, entries: GameObjectEntry[]): Promise<ViewContext> {
     const roomIds = entries.flatMap((e) => (e.kind === "room" ? [e.object.id] : []));
     const modelIds = entries.flatMap((e) => (e.kind === "model" ? [e.object.id] : []));
+    const entities = roomIds.length > 0 ? await projectEntries(db, projectId, ["character", "object"]) : [];
     return {
         dependencies: dependenciesOf(entries),
         locations: await roomLocations(db, projectId, roomIds),
         models: await modelObjects(db, projectId, modelIds),
+        entities: entityNames(entities),
     };
 }
 
@@ -167,9 +176,9 @@ function rowOrder(a: { createdAt: Date; key: string }, b: { createdAt: Date; key
     return a.createdAt.getTime() - b.createdAt.getTime() || a.key.localeCompare(b.key);
 }
 
-async function projectEntries(db: DbClient, projectId: string, kind?: GameObjectKind): Promise<GameObjectEntry[]> {
+async function projectEntries(db: DbClient, projectId: string, kinds?: GameObjectKind[]): Promise<GameObjectEntry[]> {
     const rows = await db.gameObject.findMany({
-        where: { projectId, ...(kind && { kind }) },
+        where: { projectId, ...(kinds && { kind: { in: kinds } }) },
         select: { kind: true, key: true, data: true, createdAt: true },
     });
     return rows.sort(rowOrder).map(entryOf);
@@ -340,7 +349,7 @@ async function write(tx: DbClient, projectId: string, entry: GameObjectEntry): P
     });
     const locations = new Map(entry.kind === "room" ? [[id, await ensureLocation(tx, projectId, id)]] : []);
     const models = new Map(entry.kind === "model" ? [[id, await ensureModelObject(tx, projectId, id)]] : []);
-    return view(entry, { dependencies: dependenciesOf(game), locations, models });
+    return view(entry, { dependencies: dependenciesOf(game), locations, models, entities: entityNames(game) });
 }
 
 /** A GAME project's objects, for a check of the whole game. */
@@ -353,7 +362,7 @@ async function gameEntries(projectId: string, done: "linted" | "exported"): Prom
 
 export class GameObjectsController {
     static async list(projectId: string, kind: string): Promise<GameObjectView[]> {
-        const entries = await projectEntries(prisma, projectId, checkedKind(kind));
+        const entries = await projectEntries(prisma, projectId, [checkedKind(kind)]);
         const context = await viewContext(prisma, projectId, entries);
         return entries.map((entry) => view(entry, context));
     }
@@ -366,7 +375,7 @@ export class GameObjectsController {
         });
         if (!row) throw new NotFoundError(`There is no ${checked} "${id}" in this game`);
         const entry = entryOf(row);
-        const puzzles = checked === "puzzle" ? await projectEntries(prisma, projectId, "puzzle") : [];
+        const puzzles = checked === "puzzle" ? await projectEntries(prisma, projectId, ["puzzle"]) : [];
         return view(entry, await viewContext(prisma, projectId, [...puzzles, entry]));
     }
 
@@ -402,7 +411,7 @@ export class GameObjectsController {
                 if (row) {
                     const stored = entryOf(row);
                     if (objectVersion(checked, stored.object as Record<string, unknown>) !== base) {
-                        const others = checked === "puzzle" ? await projectEntries(tx, projectId, "puzzle") : [];
+                        const others = checked === "puzzle" ? await projectEntries(tx, projectId, ["puzzle"]) : [];
                         const current = view(stored, await viewContext(tx, projectId, [...others, stored]));
                         throw new StaleObjectError(`${checked} "${entry.object.id}" was changed elsewhere since it was loaded; this edit was not saved`, current);
                     }
@@ -426,7 +435,7 @@ export class GameObjectsController {
     }
 
     /** Changes a hotspot of the room a LOCATION holds, as a snapshot's request asks. */
-    static async editHotspot(locationId: string, hotspotId: string, change: Pick<Hotspot, "name">): Promise<GameObjectView> {
+    static async editHotspot(locationId: string, hotspotId: string, change: Pick<NodeHotspot, "name">): Promise<GameObjectView> {
         return runSerializable("game object save conflict", CONFLICT, { locationId, hotspotId }, async (tx) => {
             const location = await tx.storyObject.findUnique({ where: { id: locationId }, select: { projectId: true, name: true } });
             if (!location) throw new NotFoundError("Location not found");
@@ -441,7 +450,11 @@ export class GameObjectsController {
             const { hotspots } = entry.object;
             const at = hotspots.findIndex((h) => h.id === hotspotId);
             if (at < 0) throw new UserFacingError(`Room "${roomId}" has no hotspot "${hotspotId}"`);
-            const parsed = parseGameObject("room", { ...entry.object, hotspots: hotspots.with(at, { ...hotspots[at], ...change }) });
+            const hotspot = hotspots[at];
+            if (isEntityHotspot(hotspot)) {
+                throw new UserFacingError(`Hotspot "${hotspotId}" is called by the name of "${hotspot.target.entity}", the character or object it places; rename that instead`);
+            }
+            const parsed = parseGameObject("room", { ...entry.object, hotspots: hotspots.with(at, { ...hotspot, ...change }) });
             if (!parsed.success) throw new UserFacingError(parsed.error);
             return write(tx, projectId, parsed.entry);
         });

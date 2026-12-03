@@ -1123,7 +1123,8 @@ async function mockGameRoomsApi(page: Page) {
     room: [pub, { id: 'opening', world: 'street', model: 'scene/opening', label: 'HIGH STREET', place: { verb: 'Outside', name: 'The Three Crows' }, hint: '', start: { x: 640, y: 580 }, walkable: [{ x: 40, y: 540 }, { x: 1240, y: 540 }, { x: 1240, y: 620 }, { x: 40, y: 620 }], hotspots: [] }],
     world: [{ id: 'street', name: 'Street', start: 'coach-station' }],
     model: [{ id: 'scene/pub', kind: 'scene', file: 'models/scenes/pub.glb', artSpec: { prompt: '', notes: '', referenceImages: [] }, status: 'in progress' }],
-    character: ['bartender', 'sheryl-caw', 'second-crow', 'third-crow'].map(id => ({ id, name: id, model: 'character/crow' })),
+    character: Object.entries({ bartender: 'Bartender', 'sheryl-caw': 'Sheryl Caw', 'second-crow': 'Second crow', 'third-crow': 'Third crow', rival: 'Dog on stage' })
+      .map(([id, name]) => ({ id, name, model: 'character/crow' })),
     item: [{ id: 'guitar', name: 'Guitar', noUse: 'No.' }, { id: 'own-song', name: 'My own song', noUse: 'No.' }],
     act: [{ id: '1', name: 'Act 1', goals: [{ id: 'working-guitar', name: 'A working guitar' }, { id: 'own-song', name: 'A song of my own' }, { id: 'lives-here', name: 'Someone who lives here' }] }],
     stat: [{ id: 'followers', name: 'Followers', start: 0 }],

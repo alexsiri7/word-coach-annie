@@ -4,8 +4,11 @@ import { DEV_SITE_ORIGIN } from "@/lib/dev-site";
 import { exportBundle, fakeTab, startOf } from "./play-link";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { RoomEditor } from "@/components/room-editor/room-editor";
-import type { Room } from "@/schemas/game-objects";
+import { HotspotFields, type Entities } from "@/components/room-editor/room-panel";
+import { EMPTY_REFS } from "@/components/game-editor/rule-editor";
+import type { Hotspot, Room } from "@/schemas/game-objects";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -23,11 +26,13 @@ describe("RoomEditor", () => {
     let container: HTMLDivElement;
     let puts: Room[];
     let snapshotFetches: string[];
+    let rooms: Room[];
 
     beforeEach(() => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         puts = [];
         snapshotFetches = [];
+        rooms = [pub];
         vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
             if (url === PUT_URL && init?.method === "PUT") {
                 puts.push(JSON.parse(init.body as string));
@@ -42,7 +47,9 @@ describe("RoomEditor", () => {
                 return json({ data: [{ id: "snap-1", width: 1280, height: 800 }], annotations: [] });
             }
             const kind = new URL(url, "http://x").searchParams.get("kind");
-            if (kind === "room") return json({ objects: [{ ...pub, storyObjectId: "loc-pub" }] });
+            if (kind === "room") return json({ objects: rooms.map((r) => ({ ...r, storyObjectId: "loc-pub" })) });
+            if (kind === "character") return json({ objects: [{ id: "cop", name: "Beet cop", model: "character/cop" }] });
+            if (kind === "object") return json({ objects: [{ id: "lamp", name: "Old lamp", model: "object/lamp" }] });
             if (kind) return json({ objects: [] });
             return json({ error: "unexpected" }, 500);
         }));
@@ -58,8 +65,17 @@ describe("RoomEditor", () => {
         vi.useRealTimers();
     });
 
+    const render = () =>
+        act(async () =>
+            root.render(
+                <EditorLinkProvider projectId="proj-1">
+                    <RoomEditor projectId="proj-1" roomId="pub" />
+                </EditorLinkProvider>,
+            ),
+        );
+
     async function open() {
-        await act(async () => root.render(<RoomEditor projectId="proj-1" roomId="pub" />));
+        await render();
         await act(async () => { await vi.advanceTimersByTimeAsync(10); });
         const svg = container.querySelector<SVGSVGElement>('[data-testid="room-canvas"]')!;
         svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1280, height: 640, x: 0, y: 0, right: 1280, bottom: 640, toJSON: () => ({}) });
@@ -115,6 +131,142 @@ describe("RoomEditor", () => {
         expect(puts[0]).not.toHaveProperty("storyObjectId");
     });
 
+    it("shows an entity hotspot's name read-only, linked to its character, and keeps a node hotspot's editable", async () => {
+        rooms = [{
+            ...pub,
+            hotspots: [
+                { id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 600, y: 580 } }, walkTo: { x: 600, y: 590 }, interactions: [] },
+                { id: "door", name: "Door", verb: "Go out", target: { node: "door" }, walkTo: { x: 1100, y: 590 }, interactions: [] },
+            ],
+        }];
+        await open();
+        const chip = (text: string) => [...container.querySelectorAll('[aria-label="Hotspots"] button')].find((b) => b.textContent === text)!;
+
+        await act(async () => { (chip("Beet cop") as HTMLButtonElement).click(); });
+        const name = container.querySelector('[data-testid="hotspot-entity-name"]');
+        expect(name?.textContent).toBe("Beet cop");
+        expect(name?.querySelector("a")?.getAttribute("href")).toBe("/project/proj-1/game?kind=character&id=cop");
+        expect([...container.querySelectorAll('[data-testid="room-panel"] label')].some((l) => l.textContent?.startsWith("Name"))).toBe(false);
+
+        await act(async () => { (chip("Door") as HTMLButtonElement).click(); });
+        expect(container.querySelector('[data-testid="hotspot-entity-name"]')).toBeNull();
+        const field = [...container.querySelectorAll('[data-testid="room-panel"] label')].find((l) => l.textContent?.startsWith("Name"));
+        expect(field?.querySelector("input")?.value).toBe("Door");
+    });
+
+    it("offers props as well as characters for an entity hotspot", async () => {
+        rooms = [{
+            ...pub,
+            hotspots: [{ id: "lamp", verb: "Look at", target: { entity: "lamp", at: { x: 600, y: 580 } }, walkTo: { x: 600, y: 590 }, interactions: [] }],
+        }];
+        await open();
+        await act(async () => { (container.querySelector('[aria-label="Hotspots"] button') as HTMLButtonElement).click(); });
+        expect(container.querySelector('[data-testid="hotspot-entity-name"]')?.textContent).toBe("Old lamp");
+        const select = container.querySelector<HTMLSelectElement>('select[aria-label="Character or prop"]')!;
+        expect(select.value).toBe("lamp");
+        expect([...select.options].map((o) => o.textContent)).not.toContain("lamp (missing)");
+    });
+
+    it("says an entity hotspot's name is still loading while the characters and props load", async () => {
+        rooms = [{
+            ...pub,
+            hotspots: [{ id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 600, y: 580 } }, walkTo: { x: 600, y: 590 }, interactions: [] }],
+        }];
+        const ok = vi.mocked(fetch).getMockImplementation()!;
+        vi.mocked(fetch).mockImplementation(async (url, init) =>
+            String(url).includes("kind=object") ? new Promise<Response>(() => {}) : ok(url, init));
+        await open();
+        expect(container.querySelector('[data-testid="entities-status"]')?.textContent).toContain("Loading the characters and props");
+        await act(async () => { (container.querySelector('[aria-label="Hotspots"] button') as HTMLButtonElement).click(); });
+        expect(container.querySelector('[data-testid="hotspot-entity-name"]')?.textContent).toBe("cop");
+        expect(container.querySelector('[data-testid="room-panel"]')?.textContent).toContain("Loading the character's or prop's name");
+        const select = container.querySelector<HTMLSelectElement>('select[aria-label="Character or prop"]')!;
+        expect(select.value).toBe("cop");
+        expect([...select.options].map((o) => o.textContent)).not.toContain("cop (missing)");
+    });
+
+    it("keeps the rest of the room editable when the characters or props fail to load, and loads them again on Retry", async () => {
+        rooms = [{
+            ...pub,
+            hotspots: [{ id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 600, y: 580 } }, walkTo: { x: 600, y: 590 }, interactions: [] }],
+        }];
+        const ok = vi.mocked(fetch).getMockImplementation()!;
+        let failing = true;
+        vi.mocked(fetch).mockImplementation(async (url, init) =>
+            failing && String(url).includes("kind=object") ? (json({}, 429) as unknown as Response) : ok(url, init));
+        await open();
+        await drag("corner:1", 1200, 520);
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        expect(puts.at(-1)?.walkable[1]).toEqual({ x: 1200, y: 520 });
+
+        const alert = container.querySelector('[data-testid="entities-status"][role="alert"]')!;
+        expect(alert.textContent).toContain("Could not load the game's props");
+        await act(async () => { (container.querySelector('[aria-label="Hotspots"] button') as HTMLButtonElement).click(); });
+        expect(container.querySelector('[data-testid="hotspot-entity-name"]')?.textContent).toBe("cop");
+        expect(container.querySelector('[data-testid="room-panel"]')?.textContent).toContain("Its name could not be loaded");
+        expect(container.textContent).not.toContain("no character or prop");
+        expect(container.textContent).not.toContain("(missing)");
+
+        failing = false;
+        await act(async () => { [...alert.querySelectorAll("button")].find((b) => b.textContent === "Retry")!.click(); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+        expect(container.querySelector('[data-testid="hotspot-entity-name"]')?.textContent).toBe("Beet cop");
+        expect(container.querySelector('[data-testid="entities-status"]')).toBeNull();
+    });
+
+    it("gives a node hotspot back its own name when it is switched to a character and back", async () => {
+        rooms = [{
+            ...pub,
+            hotspots: [{ id: "door", name: "Shop door", verb: "Go out", target: { node: "door" }, walkTo: { x: 1100, y: 590 }, interactions: [] }],
+        }];
+        await open();
+        await act(async () => { (container.querySelector('[aria-label="Hotspots"] button') as HTMLButtonElement).click(); });
+        const kind = () => container.querySelector<HTMLSelectElement>('select[aria-label="Target kind"]')!;
+        const pick = async (value: string) => {
+            await act(async () => {
+                kind().value = value;
+                kind().dispatchEvent(new Event("change", { bubbles: true }));
+            });
+        };
+
+        await pick("entity");
+        expect(container.querySelector('[data-testid="hotspot-entity-name"]')?.textContent).toBe("Beet cop");
+        await pick("node");
+        const field = [...container.querySelectorAll('[data-testid="room-panel"] label')].find((l) => l.textContent?.startsWith("Name"));
+        expect(field?.querySelector("input")?.value).toBe("Shop door");
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        expect(puts.at(-1)?.hotspots[0]).toMatchObject({ name: "Shop door", target: { node: "door" } });
+    });
+
+    it("gives a node hotspot back its own name when its id is changed while it targets a character", async () => {
+        rooms = [{
+            ...pub,
+            hotspots: [{ id: "door", name: "Shop door", verb: "Go out", target: { node: "door" }, walkTo: { x: 1100, y: 590 }, interactions: [] }],
+        }];
+        await open();
+        await act(async () => { (container.querySelector('[aria-label="Hotspots"] button') as HTMLButtonElement).click(); });
+        const kind = () => container.querySelector<HTMLSelectElement>('select[aria-label="Target kind"]')!;
+        const pick = async (value: string) => {
+            await act(async () => {
+                kind().value = value;
+                kind().dispatchEvent(new Event("change", { bubbles: true }));
+            });
+        };
+
+        await pick("entity");
+        const id = [...container.querySelectorAll('[data-testid="room-panel"] label')].find((l) => l.textContent?.startsWith("Id"))!.querySelector("input")!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(id, "front-door");
+            id.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => { id.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+        await pick("node");
+        const field = [...container.querySelectorAll('[data-testid="room-panel"] label')].find((l) => l.textContent?.startsWith("Name"));
+        expect(field?.querySelector("input")?.value).toBe("Shop door");
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        expect(puts.at(-1)?.hotspots[0]).toMatchObject({ id: "front-door", name: "Shop door" });
+    });
+
     it("saves a floor with a dent", async () => {
         await open();
         await drag("corner:1", 640, 600);
@@ -130,5 +282,49 @@ describe("RoomEditor", () => {
         expect(puts).toHaveLength(0);
         expect(container.querySelector('[data-testid="room-problem"]')?.textContent).toContain("cross");
         expect(container.querySelector('[data-testid="room-save-state"]')?.textContent).toContain("fix");
+    });
+});
+
+describe("HotspotFields' character or prop picker", () => {
+    const cop: Hotspot = { id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 600, y: 580 } }, walkTo: { x: 600, y: 590 }, interactions: [] };
+    const lampOnly: Entities = { state: "loaded", byId: new Map([["lamp", { kind: "object", name: "Old lamp" }]]) };
+    const fields = (hotspot: Hotspot, entities: Entities, interact: (container: HTMLDivElement) => void) => {
+        const container = document.createElement("div");
+        const root = createRoot(container);
+        const changes: Hotspot[] = [];
+        act(() => root.render(
+            <EditorLinkProvider projectId="proj-1">
+                <HotspotFields hotspot={hotspot} room={{ ...pub, hotspots: [hotspot] }} refs={EMPTY_REFS} entities={entities} onChange={(h) => changes.push(h)} onRename={() => {}} onDelete={() => {}} />
+            </EditorLinkProvider>,
+        ));
+        act(() => interact(container));
+        act(() => root.unmount());
+        return changes;
+    };
+    const options = (hotspot: Hotspot, entities: Entities) => {
+        let result: (string | null)[] = [];
+        fields(hotspot, entities, (container) => {
+            result = [...container.querySelector<HTMLSelectElement>('select[aria-label="Character or prop"]')!.options].map((o) => o.textContent);
+        });
+        return result;
+    };
+
+    it("offers a loaded character even before the game's other references load", () => {
+        expect(options(cop, { state: "loaded", byId: new Map([["cop", { kind: "character", name: "Beet cop" }]]) })).toEqual(["cop"]);
+    });
+
+    it("marks a character or prop the loaded game lacks as missing", () => {
+        expect(options(cop, lampOnly)).toContain("cop (missing)");
+    });
+
+    it("switches a node hotspot to a loaded prop when the game has no characters", () => {
+        const door: Hotspot = { id: "door", name: "Door", verb: "Go out", target: { node: "door" }, walkTo: { x: 600, y: 590 }, interactions: [] };
+        const changes = fields(door, lampOnly, (container) => {
+            const kind = container.querySelector<HTMLSelectElement>('select[aria-label="Target kind"]')!;
+            kind.value = "entity";
+            kind.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        expect(changes).toHaveLength(1);
+        expect(changes[0].target).toMatchObject({ entity: "lamp" });
     });
 });

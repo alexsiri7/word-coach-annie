@@ -91,6 +91,29 @@ describe("PuzzleEditor", () => {
         expect(container.querySelector('[data-goal-edge="fix-guitar->working-guitar"]')).not.toBeNull();
     });
 
+    it("names the character a puzzle's move moves, from the room's hotspot that places it", async () => {
+        const moving = { id: "send-cop", name: "Send the cop off", requires: [], solvedWhen: { has: "map" }, grants: [{ move: "cop-spot", to: { x: 1, y: 2 } }] };
+        const room = { id: "pub", hotspots: [{ id: "cop-spot", name: "Beet cop", verb: "Talk to", target: { entity: "cop", at: { x: 600, y: 580 } } }] };
+        const ok = vi.mocked(fetch).getMockImplementation()!;
+        vi.mocked(fetch).mockImplementation(async (url, init) => {
+            const kind = new URL(String(url), "http://x").searchParams.get("kind");
+            if (kind === "puzzle") return json({ objects: [moving] }) as unknown as Response;
+            if (kind === "room") return json({ objects: [room] }) as unknown as Response;
+            return ok(url, init);
+        });
+        await mount();
+        expect(node("send-cop").textContent).toContain("move Beet cop");
+    });
+
+    it("shows the load as failed when the rooms do not load, rather than naming movers by id", async () => {
+        const ok = vi.mocked(fetch).getMockImplementation()!;
+        vi.mocked(fetch).mockImplementation(async (url, init) =>
+            new URL(String(url), "http://x").searchParams.get("kind") === "room" ? (json({ error: "rooms are down" }, 500) as unknown as Response) : ok(url, init));
+        await mount();
+        expect(container.querySelector('[role="alert"]')).not.toBeNull();
+        expect(container.querySelector('[data-puzzle-id="get-map"]')).toBeNull();
+    });
+
     it("shows the server's reason when a save is refused", async () => {
         refuse = 'unknown flag "nope"';
         await mount();

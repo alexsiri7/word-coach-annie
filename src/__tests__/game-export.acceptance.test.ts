@@ -78,7 +78,7 @@ describe("game-export", () => {
         it("Exporting rooms with a character and an exit", async () => {
             const { game, projectId } = await seededGame();
             const bar: Hotspot = {
-                id: "bar", name: "bar", verb: "Look at", target: { entity: "bartender", at: { x: 500, y: 600 } }, walkTo: { x: 640, y: 600 },
+                id: "bar", verb: "Look at", target: { entity: "bartender", at: { x: 500, y: 600 } }, walkTo: { x: 640, y: 600 },
                 interactions: [{ verb: "talk", effects: [{ say: "Hello.", by: "bartender" }] }],
             };
             const out: Hotspot = {
@@ -91,9 +91,20 @@ describe("game-export", () => {
             const { files } = await game.exportGame(projectId);
 
             const street = json<Omit<Room, "id">>(files, `${CONTENT}/rooms/street.json`);
-            expect(street.hotspots.find((h) => h.id === "bar")).toEqual(bar);
+            expect(street.hotspots.find((h) => h.id === "bar")).toEqual({ ...bar, name: "Bartender" });
             const shop = json<Omit<Room, "id">>(files, `${CONTENT}/rooms/shop.json`);
             expect(shop.hotspots.find((h) => h.id === "out")?.interactions).toEqual(out.interactions);
+        });
+
+        it("Renaming a placed character", async () => {
+            const { game, projectId } = await seededGame();
+            await game.save(projectId, "room", room("shop", [{ ...COUNTER, name: "Bartender" }]));
+
+            await game.save(projectId, "character", { id: "bartender", name: "Beet bartender", model: "character/bartender" });
+            const { files } = await game.exportGame(projectId);
+
+            const shop = json<Omit<Room, "id">>(files, `${CONTENT}/rooms/shop.json`);
+            expect(shop.hotspots.find((h) => h.id === "counter")).toMatchObject({ id: "counter", name: "Beet bartender" });
         });
     });
 

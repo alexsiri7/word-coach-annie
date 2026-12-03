@@ -398,6 +398,26 @@ describe("objectVersion", () => {
         expect(objectVersion("flag", { id: "a", description: "x" })).not.toBe(objectVersion("flag", { id: "a", description: "y" }));
         expect(objectVersion("room", { id: "r", storyObjectId: "s1" })).toBe(objectVersion("room", { id: "r", storyObjectId: "s2" }));
     });
+
+    it("ignores the name a read gives an entity hotspot, but not a node hotspot's own", () => {
+        const at = { entity: "cop", at: { x: 1, y: 2 } };
+        expect(objectVersion("room", { id: "r", hotspots: [{ id: "cop", name: "Beet cop", target: at }] })).toBe(objectVersion("room", { id: "r", hotspots: [{ id: "cop", target: at }] }));
+        expect(objectVersion("room", { id: "r", hotspots: [{ id: "sign", name: "Sign", target: { node: "sign" } }] })).not.toBe(
+            objectVersion("room", { id: "r", hotspots: [{ id: "sign", name: "Board", target: { node: "sign" } }] }),
+        );
+    });
+
+    it("of a room as read is the stored room's, so an editor's save of it is not refused as stale", async () => {
+        const { game, projectId } = await seededGame();
+        const read = (await game.list(projectId, "room")).find((r) => r.hotspots.some((h) => "entity" in h.target))!;
+        const params = { id: projectId, kind: "room", objectId: read.id };
+        const res = await PUT(new NextRequest(`http://localhost/api/projects/${projectId}/game/objects/room/${read.id}`, {
+            method: "PUT",
+            headers: { "content-type": "application/json", "x-csrf-protection": "1", "if-match": `"${objectVersion("room", read)}"` },
+            body: JSON.stringify(read),
+        }), { params: Promise.resolve(params) });
+        expect(res.status).toBe(200);
+    });
 });
 
 describe("DELETE /api/projects/[id]/game/objects/[kind]/[objectId]", () => {

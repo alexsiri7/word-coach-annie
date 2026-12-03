@@ -105,6 +105,26 @@ describe("exportGame", () => {
         expect(sheet(conversation("bartender-talk", [stored]))).not.toHaveProperty("brief");
     });
 
+    it("writes an entity hotspot's name from its character's current name, and a node hotspot's own", () => {
+        const hotspots = [
+            { id: "cop", name: "Beetroot cop", verb: "Talk to", target: { entity: "cop", at: { x: 600, y: 580 } }, walkTo: { x: 600, y: 590 }, interactions: [] },
+            { id: "door", name: "Door", verb: "Go out", target: { node: "door" }, walkTo: { x: 1100, y: 590 }, interactions: [] },
+        ];
+        const station = e("room", {
+            id: "street", world: "street", model: "scene/street", label: "STREET", place: { verb: "On", name: "the street" }, hint: "",
+            start: { x: 640, y: 600 }, walkable: [{ x: 100, y: 560 }, { x: 1180, y: 560 }, { x: 1180, y: 630 }, { x: 100, y: 630 }], hotspots,
+        });
+        const exported = (copName: string) => {
+            const cop = e("character", { id: "cop", name: copName, model: "character/cop" });
+            const result = exportGame([...playable([cop]).filter((entry) => entry.kind !== "room"), station], clean);
+            if ("refused" in result) throw new Error(result.refused.join("\n"));
+            return JSON.parse(String(result.bundle.files.find((f) => f.path === "content/rooms/street.json")?.content)).hotspots;
+        };
+        expect(exported("Beet cop")).toEqual([{ ...hotspots[0], name: "Beet cop" }, hotspots[1]]);
+        expect(exported("Sergeant Beet")[0].name).toBe("Sergeant Beet");
+        expect(Object.keys(exported("Beet cop")[0]).slice(0, 2)).toEqual(["id", "name"]);
+    });
+
     it("lists acts in the order they are played, whatever order they were added in", () => {
         const acts = [
             e("act", { id: "4-band", name: "Band", goals: [{ id: "band", name: "Band" }] }),

@@ -7,10 +7,11 @@ import { PlayInGameButton, type PreparePlay } from "@/components/game-editor/pla
 import { useGameRefs } from "@/components/game-editor/use-game-refs";
 import { errorMessage } from "@/lib/response-error";
 import { floorProblem, isOnFloor, pointLabel } from "@/lib/game/floor";
+import { entityRefs, hotspotName } from "@/lib/game/hotspot-names";
 import { locationSlugs } from "@/lib/location-snapshots/slug";
-import { parseGameObject, type Hotspot, type Model, type Room } from "@/schemas/game-objects";
+import { isEntityHotspot, parseGameObject, type Character, type Hotspot, type Model, type Prop, type Room } from "@/schemas/game-objects";
 import { RoomCanvas, type Background, type Handle } from "./room-canvas";
-import { HotspotFields, RoomFields } from "./room-panel";
+import { EntitiesStatus, HotspotFields, RoomFields, type Entities } from "./room-panel";
 import { exitsOf, insertCorner, locationGuesses, newHotspot, removeCorner, replaceAt } from "./geometry";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 
@@ -45,6 +46,13 @@ function writeStored(key: string, value: string) {
     }
 }
 
+/** A game's objects of one kind, or an error naming them as the editor does (`what`). */
+async function listObjects<T>(projectId: string, kind: string, what: string): Promise<T[]> {
+    const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
+    if (!res.ok) throw new Error(await errorMessage(res, `Could not load the game's ${what}`));
+    return ((await res.json()) as { objects: T[] }).objects;
+}
+
 /** What is wrong with the room as it stands, checked as the app saves it: the floor's corner first, then the schema's. */
 export function roomProblem(room: Room): { message: string; corner?: number } | null {
     const floor = floorProblem(room.walkable);
@@ -69,6 +77,8 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
     const [load, setLoad] = useState<Load>({ state: "loading" });
     const [room, setRoom] = useState<Room | null>(null);
     const [sceneModels, setSceneModels] = useState<string[]>([]);
+    const [entities, setEntities] = useState<Entities>({ state: "loading" });
+    const [entitiesTry, setEntitiesTry] = useState(0);
     const [locations, setLocations] = useState<Location[]>([]);
     const [locationId, setLocationId] = useState<string | null>(null);
     const [background, setBackground] = useState<Background | null>(null);
@@ -95,12 +105,7 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
 
     useEffect(() => {
         let cancelled = false;
-        const list = async <T,>(kind: string): Promise<T[]> => {
-            const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
-            if (!res.ok) throw new Error(await errorMessage(res, `Could not load the game's ${kind}s`));
-            return ((await res.json()) as { objects: T[] }).objects;
-        };
-        Promise.all([list<Room & { storyObjectId?: string | null }>("room"), list<Model>("model")]).then(
+        Promise.all([listObjects<Room & { storyObjectId?: string | null }>(projectId, "room", "rooms"), listObjects<Model>(projectId, "model", "models")]).then(
             ([rooms, models]) => {
                 if (cancelled) return;
                 const read = rooms.find((r) => r.id === roomId);
@@ -122,6 +127,25 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
             cancelled = true;
         };
     }, [projectId, roomId]);
+
+    // Only an entity hotspot's name and its pick of character or prop need these, so a failure to
+    // load them leaves the rest of the room editable.
+    useEffect(() => {
+        let cancelled = false;
+        setEntities({ state: "loading" });
+        Promise.all([listObjects<Character>(projectId, "character", "characters"), listObjects<Prop>(projectId, "object", "props")]).then(
+            ([characters, props]) => {
+                if (cancelled) return;
+                setEntities({ state: "loaded", byId: entityRefs(characters, props) });
+            },
+            (error: Error) => {
+                if (!cancelled) setEntities({ state: "failed", message: error.message, retry: () => setEntitiesTry((n) => n + 1) });
+            },
+        );
+        return () => {
+            cancelled = true;
+        };
+    }, [projectId, entitiesTry]);
 
     // The location the room depicts: Annie's link when it has one; otherwise the viewer's choice, else a guess from its place.
     useEffect(() => {
@@ -243,6 +267,10 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
     }, [save]);
 
     const problem = useMemo(() => (room ? roomProblem(room) : null), [room]);
+    const nameOf = useMemo(() => {
+        const names = new Map(entities.state === "loaded" ? [...entities.byId].map(([id, entity]) => [id, entity.name]) : []);
+        return (h: Hotspot) => hotspotName(h, names);
+    }, [entities]);
 
     const update = useCallback(
         (next: Room) => {
@@ -328,10 +356,12 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                         {problem ? problem.message : `Not saved: ${saveError}`}
                     </p>
                 )}
+                {room.hotspots.some(isEntityHotspot) && <EntitiesStatus entities={entities} />}
                 <RoomCanvas
                     room={room}
                     background={background}
                     selectedHotspot={selected}
+                    nameOf={nameOf}
                     badCorner={problem?.corner}
                     onMove={move}
                     onSelectHotspot={setSelected}
@@ -340,7 +370,7 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-text-muted">
                     <span><span className="inline-block h-2 w-2 rounded-full bg-[#34d399] mr-1" />floor</span>
                     <span><span className="inline-block h-2 w-2 rounded-full bg-[#f472b6] mr-1" />start</span>
-                    <span><span className="inline-block h-2 w-2 rounded-full bg-[#fbbf24] mr-1" />hotspot (circle: walk to, diamond: character)</span>
+                    <span><span className="inline-block h-2 w-2 rounded-full bg-[#fbbf24] mr-1" />hotspot (circle: walk to, diamond: character or prop)</span>
                     <span><span className="inline-block h-2 w-2 rounded-full bg-[#60a5fa] mr-1" />exit</span>
                 </div>
                 {room.walkable.length > 3 && (
@@ -368,7 +398,7 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                                 aria-pressed={h.id === selected}
                                 className={`rounded-full border px-2.5 py-0.5 text-xs ${h.id === selected ? "border-accent bg-accent/10 text-accent" : "border-border text-text-secondary hover:border-accent"}`}
                             >
-                                {h.name}
+                                {nameOf(h)}
                                 {exits.find((e) => e.hotspot === h.id) && <span className="text-text-muted"> → {exits.find((e) => e.hotspot === h.id)!.to}</span>}
                             </button>
                         </li>
@@ -381,6 +411,7 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                         hotspot={hotspot}
                         room={room}
                         refs={refs}
+                        entities={entities}
                         onChange={(h) => update({ ...room, hotspots: room.hotspots.map((old) => (old.id === hotspot.id ? h : old)) })}
                         onRename={(id) => {
                             update({ ...room, hotspots: room.hotspots.map((old) => (old.id === hotspot.id ? { ...old, id } : old)) });
