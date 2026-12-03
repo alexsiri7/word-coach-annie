@@ -174,6 +174,16 @@ describe("save_game_object", () => {
         );
     });
 
+    it("moves a room to metres while another room's arrival into it is still in scene pixels, and back", async () => {
+        // Punland #233: a game's rooms move to metres one at a time, and the linter reports a
+        // half-moved exit; a save checks an arrival against a floor only in the same units.
+        const { game, projectId } = await seededGame();
+        const metres = [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }];
+        const shop = room("shop", [], { walkable: metres, start: { x: 0, z: -0.5 } });
+        expect(await game.save(projectId, "room", shop)).toMatchObject({ start: { x: 0, z: -0.5 } });
+        expect(await game.save(projectId, "room", room("street", [DOOR]))).toMatchObject({ id: "street" });
+    });
+
     it("refuses a model the registry does not have, and one saved as another kind while it is used", async () => {
         const { game, projectId } = await seededGame();
 
