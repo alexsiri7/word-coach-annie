@@ -6,15 +6,30 @@ export type NamedHotspot = Hotspot & { name: string };
 /** A room whose hotspots carry their names, as a read gives it; a save drops an entity hotspot's. */
 export type NamedRoom = Omit<Room, "hotspots"> & { hotspots: NamedHotspot[] };
 
+/** A character or an object a hotspot can place. */
+export interface EntityRef {
+    kind: "character" | "object";
+    name: string;
+}
+
+type Named = { id: string; name: string };
+
 /**
- * The names of a game's characters and objects by id: what their hotspots are called. A
- * hotspot's entity may name either, and a character wins over an object with the same id.
+ * A game's characters and objects by id: what their hotspots place and are called. A hotspot's
+ * entity may name either, and a character wins over an object with the same id.
  */
+export function entityRefs(characters: readonly Named[], objects: readonly Named[]): Map<string, EntityRef> {
+    return new Map<string, EntityRef>([
+        ...objects.map(({ id, name }): [string, EntityRef] => [id, { kind: "object", name }]),
+        ...characters.map(({ id, name }): [string, EntityRef] => [id, { kind: "character", name }]),
+    ]);
+}
+
+/** The names of a game's characters and objects by id, as `entityRefs` resolves them. */
 export function entityNames(entries: GameObjectEntry[]): Map<string, string> {
-    const names = new Map<string, string>();
-    for (const e of entries) if (e.kind === "object") names.set(e.object.id, e.object.name);
-    for (const e of entries) if (e.kind === "character") names.set(e.object.id, e.object.name);
-    return names;
+    const characters = entries.flatMap((e) => (e.kind === "character" ? [e.object] : []));
+    const objects = entries.flatMap((e) => (e.kind === "object" ? [e.object] : []));
+    return new Map([...entityRefs(characters, objects)].map(([id, { name }]) => [id, name]));
 }
 
 /** What a hotspot is called: a node hotspot's own name, an entity hotspot's entity's, or its entity's id when the game lacks it. */

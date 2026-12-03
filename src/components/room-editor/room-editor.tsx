@@ -7,11 +7,11 @@ import { PlayInGameButton, type PreparePlay } from "@/components/game-editor/pla
 import { useGameRefs } from "@/components/game-editor/use-game-refs";
 import { errorMessage } from "@/lib/response-error";
 import { floorProblem, isOnFloor, pointLabel } from "@/lib/game/floor";
-import { hotspotName } from "@/lib/game/hotspot-names";
+import { entityRefs, hotspotName } from "@/lib/game/hotspot-names";
 import { locationSlugs } from "@/lib/location-snapshots/slug";
 import { isEntityHotspot, parseGameObject, type Character, type Hotspot, type Model, type Prop, type Room } from "@/schemas/game-objects";
 import { RoomCanvas, type Background, type Handle } from "./room-canvas";
-import { EntitiesStatus, HotspotFields, RoomFields, type Entities, type EntityRef } from "./room-panel";
+import { EntitiesStatus, HotspotFields, RoomFields, type Entities } from "./room-panel";
 import { exitsOf, insertCorner, locationGuesses, newHotspot, removeCorner, replaceAt } from "./geometry";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 
@@ -136,12 +136,7 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
         Promise.all([listObjects<Character>(projectId, "character", "characters"), listObjects<Prop>(projectId, "object", "props")]).then(
             ([characters, props]) => {
                 if (cancelled) return;
-                // A character wins over an object with the same id, as the export names them.
-                const byId = new Map<string, EntityRef>([
-                    ...props.map(({ id, name }): [string, EntityRef] => [id, { kind: "object", name }]),
-                    ...characters.map(({ id, name }): [string, EntityRef] => [id, { kind: "character", name }]),
-                ]);
-                setEntities({ state: "loaded", byId });
+                setEntities({ state: "loaded", byId: entityRefs(characters, props) });
             },
             (error: Error) => {
                 if (!cancelled) setEntities({ state: "failed", message: error.message, retry: () => setEntitiesTry((n) => n + 1) });
@@ -375,7 +370,7 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-text-muted">
                     <span><span className="inline-block h-2 w-2 rounded-full bg-[#34d399] mr-1" />floor</span>
                     <span><span className="inline-block h-2 w-2 rounded-full bg-[#f472b6] mr-1" />start</span>
-                    <span><span className="inline-block h-2 w-2 rounded-full bg-[#fbbf24] mr-1" />hotspot (circle: walk to, diamond: character)</span>
+                    <span><span className="inline-block h-2 w-2 rounded-full bg-[#fbbf24] mr-1" />hotspot (circle: walk to, diamond: character or prop)</span>
                     <span><span className="inline-block h-2 w-2 rounded-full bg-[#60a5fa] mr-1" />exit</span>
                 </div>
                 {room.walkable.length > 3 && (

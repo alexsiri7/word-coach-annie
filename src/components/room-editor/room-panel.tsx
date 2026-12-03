@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { NameLink } from "@/components/game-editor/editor-link";
 import { ConditionList, EffectList, ReactionList, RefSelect, type GameRefs } from "@/components/game-editor/rule-editor";
 import { idProblem, isEntityHotspot, VERBS, type EntityHotspot, type Hotspot, type Interaction, type Room } from "@/schemas/game-objects";
+import type { EntityRef } from "@/lib/game/hotspot-names";
 import { centroid, exitOf, replaceAt } from "./geometry";
 
 const inputClass =
@@ -152,12 +153,6 @@ function InteractionFields({ value, refs, index, onChange, onRemove }: { value: 
             <EffectList value={value.effects} refs={refs} onChange={(effects) => onChange({ ...value, effects })} />
         </fieldset>
     );
-}
-
-/** A character or an object a hotspot can place, as far as the room editor shows it. */
-export interface EntityRef {
-    kind: "character" | "object";
-    name: string;
 }
 
 /** The game's characters and props, by id, as the room editor loads them apart from the room. */
