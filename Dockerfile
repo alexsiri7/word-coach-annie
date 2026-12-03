@@ -25,11 +25,8 @@ COPY . .
 
 ENV RAILWAY_GIT_COMMIT_SHA=${RAILWAY_GIT_COMMIT_SHA}
 RUN npx prisma generate
-# npm run build's prebuild fetches Punland's content validator from Punland main
-# (scripts/punland-validator.mjs). Punland's commit feed changes with every commit to its main,
-# so a rebuild of the same Annie commit after a Punland change misses the layer cache and fetches
-# the new validator instead of reusing the old build.
-ADD https://github.com/alexsiri7/punland/commits/main.atom /tmp/punland-main.atom
+# npm run build's prebuild fetches Punland's content validator at the commit pinned in
+# scripts/punland-validator.lock and checks its sha256 (scripts/punland-validator.mjs).
 RUN npm run build
 
 # --- Stage 3: Production runtime ---

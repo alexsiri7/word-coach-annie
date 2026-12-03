@@ -6,7 +6,7 @@ import { execFileSync, execSync } from "child_process";
  * to prevent accidentally running db push against production.
  */
 export function setup() {
-  // Punland's content validator is not in git: fetch it from Punland main before any test
+  // Punland's content validator is not in git: fetch it at the pinned commit before any test
   // imports it (scripts/punland-validator.mjs; fails when GitHub can't be reached and no copy is there).
   execFileSync(process.execPath, ["scripts/punland-validator.mjs"], { stdio: "inherit" });
 

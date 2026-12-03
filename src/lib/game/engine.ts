@@ -6,7 +6,7 @@ import { formatPath, type GameObjectEntry, type Path } from "@/schemas/game-obje
 
 /**
  * The game engine's own check of a bundle (openspec/specs/game-export, "The engine's validator"):
- * Punland's content validator, fetched from Punland main into src/lib/game/punland (not in git)
+ * Punland's content validator, fetched at the pinned Punland commit into src/lib/game/punland (not in git)
  * by scripts/punland-validator.mjs before anything compiles, run over the files the export gives. What it refuses, the game
  * refuses on load, so the linter reports it and the export refuses it.
  */

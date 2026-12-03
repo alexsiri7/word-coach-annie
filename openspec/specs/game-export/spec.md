@@ -46,18 +46,22 @@ Annie MUST refuse to export a game that has linter errors, and list them.
 - THEN no bundle is made and the linter's errors are shown
 
 ### Requirement: The engine's validator
-Annie MUST refuse an export that the game engine's content validator refuses, listing each problem in the validator's words, by file and field, so a bundle Annie gives is never refused by the game. Annie SHALL run Punland's own validator from its main branch, never a hand-written or committed copy: it is fetched from Punland main ("Fetching the engine's validator").
+Annie MUST refuse an export that the game engine's content validator refuses, listing each problem in the validator's words, by file and field, so a bundle Annie gives is never refused by the game. Annie SHALL run Punland's own validator, never a hand-written or committed copy: it is fetched from Punland at the commit Annie pins ("Fetching the engine's validator").
 
 #### Scenario: A rule only the engine has
 - WHEN a world starts in a room of another world, which only the engine's validator checks
 - THEN the export is refused with the validator's message for the world's start field
 
 ### Requirement: Fetching the engine's validator
-Every build, test run, typecheck and dev server of Annie SHALL fetch Punland's validator from Punland main first, and SHALL fail, naming what could not be reached, when GitHub can't be, rather than use an older copy; only a developer's machine MAY keep the copy it has, with a warning, when offline. A change to the validator on Punland main SHALL redeploy Annie.
+Every build, test run, typecheck and dev server of Annie SHALL first have Punland's validator at the Punland commit pinned in `scripts/punland-validator.lock`, whose files match the sha256 recorded there. It SHALL fail, naming what could not be reached, when GitHub can't be, rather than use another copy; only a developer's machine MAY keep the copy it has, with a warning, when offline. A change to the validator on Punland main SHALL open a pull request in Annie that pins the new commit.
 
 #### Scenario: Punland changes its validator
 - WHEN a commit to Punland's main branch changes its content validator
-- THEN Annie is rebuilt with that validator and redeployed, through staging to production
+- THEN a pull request in Annie pins that commit, and once it is merged Annie is rebuilt with that validator and redeployed, through staging to production
+
+#### Scenario: Files that don't match the pin
+- WHEN the validator files fetched at the pinned commit don't match the sha256 in the lock
+- THEN the build fails, and no validator file is written
 
 #### Scenario: Building without GitHub
 - WHEN Annie is built in CI or Docker and GitHub can't be reached
