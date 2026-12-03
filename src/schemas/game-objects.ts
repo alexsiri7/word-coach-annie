@@ -189,6 +189,8 @@ const Interaction = z
 
 const EntityHotspot = z.strictObject({
   id: Id,
+  /** Its own name, which overrides its character's or object's; left out, it is called by theirs. */
+  name: Name.optional(),
   verb: z.string(),
   target: z.strictObject({ entity: Id, at: FloorPoint }),
   walkTo: FloorPoint,
@@ -213,15 +215,17 @@ export const isEntityTarget = (value: unknown) => {
 };
 
 /**
- * A hotspot on a character or an object (an entity hotspot) is called by that entity's name, so
- * it has none of its own: a name stored or sent before that is dropped. A hotspot on a part of
- * the scene (a node hotspot) needs its name.
+ * A hotspot on a character or an object (an entity hotspot) is called by that entity's name unless
+ * it has a name of its own, which overrides it (four map pins, one entity, four places). A save
+ * keeps an entity hotspot's name only when it differs from its entity's (controllers/game-objects.ts),
+ * so renaming the entity renames the hotspots that use its name. A hotspot on a part of the scene
+ * (a node hotspot) needs its name.
  */
 const Hotspot = z.unknown().transform((value, ctx): EntityHotspot | NodeHotspot =>
-  isEntityTarget(value) ? parseAs(EntityHotspot, withoutEntityName(value), ctx) : parseAs(NodeHotspot, value, ctx),
+  isEntityTarget(value) ? parseAs(EntityHotspot, value, ctx) : parseAs(NodeHotspot, value, ctx),
 );
 
-/** `value`, a hotspot as stored or sent, without the name an entity hotspot does not keep. */
+/** `value`, a hotspot as stored or sent, without an entity hotspot's name (for a version that ignores what a read adds). */
 export function withoutEntityName(value: unknown): unknown {
   if (!isEntityTarget(value)) return value;
   const { name: _name, ...rest } = value as Record<string, unknown>;

@@ -130,20 +130,28 @@ describe("game-scenes-and-hotspots", () => {
 
         it("Renaming a placed character", async () => {
             const { game, projectId } = await seededGame();
-            await game.save(projectId, "room", room("shop", [{ ...COUNTER, name: "Beetroot bartender" }]));
+            // Saved as read: named after its character, so no name of its own is kept.
+            await game.save(projectId, "room", room("shop", [{ ...COUNTER, name: "Bartender" }]));
 
             await game.save(projectId, "character", { id: "bartender", name: "Beet bartender", model: "character/bartender" });
 
             const shop = await game.get(projectId, "room", "shop");
             expect(shop.hotspots.find((h) => h.id === "counter")?.name).toBe("Beet bartender");
-            const stored = await testPrisma.gameObject.findFirstOrThrow({ where: { projectId, kind: "room", key: "shop" } });
-            expect(JSON.stringify(stored.data)).not.toContain("Beetroot");
+        });
+
+        it("A hotspot's own name", async () => {
+            const { game, projectId } = await seededGame();
+            await game.save(projectId, "room", room("shop", [{ ...COUNTER, name: "Behind the bar" }]));
+            await game.save(projectId, "character", { id: "bartender", name: "Beet bartender", model: "character/bartender" });
+            expect((await game.get(projectId, "room", "shop")).hotspots.find((h) => h.id === "counter")?.name).toBe("Behind the bar");
+
             const { storyObjectId } = await game.get(projectId, "room", "street");
             const shot = await snapshot(projectId, storyObjectId, 1, "Shop door");
             const request = await game.call<{ id: string }>("add_snapshot_annotation", {
                 snapshotId: shot.id, kind: "name", thingKey: "flyer", text: "Old flyer",
             });
-            expect(await game.refusal("apply_snapshot_annotation", { annotationId: request.id })).toContain("rename that instead");
+            await game.call("apply_snapshot_annotation", { annotationId: request.id });
+            expect((await game.get(projectId, "room", "street")).hotspots.find((h) => h.id === "flyer")?.name).toBe("Old flyer");
         });
     });
 

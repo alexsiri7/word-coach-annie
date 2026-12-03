@@ -15,11 +15,12 @@ const hotspotsOf = (parsed: ReturnType<typeof parseGameObject>) => {
 };
 
 describe("a hotspot's name", () => {
-    it("is dropped from an entity hotspot on a save and on a read, and kept on a node hotspot", () => {
+    it("is kept on an entity hotspot as its own, optional there and required on a node hotspot", () => {
         const { name: _name, ...nameless } = cop;
-        expect(hotspotsOf(parseGameObject("room", station([cop, door])))).toEqual([nameless, door]);
-        expect(hotspotsOf(parseStoredGameObject("room", station([cop, door])))).toEqual([nameless, door]);
-        expect(hotspotsOf(parseGameObject("room", station([{ ...cop, name: "" }])))).toEqual([nameless]);
+        expect(hotspotsOf(parseGameObject("room", station([cop, door])))).toEqual([cop, door]);
+        expect(hotspotsOf(parseStoredGameObject("room", station([cop, door])))).toEqual([cop, door]);
+        expect(hotspotsOf(parseGameObject("room", station([nameless])))).toEqual([nameless]);
+        expect(parseGameObject("room", station([{ ...cop, name: "" }])).success).toBe(false);
     });
 
     it("is required on a node hotspot", () => {
@@ -28,14 +29,18 @@ describe("a hotspot's name", () => {
         expect(parseGameObject("room", station([{ ...door, name: "" }]))).toEqual({ success: false, error: "hotspots[door].name: A name is required" });
     });
 
-    it("of an entity hotspot is its character's, else its object's, else its entity's id", () => {
+    it("of an entity hotspot is its own, else its character's, else its object's, else its entity's id", () => {
         const names = entityNames([
             e("object", { id: "cop", name: "Cardboard cop", model: "object/cop" }),
             e("character", { id: "cop", name: "Beet cop", model: "character/cop" }),
             e("object", { id: "coach", name: "Coach", model: "object/coach" }),
         ]);
-        const [entity, node] = hotspotsOf(parseGameObject("room", station([cop, door])));
+        const { name: _own, ...inherits } = cop;
+        const [entity, node] = hotspotsOf(parseGameObject("room", station([inherits, door])));
         expect(hotspotName(entity, names)).toBe("Beet cop");
+        // Its own name overrides its entity's: four pins, one map-pin object, four places.
+        expect(hotspotName({ ...entity, name: "Coach station" }, names)).toBe("Coach station");
+        expect(withName({ ...entity, name: "Coach station" }, names)).toEqual({ ...entity, name: "Coach station" });
         expect(hotspotName({ ...entity, target: { ...cop.target, entity: "coach" } }, names)).toBe("Coach");
         expect(hotspotName({ ...entity, target: { ...cop.target, entity: "gone" } }, names)).toBe("gone");
         expect(hotspotName(node, names)).toBe("Door");
@@ -45,7 +50,8 @@ describe("a hotspot's name", () => {
 
     it("names what a move moves: entity hotspots only, the first room's where rooms share an id", () => {
         const named = (id: string, hotspots: NamedRoom["hotspots"]) => ({ ...station([]), id, hotspots }) as NamedRoom;
-        const [entity, node] = hotspotsOf(parseGameObject("room", station([cop, door])));
+        const { name: _own, ...inherits } = cop;
+        const [entity, node] = hotspotsOf(parseGameObject("room", station([inherits, door])));
         const rooms = [named("a", [{ ...entity, name: "Beet cop" }, withName(node, new Map())]), named("b", [{ ...entity, name: "Other cop" }])];
         expect(moverNames(rooms)).toEqual(new Map([["cop", "Beet cop"]]));
     });

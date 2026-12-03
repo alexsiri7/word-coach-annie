@@ -183,7 +183,7 @@ describe("lintGame", () => {
     });
 
     it("warns, without blocking export, on a placed character or object standing off its room's walkable floor, by the entity's name", () => {
-        const coach = { id: "coach", name: "Old coach", verb: "Look at", target: { entity: "c", at: { x: -350, y: 541 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
+        const coach = { id: "coach", verb: "Look at", target: { entity: "c", at: { x: -350, y: 541 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
         const { errors, warnings } = lintGame([...base, e("character", { id: "c", name: "Coach", model: "character/c" }), e("room", roomObject("street", [coach]))]);
         expect(errors.filter((f) => f.message.includes("walkable floor"))).toEqual([]);
         expect(warnings.filter((f) => f.message.includes("walkable floor")).map((f) => `${f.field}: ${f.message}`)).toEqual([

@@ -32,14 +32,19 @@ export function entityNames(entries: GameObjectEntry[]): Map<string, string> {
     return new Map([...entityRefs(characters, objects)].map(([id, { name }]) => [id, name]));
 }
 
-/** What a hotspot is called: a node hotspot's own name, an entity hotspot's entity's, or its entity's id when the game lacks it. */
+/**
+ * What a hotspot is called: its own name, or for an entity hotspot without one its entity's, or
+ * its entity's id when the game lacks it.
+ */
 export function hotspotName(hotspot: Hotspot, entities: ReadonlyMap<string, string>): string {
-    return isEntityHotspot(hotspot) ? (entities.get(hotspot.target.entity) ?? hotspot.target.entity) : hotspot.name;
+    if (!isEntityHotspot(hotspot)) return hotspot.name;
+    return hotspot.name ?? entities.get(hotspot.target.entity) ?? hotspot.target.entity;
 }
 
-/** The hotspot with its name: an entity hotspot gets its entity's, just after its id. */
+/** The hotspot with its name: an entity hotspot without one of its own gets its entity's, just after its id. */
 export function withName(hotspot: Hotspot, entities: ReadonlyMap<string, string>): NamedHotspot {
     if (!isEntityHotspot(hotspot)) return hotspot;
+    if (hotspot.name !== undefined) return hotspot as NamedHotspot;
     const { id, ...rest } = hotspot;
     return { id, name: hotspotName(hotspot, entities), ...rest };
 }

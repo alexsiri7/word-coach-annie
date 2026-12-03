@@ -334,6 +334,24 @@ export function checkGame(entries: GameObjectEntry[]) {
 }
 
 /** Saves an object into its game, after the checks that need the rest of the game. */
+/**
+ * The room as it is stored: an entity hotspot keeps a name only where it is its own, unlike its
+ * entity's. A room saved as it was read (each hotspot named after its entity) stores no names, so
+ * renaming the character renames its hotspots; one given another name keeps it.
+ */
+function withOwnNamesOnly(room: Room, entities: ReadonlyMap<string, string>): Room {
+    return {
+        ...room,
+        hotspots: room.hotspots.map((h) => {
+            if (!isEntityHotspot(h) || h.name === undefined) return h;
+            const inherited = entities.get(h.target.entity);
+            if (inherited === undefined || h.name !== inherited) return h;
+            const { name: _inherited, ...rest } = h;
+            return rest;
+        }),
+    };
+}
+
 async function write(tx: DbClient, projectId: string, entry: GameObjectEntry): Promise<GameObjectView> {
     const project = await tx.project.findUnique({ where: { id: projectId }, select: { projectType: true } });
     if (!project) throw new NotFoundError("Project not found");
@@ -341,7 +359,7 @@ async function write(tx: DbClient, projectId: string, entry: GameObjectEntry): P
         throw new UserFacingError(`Game objects belong to game projects; this is a ${project.projectType} project`);
     }
     const { kind } = entry;
-    const { id, ...data } = entry.object;
+    const { id } = entry.object;
     const entries = await projectEntries(tx, projectId);
     const stored = entries.find((e) => isSame(e, kind, id));
     const others = entries.filter((e) => e !== stored);
@@ -350,12 +368,16 @@ async function write(tx: DbClient, projectId: string, entry: GameObjectEntry): P
         checkDroppedGoals(entry.object, stored, others);
     }
     if (entry.kind === "model") checkModelKindKept(entry.object, stored, others);
-    if (entry.kind === "room") checkFloorKeepsArrivals(entry.object, stored, others);
+    if (entry.kind === "room") {
+        checkFloorKeepsArrivals(entry.object, stored, others);
+        entry = { ...entry, object: withOwnNamesOnly(entry.object, entityNames(others)) };
+    }
     const game = [...others, entry];
     checkReferences(entry, game);
     checkModels(entry, game);
     checkArrivals(entry, game);
 
+    const { id: _key, ...data } = entry.object;
     const json = data as Prisma.InputJsonObject;
     await tx.gameObject.upsert({
         where: { projectId_kind_key: { projectId, kind, key: id } },
@@ -466,9 +488,6 @@ export class GameObjectsController {
             const at = hotspots.findIndex((h) => h.id === hotspotId);
             if (at < 0) throw new UserFacingError(`Room "${roomId}" has no hotspot "${hotspotId}"`);
             const hotspot = hotspots[at];
-            if (isEntityHotspot(hotspot)) {
-                throw new UserFacingError(`Hotspot "${hotspotId}" is called by the name of "${hotspot.target.entity}", the character or object it places; rename that instead`);
-            }
             const parsed = parseGameObject("room", { ...entry.object, hotspots: hotspots.with(at, { ...hotspot, ...change }) });
             if (!parsed.success) throw new UserFacingError(parsed.error);
             return write(tx, projectId, parsed.entry);

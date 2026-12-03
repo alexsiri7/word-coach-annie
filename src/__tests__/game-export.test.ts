@@ -127,9 +127,9 @@ describe("exportGame", () => {
         expect(sheet(conversation("bartender-talk", [stored]))).not.toHaveProperty("brief");
     });
 
-    it("writes an entity hotspot's name from its character's current name, and a node hotspot's own", () => {
+    it("writes an entity hotspot's name from its character's current name unless it has its own, and a node hotspot's own", () => {
         const hotspots = [
-            { id: "cop", name: "Beetroot cop", verb: "Talk to", target: { entity: "cop", at: { x: 600, y: 580 } }, walkTo: { x: 600, y: 590 }, interactions: [] },
+            { id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 600, y: 580 } }, walkTo: { x: 600, y: 590 }, interactions: [] },
             { id: "door", name: "Door", verb: "Go out", target: { node: "door" }, walkTo: { x: 1100, y: 590 }, interactions: [] },
         ];
         const station = e("room", {
@@ -145,6 +145,12 @@ describe("exportGame", () => {
         expect(exported("Beet cop")).toEqual([{ ...hotspots[0], name: "Beet cop" }, hotspots[1]]);
         expect(exported("Sergeant Beet")[0].name).toBe("Sergeant Beet");
         expect(Object.keys(exported("Beet cop")[0]).slice(0, 2)).toEqual(["id", "name"]);
+        const own = e("room", { ...station.object, hotspots: [{ ...hotspots[0], name: "Beetroot cop" }, hotspots[1]] });
+        const cop = e("character", { id: "cop", name: "Beet cop", model: "character/cop" });
+        const result = exportGame([...playable([cop]).filter((entry) => entry.kind !== "room"), own], clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const written = JSON.parse(String(result.bundle.files.find((f) => f.path === "content/rooms/street.json")?.content));
+        expect(written.hotspots[0].name).toBe("Beetroot cop");
     });
 
     it("lists acts in the order they are played, whatever order they were added in", () => {
