@@ -1,4 +1,5 @@
 import type { Condition, DialogueNode, Effect, FloorPoint, GameObjectEntry, Model, Path, Puzzle } from "@/schemas/game-objects";
+import { goalTree } from "@/lib/game/goal-tree";
 
 /** What an object can name: an object of one of these kinds, or a goal of any act. */
 export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model";
@@ -120,10 +121,15 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                 ...reactionsRefs(object.onUse, ["onUse"]),
             ];
         case "act":
-            return (object.next ?? []).flatMap((next, i) => [
-                { kind: "act" as const, id: next.act, path: ["next", i, "act"] },
-                ...conditionsRefs(next.when, ["next", i, "when"]),
-            ]);
+            return [
+                ...(object.next ?? []).flatMap((next, i) => [
+                    { kind: "act" as const, id: next.act, path: ["next", i, "act"] },
+                    ...conditionsRefs(next.when, ["next", i, "when"]),
+                ]),
+                ...goalTree(object.goals).flatMap(({ goal, path }) =>
+                    (goal.opens ?? []).map((id, i) => ({ kind: "goal" as const, id, path: [...path, "opens", i] })),
+                ),
+            ];
         case "world":
             return conditionsRefs(object.unlockWhen, ["unlockWhen"]);
         case "puzzle":

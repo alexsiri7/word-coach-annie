@@ -369,7 +369,9 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     };
     /** Adding or reaching a goal shows it and the hidden goals above it. */
     const showsGoal = (e: Effect, id: string) => within(id, "addGoal" in e ? e.addGoal : "reachGoal" in e ? e.reachGoal : undefined);
-    const shows = (goal: Goal) => allEffects.some((e) => showsGoal(e, goal.id));
+    /** A goal some goal opens once reached shows then, with the hidden goals above it. */
+    const opened = (goal: Goal) => [...goals.values()].some((g) => (g.opens ?? []).some((id) => within(goal.id, id)) && completes(g));
+    const shows = (goal: Goal) => allEffects.some((e) => showsGoal(e, goal.id)) || opened(goal);
     const hiddenForGood = (goal: Goal) => goal.hidden === true && !shows(goal);
     /** The goals that keep a goal from completing, each with why: a hidden one nothing shows, or a leaf nothing reaches. */
     const blockers = (goal: Goal, path: Path): { goal: Goal; path: Path; message: string }[] => {
