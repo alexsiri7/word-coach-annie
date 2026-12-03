@@ -1,13 +1,11 @@
 /**
- * Whether a browser sent a request from Annie's own pages, for the proxy's check on
- * cookie-authenticated writes to the API.
+ * Whether a browser request came from Annie's own pages, for the proxy's rule that
+ * cookie-authenticated writes to the API are same-origin.
  *
- * The session cookie is SameSite=Lax, so other sites' requests carry no cookie, but pages on
- * sibling subdomains of the same site do. Fetch metadata (`Sec-Fetch-Site`) tells them apart:
- * only `same-origin` (and `none`, a request the user started) pass. A browser that sends no fetch
- * metadata is judged by `Origin`, which must be Annie's own: its public origin, or the host the
- * request was sent to. A request with neither header did not come from a browser page (scripts,
- * server-to-server clients) and passes; it has to authenticate like any other.
+ * Fetch metadata decides when present: `Sec-Fetch-Site` must be `same-origin` (or `none`, a
+ * request the user started). Without it, `Origin` must be Annie's own: its public origin, or the
+ * host the request was sent to. A request with neither header is not from a browser page
+ * (scripts, server-to-server clients) and passes; it authenticates like any other.
  */
 export const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 

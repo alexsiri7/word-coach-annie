@@ -199,44 +199,13 @@ function ownOrigins(): string[] {
     }
 }
 
-/**
- * Bearer tokens that fail verification, per IP. Past RATE_LIMITS.badToken an IP's bearer
- * requests are answered 429 without a token lookup until its window ends.
- */
-const badTokenBlockedUntil = new Map<string, number>();
-const BAD_TOKEN_BLOCKED_MAX = 10_000;
-
-function badTokenBlocked(ip: string): NextResponse | null {
-    if (isRateLimitBypassed()) return null;
-    const until = badTokenBlockedUntil.get(ip);
-    if (until === undefined) return null;
-    const now = Date.now();
-    if (until <= now) {
-        badTokenBlockedUntil.delete(ip);
-        return null;
-    }
-    return makeRateLimitResponse(RATE_LIMITS.badToken, until - now, until);
-}
-
-/** A 401 for a bad bearer token, or a 429 once the IP has sent too many. */
+/** A 401 for a bearer token that failed verification, or a 429 once its IP has sent too many. */
 async function badToken(ip: string): Promise<NextResponse> {
     if (!isRateLimitBypassed()) {
         const result = await checkRateLimit(`badtoken:${ip}`, RATE_LIMITS.badToken);
-        if (!result.allowed) {
-            if (badTokenBlockedUntil.size >= BAD_TOKEN_BLOCKED_MAX) {
-                const oldest = badTokenBlockedUntil.keys().next().value;
-                if (oldest !== undefined) badTokenBlockedUntil.delete(oldest);
-            }
-            badTokenBlockedUntil.set(ip, Date.now() + result.retryAfterMs!);
-            return makeRateLimitResponse(RATE_LIMITS.badToken, result.retryAfterMs!, result.resetMs);
-        }
+        if (!result.allowed) return makeRateLimitResponse(RATE_LIMITS.badToken, result.retryAfterMs!, result.resetMs);
     }
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-}
-
-/** Test hook: forget the IPs refused for bad tokens. */
-export function resetBadTokenBlocks(): void {
-    badTokenBlockedUntil.clear();
 }
 
 const OUT_OF_SCOPE_ERRORS: Record<PersonalTokenScope, string> = {
@@ -325,10 +294,6 @@ async function route(request: NextRequest, nonce: string): Promise<NextResponse>
     // sent for a mark-sent token.
     // Scope is checked before rate limiting so refused requests don't spend the token's quota.
     const clientIp = getClientIp(request.headers);
-    if (token) {
-        const blocked = badTokenBlocked(clientIp);
-        if (blocked) return blocked;
-    }
 
     if (token?.startsWith(PERSONAL_TOKEN_PREFIX)) {
         const pat = await verifyPersonalToken(token);
@@ -382,9 +347,8 @@ async function route(request: NextRequest, nonce: string): Promise<NextResponse>
     // Check session cookie (browser access — JWT or legacy API_TOKEN HMAC cookie)
     const sessionCookie = request.cookies.get(SESSION_COOKIE_NAME)?.value;
     if (sessionCookie) {
-        // A cookie-authenticated write to the API must come from Annie's own pages, not from
-        // another page on the same site (src/lib/request-origin.ts). Bearer requests (MCP,
-        // personal tokens, the dev site's export) were answered above and carry no cookie.
+        // A cookie-authenticated write to the API must be same-origin (src/lib/request-origin.ts).
+        // Bearer requests (MCP, personal tokens, the dev site's export) were answered above.
         if (
             STATE_CHANGING_METHODS.has(request.method) &&
             pathname.startsWith("/api/") &&

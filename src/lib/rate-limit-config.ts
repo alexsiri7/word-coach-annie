@@ -35,7 +35,7 @@ export const RATE_LIMITS = {
     oauthToken: { limit: 10, windowMs: 60_000 } satisfies RateLimitConfig,
     /** OAuth client registration (POST /oauth/register): 5 per hour per IP */
     oauthRegister: { limit: 5, windowMs: 3_600_000 } satisfies RateLimitConfig,
-    /** Bearer tokens that fail verification: 20 per minute per IP, then 429 until the window ends */
+    /** Bearer tokens that fail verification: 20 per minute per IP, then 429 */
     badToken: { limit: 20, windowMs: 60_000 } satisfies RateLimitConfig,
     /** Any other public (unauthenticated) path: 60 requests per minute per IP */
     public: { limit: 60, windowMs: 60_000 } satisfies RateLimitConfig,

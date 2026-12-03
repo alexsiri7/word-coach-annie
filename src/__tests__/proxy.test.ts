@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { proxy, resetBadTokenBlocks } from "@/proxy";
+import { proxy } from "@/proxy";
 import { resetRateLimitStore, resetRedisClient } from "@/lib/rate-limit";
 
 const mockRedisEval = vi.fn();
@@ -79,7 +79,6 @@ describe("proxy", () => {
         vi.clearAllMocks();
         vi.mocked(isGoogleAuthMode).mockReturnValue(false);
         resetRateLimitStore();
-        resetBadTokenBlocks();
     });
 
     afterEach(() => {
@@ -1372,7 +1371,7 @@ describe("proxy", () => {
             expect(res.headers.get("x-middleware-request-x-user-id")).toBe("u1");
         });
 
-        it.each(["POST", "PUT", "PATCH", "DELETE"])("refuses a %s from a sibling subdomain", async (method) => {
+        it.each(["POST", "PUT", "PATCH", "DELETE"])("refuses a %s whose fetch metadata is same-site", async (method) => {
             const res = await write({ "sec-fetch-site": "same-site", origin: "https://reli.interstellarai.net" }, method);
             expect(res.status).toBe(403);
             expect(res.headers.get("x-middleware-request-x-user-id")).toBeNull();
@@ -1440,15 +1439,12 @@ describe("proxy", () => {
             vi.mocked(verifyMcpToken).mockResolvedValue(null);
         });
 
-        it("answers 401, then 429 past the per-IP limit without looking the token up", async () => {
+        it("answers 401, then 429 past the per-IP limit", async () => {
             const request = (ip: string) => createRequest("/api/nodes/n1", {
                 headers: { authorization: "Bearer annie_pat_wrong", "x-real-ip": ip },
             });
             for (let i = 0; i < 20; i++) expect((await proxy(request("203.0.113.1"))).status).toBe(401);
             expect((await proxy(request("203.0.113.1"))).status).toBe(429);
-            const lookups = vi.mocked(verifyPersonalToken).mock.calls.length;
-            expect((await proxy(request("203.0.113.1"))).status).toBe(429);
-            expect(vi.mocked(verifyPersonalToken).mock.calls.length).toBe(lookups);
             // Another IP is not affected.
             expect((await proxy(request("203.0.113.2"))).status).toBe(401);
         });
