@@ -1124,7 +1124,7 @@ const LONG_STREET = {
   camera: { follow: true, bounds: { minX: -6, maxX: 6 } },
   hotspots: [
     { id: 'shop', name: 'Music shop', verb: 'Go in', target: { node: 'shop' }, walkTo: { x: -0.9, z: -1.05 }, interactions: [{ verb: 'go', effects: [{ goTo: 'opening' }] }] },
-    { id: 'lesson-flyer', name: "Song Master's flyer", verb: 'Pick up', target: { entity: 'bartender', at: { x: 1.94, z: -1.43 } }, walkTo: { x: 1.84, z: -0.94 }, interactions: [{ verb: 'look', effects: [{ say: 'A flyer.' }] }] },
+    { id: 'bartender', name: 'bartender', verb: 'Talk to', target: { entity: 'bartender', at: { x: 1.94, z: -1.43 } }, walkTo: { x: 1.84, z: -0.94 }, interactions: [{ verb: 'talk', effects: [{ talk: 'bartender' }] }] },
   ],
   storyObjectId: 'loc-pub',
 }
@@ -1770,7 +1770,7 @@ test.describe('Visual regression – Annie', () => {
     await page.locator('[data-testid="room-canvas"][data-units="metres"]').waitFor({ state: 'visible', timeout: 20_000 })
     await page.getByTestId('room-eye-level').waitFor({ state: 'visible', timeout: 20_000 })
     await disableAnimations(page)
-    await page.getByRole('button', { name: "Song Master's flyer", exact: false }).first().click()
+    await page.getByRole('button', { name: 'Bartender', exact: true }).first().click()
     await page.getByTestId('room-stage').evaluate((stage) => stage.scrollTo(0, 0))
 
     await expect(page).toHaveScreenshot('room-editor-metres.png', {
