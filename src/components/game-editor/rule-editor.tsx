@@ -35,6 +35,8 @@ export interface GameRefs {
     rooms: string[];
     worlds: string[];
     characters: string[];
+    /** The game's objects (props): what a `hold` holds. */
+    objects: string[];
     /** Hotspots that place an entity (a character or an object) in a room: what a `move` can move. */
     movers: string[];
     /** Every room's hotspots: what a `zoom` can move the camera in on. */
@@ -47,10 +49,10 @@ export interface GameRefs {
     units?: FloorUnits;
 }
 
-export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], goalDepths: {}, rooms: [], worlds: [], characters: [], movers: [] };
+export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], goalDepths: {}, rooms: [], worlds: [], characters: [], objects: [], movers: [] };
 
 /** The kinds whose ids rules name (goals come from acts). */
-export const REF_KINDS = ["item", "flag", "stat", "act", "room", "world", "character"] as const;
+export const REF_KINDS = ["item", "flag", "stat", "act", "room", "world", "character", "object"] as const;
 
 /** A goal as the game objects API returns it, as far as a rule names it. */
 export interface GoalRef {
@@ -69,7 +71,7 @@ export function refsFrom(
         goals: goals.map((p) => p.goal.id),
         goalDepths: Object.fromEntries(goals.map((p) => [p.goal.id, p.parents.length])),
         goalActs: Object.fromEntries(goals.map((p) => [p.goal.id, p.act])),
-        rooms: ids("room"), worlds: ids("world"), characters: ids("character"),
+        rooms: ids("room"), worlds: ids("world"), characters: ids("character"), objects: ids("object"),
         movers: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).filter((h) => h.target && "entity" in h.target).map((h) => h.id)))],
         hotspots: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).map((h) => h.id)))],
         roomUnits: Object.fromEntries(
@@ -81,7 +83,7 @@ export function refsFrom(
 type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots" | "goalActs" | "roomUnits" | "units">;
 
 const REF_OBJECT_KIND: Partial<Record<RefKind, GameObjectKind>> = {
-    items: "item", flags: "flag", stats: "stat", acts: "act", rooms: "room", worlds: "world", characters: "character",
+    items: "item", flags: "flag", stats: "stat", acts: "act", rooms: "room", worlds: "world", characters: "character", objects: "object",
 };
 
 /** Where a picked id of a kind is edited: its own editor, or for a goal its act's. */
@@ -100,7 +102,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     say: "say", goTo: "go to room", goBack: "go back", wait: "wait", pickUp: "pick up", give: "give item",
     take: "take item", gather: "gather", set: "set flag", talk: "talk to", changeStat: "change stat", reachGoal: "reach goal",
     addGoal: "add objective", move: "move", hide: "hide protagonist", show: "show protagonist",
-    zoom: "zoom in on", zoomOut: "zoom out", chat: "chat with",
+    zoom: "zoom in on", zoomOut: "zoom out", chat: "chat with", hold: "hold", putAway: "put away",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -108,7 +110,7 @@ const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> 
 };
 
 const EFFECT_REF: Partial<Record<(typeof EFFECT_NAMES)[number], RefKind>> = {
-    goTo: "rooms", pickUp: "items", give: "items", take: "items", set: "flags", talk: "characters", chat: "characters", changeStat: "stats", reachGoal: "goals", addGoal: "goals",
+    goTo: "rooms", pickUp: "items", give: "items", take: "items", set: "flags", talk: "characters", chat: "characters", changeStat: "stats", reachGoal: "goals", addGoal: "goals", hold: "objects",
 };
 
 const inputClass =
@@ -142,6 +144,8 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "hide": return { hide: "player" };
         case "zoom": return { zoom: refs.hotspots?.[0] ?? "" };
         case "zoomOut": return { zoomOut: true };
+        case "hold": return { hold: first("objects") };
+        case "putAway": return { putAway: true };
         case "show": return { show: "player" };
         default: return { [name]: first(EFFECT_REF[name]!) } as Effect;
     }
@@ -416,6 +420,12 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 </span>
             )}
             {name === "gather" && <TextInput label={`${label}: what`} value={String(v.gather ?? "")} onChange={(gather) => onChange({ gather })} />}
+            {(name === "hold" || name === "putAway") && (
+                <RefSelect label={`${label}: who`} value={v.by as string | undefined} options={refs.characters} allowNone="(protagonist)" open="character" onChange={(by) => {
+                    const { by: _, ...rest } = value as { by?: string };
+                    onChange((by === undefined ? rest : { ...rest, by }) as Effect);
+                }} />
+            )}
             {name === "zoom" && (
                 <RefSelect label={`${label}: hotspot`} value={String(v.zoom ?? "")} options={refs.hotspots ?? []} onChange={(zoom) => onChange({ zoom: zoom ?? "" })} />
             )}

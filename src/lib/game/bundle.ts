@@ -27,9 +27,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * The bundle's minor version: the oldest engine schema that plays everything the game uses.
  * Minor 1 adds `move`, minor 2 `hide` and `show`, minor 3 nested and hidden goals, `addGoal` and
  * `shown`, minor 4 `zoom` and `zoomOut`, minor 5 `chat`, minor 6 rooms in metres and a camera that
- * follows the player (Punland #233).
+ * follows the player (Punland #233), minor 7 `hold` and `putAway`.
  */
 function schemaMinor(entries: GameObjectEntry[]): number {
+    if (usesRule(entries, "hold") || usesRule(entries, "putAway")) return 7;
     if (usesMetres(entries)) return 6;
     if (usesRule(entries, "chat")) return 5;
     if (usesRule(entries, "zoom") || usesRule(entries, "zoomOut")) return 4;
