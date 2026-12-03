@@ -54,7 +54,7 @@ jobs:
 
           API_ERRORS=$(echo "$METRICS_RESPONSE" | jq -r '.errors // empty')
           if [ -n "$API_ERRORS" ]; then
-            echo "::error::Railway API returned errors querying metrics: $API_ERRORS"
+            echo "::error::Railway API returned errors querying metrics (response withheld from the log): $(echo "$METRICS_RESPONSE" | jq -r '[.errors[]? | .extensions.code // "UNKNOWN"] | "\(length) error(s), codes: \(unique | join(","))"' 2>/dev/null || echo "unparseable response")"
             exit 1
           fi
 

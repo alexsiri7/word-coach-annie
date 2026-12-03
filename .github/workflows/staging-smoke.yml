@@ -57,7 +57,7 @@ jobs:
 
           ERRORS=$(echo "$RESPONSE" | jq -r '.errors // empty')
           if [ -n "$ERRORS" ] && [ "$ERRORS" != "null" ]; then
-            echo "::error::Failed to set API_TOKEN on staging via Railway API: $ERRORS"
+            echo "::error::Failed to set API_TOKEN on staging via Railway API (response withheld from the log): $(echo "$RESPONSE" | jq -r '[.errors[]? | .extensions.code // "UNKNOWN"] | "\(length) error(s), codes: \(unique | join(","))"' 2>/dev/null || echo "unparseable response")"
             echo "::error::Manually set API_TOKEN in Railway staging service env vars"
             exit 1
           fi
@@ -161,7 +161,7 @@ jobs:
 
             API_ERRORS=$(echo "$RESPONSE" | jq -r '.errors // empty')
             if [ -n "$API_ERRORS" ] && [ "$API_ERRORS" != "null" ]; then
-              echo "::error::Railway API returned errors: $API_ERRORS"
+              echo "::error::Railway API returned errors (response withheld from the log): $(echo "$RESPONSE" | jq -r '[.errors[]? | .extensions.code // "UNKNOWN"] | "\(length) error(s), codes: \(unique | join(","))"' 2>/dev/null || echo "unparseable response")"
               exit 1
             fi
 
@@ -209,11 +209,9 @@ jobs:
               \"query\": \"mutation { serviceInstanceDeployV2(serviceId: \\\"$RAILWAY_SERVICE_ID\\\", environmentId: \\\"$RAILWAY_ENVIRONMENT_ID\\\", commitSha: \\\"$COMMIT\\\") }\"
             }")
 
-          echo "Response: $RESPONSE"
-
           ERRORS=$(echo "$RESPONSE" | jq -r '.errors // empty')
           if [ -n "$ERRORS" ] && [ "$ERRORS" != "null" ]; then
-            echo "::error::Railway API error: $ERRORS"
+            echo "::error::Railway API error (response withheld from the log): $(echo "$RESPONSE" | jq -r '[.errors[]? | .extensions.code // "UNKNOWN"] | "\(length) error(s), codes: \(unique | join(","))"' 2>/dev/null || echo "unparseable response")"
             exit 1
           fi
 
@@ -287,8 +285,6 @@ jobs:
               \"query\": \"query { deployments(input: { projectId: \\\"$RAILWAY_PROJECT_ID\\\", serviceId: \\\"$RAILWAY_SERVICE_ID\\\", environmentId: \\\"$RAILWAY_ENVIRONMENT_ID\\\" }, first: 2) { edges { node { id status } } } }\"
             }")
 
-          echo "Deployments response: $RESPONSE"
-
           CURRENT_ID=$(echo "$RESPONSE" | jq -r '.data.deployments.edges[0].node.id // empty')
           if [ -z "$CURRENT_ID" ]; then
             echo "::warning::Could not find current deployment to rollback"
@@ -304,11 +300,9 @@ jobs:
               \"query\": \"mutation { deploymentRollback(id: \\\"$CURRENT_ID\\\") }\"
             }")
 
-          echo "Rollback response: $ROLLBACK"
-
           ERRORS=$(echo "$ROLLBACK" | jq -r '.errors // empty')
           if [ -n "$ERRORS" ] && [ "$ERRORS" != "null" ]; then
-            echo "::warning::Rollback API returned errors: $ERRORS"
+            echo "::warning::Rollback API returned errors (response withheld from the log): $(echo "$ROLLBACK" | jq -r '[.errors[]? | .extensions.code // "UNKNOWN"] | "\(length) error(s), codes: \(unique | join(","))"' 2>/dev/null || echo "unparseable response")"
             echo "rollback_attempted=true" >> "$GITHUB_OUTPUT"
             echo "rollback_succeeded=false" >> "$GITHUB_OUTPUT"
           else
