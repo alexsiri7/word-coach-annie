@@ -1,5 +1,6 @@
 import { env } from "@/lib/env";
-import { logToolError, toolError } from "@/mcp/tool-errors";
+import { logger } from "@/lib/logger";
+import { toolError } from "@/mcp/tool-errors";
 import { GoogleAuthController } from "@/lib/controllers/google-auth";
 import {
     googleAuthStatusSpec,
@@ -22,7 +23,7 @@ export function registerGoogleAuthTools(ctx: RegisterContext): void {
             const url = GoogleAuthController.getAuthUrl(env.GOOGLE_REDIRECT_URI ?? '');
             return { content: [{ type: "text", text: `Please visit this URL to authorize: ${url}` }] };
         } catch (e) {
-            logToolError("google_auth_connect", e);
+            logger.error("google_auth_connect: failed to generate auth URL", e);
             return toolError("Error generating auth URL", e);
         }
     });
@@ -32,7 +33,7 @@ export function registerGoogleAuthTools(ctx: RegisterContext): void {
             await GoogleAuthController.handleCallback(code, env.GOOGLE_REDIRECT_URI ?? '', userId);
             return { content: [{ type: "text", text: "Successfully connected to Google!" }] };
         } catch (e) {
-            logToolError("google_auth_callback", e);
+            logger.error("google_auth_callback: failed to complete OAuth flow", e);
             return toolError("Error connecting", e);
         }
     });
