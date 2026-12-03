@@ -15,6 +15,20 @@ Users SHALL sign in with Google. When an allowlist of emails is configured, sign
 - WHEN they complete Google sign-in
 - THEN they return to the login page with an invite-only message and are not signed in
 
+### Requirement: Punland's dev site asks who is a collaborator
+
+Punland's dev site is for the people on the allowlist. Annie SHALL answer, at a public endpoint, whether the Google account a Google ID token (issued for Annie's own Google client, current, with a verified email) belongs to is on the allowlist, and nothing about any other account. With no allowlist configured it SHALL answer no for everyone, and it SHALL refuse a token that is forged, expired, unverified or for another client.
+
+#### Scenario: A collaborator signs in on Punland's dev site
+- GIVEN an allowlist that includes the user's email
+- WHEN Punland asks with the Google ID token the user just signed in with
+- THEN Annie answers that the account is allowed
+
+#### Scenario: Someone else signs in on Punland's dev site
+- GIVEN an allowlist that does not include the user's email, or no allowlist
+- WHEN Punland asks with that user's Google ID token
+- THEN Annie answers that the account is not allowed
+
 ### Requirement: Everything but public pages requires authentication
 
 Every request outside a public set — health check, sign-in and sign-out, landing, privacy, terms, DMCA, version check, OAuth metadata, registration and token endpoints, and the calendar feed — SHALL require a valid session, API token, personal API token or MCP OAuth token, and SHALL be refused otherwise.

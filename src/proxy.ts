@@ -103,7 +103,13 @@ const PUBLIC_PATHS = [
 
 const METRICS_PATH = "/api/metrics";
 
-const AUTH_RATE_LIMITED_PATHS = new Set(["/api/auth/login", "/api/auth/refresh", "/api/auth/me"]);
+const AUTH_RATE_LIMITED_PATHS = new Set([
+    "/api/auth/login",
+    "/api/auth/refresh",
+    "/api/auth/me",
+    // Punland asks whether a Google sign-in is a collaborator (lib/punland-collaborator.ts).
+    "/api/auth/google/collaborator",
+]);
 
 /**
  * Per-IP bucket for a public path, which has no user to key on. Paths that check
