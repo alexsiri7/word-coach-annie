@@ -287,16 +287,25 @@ describe("RoomEditor", () => {
 
 describe("HotspotFields' character or prop picker", () => {
     const cop: Hotspot = { id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 600, y: 580 } }, walkTo: { x: 600, y: 590 }, interactions: [] };
-    const options = (hotspot: Hotspot, entities: Entities) => {
+    const lampOnly: Entities = { state: "loaded", byId: new Map([["lamp", { kind: "object", name: "Old lamp" }]]) };
+    const fields = (hotspot: Hotspot, entities: Entities, interact: (container: HTMLDivElement) => void) => {
         const container = document.createElement("div");
         const root = createRoot(container);
+        const changes: Hotspot[] = [];
         act(() => root.render(
             <EditorLinkProvider projectId="proj-1">
-                <HotspotFields hotspot={hotspot} room={{ ...pub, hotspots: [hotspot] }} refs={EMPTY_REFS} entities={entities} onChange={() => {}} onRename={() => {}} onDelete={() => {}} />
+                <HotspotFields hotspot={hotspot} room={{ ...pub, hotspots: [hotspot] }} refs={EMPTY_REFS} entities={entities} onChange={(h) => changes.push(h)} onRename={() => {}} onDelete={() => {}} />
             </EditorLinkProvider>,
         ));
-        const result = [...container.querySelector<HTMLSelectElement>('select[aria-label="Character or prop"]')!.options].map((o) => o.textContent);
+        act(() => interact(container));
         act(() => root.unmount());
+        return changes;
+    };
+    const options = (hotspot: Hotspot, entities: Entities) => {
+        let result: (string | null)[] = [];
+        fields(hotspot, entities, (container) => {
+            result = [...container.querySelector<HTMLSelectElement>('select[aria-label="Character or prop"]')!.options].map((o) => o.textContent);
+        });
         return result;
     };
 
@@ -305,6 +314,17 @@ describe("HotspotFields' character or prop picker", () => {
     });
 
     it("marks a character or prop the loaded game lacks as missing", () => {
-        expect(options(cop, { state: "loaded", byId: new Map([["lamp", { kind: "object", name: "Old lamp" }]]) })).toContain("cop (missing)");
+        expect(options(cop, lampOnly)).toContain("cop (missing)");
+    });
+
+    it("switches a node hotspot to a loaded prop when the game has no characters", () => {
+        const door: Hotspot = { id: "door", name: "Door", verb: "Go out", target: { node: "door" }, walkTo: { x: 600, y: 590 }, interactions: [] };
+        const changes = fields(door, lampOnly, (container) => {
+            const kind = container.querySelector<HTMLSelectElement>('select[aria-label="Target kind"]')!;
+            kind.value = "entity";
+            kind.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        expect(changes).toHaveLength(1);
+        expect(changes[0].target).toMatchObject({ entity: "lamp" });
     });
 });
