@@ -89,7 +89,7 @@ jobs:
           RESPONSE=$(railway "mutation { serviceInstanceDeployV2(serviceId: \"$RAILWAY_STAGING_SERVICE_ID\", environmentId: \"$RAILWAY_STAGING_ENVIRONMENT_ID\", commitSha: \"$SHA\") }")
           DEPLOYMENT=$(echo "$RESPONSE" | jq -r '.data.serviceInstanceDeployV2 // empty')
           if [ -z "$DEPLOYMENT" ]; then
-            echo "::error::Railway did not start a staging deploy: $(echo "$RESPONSE" | jq -c '.errors // .')"
+            echo "::error::Railway did not start a staging deploy (response withheld from the log): $(echo "$RESPONSE" | jq -r '[.errors[]? | .extensions.code // "UNKNOWN"] | "\(length) error(s), codes: \(unique | join(","))"' 2>/dev/null || echo "unparseable response")"
             exit 1
           fi
           echo "Staging deployment $DEPLOYMENT started"
