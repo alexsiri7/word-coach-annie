@@ -4,7 +4,7 @@ import { NotFoundError, StaleObjectError, UserFacingError } from "@/lib/controll
 import { runSerializable } from "@/lib/controllers/serializable";
 import { previewConversation, type PreviewResult, type PreviewStep } from "@/lib/game/dialogue";
 import { exportGame, type Bundle } from "@/lib/game/export";
-import { isOnFloor, pointLabel } from "@/lib/game/floor";
+import { isOnFloor, pointLabel, unitsOf } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 import { entityNames, withName, type NamedRoom } from "@/lib/game/hotspot-names";
 import { objectVersion } from "@/lib/game/object-version";
@@ -24,6 +24,7 @@ import {
     type Model,
     type NodeHotspot,
     type Puzzle,
+    type FloorPoint,
     type Room,
 } from "@/schemas/game-objects";
 
@@ -241,21 +242,30 @@ function checkModelKindKept(model: Model, stored: GameObjectEntry | undefined, o
     }
 }
 
-/** A goTo's arrival must be on the floor of the room it goes to; a missing room is checkReferences'. */
+/**
+ * A goTo's arrival must be on the floor of the room it goes to; a missing room is checkReferences'.
+ * An arrival written in other units than that floor (a game moving its rooms to metres, Punland
+ * #233, one room at a time) can't be placed on it: the linter reports it, and the save goes ahead.
+ */
 function checkArrivals(entry: GameObjectEntry, game: GameObjectEntry[]) {
     const floors = new Map(game.flatMap((e) => (e.kind === "room" ? [[e.object.id, e.object.walkable]] : [])));
     for (const ref of referencesOf(entry)) {
         const floor = floors.get(ref.id);
-        if (ref.kind !== "room" || !ref.arrival || !floor || isOnFloor(ref.arrival.point, floor)) continue;
+        if (ref.kind !== "room" || !ref.arrival || !floor || !sameUnits(ref.arrival.point, floor) || isOnFloor(ref.arrival.point, floor)) continue;
         throw new UserFacingError(
             `${formatPath(ref.arrival.path, entry.object)}: ${pointLabel(ref.arrival.point)} is off the floor of room "${ref.id}"`,
         );
     }
 }
 
-/** A room saved with a new floor would leave an arrival that was on its old floor off the new one. */
+/**
+ * A room saved with a new floor would leave an arrival that was on its old floor off the new one.
+ * A floor moved to other units (scene pixels to metres, Punland #233) takes its arrivals with it:
+ * they are moved to its units with it, and the linter reports any that aren't.
+ */
 function checkFloorKeepsArrivals(room: Room, stored: GameObjectEntry | undefined, others: GameObjectEntry[]) {
     if (stored?.kind !== "room") return;
+    if (!sameUnits(room.start, stored.object.walkable)) return;
     for (const other of others) {
         const ref = referencesOf(other).find(
             (r) =>
@@ -271,6 +281,11 @@ function checkFloorKeepsArrivals(room: Room, stored: GameObjectEntry | undefined
             );
         }
     }
+}
+
+/** Whether a point is written in the units of a floor (Punland #233: metres or scene pixels). */
+function sameUnits(point: FloorPoint, floor: FloorPoint[]): boolean {
+    return floor.length === 0 || unitsOf(point) === unitsOf(floor[0]);
 }
 
 /** Where other objects name an object, in their rules or links, for a deletion to show the author. */
