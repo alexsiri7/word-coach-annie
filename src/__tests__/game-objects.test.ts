@@ -184,6 +184,19 @@ describe("save_game_object", () => {
         expect(await game.save(projectId, "room", room("street", [DOOR]))).toMatchObject({ id: "street" });
     });
 
+    it("keeps an entity hotspot's own name, which overrides its entity's, and stores none that only repeats it", async () => {
+        // Four map pins, one map-pin object, four places: a hotspot's own name wins.
+        const { game, projectId } = await seededGame();
+        const named = await game.save(projectId, "room", room("street", [{ ...FLYER, name: "Lesson flyer" }, DOOR]));
+        expect((named as { hotspots: { name?: string }[] }).hotspots[0]).toMatchObject({ id: "flyer", name: "Lesson flyer" });
+        const read = (await game.get(projectId, "room", "street")) as { hotspots: { name?: string }[] };
+        expect(read.hotspots[0]).toMatchObject({ name: "Lesson flyer" });
+        // Saved as read with the entity's own name, it stores none: a rename of the flyer renames it.
+        await game.save(projectId, "room", room("street", [{ ...FLYER, name: "Flyer" }, DOOR]));
+        await game.save(projectId, "object", { id: "flyer", name: "Gig flyer", model: "object/flyer" });
+        expect(((await game.get(projectId, "room", "street")) as { hotspots: { name?: string }[] }).hotspots[0]).toMatchObject({ name: "Gig flyer" });
+    });
+
     it("refuses a model the registry does not have, and one saved as another kind while it is used", async () => {
         const { game, projectId } = await seededGame();
 

@@ -1124,7 +1124,7 @@ const LONG_STREET = {
   camera: { follow: true, bounds: { minX: -6, maxX: 6 } },
   hotspots: [
     { id: 'shop', name: 'Music shop', verb: 'Go in', target: { node: 'shop' }, walkTo: { x: -0.9, z: -1.05 }, interactions: [{ verb: 'go', effects: [{ goTo: 'opening' }] }] },
-    { id: 'bartender', name: 'bartender', verb: 'Talk to', target: { entity: 'bartender', at: { x: 1.94, z: -1.43 } }, walkTo: { x: 1.84, z: -0.94 }, interactions: [{ verb: 'talk', effects: [{ talk: 'bartender' }] }] },
+    { id: 'bartender', verb: 'Talk to', target: { entity: 'bartender', at: { x: 1.94, z: -1.43 } }, walkTo: { x: 1.84, z: -0.94 }, interactions: [{ verb: 'talk', effects: [{ talk: 'bartender' }] }] },
   ],
   storyObjectId: 'loc-pub',
 }

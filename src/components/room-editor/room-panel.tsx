@@ -246,25 +246,47 @@ export function EntitiesStatus({ entities }: { entities: Entities }) {
     );
 }
 
-/** An entity hotspot's name: its entity's, read-only here, with a link to where it is edited. */
-function EntityName({ hotspot, entities }: { hotspot: EntityHotspot; entities: Entities }) {
+/**
+ * An entity hotspot's name: what it is called (its own name, else its character's or prop's,
+ * linked to where that is edited), and its own name, which overrides theirs; left empty, the
+ * hotspot follows a rename of them.
+ */
+function EntityName({ hotspot, entities, onChange }: { hotspot: EntityHotspot; entities: Entities; onChange: (hotspot: EntityHotspot) => void }) {
     const id = hotspot.target.entity;
     const entity = entities.state === "loaded" ? entities.byId.get(id) : undefined;
+    // A read names a hotspot without its own name after its entity: that is no name of its own.
+    const own = hotspot.name !== undefined && hotspot.name !== entity?.name ? hotspot.name : "";
     return (
-        <div>
-            <span className="block text-xs font-medium text-text-muted mb-1">Name</span>
-            <p className="text-sm text-text-primary" data-testid="hotspot-entity-name">
-                {entity ? <NameLink target={{ kind: entity.kind, id }} className="text-accent">{entity.name}</NameLink> : id}
-            </p>
-            <span className="block mt-1 text-xs text-text-muted">
-                {entities.state === "loading"
-                    ? "Loading the character's or prop's name…"
-                    : entities.state === "failed"
-                      ? "Its name could not be loaded."
-                      : entity
-                        ? `The ${entity.kind === "character" ? "character" : "prop"}'s name; rename it there.`
-                        : `This game has no character or prop "${id}".`}
-            </span>
+        <div className="space-y-2">
+            <div>
+                <span className="block text-xs font-medium text-text-muted mb-1">Name</span>
+                <p className="text-sm text-text-primary" data-testid="hotspot-entity-name">
+                    {own || (entity ? <NameLink target={{ kind: entity.kind, id }} className="text-accent">{entity.name}</NameLink> : id)}
+                </p>
+                <span className="block mt-1 text-xs text-text-muted">
+                    {entities.state === "loading"
+                        ? "Loading the character's or prop's name…"
+                        : entities.state === "failed"
+                          ? "Its name could not be loaded."
+                          : !entity
+                            ? `This game has no character or prop "${id}".`
+                            : own
+                              ? `Its own name, instead of the ${entity.kind === "character" ? "character" : "prop"}'s.`
+                              : `The ${entity.kind === "character" ? "character" : "prop"}'s name; rename it there, or give the hotspot its own.`}
+                </span>
+            </div>
+            <Field label="Its own name (overrides the character's or prop's)">
+                <Input
+                    className="h-8"
+                    value={own}
+                    placeholder={entity?.name ?? id}
+                    data-testid="hotspot-own-name"
+                    onChange={(e) => {
+                        const { name: _old, ...rest } = hotspot;
+                        onChange(e.target.value.trim() === "" ? rest : { ...rest, name: e.target.value });
+                    }}
+                />
+            </Field>
         </div>
     );
 }
@@ -303,7 +325,7 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
             <Section title={exit ? <>Exit to <NameLink target={exit.to ? { kind: "room", id: exit.to } : null}>{exit.to}</NameLink></> : "Hotspot"}>
                 <HotspotIdField id={hotspot.id} taken={room.hotspots.filter((h) => h.id !== hotspot.id).map((h) => h.id)} onRename={rename} />
                 {isEntityHotspot(hotspot) ? (
-                    <EntityName hotspot={hotspot} entities={entities} />
+                    <EntityName hotspot={hotspot} entities={entities} onChange={onChange} />
                 ) : (
                     <Field label="Name">
                         <Input className="h-8" value={hotspot.name} onChange={(e) => onChange({ ...hotspot, name: e.target.value })} />
