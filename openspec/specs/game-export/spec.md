@@ -14,14 +14,14 @@ Annie SHALL export a game as one bundle: a manifest that names the game, its sch
 - THEN the bundle holds the manifest, the content files, the registry and the character sheets, and no model file
 
 ### Requirement: Rooms as authored
-Each room's content file SHALL carry its hotspots and exits exactly as the author saved them in Annie: targets, floor points, interactions and arrival points unchanged. A hotspot that places a character or object SHALL carry that entity's name as it is at the export.
+Each room's content file SHALL carry its hotspots and exits exactly as the author saved them in Annie: targets, floor points, interactions and arrival points unchanged. A hotspot that places a character or object SHALL carry its own name if it has one, else that entity's name as it is at the export.
 
 #### Scenario: Exporting rooms with a character and an exit
 - WHEN a room has a hotspot that places a character at a floor point, and another room has an exit with an arrival point
 - THEN each room's file in the bundle holds that hotspot and that exit unchanged
 
 #### Scenario: Renaming a placed character
-- WHEN the author renames a character a room's hotspot places, and exports the game
+- WHEN the author renames a character a room's hotspot without its own name places, and exports the game
 - THEN the hotspot in the room's file carries the character's new name
 
 ### Requirement: Acts in play order

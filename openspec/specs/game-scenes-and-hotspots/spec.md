@@ -22,7 +22,7 @@ A room SHALL have a label, a place (a verb and a name), a hint, a world, a scene
 - THEN Annie keeps it
 
 ### Requirement: Hotspots
-A hotspot SHALL have an id that is unique in its room, a default verb, a target, a walk-to point on the floor, its interactions and, optionally, conditions for when it is present. The target is a character or object placed at a floor point, or a named node of the scene model. A hotspot on a node SHALL have a name; one placing a character or object SHALL take that entity's name, and Annie drops a name stored or sent on it. A hotspot MUST NOT carry a screen shape: its model places it.
+A hotspot SHALL have an id that is unique in its room, a default verb, a target, a walk-to point on the floor, its interactions and, optionally, conditions for when it is present. The target is a character or object placed at a floor point, or a named node of the scene model. A hotspot on a node SHALL have a name; one placing a character or object SHALL be called by its own name if it has one, else that entity's name. A hotspot MUST NOT carry a screen shape: its model places it.
 
 #### Scenario: Placing a character
 - WHEN the author adds a hotspot targeting a character at a floor point
@@ -37,8 +37,12 @@ A hotspot SHALL have an id that is unique in its room, a default verb, a target,
 - THEN Annie refuses it
 
 #### Scenario: Renaming a placed character
-- WHEN a room's hotspot places a character, and the author renames the character
-- THEN the hotspot is called by the character's new name, and a name saved on the hotspot itself is not kept, nor one a snapshot requests for it, which Annie refuses
+- WHEN a room's hotspot places a character and has no name of its own, and the author renames the character
+- THEN the hotspot is called by the character's new name
+
+#### Scenario: A hotspot's own name
+- WHEN the author gives a hotspot that places a character or object a name of its own, such as each of four map pins its place, or a snapshot's name request gives it one
+- THEN it is called by that name, whatever the character or object is called; a name that only repeats theirs is not kept as its own
 
 ### Requirement: Exits
 An exit SHALL be a hotspot with a goTo effect to another room, arriving at a floor point on that room's floor. Annie MUST refuse an exit to a room that does not exist and an arrival point that is off the floor.
