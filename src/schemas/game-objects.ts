@@ -204,11 +204,16 @@ export const isEntityTarget = (value: unknown) => {
  * it has none of its own: a name stored or sent before that is dropped. A hotspot on a part of
  * the scene (a node hotspot) needs its name.
  */
-const Hotspot = z.unknown().transform((value, ctx): EntityHotspot | NodeHotspot => {
-  if (!isEntityTarget(value)) return parseAs(NodeHotspot, value, ctx);
+const Hotspot = z.unknown().transform((value, ctx): EntityHotspot | NodeHotspot =>
+  isEntityTarget(value) ? parseAs(EntityHotspot, withoutEntityName(value), ctx) : parseAs(NodeHotspot, value, ctx),
+);
+
+/** `value`, a hotspot as stored or sent, without the name an entity hotspot does not keep. */
+export function withoutEntityName(value: unknown): unknown {
+  if (!isEntityTarget(value)) return value;
   const { name: _name, ...rest } = value as Record<string, unknown>;
-  return parseAs(EntityHotspot, rest, ctx);
-});
+  return rest;
+}
 
 /** The project's one `game` object: what manifest.json and the protagonist are made from. */
 const GameSettings = z.strictObject({
@@ -459,7 +464,7 @@ export type Hotspot = EntityHotspot | NodeHotspot;
 export type HotspotTarget = Hotspot["target"];
 
 export function isEntityHotspot(hotspot: Hotspot): hotspot is EntityHotspot {
-  return "entity" in hotspot.target;
+  return isEntityTarget(hotspot);
 }
 export type GameSettings = z.infer<typeof GameSettings>;
 export type Item = z.infer<typeof Item>;
