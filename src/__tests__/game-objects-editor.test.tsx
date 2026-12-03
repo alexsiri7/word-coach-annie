@@ -134,6 +134,26 @@ describe("GameObjectsEditor", () => {
         expect(container.querySelector<HTMLButtonElement>('button[aria-label="Indent goal 1"]')!.disabled).toBe(true);
     });
 
+    it("sets the goals a goal opens once reached, from the act's other goals, and removes them", async () => {
+        await mount();
+        act(() => button("Acts").click());
+        act(() => button("Act 1").click());
+        const click = (label: string) => act(() => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click());
+
+        act(() => button("Add goal").click());
+        click("Add a goal goal 1 opens");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(puts.at(-1)!.body.goals).toEqual([
+            { id: "own-song", name: "A song of my own", opens: ["goal-2"] },
+            { id: "goal-2", name: "A new goal" },
+        ]);
+        expect(container.querySelector('[aria-label="Goals goal 1 opens"]')?.textContent).toContain("Once reached, opens");
+
+        click("Remove Goal 1 opens 1");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(puts.at(-1)!.body.goals).toEqual([{ id: "own-song", name: "A song of my own" }, { id: "goal-2", name: "A new goal" }]);
+    });
+
     it("gives a new goal an id no act uses, keeps focus on a goal as it moves but never on a control that would move it back, and asks before removing goals under one", async () => {
         const acts = OBJECTS.act;
         OBJECTS.act = [...acts, { id: "2", name: "Act 2", goals: [{ id: "goal-2", name: "Taken" }] }];

@@ -360,6 +360,9 @@ function GoalRow({ placed, goals, fresh, onChange, onRearrange }: {
     const set = (next: Goal) => onChange(replaceGoal(goals, index, next));
     const rearrange = (action: TreeAction, change: (goals: Goal[], at: GoalIndex) => Goal[]) => () => onRearrange(change(goals, index), goal.id, action);
     const below = goalTree(goal.goals ?? []).length;
+    /** What it opens once reached, and the act's other goals it could open. */
+    const opens = goal.opens ?? [];
+    const others = goalTree(goals).map((g) => g.goal.id).filter((id) => id !== goal.id);
     const remove = () => {
         if (below && !window.confirm(`Remove "${goal.name}" and the ${below} ${below === 1 ? "goal" : "goals"} under it?`)) return;
         onChange(removeGoal(goals, index));
@@ -381,7 +384,19 @@ function GoalRow({ placed, goals, fresh, onChange, onRearrange }: {
                 <TreeButton label={`Indent ${noun}`} icon={IndentIncrease} action="indent" disabled={first} onClick={rearrange("indent", indentGoal)} />
                 <TreeButton label={`Outdent ${noun}`} icon={IndentDecrease} action="outdent" disabled={parents.length === 0} onClick={rearrange("outdent", outdentGoal)} />
                 <TreeButton label={`Add a goal under ${noun}`} icon={CornerDownRight} text="Sub-goal" onClick={() => onChange(addChildGoal(goals, index, fresh()))} />
+                <TreeButton label={`Add a goal ${noun} opens`} icon={Plus} text="Opens" disabled={others.length === 0} onClick={() => set({ ...goal, opens: [...opens, others.find((id) => !opens.includes(id)) ?? others[0]] })} />
             </div>
+            {opens.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted" aria-label={`Goals ${noun} opens`}>
+                    <span>Once reached, opens</span>
+                    {opens.map((id, i) => (
+                        <span key={i} className="inline-flex items-center gap-1">
+                            <RefSelect label={`${label} opens ${i + 1}`} value={id} options={others} onChange={(next) => set({ ...goal, opens: replaceAt(opens, i, next ?? "") })} />
+                            <RemoveRow label={`Remove ${label} opens ${i + 1}`} onClick={() => set(optional(goal, "opens", removeAt(opens, i), (l) => l.length === 0))} />
+                        </span>
+                    ))}
+                </div>
+            )}
         </li>
     );
 }
