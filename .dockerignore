@@ -23,5 +23,5 @@ coverage
 playwright-report
 test-results
 e2e
-# Fetched fresh by `npm run build` (scripts/punland-validator.mjs); never bake in a local copy
+# Fetched at the pinned commit by `npm run build` (scripts/punland-validator.mjs); never bake in a local copy
 src/lib/game/punland
