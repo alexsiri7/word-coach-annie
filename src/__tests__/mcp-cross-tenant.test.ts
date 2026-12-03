@@ -587,6 +587,24 @@ describe("MCP cross-tenant access (SEC-02)", () => {
         });
     });
 
+    describe("peer reviews", () => {
+        it("denies listing another user's peer reviews, logged as a rejection rather than reported to Sentry", async () => {
+            const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+            const error = vi.spyOn(logger, "error").mockImplementation(() => {});
+            try {
+                const projectA = await prisma.project.create({ data: { title: "PA", userId: "owner-a" } });
+                const result = await callTool("owner-b", "get_peer_reviews", { projectId: projectA.id, limit: 5 });
+                expect(result.isError).toBe(true);
+                expect(result.content[0].text).toContain("access denied");
+                expect(warn).toHaveBeenCalledWith("get_peer_reviews: rejected", expect.anything());
+                expect(error).not.toHaveBeenCalled();
+            } finally {
+                warn.mockRestore();
+                error.mockRestore();
+            }
+        });
+    });
+
     describe("google docs", () => {
         // A denied export is an expected rejection: warn, never page Sentry via logger.error.
         let warn: ReturnType<typeof vi.spyOn>;
