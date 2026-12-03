@@ -13,6 +13,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { ArrowDown, ArrowUp, GripVertical, ListPlus, Plus, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { goalTree } from "@/lib/game/goal-tree";
+import { planeOf, pointIn, roomUnits, unitsOf, type FloorUnits } from "@/lib/game/floor";
 import type { EditorTarget } from "@/lib/game/editor-href";
 import { cn } from "@/lib/utils";
 import {
@@ -40,6 +41,10 @@ export interface GameRefs {
     hotspots?: string[];
     /** The act each goal is in: a goal's editor is its act's. */
     goalActs?: Record<string, string>;
+    /** What each room's floor points are in (Punland #233): an exit's arrival is written as the room it leads to. */
+    roomUnits?: Record<string, FloorUnits>;
+    /** In a room's editor, what its floor points are in: a `move` or `show` there is written that way. */
+    units?: FloorUnits;
 }
 
 export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], goalDepths: {}, rooms: [], worlds: [], characters: [], movers: [] };
@@ -55,7 +60,7 @@ export interface GoalRef {
 
 /** The refs of a game's objects, given each kind's list as the game objects API returns it. */
 export function refsFrom(
-    byKind: Partial<Record<(typeof REF_KINDS)[number], { id: string; goals?: GoalRef[]; hotspots?: { id: string; target?: object }[] }[]>>,
+    byKind: Partial<Record<(typeof REF_KINDS)[number], { id: string; goals?: GoalRef[]; hotspots?: { id: string; target?: object }[]; walkable?: FloorPoint[]; start?: FloorPoint }[]>>,
 ): GameRefs {
     const ids = (kind: (typeof REF_KINDS)[number]) => (byKind[kind] ?? []).map((o) => o.id);
     const goals = (byKind.act ?? []).flatMap((a) => goalTree(a.goals ?? []).map((p) => ({ ...p, act: a.id })));
@@ -67,10 +72,13 @@ export function refsFrom(
         rooms: ids("room"), worlds: ids("world"), characters: ids("character"),
         movers: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).filter((h) => h.target && "entity" in h.target).map((h) => h.id)))],
         hotspots: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).map((h) => h.id)))],
+        roomUnits: Object.fromEntries(
+            (byKind.room ?? []).flatMap((r) => (r.start ? [[r.id, roomUnits({ walkable: r.walkable ?? [], start: r.start })]] : [])),
+        ),
     };
 }
 
-type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots" | "goalActs">;
+type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots" | "goalActs" | "roomUnits" | "units">;
 
 const REF_OBJECT_KIND: Partial<Record<RefKind, GameObjectKind>> = {
     items: "item", flags: "flag", stats: "stat", acts: "act", rooms: "room", worlds: "world", characters: "character",
@@ -239,17 +247,24 @@ function FlagValueInput({ value, onChange, label }: { value: FlagValue | undefin
     );
 }
 
-function PointInputs({ value, onChange, label, checkboxText = "at" }: { value: FloorPoint | undefined; onChange: (p: FloorPoint | undefined) => void; label: string; checkboxText?: string }) {
+/** A new point in a room in `units`: the middle of the front of the floor, as a room is laid out. */
+export const newPoint = (units: FloorUnits = "scene"): FloorPoint => (units === "metres" ? { x: 0, z: -0.5 } : { x: 640, y: 600 });
+
+/** A floor point's numbers, as it is written: x and y in scene pixels, or x and z in metres; a new one in `units`. */
+function PointInputs({ value, onChange, label, checkboxText = "at", units }: { value: FloorPoint | undefined; onChange: (p: FloorPoint | undefined) => void; label: string; checkboxText?: string; units?: FloorUnits }) {
+    const written = value ? unitsOf(value) : (units ?? "scene");
+    const plane = value ? planeOf(value) : null;
     return (
         <span className="inline-flex items-center gap-1 text-xs text-text-muted">
             <label className="inline-flex items-center gap-1">
-                <input type="checkbox" checked={value !== undefined} onChange={(e) => onChange(e.target.checked ? { x: 640, y: 600 } : undefined)} aria-label={`${label}: choose a point`} />
+                <input type="checkbox" checked={value !== undefined} onChange={(e) => onChange(e.target.checked ? newPoint(written) : undefined)} aria-label={`${label}: choose a point`} />
                 {checkboxText}
             </label>
-            {value && (
+            {plane && (
                 <>
-                    <NumberInput label={`${label} x`} value={value.x} onChange={(x) => onChange({ ...value, x })} />
-                    <NumberInput label={`${label} y`} value={value.y} onChange={(y) => onChange({ ...value, y })} />
+                    <NumberInput label={`${label} x`} value={plane.x} onChange={(x) => onChange(pointIn(written, { ...plane, x }))} />
+                    <NumberInput label={`${label} ${written === "metres" ? "z" : "y"}`} value={plane.y} onChange={(y) => onChange(pointIn(written, { ...plane, y }))} />
+                    {written === "metres" && <span>m</span>}
                 </>
             )}
         </span>
@@ -408,7 +423,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref, refs)} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Effect)} />
             )}
             {name === "goTo" && (
-                <PointInputs label={`${label}: arrival`} value={v.at as FloorPoint | undefined} onChange={(at) => {
+                <PointInputs label={`${label}: arrival`} value={v.at as FloorPoint | undefined} units={refs.roomUnits?.[String(v.goTo ?? "")]} onChange={(at) => {
                     const goTo = String(v.goTo ?? "");
                     onChange(at === undefined ? { goTo } : { goTo, at });
                 }} />
@@ -425,23 +440,43 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                         onChange({ move: id ?? "player", to, ...(from && { from }) });
                     }} />
                     <span className="inline-flex items-center gap-1 text-xs text-text-muted">
-                        <PointInputs label={`${label}: comes in from`} value={v.from as FloorPoint | undefined} checkboxText="from" onChange={(from) => {
+                        <PointInputs label={`${label}: comes in from`} value={v.from as FloorPoint | undefined} checkboxText="from" units={refs.units} onChange={(from) => {
                             const { move, to } = value as { move: string; to: FloorPoint };
-                            onChange(from === undefined ? { move, to } : { move, to, from: from.x === 640 && from.y === 600 && !v.from ? { x: -300, y: (to?.y ?? 600) } : from });
+                            // A new "from" starts off-screen to the left, level with where it goes.
+                            const fresh = from !== undefined && !v.from;
+                            const toPlane = to ? planeOf(to) : null;
+                            const offLeft = fresh && unitsOf(from) === "metres" ? pointIn("metres", { x: (toPlane?.x ?? 0) - 6, y: toPlane?.y ?? -0.5 }) : { x: -300, y: toPlane?.y ?? 600 };
+                            onChange(from === undefined ? { move, to } : { move, to, from: fresh ? offLeft : from });
                         }} />
                     </span>
                     <span className="inline-flex items-center gap-1 text-xs text-text-muted">
                         to
-                        <NumberInput label={`${label}: to x`} value={Number((v.to as FloorPoint | undefined)?.x ?? 640)} onChange={(x) => onChange({ ...(value as { move: string; to: FloorPoint }), to: { ...(v.to as FloorPoint), x } })} />
-                        <NumberInput label={`${label}: to y`} value={Number((v.to as FloorPoint | undefined)?.y ?? 600)} onChange={(y) => onChange({ ...(value as { move: string; to: FloorPoint }), to: { ...(v.to as FloorPoint), y } })} />
+                        {(() => {
+                            const to = (v.to as FloorPoint | undefined) ?? newPoint(refs.units);
+                            const plane = planeOf(to);
+                            const units = unitsOf(to);
+                            const set = (p: { x: number; y: number }) => onChange({ ...(value as { move: string; to: FloorPoint }), to: pointIn(units, p) });
+                            return (
+                                <>
+                                    <NumberInput label={`${label}: to x`} value={plane.x} onChange={(x) => set({ ...plane, x })} />
+                                    <NumberInput label={`${label}: to ${units === "metres" ? "z" : "y"}`} value={plane.y} onChange={(y) => set({ ...plane, y })} />
+                                </>
+                            );
+                        })()}
                     </span>
-                    <span className="text-[10px] text-text-muted" title="The scene is 1280 × 720. An x below 0 or above 1280 is off-screen: use it to enter or leave the frame. The protagonist must stay on the floor.">
-                        (scene 1280 × 720; x &lt; 0 or &gt; 1280 is off-screen)
-                    </span>
+                    {refs.units === "metres" ? (
+                        <span className="text-[10px] text-text-muted" title="Points are in metres on the room's floor: x across, z towards the camera (the floor's front is z = 0). A point past the edge of what the camera shows is off-screen. The protagonist must stay on the floor.">
+                            (metres on the floor: x across, z towards the camera)
+                        </span>
+                    ) : (
+                        <span className="text-[10px] text-text-muted" title="The scene is 1280 × 720. An x below 0 or above 1280 is off-screen: use it to enter or leave the frame. The protagonist must stay on the floor.">
+                            (scene 1280 × 720; x &lt; 0 or &gt; 1280 is off-screen)
+                        </span>
+                    )}
                 </>
             )}
             {name === "show" && (
-                <PointInputs label={`${label}: appears at`} value={v.at as FloorPoint | undefined} onChange={(at) => onChange(at === undefined ? { show: "player" } : { show: "player", at })} />
+                <PointInputs label={`${label}: appears at`} value={v.at as FloorPoint | undefined} units={refs.units} onChange={(at) => onChange(at === undefined ? { show: "player" } : { show: "player", at })} />
             )}
             {name === "changeStat" && (
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">

@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NameLink } from "@/components/game-editor/editor-link";
 import { ConditionList, EffectList, ReactionList, RefSelect, type GameRefs } from "@/components/game-editor/rule-editor";
-import { idProblem, isEntityHotspot, VERBS, type EntityHotspot, type Hotspot, type Interaction, type Room } from "@/schemas/game-objects";
+import { planeOf, pointIn, roomUnits } from "@/lib/game/floor";
+import { idProblem, isEntityHotspot, VERBS, type EntityHotspot, type FloorPoint, type Hotspot, type Interaction, type Room } from "@/schemas/game-objects";
 import type { EntityRef } from "@/lib/game/hotspot-names";
 import { centroid, exitOf, replaceAt } from "./geometry";
 
@@ -32,12 +33,75 @@ function Section({ title, children }: { title: ReactNode; children: ReactNode })
     );
 }
 
-function PointFields({ label, value, onChange }: { label: string; value: { x: number; y: number }; onChange: (p: { x: number; y: number }) => void }) {
+/** A floor point's numbers: x and y in scene pixels, or x and z in metres (to the centimetre), as the point is written. */
+function PointFields({ label, value, onChange }: { label: string; value: FloorPoint; onChange: (p: FloorPoint) => void }) {
+    const metres = "z" in value;
+    const across = metres ? "x (m)" : "x";
+    const deep = metres ? "z (m)" : "y";
+    const step = metres ? 0.05 : 1;
+    const plane = planeOf(value);
+    const set = (x: number, y: number) => onChange(pointIn(metres ? "metres" : "scene", { x, y }));
     return (
         <div className="flex items-end gap-2">
             <span className="text-xs text-text-muted pb-2 w-24">{label}</span>
-            <Field label="x"><Input type="number" className="h-8 w-20" aria-label={`${label} x`} value={value.x} onChange={(e) => onChange({ ...value, x: Number(e.target.value) })} /></Field>
-            <Field label="y"><Input type="number" className="h-8 w-20" aria-label={`${label} y`} value={value.y} onChange={(e) => onChange({ ...value, y: Number(e.target.value) })} /></Field>
+            <Field label={across}><Input type="number" step={step} className="h-8 w-20" aria-label={`${label} x`} value={plane.x} onChange={(e) => set(Number(e.target.value), plane.y)} /></Field>
+            <Field label={deep}><Input type="number" step={step} className="h-8 w-20" aria-label={`${label} ${metres ? "z" : "y"}`} value={plane.y} onChange={(e) => set(plane.x, Number(e.target.value))} /></Field>
+        </div>
+    );
+}
+
+/**
+ * A room in metres can be bigger than one view (Punland #233): the camera follows the player,
+ * within bounds in metres (where the camera may go across, and in depth if both are given).
+ */
+function CameraFields({ room, onChange }: { room: Room; onChange: (room: Room) => void }) {
+    const camera = room.camera;
+    const bounds = camera?.bounds;
+    const xs = room.walkable.map((p) => p.x);
+    const number = (label: string, value: number | undefined, set: (n: number | undefined) => void) => (
+        <Field label={label}>
+            <Input
+                type="number"
+                step={0.5}
+                className="h-8 w-20"
+                aria-label={`Camera ${label}`}
+                value={value ?? ""}
+                onChange={(e) => set(e.target.value === "" ? undefined : Number(e.target.value))}
+            />
+        </Field>
+    );
+    const setBounds = (next: Partial<NonNullable<typeof bounds>>) => {
+        const merged = { minX: bounds?.minX ?? Math.min(...xs), maxX: bounds?.maxX ?? Math.max(...xs), ...bounds, ...next };
+        const { minZ, maxZ, ...across } = merged;
+        onChange({ ...room, camera: { follow: true, bounds: { ...across, ...(minZ !== undefined && { minZ }), ...(maxZ !== undefined && { maxZ }) } } });
+    };
+    return (
+        <div className="space-y-2 rounded-md border border-border p-2">
+            <label className="flex items-center gap-2 text-xs">
+                <input
+                    type="checkbox"
+                    checked={camera !== undefined}
+                    aria-label="The camera follows the player"
+                    onChange={(e) => {
+                        const { camera: _old, ...rest } = room;
+                        onChange(e.target.checked ? { ...rest, camera: { follow: true } } : rest);
+                    }}
+                />
+                The camera follows the player (a room bigger than one view)
+            </label>
+            {camera && (
+                <>
+                    <p className="text-[11px] text-text-muted">
+                        Where the camera may go, in metres: across from minX to maxX (the floor&apos;s width when left empty), and in depth only when both minZ and maxZ are given.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                        {number("minX", bounds?.minX, (minX) => setBounds({ minX: minX ?? Math.min(...xs) }))}
+                        {number("maxX", bounds?.maxX, (maxX) => setBounds({ maxX: maxX ?? Math.max(...xs) }))}
+                        {number("minZ", bounds?.minZ, (minZ) => setBounds({ minZ }))}
+                        {number("maxZ", bounds?.maxZ, (maxZ) => setBounds({ maxZ }))}
+                    </div>
+                </>
+            )}
         </div>
     );
 }
@@ -50,7 +114,9 @@ interface RoomFieldsProps {
 }
 
 /** The room's own fields: what the HUD shows, its world and model, and its cutscene on entering. */
-export function RoomFields({ room, refs, sceneModels, onChange }: RoomFieldsProps) {
+export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: RoomFieldsProps) {
+    // The room's own effects (a cutscene's moves) are written in its units.
+    const refs = { ...gameRefs, units: roomUnits(room) };
     return (
         <div className="space-y-4">
             <Section title="Room">
@@ -76,6 +142,7 @@ export function RoomFields({ room, refs, sceneModels, onChange }: RoomFieldsProp
                 <p className="text-xs text-text-muted">
                     Floor: {room.walkable.length} corners. Drag them on the picture; the + between two corners adds one.
                 </p>
+                {refs.units === "metres" && <CameraFields room={room} onChange={onChange} />}
             </Section>
             <Section title="On entering (cutscene)">
                 <ReactionList
@@ -214,7 +281,8 @@ interface HotspotFieldsProps {
 }
 
 /** One hotspot: what it is called, what it targets, when it is there, and what each verb on it does. */
-export function HotspotFields({ hotspot, room, refs, entities, onChange, onRename, onDelete }: HotspotFieldsProps) {
+export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChange, onRename, onDelete }: HotspotFieldsProps) {
+    const refs = { ...gameRefs, units: roomUnits(room) };
     const exit = exitOf(hotspot);
     const byId = entities.state === "loaded" ? entities.byId : new Map<string, EntityRef>();
     const placeable = [...new Set([...refs.characters, ...byId.keys()])];

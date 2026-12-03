@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { floorProblem, isOnFloor, pointLabel } from "@/lib/game/floor";
+import { floorProblem, isOnFloor, pointLabel, roomUnits, unitsProblem } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 
 /**
@@ -27,7 +27,12 @@ export function idProblem(id: string): string | null {
   const parsed = Id.safeParse(id);
   return parsed.success ? null : parsed.error.issues[0].message;
 }
-const FloorPoint = z.strictObject({ x: z.number(), y: z.number() });
+/**
+ * A point on a room's floor (Punland #233): `{x, z}` in metres on the scene's ground plane, or
+ * `{x, y}` in the scene pixels of the room's fixed camera, the older form read while content moves
+ * to metres. Every point of a room is written as its floor is.
+ */
+const FloorPoint = z.union([z.strictObject({ x: z.number(), y: z.number() }), z.strictObject({ x: z.number(), z: z.number() })]);
 const FlagValue = z.union([z.boolean(), z.number(), z.string()]);
 
 export type FloorPoint = z.infer<typeof FloorPoint>;
@@ -324,8 +329,46 @@ const Room = z
     walkable: z.array(FloorPoint),
     hotspots: z.array(Hotspot),
     onStart: z.array(Reaction).optional(),
+    /** A room bigger than one view (metres only): the camera follows the player within `bounds`, in metres. */
+    camera: z
+      .strictObject({
+        follow: z.literal(true),
+        bounds: z
+          .strictObject({ minX: z.number(), maxX: z.number(), minZ: z.number().optional(), maxZ: z.number().optional() })
+          .optional(),
+      })
+      .optional(),
   })
   .superRefine((room, ctx) => {
+    const units = roomUnits(room);
+    const written = (point: FloorPoint | undefined, path: (string | number)[]) => {
+      const problem = point && unitsProblem(point, units);
+      if (problem) ctx.addIssue({ code: "custom", message: problem, path });
+    };
+    room.walkable.forEach((p, i) => written(p, ["walkable", i]));
+    written(room.start, ["start"]);
+    room.hotspots.forEach((hotspot, i) => {
+      written(hotspot.walkTo, ["hotspots", i, "walkTo"]);
+      if ("entity" in hotspot.target) written(hotspot.target.at, ["hotspots", i, "target", "at"]);
+      hotspot.interactions.forEach((interaction, j) => roomPoints(interaction.effects, ["hotspots", i, "interactions", j, "effects"]));
+    });
+    room.onStart?.forEach((reaction, i) => roomPoints(reaction.effects, ["onStart", i, "effects"]));
+    /** The points of the room's own effects (an exit's `at` is in the room it leads to: the linter checks it). */
+    function roomPoints(effects: Effect[], path: (string | number)[]) {
+      effects.forEach((effect, k) => {
+        if ("move" in effect) {
+          written(effect.to, [...path, k, "to"]);
+          written(effect.from, [...path, k, "from"]);
+        } else if ("show" in effect) written(effect.at, [...path, k, "at"]);
+      });
+    }
+    if (room.camera) {
+      if (units !== "metres") ctx.addIssue({ code: "custom", message: "only a room in metres {x, z} can have a camera that follows the player", path: ["camera"] });
+      const b = room.camera.bounds;
+      if (b && b.minX > b.maxX) ctx.addIssue({ code: "custom", message: "maxX must not be less than minX", path: ["camera", "bounds", "maxX"] });
+      if (b && (b.minZ === undefined) !== (b.maxZ === undefined)) ctx.addIssue({ code: "custom", message: "give both minZ and maxZ, or neither", path: ["camera", "bounds"] });
+      if (b && b.minZ !== undefined && b.maxZ !== undefined && b.minZ > b.maxZ) ctx.addIssue({ code: "custom", message: "maxZ must not be less than minZ", path: ["camera", "bounds", "maxZ"] });
+    }
     const problem = floorProblem(room.walkable);
     if (problem) {
       const path = problem.corner === undefined ? ["walkable"] : ["walkable", problem.corner];

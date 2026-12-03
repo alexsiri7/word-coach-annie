@@ -1,4 +1,5 @@
-import type { Condition, Effect } from "@/schemas/game-objects";
+import { pointLabel } from "@/lib/game/floor";
+import type { Condition, Effect, FloorPoint } from "@/schemas/game-objects";
 
 /**
  * A cutscene, as the engine plays it: a list of reactions, of which the first whose conditions
@@ -46,7 +47,9 @@ export interface ScreenplayNames {
 /** The scene's size in the engine's coordinates: a point outside it is off-screen. */
 export const SCENE_SIZE = { width: 1280, height: 720 } as const;
 
-export function offScreen(p: { x: number; y: number }): boolean {
+export function offScreen(p: FloorPoint): boolean {
+    // A point in metres is on the ground, which a moving camera may or may not show.
+    if ("z" in p) return false;
     return p.x < 0 || p.x > SCENE_SIZE.width || p.y < 0 || p.y > SCENE_SIZE.height;
 }
 
@@ -62,7 +65,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         }
         if ("goTo" in effect) {
             const room = named("room", effect.goTo);
-            return direction(`Goes to ${room.name}${effect.at ? ` (at ${effect.at.x}, ${effect.at.y})` : ""}.`, room);
+            return direction(`Goes to ${room.name}${effect.at ? ` (at ${pointLabel(effect.at).slice(1, -1)})` : ""}.`, room);
         }
         if ("goBack" in effect) return direction("Goes back to the previous room.");
         if ("wait" in effect) return direction(`A pause of ${formatPause(effect.wait)}.`);
@@ -81,11 +84,11 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("zoom" in effect) return direction(`The camera moves in on ${effect.zoom}.`);
         if ("zoomOut" in effect) return direction("The camera goes back to the room.");
         if ("show" in effect) {
-            return direction(effect.at ? `${names.protagonist} appears at (${effect.at.x}, ${effect.at.y}).` : `${names.protagonist} appears.`);
+            return direction(effect.at ? `${names.protagonist} appears at ${pointLabel(effect.at)}.` : `${names.protagonist} appears.`);
         }
         if ("move" in effect) {
             const who = effect.move === "player" ? names.protagonist : names.mover(effect.move);
-            const pt = (p: { x: number; y: number }) => `(${p.x}, ${p.y})`;
+            const pt = pointLabel;
             const from = effect.from ? (offScreen(effect.from) ? `comes in from off-screen ${pt(effect.from)} and ` : `starts at ${pt(effect.from)} and `) : "";
             const to = offScreen(effect.to) ? `moves off-screen to ${pt(effect.to)}` : `moves to ${pt(effect.to)}`;
             return direction(`${who} ${from}${to}.`);

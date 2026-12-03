@@ -58,6 +58,26 @@ describe("exportGame", () => {
         expect(manifest([e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ hide: "player" }, { show: "player" }] }] })])).toBe("1.2");
     });
 
+    it("names schema 1.6 when a room is in metres (Punland #233)", () => {
+        const result = exportGame(
+            [
+                settings,
+                e("world", { id: "street", name: "Street", start: "street" }),
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                    start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }], hotspots: [],
+                    camera: { follow: true },
+                }),
+                e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+            ],
+            clean,
+        );
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.6");
+        expect(read("content/rooms/street.json")).toMatchObject({ start: { x: 0, z: -0.5 }, camera: { follow: true } });
+    });
+
     it("writes nested and hidden goals as authored, and names schema 1.3 when the game uses them, addGoal or shown", () => {
         const bundle = (entries: GameObjectEntry[]) => {
             const result = exportGame(playable(entries), clean);
