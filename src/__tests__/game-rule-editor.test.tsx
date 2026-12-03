@@ -13,7 +13,7 @@ import { HotspotFields } from "@/components/room-editor/room-panel";
 
 const refs: GameRefs = {
     items: ["map", "guitar"], flags: ["door-open"], stats: ["followers"], acts: ["1"], goals: ["star", "own-song"], goalDepths: { star: 0, "own-song": 1 },
-    rooms: ["pub", "street"], worlds: ["street"], characters: ["bartender"], movers: ["coach"],
+    rooms: ["pub", "street"], worlds: ["street"], characters: ["bartender"], objects: ["guitar", "electric-guitar"], movers: ["coach"],
 };
 
 let root: Root | null = null;
@@ -161,6 +161,23 @@ describe("rule editor", () => {
         act(() => root!.render(<EffectList value={value} refs={withHotspots} onChange={onChange} />));
         pick(c, "Effect 1: kind", "zoomOut");
         expect(value).toEqual([{ zoomOut: true }]);
+    });
+
+    it("authors a hold of one of the game's objects, by the protagonist or a character, and a put away", () => {
+        let value: Effect[] = [{ wait: 100 }];
+        const onChange = vi.fn((v: Effect[]) => { value = v; });
+        const c = render(<EffectList value={value} refs={refs} onChange={onChange} />);
+        pick(c, "Effect 1: kind", "hold");
+        expect(value).toEqual([{ hold: "guitar" }]);
+        act(() => root!.render(<EffectList value={value} refs={refs} onChange={onChange} />));
+        pick(c, "Effect 1: hold", "electric-guitar");
+        expect(value).toEqual([{ hold: "electric-guitar" }]);
+        act(() => root!.render(<EffectList value={value} refs={refs} onChange={onChange} />));
+        pick(c, "Effect 1: who", "bartender");
+        expect(value).toEqual([{ hold: "electric-guitar", by: "bartender" }]);
+        act(() => root!.render(<EffectList value={value} refs={refs} onChange={onChange} />));
+        pick(c, "Effect 1: kind", "putAway");
+        expect(value).toEqual([{ putAway: true }]);
     });
 
     it("drops an empty when from a reaction", () => {

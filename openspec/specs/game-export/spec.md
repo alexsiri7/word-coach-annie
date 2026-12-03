@@ -64,7 +64,7 @@ Every build, test run, typecheck and dev server of Annie SHALL fetch Punland's v
 - THEN the build fails, naming the validator file it could not fetch
 
 ### Requirement: Engine compatibility
-The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. Until the schema version allows it, an improv node with more than one outcome is such a case. The minor version SHALL be the oldest that plays everything the game uses: 1 for move, 2 for hide and show, 3 for nested or hidden goals, addGoal and shown, 4 for zoom and zoomOut, 5 for chat.
+The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. Until the schema version allows it, an improv node with more than one outcome is such a case. The minor version SHALL be the oldest that plays everything the game uses: 1 for move, 2 for hide and show, 3 for nested or hidden goals, addGoal and shown, 4 for zoom and zoomOut, 5 for chat, 6 for metres, 7 for hold and putAway.
 
 #### Scenario: An objectives tree
 - WHEN an act has a hidden goal with three hidden goals under it

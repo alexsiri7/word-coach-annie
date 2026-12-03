@@ -119,6 +119,8 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("set" in e) return e.to === true ? `set ${e.set}` : `${e.set} = ${String(e.to)}`;
     if ("talk" in e) return `talk to ${e.talk}`;
     if ("chat" in e) return `chat with ${e.chat}`;
+    if ("hold" in e) return `${e.by ?? "protagonist"} holds ${e.hold}`;
+    if ("putAway" in e) return `${e.by ?? "protagonist"} puts it away`;
     if ("changeStat" in e) return `${e.changeStat} ${e.by >= 0 ? "+" : ""}${e.by}`;
     if ("move" in e) return `move ${moverName(e.move)}`;
     if ("hide" in e) return "hide player";

@@ -25,7 +25,7 @@ Rules SHALL be written only from the engine's vocabulary. Conditions are has, pi
 - THEN the rule is saved and shows in the interaction
 
 ### Requirement: Effects
-Rules SHALL be written only from the engine's vocabulary. Effects are say (optionally by a character), goTo (optionally at a floor point), goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom (on a hotspot of the room), zoomOut and chat (a character the cutscene's lines go between with the protagonist, in the conversation bar). Annie MUST refuse an effect outside that vocabulary, and one that names an object that does not exist.
+Rules SHALL be written only from the engine's vocabulary. Effects are say (optionally by a character), goTo (optionally at a floor point), goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom (on a hotspot of the room), zoomOut, chat (the cutscene's lines go in the conversation bar), hold (an object) and putAway. Annie MUST refuse an effect outside that vocabulary, and one that names an object that does not exist.
 
 #### Scenario: An unknown effect
 - WHEN a rule names an effect the engine does not have
