@@ -15,6 +15,16 @@ export class StorageNotConfiguredError extends UserFacingError {
     }
 }
 
+/**
+ * A UserFacingError the caller caused, which is expected and only warrants a
+ * warning. Missing storage configuration is the operator's fault and every call
+ * will hit it, so it is logged as an error and reported to Sentry like any
+ * unexpected failure.
+ */
+export function isCallerError(error: unknown): error is UserFacingError {
+    return error instanceof UserFacingError && !(error instanceof StorageNotConfiguredError);
+}
+
 /** Presigned S3 URLs live at most a week. */
 const MAX_EXPIRES_SECONDS = 7 * 24 * 60 * 60;
 

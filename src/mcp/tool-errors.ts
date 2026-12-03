@@ -1,5 +1,5 @@
 import { UserFacingError } from "@/lib/controllers/errors";
-import { StaleWriteError } from "@/mcp/content-hash";
+import { isCallerError } from "@/lib/storage/object-storage";
 import { logger } from "@/lib/logger";
 
 export type McpResult = { content: [{ type: "text"; text: string }]; isError?: true };
@@ -16,6 +16,15 @@ export function toolError(errorPrefix: string, e: unknown): McpResult {
     return { content: [{ type: "text", text: `${errorPrefix}: ${reason}` }], isError: true };
 }
 
+/** Server log for a caught tool error: a caller's error warns, anything else goes to Sentry. */
+export function logToolError(logLabel: string, e: unknown): void {
+    if (isCallerError(e)) {
+        logger.warn(`${logLabel}: rejected`, e);
+    } else {
+        logger.error(`${logLabel}: failed`, e);
+    }
+}
+
 /** Shared try-catch wrapper for tool handlers that return JSON results. */
 export async function mcpRun(
     logLabel: string,
@@ -26,11 +35,7 @@ export async function mcpRun(
         const result = await fn();
         return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     } catch (e) {
-        if (e instanceof StaleWriteError) {
-            logger.warn(`${logLabel}: stale write rejected`, e);
-        } else {
-            logger.error(`${logLabel}: failed`, e);
-        }
+        logToolError(logLabel, e);
         return toolError(errorPrefix, e);
     }
 }

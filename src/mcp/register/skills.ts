@@ -1,6 +1,5 @@
 import { listSkills } from "@/mcp/skills";
-import { logger } from "@/lib/logger";
-import { mcpRun, toolError } from "@/mcp/tool-errors";
+import { mcpRun } from "@/mcp/tool-errors";
 import { CLAUDE_COLLABORATION_INSTRUCTIONS } from "@/lib/ai/annie-voice";
 import { REVIEW_PERSONAS } from "@/lib/review-personas";
 import { prisma } from "@/lib/db";
@@ -38,19 +37,13 @@ export function registerSkillTools(ctx: RegisterContext): void {
             return runPeerReview(projectId);
         }));
 
-    registerTool(ctx, getPeerReviewsSpec, async ({ projectId, limit }) => {
-        const clampedLimit = Math.min(Math.max(limit, 1), 20);
-        try {
+    registerTool(ctx, getPeerReviewsSpec, async ({ projectId, limit }) =>
+        mcpRun("get_peer_reviews", "Error fetching peer reviews", async () => {
             await verifyProjectOwnership(projectId, userId);
-            const rows = await prisma.peerReview.findMany({
+            return prisma.peerReview.findMany({
                 where: { projectId },
                 orderBy: { createdAt: "desc" },
-                take: clampedLimit,
+                take: Math.min(Math.max(limit, 1), 20),
             });
-            return { content: [{ type: "text", text: JSON.stringify(rows, null, 2) }] };
-        } catch (e) {
-            logger.error("get_peer_reviews: failed", e);
-            return toolError("Error fetching peer reviews", e);
-        }
-    });
+        }));
 }

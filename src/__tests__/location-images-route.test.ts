@@ -25,7 +25,8 @@ vi.mock("@/lib/storage/object-storage", async (importOriginal) => {
 
 import { getCurrentUserId } from "@/lib/api-auth";
 import { prisma } from "@/lib/db";
-import { createSignedUrl, removeObjects, uploadObject } from "@/lib/storage/object-storage";
+import { createSignedUrl, removeObjects, StorageNotConfiguredError, uploadObject } from "@/lib/storage/object-storage";
+import { logger } from "@/lib/logger";
 import { StoryObjectController } from "@/lib/controllers/story-objects";
 import { UniversesController } from "@/lib/controllers/universes";
 import { IMAGE_FILE_CACHE_SECONDS, SIGNED_URL_TTL_SECONDS } from "@/lib/controllers/location-images";
@@ -228,6 +229,17 @@ describe("location images", () => {
 
         expect((await file(a.id, "full")).headers.get("location")).toContain(row.storagePath);
         expect((await file(a.id, "original")).status).toBe(400);
+    });
+
+    it("answers 503 when storage is not configured, and reports it as an error", async () => {
+        const { location } = await setup();
+        const a = await uploadOk(location.id);
+        vi.mocked(createSignedUrl).mockRejectedValueOnce(new StorageNotConfiguredError());
+
+        const res = await file(a.id);
+        expect(res.status).toBe(503);
+        expect((await res.json()).error).toBe("Image storage is not configured");
+        expect(logger.error).toHaveBeenCalledWith("GET /api/location-images/[id]/file error", expect.any(StorageNotConfiguredError));
     });
 
     describe("another user", () => {

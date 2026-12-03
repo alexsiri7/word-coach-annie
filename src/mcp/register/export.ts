@@ -1,5 +1,4 @@
-import { logger } from "@/lib/logger";
-import { toolError } from "@/mcp/tool-errors";
+import { logToolError, toolError } from "@/mcp/tool-errors";
 import { exportManuscript, exportStoryBible, getProjectSummary } from "@/mcp/tools/export";
 import { GoogleDocsExporter } from "@/lib/export/google-docs-exporter";
 import {
@@ -64,7 +63,7 @@ export function registerExportTools(ctx: RegisterContext): void {
             const result = await GoogleDocsExporter.exportToGoogleDocs(entityId, exportMode as "UNIVERSE" | "STORY_INTERNAL" | "STORY_READER", userId);
             return { content: [{ type: "text", text: `Export successful! Document: ${result.googleDocUrl}` }] };
         } catch (e) {
-            logger.error("export_to_google_docs: export failed", e);
+            logToolError("export_to_google_docs", e);
             return toolError("Export failed", e);
         }
     });

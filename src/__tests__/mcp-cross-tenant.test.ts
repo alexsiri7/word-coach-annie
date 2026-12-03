@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -27,6 +27,7 @@ vi.mock("@/lib/storage/object-storage", async (importOriginal) => {
 
 import { GoogleAuthController } from "../lib/controllers/google-auth";
 import { GoogleDocsApi } from "../lib/google-api";
+import { logger } from "../lib/logger";
 
 type ToolResult = { isError?: boolean; content: Array<{ text: string }> };
 
@@ -586,7 +587,41 @@ describe("MCP cross-tenant access (SEC-02)", () => {
         });
     });
 
+    describe("peer reviews", () => {
+        it("denies listing another user's peer reviews, logged as a rejection rather than reported to Sentry", async () => {
+            const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+            const error = vi.spyOn(logger, "error").mockImplementation(() => {});
+            try {
+                const projectA = await prisma.project.create({ data: { title: "PA", userId: "owner-a" } });
+                const result = await callTool("owner-b", "get_peer_reviews", { projectId: projectA.id, limit: 5 });
+                expect(result.isError).toBe(true);
+                expect(result.content[0].text).toContain("access denied");
+                expect(warn).toHaveBeenCalledWith("get_peer_reviews: rejected", expect.anything());
+                expect(error).not.toHaveBeenCalled();
+            } finally {
+                warn.mockRestore();
+                error.mockRestore();
+            }
+        });
+    });
+
     describe("google docs", () => {
+        // A denied export is an expected rejection: warn, never page Sentry via logger.error.
+        let warn: ReturnType<typeof vi.spyOn>;
+        let error: ReturnType<typeof vi.spyOn>;
+        beforeEach(() => {
+            warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+            error = vi.spyOn(logger, "error").mockImplementation(() => {});
+        });
+        afterEach(() => {
+            warn.mockRestore();
+            error.mockRestore();
+        });
+        function expectLoggedAsRejection() {
+            expect(warn).toHaveBeenCalledWith("export_to_google_docs: rejected", expect.anything());
+            expect(error).not.toHaveBeenCalled();
+        }
+
         it("forwards the caller's userId to GoogleAuthController", async () => {
             await callTool("owner-a", "google_auth_status", {});
             expect(GoogleAuthController.getStatus).toHaveBeenCalledWith("owner-a");
@@ -606,6 +641,7 @@ describe("MCP cross-tenant access (SEC-02)", () => {
             });
             expect(result.isError).toBe(true);
             expect(result.content[0].text).toContain("access denied");
+            expectLoggedAsRejection();
         });
 
         it("denies exporting another user's universe to Google Docs", async () => {
@@ -616,6 +652,7 @@ describe("MCP cross-tenant access (SEC-02)", () => {
             });
             expect(result.isError).toBe(true);
             expect(result.content[0].text).toContain("access denied");
+            expectLoggedAsRejection();
         });
 
         it("tells the caller to reconnect when Google auth is missing", async () => {
