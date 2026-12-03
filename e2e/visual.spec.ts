@@ -1113,6 +1113,23 @@ async function mockGamePuzzlesApi(page: Page) {
 }
 
 /**
+ * The High Street in metres (Punland #233), 20 m of pavement with a camera that follows the cat:
+ * the room editor draws it as a floor plan, with the pub's snapshot beside it for reference.
+ */
+const LONG_STREET = {
+  id: 'high-street', model: 'scene/high-street', world: 'street', label: 'PUNLAND \u00b7 HIGH STREET',
+  place: { verb: 'On', name: 'The High Street' }, hint: 'Shops, a buzzer marked S.M., and strings for sale.',
+  start: { x: -2.05, z: -0.5 },
+  walkable: [{ x: -10, z: -1.56 }, { x: 10, z: -1.56 }, { x: 10, z: 0 }, { x: -10, z: 0 }],
+  camera: { follow: true, bounds: { minX: -6, maxX: 6 } },
+  hotspots: [
+    { id: 'shop', name: 'Music shop', verb: 'Go in', target: { node: 'shop' }, walkTo: { x: -0.9, z: -1.05 }, interactions: [{ verb: 'go', effects: [{ goTo: 'opening' }] }] },
+    { id: 'bartender', name: 'bartender', verb: 'Talk to', target: { entity: 'bartender', at: { x: 1.94, z: -1.43 } }, walkTo: { x: 1.84, z: -0.94 }, interactions: [{ verb: 'talk', effects: [{ talk: 'bartender' }] }] },
+  ],
+  storyObjectId: 'loc-pub',
+}
+
+/**
  * Intercept a GAME project's rooms: Tune Story's pub (linked to its location, so the newest
  * snapshot of that location is drawn under it), and a snapshot of the whole 1280x800 canvas,
  * scene above a UI bar, served as an SVG picture.
@@ -1120,7 +1137,7 @@ async function mockGamePuzzlesApi(page: Page) {
 async function mockGameRoomsApi(page: Page) {
   const pub = {"id": "pub", "model": "scene/pub", "world": "street", "label": "PUNLAND \u00b7 THE THREE CROWS", "place": {"verb": "Inside", "name": "The Three Crows"}, "hint": "Warm, loud, and three crows at the bar decide who plays.", "start": {"x": 250, "y": 585}, "walkable": [{"x": 60, "y": 530}, {"x": 1240, "y": 530}, {"x": 1240, "y": 615}, {"x": 40, "y": 615}], "hotspots": [{"id": "door", "name": "Street door", "verb": "Go out", "target": {"node": "door"}, "walkTo": {"x": 150, "y": 550}, "interactions": [{"verb": "go", "effects": [{"goTo": "opening", "at": {"x": 705, "y": 590}}]}]}, {"id": "bartender", "name": "Bartender", "verb": "Talk to", "target": {"entity": "bartender", "at": {"x": 1010, "y": 535}}, "walkTo": {"x": 880, "y": 560}, "interactions": [{"verb": "talk", "effects": [{"talk": "bartender"}]}]}, {"id": "sheryl-caw", "name": "Sheryl Caw", "verb": "Talk to", "target": {"entity": "sheryl-caw", "at": {"x": 740, "y": 535}}, "walkTo": {"x": 740, "y": 570}, "interactions": [{"verb": "talk", "effects": [{"talk": "sheryl-caw"}]}, {"verb": "use", "item": "guitar", "when": [{"act": "1"}, {"not": {"goal": "working-guitar"}}, {"goal": "own-song"}, {"goal": "lives-here"}], "effects": [{"say": "A guitar that works. Caw! I agree: you can play.", "by": "sheryl-caw"}, {"changeStat": "followers", "by": 50}, {"say": "All three crows agree. My first show, at The Three Crows!"}, {"reachGoal": "working-guitar"}]}, {"verb": "use", "item": "guitar", "when": [{"act": "1"}, {"not": {"goal": "working-guitar"}}], "effects": [{"say": "A guitar that works. Caw! I agree: you can play.", "by": "sheryl-caw"}, {"reachGoal": "working-guitar"}]}]}, {"id": "second-crow", "name": "Second crow", "verb": "Talk to", "target": {"entity": "second-crow", "at": {"x": 830, "y": 535}}, "walkTo": {"x": 830, "y": 570}, "interactions": [{"verb": "talk", "effects": [{"talk": "second-crow"}]}, {"verb": "use", "item": "own-song", "when": [{"act": "1"}, {"not": {"goal": "own-song"}}, {"goal": "working-guitar"}, {"goal": "lives-here"}], "effects": [{"say": "Now that's a song of your own. I agree.", "by": "second-crow"}, {"changeStat": "followers", "by": 50}, {"say": "All three crows agree. My first show, at The Three Crows!"}, {"reachGoal": "own-song"}]}, {"verb": "use", "item": "own-song", "when": [{"act": "1"}, {"not": {"goal": "own-song"}}], "effects": [{"say": "Now that's a song of your own. I agree.", "by": "second-crow"}, {"reachGoal": "own-song"}]}]}, {"id": "third-crow", "name": "Third crow", "verb": "Talk to", "target": {"entity": "third-crow", "at": {"x": 920, "y": 535}}, "walkTo": {"x": 920, "y": 570}, "interactions": [{"verb": "talk", "effects": [{"talk": "third-crow"}]}]}, {"id": "stage", "name": "Stage", "verb": "Look at", "target": {"node": "stage"}, "walkTo": {"x": 380, "y": 545}, "interactions": [{"verb": "look", "effects": [{"say": "The stage. The greats all played here. One day, me."}]}]}, {"id": "fame", "name": "Wall of Fame", "verb": "Look at", "target": {"node": "fame"}, "walkTo": {"x": 600, "y": 545}, "interactions": [{"verb": "look", "effects": [{"say": "The Wall of Fame: the Rolling Stones, a pile of rocks. The Beetles, beetles with 60s haircuts. Tuna and Pike Turner. Katty Purry."}]}]}, {"id": "rival", "name": "Dog on stage", "verb": "Listen to", "target": {"entity": "rival", "at": {"x": 470, "y": 534}}, "walkTo": {"x": 470, "y": 575}, "interactions": [{"verb": "look", "when": [{"not": {"flag": "song-stolen"}}], "effects": [{"say": "\"I came to the city / to find my dream / my guitar is broken / my clothes ain't clean.\"", "by": "rival"}, {"say": "That's the Song Master's song, word for word! I... don't feel well. I need a song of my own."}, {"set": "song-stolen", "to": true}, {"gather": "same-song"}]}, {"verb": "look", "effects": [{"say": "He's still up there, playing the same song."}]}], "presentWhen": [{"act": "1"}, {"flag": "song-lesson"}]}], "storyObjectId": "loc-pub"}
   const objects: Record<string, unknown[]> = {
-    room: [pub, { id: 'opening', world: 'street', model: 'scene/opening', label: 'HIGH STREET', place: { verb: 'Outside', name: 'The Three Crows' }, hint: '', start: { x: 640, y: 580 }, walkable: [{ x: 40, y: 540 }, { x: 1240, y: 540 }, { x: 1240, y: 620 }, { x: 40, y: 620 }], hotspots: [] }],
+    room: [pub, LONG_STREET, { id: 'opening', world: 'street', model: 'scene/opening', label: 'HIGH STREET', place: { verb: 'Outside', name: 'The Three Crows' }, hint: '', start: { x: 640, y: 580 }, walkable: [{ x: 40, y: 540 }, { x: 1240, y: 540 }, { x: 1240, y: 620 }, { x: 40, y: 620 }], hotspots: [] }],
     world: [{ id: 'street', name: 'Street', start: 'coach-station' }],
     model: [{ id: 'scene/pub', kind: 'scene', file: 'models/scenes/pub.glb', artSpec: { prompt: '', notes: '', referenceImages: [] }, status: 'in progress' }],
     character: Object.entries({ bartender: 'Bartender', 'sheryl-caw': 'Sheryl Caw', 'second-crow': 'Second crow', 'third-crow': 'Third crow', rival: 'Dog on stage' })
@@ -1742,6 +1759,21 @@ test.describe('Visual regression – Annie', () => {
     await page.getByTestId('puzzle-panel').waitFor({ state: 'visible', timeout: 5_000 })
 
     await expect(page).toHaveScreenshot('puzzle-chart.png', {
+      animations: 'disabled',
+      maxDiffPixelRatio: 0.01,
+    })
+  })
+
+  test('room editor in metres: a floor plan', async ({ page }) => {
+    await mockGameRoomsApi(page)
+    await page.goto('/project/proj-1/rooms/high-street')
+    await page.locator('[data-testid="room-canvas"][data-units="metres"]').waitFor({ state: 'visible', timeout: 20_000 })
+    await page.getByTestId('room-eye-level').waitFor({ state: 'visible', timeout: 20_000 })
+    await disableAnimations(page)
+    await page.getByRole('button', { name: 'Bartender', exact: true }).first().click()
+    await page.getByTestId('room-stage').evaluate((stage) => stage.scrollTo(0, 0))
+
+    await expect(page).toHaveScreenshot('room-editor-metres.png', {
       animations: 'disabled',
       maxDiffPixelRatio: 0.01,
     })

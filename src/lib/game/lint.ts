@@ -1,6 +1,6 @@
 import { gameIdOf } from "@/lib/game/bundle";
 import { engineFindings } from "@/lib/game/engine";
-import { isOnFloor } from "@/lib/game/floor";
+import { isOnFloor, pointLabel } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 import { entityNames, hotspotName } from "@/lib/game/hotspot-names";
 import { linksOf, nodeConditionsOf, nodeEffectsOf, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
@@ -262,7 +262,7 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
             for (const key of ["from", "to"] as const) {
                 const point = eff[key];
                 if (point && !isOnFloor(point, floor)) {
-                    error(t.entry, [...path, key], `${t.label}: the player cannot move to (${point.x}, ${point.y}): it is off room ${t.room}'s floor`);
+                    error(t.entry, [...path, key], `${t.label}: the player cannot move to ${pointLabel(point)}: it is off room ${t.room}'s floor`);
                 }
             }
         });
@@ -277,7 +277,7 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
             hiddenAt = null;
             const floor = t.room ? floorOf(t.room) : undefined;
             if (eff.at && floor && !isOnFloor(eff.at, floor)) {
-                error(t.entry, [...effectPath(t, i), "at"], `${t.label}: the player cannot appear at (${eff.at.x}, ${eff.at.y}): it is off room ${t.room}'s floor`);
+                error(t.entry, [...effectPath(t, i), "at"], `${t.label}: the player cannot appear at ${pointLabel(eff.at)}: it is off room ${t.room}'s floor`);
             }
         });
         if (hiddenAt !== null) {
@@ -318,8 +318,7 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         if (room.kind !== "room") continue;
         room.object.hotspots.forEach((h, index) => {
             if (isEntityHotspot(h) && !isOnFloor(h.target.at, room.object.walkable)) {
-                const { x, y } = h.target.at;
-                warn(room, ["hotspots", index, "target", "at"], `Room ${room.object.id}: ${hotspotName(h, entities)} stands at (${x}, ${y}), off the room's walkable floor: fine behind a counter, if it is on the room's 3D floor; to start it off-screen, give its first move a "from" point instead`);
+                warn(room, ["hotspots", index, "target", "at"], `Room ${room.object.id}: ${hotspotName(h, entities)} stands at ${pointLabel(h.target.at)}, off the room's walkable floor: fine behind a counter, if it is on the room's 3D floor; to start it off-screen, give its first move a "from" point instead`);
             }
         });
     }

@@ -6,10 +6,10 @@ import { Button } from "@/components/ui/button";
 import { PlayInGameButton, type PreparePlay } from "@/components/game-editor/play-in-game";
 import { useGameRefs } from "@/components/game-editor/use-game-refs";
 import { errorMessage } from "@/lib/response-error";
-import { floorProblem, isOnFloor, pointLabel } from "@/lib/game/floor";
+import { floorProblem, isOnFloor, pointLabel, roomUnits } from "@/lib/game/floor";
 import { entityRefs, hotspotName } from "@/lib/game/hotspot-names";
 import { locationSlugs } from "@/lib/location-snapshots/slug";
-import { isEntityHotspot, parseGameObject, type Character, type Hotspot, type Model, type Prop, type Room } from "@/schemas/game-objects";
+import { isEntityHotspot, parseGameObject, type Character, type FloorPoint, type Hotspot, type Model, type Prop, type Room } from "@/schemas/game-objects";
 import { RoomCanvas, type Background, type Handle } from "./room-canvas";
 import { EntitiesStatus, HotspotFields, RoomFields, type Entities } from "./room-panel";
 import { exitsOf, insertCorner, locationGuesses, newHotspot, removeCorner, replaceAt } from "./geometry";
@@ -285,7 +285,7 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
     );
 
     const move = useCallback(
-        (handle: Handle, to: { x: number; y: number }) => {
+        (handle: Handle, to: FloorPoint) => {
             const r = latest.current;
             if (!r) return;
             const withHotspot = (id: string, change: (h: Hotspot) => Hotspot) =>
@@ -373,6 +373,14 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                     <span><span className="inline-block h-2 w-2 rounded-full bg-[#fbbf24] mr-1" />hotspot (circle: walk to, diamond: character or prop)</span>
                     <span><span className="inline-block h-2 w-2 rounded-full bg-[#60a5fa] mr-1" />exit</span>
                 </div>
+                {roomUnits(room) === "metres" && background && (
+                    <figure className="max-w-sm space-y-1" data-testid="room-eye-level">
+                        <img src={background.url} alt={`Room ${room.id} from the camera`} className="block w-full rounded-md border border-border" />
+                        <figcaption className="text-[11px] text-text-muted">
+                            From the camera, as the game last showed it: for reference. Place points on the floor plan above.
+                        </figcaption>
+                    </figure>
+                )}
                 {room.walkable.length > 3 && (
                     <div className="flex flex-wrap items-center gap-1 text-xs text-text-muted">
                         Remove a corner:
