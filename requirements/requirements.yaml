@@ -431,7 +431,7 @@ requirements:
     acceptance:
       - "Providers are project-independent and reusable across submissions"
       - "Submissions page supports full CRUD for providers and both submission types"
-      - "Project dashboard shows active/pending counts and upcoming contest review dates"
+      - "Project dashboard shows a single active-submission count (publication and contest submissions whose status is submitted; there is no separate pending status) and the next upcoming contest review date"
       - "MCP tools provide parity for all three entities (mcp-submissions tests)"
 
   # ── Offline & resilience ───────────────────────────────────────────────
