@@ -207,11 +207,14 @@ export function centroid(points: FloorPoint[]): FloorPoint {
     return pointIn(metres ? "metres" : "scene", { x: round(sum.x / points.length), y: round(sum.y / points.length) });
 }
 
-/** A room's default floor: a wide band across the lower scene, with its start in the middle. */
+/**
+ * A new room's floor, in metres (Punland #233): a band 6.6 m across the front of the room and
+ * 1.5 m deep, where a room's camera sees the front of its floor, with its start in the middle.
+ */
 export function defaultFloor(): { walkable: FloorPoint[]; start: FloorPoint } {
     return {
-        walkable: [{ x: 60, y: 520 }, { x: 1220, y: 520 }, { x: 1240, y: 620 }, { x: 40, y: 620 }],
-        start: { x: 640, y: 570 },
+        walkable: [{ x: -3.3, z: -1.5 }, { x: 3.3, z: -1.5 }, { x: 3.3, z: 0 }, { x: -3.3, z: 0 }],
+        start: { x: 0, z: -0.5 },
     };
 }
 

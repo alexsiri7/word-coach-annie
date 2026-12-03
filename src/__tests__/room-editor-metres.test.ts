@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { insertCorner, nudge, pointerAt, spaceOf } from "@/components/room-editor/geometry";
+import { defaultFloor, insertCorner, nudge, pointerAt, spaceOf } from "@/components/room-editor/geometry";
 import { roomProblem } from "@/components/room-editor/room-editor";
 import { floorProblem, isOnFloor, planeOf, pointLabel, roomUnits } from "@/lib/game/floor";
 import { parseGameObject, type Room } from "@/schemas/game-objects";
@@ -25,6 +25,12 @@ describe("a room in metres", () => {
         expect(isOnFloor({ x: 9, z: -1 }, street.walkable)).toBe(true);
         expect(isOnFloor({ x: 11, z: -1 }, street.walkable)).toBe(false);
         expect(pointLabel({ x: 1.5, z: -0.25 })).toBe("(1.5 m, -0.25 m)");
+    });
+
+    it("is what a new room starts as", () => {
+        const fresh = { ...street, ...defaultFloor(), hotspots: [] };
+        expect(roomUnits(fresh)).toBe("metres");
+        expect(parseGameObject("room", fresh).success).toBe(true);
     });
 
     it("saves with a camera that follows the player", () => {
