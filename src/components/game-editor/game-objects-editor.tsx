@@ -436,10 +436,107 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
             <CharacterPages id={value.id} except="object" />
             <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
             <RefField label="Model" value={value.model} options={modelIds(models, "character")} open="model" onChange={(model) => onChange({ ...value, model })} />
+            <Group label="Improv: what the player wants">
+                <TextField
+                    label="The player is trying to"
+                    value={value.playerObjective ?? ""}
+                    hint="Told to the character in every conversation, e.g. “get a slot to play on your stage”."
+                    onChange={(text) => onChange(optional(value, "playerObjective", text, (t) => t.trim() === ""))}
+                />
+            </Group>
+            <Group label="Improv instructions by situation">
+                <BriefList value={value.briefs ?? []} refs={refs} onChange={(briefs) => onChange(optional(value, "briefs", briefs, (l) => l.length === 0))} />
+            </Group>
+            <Group label="Triggers the character can set off">
+                <TriggerList value={value.triggers ?? []} refs={refs} onChange={(triggers) => onChange(optional(value, "triggers", triggers, (l) => l.length === 0))} />
+            </Group>
             <Group label="When their conversation's goal is reached">
                 <ReactionList value={value.onGoal ?? []} refs={refs} label="Reaction" onChange={(onGoal) => onChange(optional(value, "onGoal", onGoal, (l) => l.length === 0))} />
             </Group>
         </>
+    );
+}
+
+type Brief = NonNullable<Character["briefs"]>[number];
+
+/**
+ * A character's improv instructions by situation (Punland dialogue spec, "What the character knows
+ * now"): "When … → instructions", each given to the character while all its conditions hold.
+ */
+function BriefList({ value, refs, onChange }: { value: Brief[]; refs: GameRefs; onChange: (value: Brief[]) => void }) {
+    return (
+        <div className="space-y-2">
+            {value.length === 0 && <p className="text-xs italic text-text-muted">No instructions that change with the story.</p>}
+            {value.map((brief, i) => {
+                const set = (next: Brief) => onChange(replaceAt(value, i, next));
+                return (
+                    <section key={i} aria-label={`Improv instruction ${i + 1}`} className="grid gap-2 rounded-md border border-border p-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] md:items-start">
+                        <div>
+                            <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">When</span>
+                            <ConditionList value={brief.when ?? []} refs={refs} emptyText="Always" onChange={(when) => set(optional(brief, "when", when, (l) => l.length === 0))} />
+                        </div>
+                        <span aria-hidden className="hidden pt-5 text-text-muted md:block">→</span>
+                        <label className="block">
+                            <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Improv instructions</span>
+                            <Textarea rows={4} value={brief.text} onChange={(e) => set({ ...brief, text: e.target.value })} />
+                        </label>
+                        <RemoveRow label={`Remove improv instruction ${i + 1}`} onClick={() => onChange(removeAt(value, i))} />
+                    </section>
+                );
+            })}
+            <AddRow label="Add improv instruction" onClick={() => onChange([...value, { text: "" }])} />
+        </div>
+    );
+}
+
+type CharacterTrigger = NonNullable<Character["triggers"]>[number];
+
+/**
+ * What the character may set off in a conversation (Punland dialogue spec, "Objectives and
+ * triggers"): the condition it judges in words, the game's own conditions, what happens, the line
+ * it says and an item that sets it off without the AI.
+ */
+function TriggerList({ value, refs, onChange }: { value: CharacterTrigger[]; refs: GameRefs; onChange: (value: CharacterTrigger[]) => void }) {
+    const freshId = () => {
+        for (let n = value.length + 1; ; n++) if (!value.some((t) => t.id === `trigger-${n}`)) return `trigger-${n}`;
+    };
+    return (
+        <div className="space-y-3">
+            {value.length === 0 && <p className="text-xs italic text-text-muted">No triggers.</p>}
+            {value.map((trigger, i) => {
+                const set = (next: CharacterTrigger) => onChange(replaceAt(value, i, next));
+                const label = `Trigger ${i + 1}`;
+                return (
+                    <section key={i} aria-label={label} className="space-y-2 rounded-lg border border-border p-2">
+                        <header className="flex items-end gap-2">
+                            <label className="block flex-1">
+                                <span className="mb-1 block text-xs font-medium text-text-muted">{label} id</span>
+                                <Input className="h-8" value={trigger.id} onChange={(e) => set({ ...trigger, id: e.target.value })} />
+                            </label>
+                            <RemoveRow label={`Remove ${label.toLowerCase()}`} onClick={() => onChange(removeAt(value, i))} />
+                        </header>
+                        <Field label="The character sets it off when (in words, judged in the conversation)">
+                            <Textarea rows={2} value={trigger.condition} placeholder="the player has asked to play and shown you the guitar, and it is broken" onChange={(e) => set({ ...trigger, condition: e.target.value })} />
+                        </Field>
+                        <div>
+                            <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Only while (checked by the game)</span>
+                            <ConditionList value={trigger.when ?? []} refs={refs} emptyText="Any time" onChange={(when) => set(optional(trigger, "when", when, (l) => l.length === 0))} />
+                        </div>
+                        <Field label="Line said as it fires (optional)">
+                            <Input className="h-8" value={trigger.line ?? ""} onChange={(e) => set(optional(trigger, "line", e.target.value, (t) => t === ""))} />
+                        </Field>
+                        <Field label="Without the AI, using this item on the character sets it off" hint="The character says the line above.">
+                            <RefSelect label={`${label} item`} value={trigger.useItem} options={refs.items} allowNone="(no item)" onChange={(item) => set(optional(trigger, "useItem", item))} />
+                        </Field>
+                        <div>
+                            <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Then</span>
+                            <ReactionList value={trigger.onFire} refs={refs} label={`${label} reaction`} onChange={(onFire) => set({ ...trigger, onFire })} />
+                        </div>
+                    </section>
+                );
+            })}
+            <AddRow label="Add trigger" onClick={() => onChange([...value, { id: freshId(), condition: "", onFire: [{ effects: [] }] }])} />
+        </div>
     );
 }
 

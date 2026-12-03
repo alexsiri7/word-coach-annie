@@ -127,6 +127,45 @@ describe("exportGame", () => {
         expect(sheet(conversation("bartender-talk", [stored]))).not.toHaveProperty("brief");
     });
 
+    it("writes a character's objective, improv instructions and triggers into its sheet and the engine's characters, as schema 1.8", () => {
+        // Punland dialogue spec, "Objectives and triggers".
+        const trigger = {
+            id: "heard-it",
+            condition: "the cat has played you a song",
+            when: [{ not: { goal: "start" } }],
+            onFire: [{ effects: [{ reachGoal: "start" }] }],
+            line: "Not bad, kid.",
+        };
+        const bartender = e("character", {
+            id: "bartender",
+            name: "Bartender",
+            model: "character/c",
+            playerObjective: "get a job behind your bar",
+            briefs: [{ when: [{ goal: "start" }], text: "You have heard the cat play." }],
+            triggers: [trigger],
+        });
+        const result = exportGame(playable([bartender, conversation("bartender-talk", [improvNode({ brief: [{ text: "The bar opens at six." }] })])]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("characters/bartender.json")).toMatchObject({
+            player_objective: "get a job behind your bar",
+            brief: [{ line: "The bar opens at six." }, { line: "You have heard the cat play.", when: [{ goal: "start" }] }],
+            triggers: [{ id: "heard-it", condition: "the cat has played you a song", when: [{ not: { goal: "start" } }], line: "Not bad, kid." }],
+        });
+        expect(read("content/characters.json").characters[0]).toMatchObject({ id: "bartender", triggers: [trigger] });
+        expect(read("manifest.json").schemaVersion).toBe("1.8");
+    });
+
+    it("refuses a trigger the engine can't run, in the engine's words", () => {
+        const bartender = e("character", {
+            id: "bartender",
+            name: "Bartender",
+            model: "character/c",
+            triggers: [{ id: "t", condition: "", onFire: [{ effects: [{ goTo: "street" }] }] }],
+        });
+        expect(refusal([bartender]).join("\n")).toMatch(/triggers\[0\]\.condition.*is empty[\s\S]*goes only in a hotspot's interactions|goes only in a hotspot's interactions[\s\S]*triggers\[0\]\.condition.*is empty/);
+    });
+
     it("writes an entity hotspot's name from its character's current name unless it has its own, and a node hotspot's own", () => {
         const hotspots = [
             { id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 600, y: 580 } }, walkTo: { x: 600, y: 590 }, interactions: [] },

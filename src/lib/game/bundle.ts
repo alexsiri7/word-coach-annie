@@ -27,9 +27,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * The bundle's minor version: the oldest engine schema that plays everything the game uses.
  * Minor 1 adds `move`, minor 2 `hide` and `show`, minor 3 nested and hidden goals, `addGoal` and
  * `shown`, minor 4 `zoom` and `zoomOut`, minor 5 `chat`, minor 6 rooms in metres and a camera that
- * follows the player (Punland #233), minor 7 `hold` and `putAway`.
+ * follows the player (Punland #233), minor 7 `hold` and `putAway`, minor 8 characters' objectives,
+ * improv briefs and triggers.
  */
 function schemaMinor(entries: GameObjectEntry[]): number {
+    if (usesCharacterImprov(entries)) return 8;
     if (usesRule(entries, "hold") || usesRule(entries, "putAway")) return 7;
     if (usesMetres(entries)) return 6;
     if (usesRule(entries, "chat")) return 5;
@@ -38,6 +40,10 @@ function schemaMinor(entries: GameObjectEntry[]): number {
     if (usesRule(entries, "hide") || usesRule(entries, "show")) return 2;
     return usesRule(entries, "move") ? 1 : 0;
 }
+
+/** Whether a character has a player objective, improv briefs or triggers (schema 1.8). */
+const usesCharacterImprov = (entries: GameObjectEntry[]) =>
+    entries.some((e) => e.kind === "character" && (e.object.playerObjective !== undefined || e.object.briefs !== undefined || e.object.triggers !== undefined));
 
 /** Whether a room is in metres or has a following camera (Punland #233, schema 1.6). */
 function usesMetres(entries: GameObjectEntry[]): boolean {

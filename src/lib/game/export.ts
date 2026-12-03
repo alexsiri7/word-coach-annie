@@ -1,7 +1,7 @@
 import { bundleFile, bundleFilesOf, objectsOf, SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
 import { describeEngineIssue, engineIssues } from "@/lib/game/engine";
 import type { Finding, LintResult } from "@/lib/game/lint";
-import type { Condition, Conversation, GameObjectEntry, ImprovNode } from "@/schemas/game-objects";
+import type { Character, Condition, Conversation, GameObjectEntry, ImprovNode } from "@/schemas/game-objects";
 
 export { SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
 
@@ -31,6 +31,8 @@ interface CharacterSheet {
     goal?: string;
     brief?: { line: string; when?: Condition[] }[];
     must_say?: { line: string; when?: Condition[]; unless_carrying?: string }[];
+    player_objective?: string;
+    triggers?: { id: string; condition: string; when?: Condition[]; line?: string }[];
 }
 
 const where = ({ object }: Finding) => (object.kind === "game" ? "game settings" : `${object.kind} "${object.id}"`);
@@ -59,12 +61,19 @@ function improvOf(conversation: Conversation): { node: ImprovNode } | { problems
     return problems.length > 0 ? { problems } : { node: improv[0] };
 }
 
-function sheetOf(name: string, node: ImprovNode): CharacterSheet {
+function sheetOf(character: Character | undefined, name: string, node: ImprovNode): CharacterSheet {
     const sheet = [node.persona, node.knows && `What you know: ${node.knows}`, node.mustNotReveal && `What you must not reveal: ${node.mustNotReveal}`]
         .filter(Boolean)
         .join("\n\n");
     const lineOf = ({ text, when }: { text: string; when?: Condition[] }) => ({ line: text, ...(when && when.length > 0 && { when }) });
-    const brief = node.brief.map(lineOf);
+    // The conversation's own brief, then the character's improv instructions by situation.
+    const brief = [...node.brief, ...(character?.briefs ?? [])].map(lineOf);
+    const triggers = (character?.triggers ?? []).map(({ id, condition, when, line }) => ({
+        id,
+        condition,
+        ...(when && when.length > 0 && { when }),
+        ...(line !== undefined && { line }),
+    }));
     const mustSay = node.mustSay.map((must) => ({ ...lineOf(must), ...(must.unlessHas !== undefined && { unless_carrying: must.unlessHas }) }));
     return {
         name,
@@ -73,6 +82,8 @@ function sheetOf(name: string, node: ImprovNode): CharacterSheet {
         ...(node.goal && { goal: node.goal }),
         ...(brief.length > 0 && { brief }),
         ...(mustSay.length > 0 && { must_say: mustSay }),
+        ...(character?.playerObjective && { player_objective: character.playerObjective }),
+        ...(triggers.length > 0 && { triggers }),
     };
 }
 
@@ -101,10 +112,10 @@ export function exportGame(entries: GameObjectEntry[], lint: LintResult): Export
         sheets.set(conversation.character, { conversation: conversation.id, node: improv.node });
     }
 
-    const names = new Map(characters.map((c) => [c.id, c.name]));
+    const byId = new Map(characters.map((c) => [c.id, c]));
     const files = bundleFilesOf(
         entries,
-        [...sheets].map(([character, { node }]) => bundleFile(`${SHEETS}/${character}.json`, sheetOf(names.get(character) ?? character, node))),
+        [...sheets].map(([id, { node }]) => bundleFile(`${SHEETS}/${id}.json`, sheetOf(byId.get(id), byId.get(id)?.name ?? id, node))),
     );
     // The bytes the game would read, checked as the game checks them: every problem in the engine's words, unless the lint already quoted it.
     const engine = files ? engineIssues(files).map(describeEngineIssue) : [];

@@ -117,7 +117,19 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
                 ...reactions(entry.object.onUse, ["onUse"], `using ${entry.object.id}`),
             ];
         case "character":
-            return reactions(entry.object.onGoal, ["onGoal"], `${entry.object.id} reaching the goal`);
+            return [
+                ...reactions(entry.object.onGoal, ["onGoal"], `${entry.object.id} reaching the goal`),
+                ...(entry.object.triggers ?? []).flatMap((trigger, t) =>
+                    trigger.onFire.map((r, i): Trigger => ({
+                        object,
+                        entry,
+                        path: ["triggers", t, "onFire", i],
+                        when: [...(trigger.when ?? []), ...(r.when ?? [])],
+                        effects: r.effects,
+                        label: `${entry.object.id} trigger ${trigger.id}`,
+                    })),
+                ),
+            ];
         case "puzzle":
             return [{ object, entry, path: ["grants"], when: entry.object.requires, effects: entry.object.grants, label: entry.object.id }];
         case "conversation":

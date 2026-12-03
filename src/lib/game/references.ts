@@ -141,7 +141,15 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                 ...effectsRefs(object.grants, ["grants"]),
             ];
         case "character":
-            return reactionsRefs(object.onGoal, ["onGoal"]);
+            return [
+                ...reactionsRefs(object.onGoal, ["onGoal"]),
+                ...(object.briefs ?? []).flatMap((brief, i) => conditionsRefs(brief.when, ["briefs", i, "when"])),
+                ...(object.triggers ?? []).flatMap((trigger, i) => [
+                    ...conditionsRefs(trigger.when, ["triggers", i, "when"]),
+                    ...reactionsRefs(trigger.onFire, ["triggers", i, "onFire"]),
+                    ...(trigger.useItem === undefined ? [] : [{ kind: "item" as const, id: trigger.useItem, path: ["triggers", i, "useItem"] }]),
+                ]),
+            ];
         case "room":
             return [
                 ...object.hotspots.flatMap((hotspot, h) => [
