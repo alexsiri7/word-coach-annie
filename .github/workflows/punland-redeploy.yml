@@ -85,5 +85,6 @@ jobs:
               echo "::warning::Could not open the pull request; open it at https://github.com/$REPO/compare/main...$BRANCH"
             fi
           fi
-          gh workflow run ci.yml --repo "$REPO" --ref "$BRANCH"
+          # By its name: on this branch only, never main (a dispatched run deploys nothing).
+          gh workflow run CI --repo "$REPO" --ref "$BRANCH"
           echo "Dispatched CI on $BRANCH"
