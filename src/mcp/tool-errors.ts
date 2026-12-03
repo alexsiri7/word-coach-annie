@@ -1,5 +1,5 @@
 import { UserFacingError } from "@/lib/controllers/errors";
-import { StorageNotConfiguredError } from "@/lib/storage/object-storage";
+import { isCallerError } from "@/lib/storage/object-storage";
 import { logger } from "@/lib/logger";
 
 export type McpResult = { content: [{ type: "text"; text: string }]; isError?: true };
@@ -16,13 +16,9 @@ export function toolError(errorPrefix: string, e: unknown): McpResult {
     return { content: [{ type: "text", text: `${errorPrefix}: ${reason}` }], isError: true };
 }
 
-/**
- * Server log for a caught tool error. A UserFacingError the caller caused is
- * expected, so it warns; anything else, and missing storage configuration
- * (an operator fault every call will hit), goes to logger.error and Sentry.
- */
+/** Server log for a caught tool error: a caller's error warns, anything else goes to Sentry. */
 export function logToolError(logLabel: string, e: unknown): void {
-    if (e instanceof UserFacingError && !(e instanceof StorageNotConfiguredError)) {
+    if (isCallerError(e)) {
         logger.warn(`${logLabel}: rejected`, e);
     } else {
         logger.error(`${logLabel}: failed`, e);
