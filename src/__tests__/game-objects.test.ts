@@ -72,6 +72,15 @@ describe("save_game_object", () => {
             .toBe('goals[1].id: goal "encore" is listed twice');
     });
 
+    it("refuses a goal that opens a goal of another act, and saves one that opens a goal of its own", async () => {
+        const { game, projectId } = await seededGame();
+
+        expect(await game.saveRefusal(projectId, "act", { id: "2", name: "Act 2", goals: [{ id: "encore", name: "Encore", opens: ["enter-shop"] }] }))
+            .toBe('goals[0].opens[0]: goal "encore" opens "enter-shop", which is not a goal of this act');
+        const saved = await game.save(projectId, "act", { id: "2", name: "Act 2", goals: [{ id: "encore", name: "Encore", opens: ["bow"] }, { id: "bow", name: "Bow", hidden: true }] });
+        expect(saved.goals[0]).toEqual({ id: "encore", name: "Encore", opens: ["bow"] });
+    });
+
     it("saves a tree of nested and hidden goals, which rules add, reach and check with shown", async () => {
         const { game, projectId } = await seededGame();
         const tree = [{ id: "star", name: "Become a star", goals: [{ id: "crows", name: "Play the Three Crows", hidden: true, goals: [{ id: "crow-1", name: "The first crow", hidden: true }] }] }];

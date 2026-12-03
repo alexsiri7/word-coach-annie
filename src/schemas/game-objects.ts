@@ -208,10 +208,18 @@ export interface Goal {
   name: string;
   hidden?: boolean;
   goals?: Goal[];
+  /** Goals of the same act this one opens once reached: each is added, as an addGoal would. */
+  opens?: string[];
 }
 
 const GoalSchema: z.ZodType<Goal> = z.lazy(() =>
-  z.strictObject({ id: Id, name: Name, hidden: z.boolean().optional(), goals: z.array(GoalSchema).optional() }),
+  z.strictObject({
+    id: Id,
+    name: Name,
+    hidden: z.boolean().optional(),
+    goals: z.array(GoalSchema).optional(),
+    opens: z.array(Id).optional(),
+  }),
 );
 
 const Act = z
@@ -226,6 +234,11 @@ const Act = z
     for (const { goal, path } of goalTree(act.goals)) {
       if (seen.has(goal.id)) ctx.addIssue({ code: "custom", message: `goal "${goal.id}" is listed twice`, path: [...path, "id"] });
       seen.add(goal.id);
+    }
+    for (const { goal, path } of goalTree(act.goals)) {
+      (goal.opens ?? []).forEach((id, i) => {
+        if (!seen.has(id)) ctx.addIssue({ code: "custom", message: `goal "${goal.id}" opens "${id}", which is not a goal of this act`, path: [...path, "opens", i] });
+      });
     }
     const last = act.next?.length ? act.next.length - 1 : -1;
     if (last >= 0 && act.next?.[last].when?.length) {
