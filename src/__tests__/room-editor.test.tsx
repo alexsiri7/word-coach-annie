@@ -6,7 +6,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { RoomEditor } from "@/components/room-editor/room-editor";
-import type { Room } from "@/schemas/game-objects";
+import { HotspotFields, type Entities } from "@/components/room-editor/room-panel";
+import { EMPTY_REFS } from "@/components/game-editor/rule-editor";
+import type { Hotspot, Room } from "@/schemas/game-objects";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -280,5 +282,29 @@ describe("RoomEditor", () => {
         expect(puts).toHaveLength(0);
         expect(container.querySelector('[data-testid="room-problem"]')?.textContent).toContain("cross");
         expect(container.querySelector('[data-testid="room-save-state"]')?.textContent).toContain("fix");
+    });
+});
+
+describe("HotspotFields' character or prop picker", () => {
+    const cop: Hotspot = { id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 600, y: 580 } }, walkTo: { x: 600, y: 590 }, interactions: [] };
+    const options = (hotspot: Hotspot, entities: Entities) => {
+        const container = document.createElement("div");
+        const root = createRoot(container);
+        act(() => root.render(
+            <EditorLinkProvider projectId="proj-1">
+                <HotspotFields hotspot={hotspot} room={{ ...pub, hotspots: [hotspot] }} refs={EMPTY_REFS} entities={entities} onChange={() => {}} onRename={() => {}} onDelete={() => {}} />
+            </EditorLinkProvider>,
+        ));
+        const result = [...container.querySelector<HTMLSelectElement>('select[aria-label="Character or prop"]')!.options].map((o) => o.textContent);
+        act(() => root.unmount());
+        return result;
+    };
+
+    it("offers a loaded character even before the game's other references load", () => {
+        expect(options(cop, { state: "loaded", byId: new Map([["cop", { kind: "character", name: "Beet cop" }]]) })).toEqual(["cop"]);
+    });
+
+    it("marks a character or prop the loaded game lacks as missing", () => {
+        expect(options(cop, { state: "loaded", byId: new Map([["lamp", { kind: "object", name: "Old lamp" }]]) })).toContain("cop (missing)");
     });
 });

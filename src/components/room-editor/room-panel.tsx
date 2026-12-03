@@ -217,7 +217,7 @@ interface HotspotFieldsProps {
 export function HotspotFields({ hotspot, room, refs, entities, onChange, onRename, onDelete }: HotspotFieldsProps) {
     const exit = exitOf(hotspot);
     const byId = entities.state === "loaded" ? entities.byId : new Map<string, EntityRef>();
-    const placeable = [...refs.characters, ...[...byId].filter(([id, e]) => e.kind === "object" && !refs.characters.includes(id)).map(([id]) => id)];
+    const placeable = [...new Set([...refs.characters, ...byId.keys()])];
     // Until the props load, the hotspot's own pick is not "(missing)": EntitiesStatus says why it is unconfirmed.
     if (entities.state !== "loaded" && isEntityHotspot(hotspot) && !placeable.includes(hotspot.target.entity)) placeable.push(hotspot.target.entity);
     /** The name a node hotspot had before it was switched to an entity, by its id, so switching back restores it. */
@@ -253,7 +253,7 @@ export function HotspotFields({ hotspot, room, refs, entities, onChange, onRenam
                             if (e.target.value === "entity" && !isEntityHotspot(hotspot)) {
                                 const { name, ...rest } = hotspot;
                                 nodeNames.current.set(hotspot.id, name);
-                                onChange({ ...rest, target: { entity: refs.characters[0] ?? "", at: centroid(room.walkable) } });
+                                onChange({ ...rest, target: { entity: placeable[0] ?? "", at: centroid(room.walkable) } });
                             } else if (e.target.value === "node" && isEntityHotspot(hotspot)) {
                                 const name = nodeNames.current.get(hotspot.id) || byId.get(hotspot.target.entity)?.name || hotspot.id;
                                 onChange({ ...hotspot, name, target: { node: hotspot.id } });
