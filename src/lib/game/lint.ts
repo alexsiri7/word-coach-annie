@@ -13,6 +13,7 @@ import {
     type GameObjectEntry,
     type GameObjectKind,
     type Goal,
+    type Hotspot,
     type Path,
 } from "@/schemas/game-objects";
 
@@ -335,6 +336,26 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
             if (isEntityHotspot(h) && !isOnFloor(h.target.at, room.object.walkable)) {
                 warn(room, ["hotspots", index, "target", "at"], `Room ${room.object.id}: ${hotspotName(h, entities)} stands at ${pointLabel(h.target.at)}, off the room's walkable floor: fine behind a counter, if it is on the room's 3D floor; to start it off-screen, give its first move a "from" point instead`);
             }
+        });
+    }
+
+    // ── Hotspots called the same ──────────────────────────────────────────────
+    // The player tells a room's hotspots apart by name: two called the same (as entity hotspots
+    // sharing one object are, without names of their own) look like one destination. Two that
+    // each show only under a condition may be one thing in two states, so they are left alone.
+    for (const room of entries) {
+        if (room.kind !== "room") continue;
+        const firstCalled = new Map<string, Hotspot>();
+        room.object.hotspots.forEach((h, index) => {
+            const name = hotspotName(h, entities);
+            const key = name.trim().toLowerCase();
+            const first = firstCalled.get(key);
+            if (!first) {
+                firstCalled.set(key, h);
+                return;
+            }
+            if (first.presentWhen?.length && h.presentWhen?.length) return;
+            warn(room, ["hotspots", index, "name"], `Room ${room.object.id}: hotspots ${first.id} and ${h.id} are both called "${name}", so the player can't tell them apart: give one a name of its own`);
         });
     }
 
