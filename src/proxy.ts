@@ -264,7 +264,9 @@ async function route(request: NextRequest, nonce: string): Promise<NextResponse>
 
     // Public paths skip authentication, so they are throttled per IP before being let through.
     if (isPublicPath(pathname)) {
-        if (!isRateLimitBypassed()) {
+        // /offline is a static page the service worker precaches on install; a 429 there fails the
+        // install, as it did under the staging E2E run's parallel requests from one IP (#1735).
+        if (!isRateLimitBypassed() && pathname !== "/offline") {
             const { bucket, config } = publicPathLimit(pathname);
             const rateLimited = await tryLimit(`${bucket}:${getClientIp(request.headers)}`, config);
             if (rateLimited) return rateLimited;
@@ -407,7 +409,9 @@ export const config = {
          * - favicon, icons, manifest, service worker, workbox
          * - the scripts sw.js imports (next-pwa's fallback-*.js, the custom worker-*.js and
          *   swe-worker-*.js): redirected to /login, they fail a logged-out install (#1735)
+         * - public images at the root (icons, og-image): the worker precaches them, and through the
+         *   proxy a logged-out fetch was redirected to /login and counted against its per-IP limit
          */
-        "/((?!_next/static|_next/image|favicon\\.ico|favicon\\.png|icons/|manifest\\.json|sw\\.js|workbox-|fallback-|worker-|swe-worker-).*)",
+        "/((?!_next/static|_next/image|favicon\\.ico|favicon\\.png|icons/|manifest\\.json|sw\\.js|workbox-|fallback-|worker-|swe-worker-|[^/]+\\.(?:png|svg|ico)$).*)",
     ],
 };
