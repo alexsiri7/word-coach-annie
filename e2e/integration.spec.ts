@@ -1324,7 +1324,16 @@ test.describe('Service worker — production build', () => {
     }
 
     await page.goto('/login')
-    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+    // ready never resolves when the install fails (a precache fetch refused), so wait on the
+    // registration instead and fail with its state.
+    await expect.poll(
+      () => page.evaluate(async () => {
+        const reg = await navigator.serviceWorker.getRegistration()
+        if (!reg) return 'no registration'
+        return reg.active ? 'active' : reg.installing ? 'installing' : reg.waiting ? 'waiting' : 'redundant (install failed)'
+      }),
+      { timeout: 90_000, intervals: [1_000] },
+    ).toBe('active')
     await page.reload() // now controlled by the worker, so the shell is cached
     expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
 
