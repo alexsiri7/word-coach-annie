@@ -343,12 +343,24 @@ describe("proxy", () => {
         expect(res.status).toBe(200);
     });
 
+    it("never rate-limits the offline page, which the service worker precaches on install (#1735)", async () => {
+        vi.mocked(isAuthEnabled).mockReturnValue(true);
+        const headers = { "x-real-ip": "5.5.5.5" };
+        for (let i = 0; i < 80; i++) {
+            expect((await proxy(createRequest("/offline", { headers }))).status).toBe(200);
+        }
+    });
+
     it("leaves the scripts the service worker imports out of the proxy (#1735)", async () => {
         const { config } = await import("@/proxy");
         const matcher = new RegExp(`^${config.matcher[0]}$`);
         for (const file of ["/sw.js", "/workbox-ba70dd89.js", "/fallback-ce627215c0e4a9af.js", "/worker-d8c81df2625cca36.js", "/swe-worker-5c72df51bb1f6ee0.js"]) {
             expect(matcher.test(file), file).toBe(false);
         }
+        for (const file of ["/icon-192.png", "/apple-touch-icon.png", "/favicon.svg", "/og-image.png"]) {
+            expect(matcher.test(file), file).toBe(false);
+        }
+        expect(matcher.test("/project/abc/cover.png")).toBe(true);
         expect(matcher.test("/offline")).toBe(true);
         expect(matcher.test("/project/abc")).toBe(true);
     });
