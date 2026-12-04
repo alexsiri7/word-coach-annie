@@ -236,12 +236,15 @@ const Patrol = z.strictObject({
 });
 export type Patrol = z.infer<typeof Patrol>;
 
+/** How a character may rest instead of standing idle (Punland's POSES, scenes spec "Sitting and poses", schema 1.12). */
+export const POSES = ["sit"] as const;
+
 const EntityHotspot = z.strictObject({
   id: Id,
   /** Its own name, which overrides its character's or object's; left out, it is called by theirs. */
   name: Name.optional(),
   verb: z.string(),
-  target: z.strictObject({ entity: Id, at: FloorPoint, patrol: Patrol.optional() }),
+  target: z.strictObject({ entity: Id, at: FloorPoint, patrol: Patrol.optional(), pose: z.enum(POSES).optional() }),
   walkTo: FloorPoint,
   interactions: z.array(Interaction),
   presentWhen: Conditions.optional(),
