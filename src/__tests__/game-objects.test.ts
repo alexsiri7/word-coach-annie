@@ -81,6 +81,20 @@ describe("save_game_object", () => {
         expect(saved.goals[0]).toEqual({ id: "encore", name: "Encore", opens: ["bow"] });
     });
 
+    it("saves opens on a goal nested four deep (#1737: goals[1].goals[1].goals[1].goals[0])", async () => {
+        const { game, projectId } = await seededGame();
+        const leaf = (id: string) => ({ id, name: id });
+        const deep = { id: "d4", name: "Deep", opens: ["d4-next"] };
+        const tree = [
+            leaf("a0"),
+            { id: "a1", name: "A", goals: [leaf("b0"), { id: "b1", name: "B", goals: [leaf("c0"), { id: "c1", name: "C", goals: [deep, { id: "d4-next", name: "Next", hidden: true }] }] }] },
+        ];
+
+        const saved = await game.save(projectId, "act", { id: "2", name: "Act 2", goals: tree });
+
+        expect(saved.goals[1].goals?.[1].goals?.[1].goals?.[0]).toEqual(deep);
+    });
+
     it("saves a tree of nested and hidden goals, which rules add, reach and check with shown", async () => {
         const { game, projectId } = await seededGame();
         const tree = [{ id: "star", name: "Become a star", goals: [{ id: "crows", name: "Play the Three Crows", hidden: true, goals: [{ id: "crow-1", name: "The first crow", hidden: true }] }] }];
