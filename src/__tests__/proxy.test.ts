@@ -337,6 +337,22 @@ describe("proxy", () => {
         expect(res.headers.get("location")).toContain("from=%2Fdashboard");
     });
 
+    it("serves the offline page logged out, so the service worker can precache it (#1735)", async () => {
+        vi.mocked(isAuthEnabled).mockReturnValue(true);
+        const res = await proxy(createRequest("/offline"));
+        expect(res.status).toBe(200);
+    });
+
+    it("leaves the scripts the service worker imports out of the proxy (#1735)", async () => {
+        const { config } = await import("@/proxy");
+        const matcher = new RegExp(`^${config.matcher[0]}$`);
+        for (const file of ["/sw.js", "/workbox-ba70dd89.js", "/fallback-ce627215c0e4a9af.js", "/worker-d8c81df2625cca36.js", "/swe-worker-5c72df51bb1f6ee0.js"]) {
+            expect(matcher.test(file), file).toBe(false);
+        }
+        expect(matcher.test("/offline")).toBe(true);
+        expect(matcher.test("/project/abc")).toBe(true);
+    });
+
     it("redirects unauthenticated / to /landing", async () => {
         vi.mocked(isAuthEnabled).mockReturnValue(true);
         const req = createRequest("/");
