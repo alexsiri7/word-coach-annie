@@ -118,6 +118,19 @@ describe("lintGame", () => {
         expect(problems(act(), quiet)).toEqual(['1: act "1" can never end: goal bring is hidden and nothing adds or reaches it']);
     });
 
+    it("counts what reaching a goal does: a goal its onReach reaches, and a room it goes to", () => {
+        const act = (onReach?: object[]) =>
+            e("act", { id: "1", name: "One", goals: [{ id: "fix", name: "Fix", ...(onReach && { onReach }) }, { id: "show", name: "Show", hidden: true }] });
+        const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ reachGoal: "fix" }] }] };
+        const problems = (a: ReturnType<typeof act>) =>
+            lintGame([...base, a, room("street", [bell]), room("cellar", [])]).errors.map((f) => `${f.object.id}: ${f.message}`);
+        expect(problems(act([{ effects: [{ say: "Downstairs!" }, { goTo: "cellar" }, { reachGoal: "show" }] }]))).toEqual([]);
+        expect(problems(act())).toEqual([
+            '1: act "1" can never end: goal show is hidden and nothing adds or reaches it',
+            'cellar: room "cellar" can never be reached: no exit or effect leads to it from the start',
+        ]);
+    });
+
     it("counts a take as after a goal once something reaches a goal below it", () => {
         const act = e("act", { id: "1", name: "One", goals: [{ id: "arrive", name: "Arrive" }, { id: "p", name: "P", goals: [{ id: "c", name: "C" }, { id: "d", name: "D" }] }] });
         const hotspot = (id: string, interaction: object) => ({ id, name: id, verb: "Use", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [interaction] });

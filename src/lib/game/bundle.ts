@@ -1,6 +1,7 @@
 import { entityNames, withName } from "@/lib/game/hotspot-names";
 import type { GameObjectEntry, Model } from "@/schemas/game-objects";
 import { roomUnits } from "@/lib/game/floor";
+import { goalTree } from "@/lib/game/goal-tree";
 
 /**
  * The files of a game's Punland bundle (openspec/specs/game-export), the files the engine loads a
@@ -29,9 +30,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * `shown`, minor 4 `zoom` and `zoomOut`, minor 5 `chat`, minor 6 rooms in metres and a camera that
  * follows the player (Punland #233), minor 7 `hold` and `putAway`, minor 8 characters' objectives,
  * improv briefs and triggers, minor 9 `compose` and `sing`, a song from the dream, minor 10
- * `dollyZoom` and `expression`.
+ * `dollyZoom` and `expression`, minor 11 characters' rounds, minor 12 a character's pose, minor 13
+ * a goal's `onReach`.
  */
 function schemaMinor(entries: GameObjectEntry[]): number {
+    if (usesOnReach(entries)) return 13;
     if (usesPose(entries)) return 12;
     if (usesPatrol(entries)) return 11;
     if (usesRule(entries, "dollyZoom") || usesRule(entries, "expression")) return 10;
@@ -45,6 +48,10 @@ function schemaMinor(entries: GameObjectEntry[]): number {
     if (usesRule(entries, "hide") || usesRule(entries, "show")) return 2;
     return usesRule(entries, "move") ? 1 : 0;
 }
+
+/** Whether a goal says what reaching it does (Punland's goal `onReach`, schema 1.13). */
+const usesOnReach = (entries: GameObjectEntry[]) =>
+    entries.some((e) => e.kind === "act" && goalTree(e.object.goals).some(({ goal }) => goal.onReach !== undefined));
 
 /** Whether a room places a character in a pose, such as sitting (Punland's `pose`, schema 1.12). */
 const usesPose = (entries: GameObjectEntry[]) =>

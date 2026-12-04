@@ -188,6 +188,24 @@ describe("GameObjectsEditor", () => {
         expect(puts.at(-1)!.body.goals).toEqual([{ id: "own-song", name: "A song of my own" }, { id: "goal-2", name: "A new goal" }]);
     });
 
+    it("sets what reaching a goal does, however it is reached, and removes it", async () => {
+        await mount();
+        act(() => button("Acts").click());
+        act(() => button("Act 1").click());
+        const click = (label: string) => act(() => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click());
+
+        click("Add what reaching goal 1 does");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(puts.at(-1)!.body.goals).toEqual([{ id: "own-song", name: "A song of my own", onReach: [{ effects: [] }] }]);
+        expect(container.querySelector('[aria-label="What reaching goal 1 does"]')?.textContent).toContain("however it is reached");
+        expect(container.querySelector<HTMLButtonElement>('button[aria-label="Add what reaching goal 1 does"]')!.disabled).toBe(true);
+
+        click("Remove goal 1 when reached 1");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(puts.at(-1)!.body.goals).toEqual([{ id: "own-song", name: "A song of my own" }]);
+        expect(container.querySelector('[aria-label="What reaching goal 1 does"]')).toBeNull();
+    });
+
     it("gives a new goal an id no act uses, keeps focus on a goal as it moves but never on a control that would move it back, and asks before removing goals under one", async () => {
         const acts = OBJECTS.act;
         OBJECTS.act = [...acts, { id: "2", name: "Act 2", goals: [{ id: "goal-2", name: "Taken" }] }];

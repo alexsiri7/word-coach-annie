@@ -129,9 +129,10 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                     { kind: "act" as const, id: next.act, path: ["next", i, "act"] },
                     ...conditionsRefs(next.when, ["next", i, "when"]),
                 ]),
-                ...goalTree(object.goals).flatMap(({ goal, path }) =>
-                    (goal.opens ?? []).map((id, i) => ({ kind: "goal" as const, id, path: [...path, "opens", i] })),
-                ),
+                ...goalTree(object.goals).flatMap(({ goal, path }) => [
+                    ...(goal.opens ?? []).map((id, i) => ({ kind: "goal" as const, id, path: [...path, "opens", i] })),
+                    ...reactionsRefs(goal.onReach, [...path, "onReach"]),
+                ]),
             ];
         case "world":
             return conditionsRefs(object.unlockWhen, ["unlockWhen"]);

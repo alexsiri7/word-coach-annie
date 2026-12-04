@@ -145,6 +145,11 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
             ];
         case "puzzle":
             return [{ object, entry, path: ["grants"], when: entry.object.requires, effects: entry.object.grants, label: entry.object.id }];
+        case "act":
+            // What reaching a goal does runs once the goal is reached, wherever that happens.
+            return goalTree(entry.object.goals).flatMap(({ goal, path }) =>
+                reactions(goal.onReach, [...path, "onReach"], `reaching goal ${goal.id}`),
+            );
         case "conversation":
             return entry.object.nodes.flatMap((node, n) =>
                 nodeEffectsOf(node).map(({ effects, path }): Trigger => ({ object, entry, path: ["nodes", n, ...path], when: [], effects, label: `${entry.object.id} ${node.id}` })),
