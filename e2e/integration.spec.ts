@@ -1301,3 +1301,52 @@ test.describe('Game dialogue editor — acceptance for #1501', () => {
     }
   })
 })
+
+// ── Service worker (#1735) ──────────────────────────────────────────────
+// Runs against the production build: next-pwa only emits the worker under webpack.
+test.describe('Service worker — production build', () => {
+  test('is served, installs logged out, and keeps the app up offline without caching auth', async ({ page, context, request }) => {
+    // Installing precaches the whole build (~260 files, harper's WASM among them): about 10 s
+    // against staging from a fast connection, more from a busy runner. The default 30 s
+    // timed out the staging run and held the production deploy back.
+    test.setTimeout(120_000)
+    const sw = await request.get('/sw.js')
+    expect(sw.status()).toBe(200)
+    expect(sw.headers()['content-type']).toMatch(/javascript/)
+
+    // Logged out: the worker's imported scripts and /offline must not redirect to /login.
+    const imports = [...(await sw.text()).matchAll(/importScripts\(([^)]*)\)/g)]
+      .flatMap((m) => [...m[1].matchAll(/"([^"]+\.js)"/g)].map((s) => s[1]))
+    expect(imports.length).toBeGreaterThan(0)
+    for (const path of [...imports, '/offline']) {
+      const res = await request.get(path, { maxRedirects: 0 })
+      expect(res.status(), path).toBe(200)
+    }
+
+    await page.goto('/login')
+    // ready never resolves when the install fails (a precache fetch refused), so wait on the
+    // registration instead and fail with its state.
+    await expect.poll(
+      () => page.evaluate(async () => {
+        const reg = await navigator.serviceWorker.getRegistration()
+        if (!reg) return 'no registration'
+        return reg.active ? 'active' : reg.installing ? 'installing' : reg.waiting ? 'waiting' : 'redundant (install failed)'
+      }),
+      { timeout: 90_000, intervals: [1_000] },
+    ).toBe('active')
+    await page.reload() // now controlled by the worker, so the shell is cached
+    expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+
+    await context.setOffline(true)
+    try {
+      // A reload offline is served by the worker (cached shell or /offline), not the browser's error page.
+      await page.reload()
+      await expect(page.locator('body')).not.toBeEmpty()
+      // Auth is NetworkOnly: offline it fails instead of coming from a cache.
+      const authFetch = await page.evaluate(() => fetch('/api/auth/me').then(() => 'answered', () => 'failed'))
+      expect(authFetch).toBe('failed')
+    } finally {
+      await context.setOffline(false)
+    }
+  })
+})

@@ -6,26 +6,33 @@ import { UpdateBanner } from "@/components/update-banner";
 
 // WCA-037: a service worker taking control only surfaces the update banner;
 // the page reloads only when the author clicks its refresh action.
+// #1735: the first worker taking control of an uncontrolled page is its install, not an update.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const reload = vi.fn();
-const serviceWorker = new EventTarget();
+let controllerAtMount: object | null;
+const serviceWorker = Object.defineProperty(new EventTarget(), "controller", {
+  get: () => controllerAtMount,
+});
 
 let root: Root;
 let container: HTMLDivElement;
 
-beforeEach(async () => {
-  Object.defineProperty(window, "location", {
-    configurable: true,
-    value: { ...window.location, reload },
-  });
+async function mount() {
   Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: serviceWorker });
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
     root.render(<UpdateBanner />);
+  });
+}
+
+beforeEach(() => {
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: { ...window.location, reload },
   });
 });
 
@@ -41,6 +48,11 @@ function refreshButton(): HTMLButtonElement | undefined {
 }
 
 describe("UpdateBanner reload policy (WCA-037)", () => {
+  beforeEach(async () => {
+    controllerAtMount = {};
+    await mount();
+  });
+
   it("shows the banner on controllerchange without reloading", async () => {
     expect(refreshButton()).toBeUndefined();
 
@@ -61,5 +73,24 @@ describe("UpdateBanner reload policy (WCA-037)", () => {
     });
 
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("UpdateBanner on a page no worker controls yet (#1735)", () => {
+  beforeEach(async () => {
+    controllerAtMount = null;
+    await mount();
+  });
+
+  it("ignores the first worker taking control, then shows the banner for the next", async () => {
+    await act(async () => {
+      serviceWorker.dispatchEvent(new Event("controllerchange"));
+    });
+    expect(refreshButton()).toBeUndefined();
+
+    await act(async () => {
+      serviceWorker.dispatchEvent(new Event("controllerchange"));
+    });
+    expect(refreshButton()).toBeDefined();
   });
 });

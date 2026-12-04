@@ -12,6 +12,11 @@ updates:
     labels:
       - "dependencies"
     open-pull-requests-limit: 10
+    groups:
+      # @tiptap/* share @tiptap/core: bumping one alone splits it and breaks the editor's types.
+      tiptap:
+        patterns:
+          - "@tiptap/*"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
@@ -23,6 +28,11 @@ updates:
       prefix: "chore(deps)"
     labels:
       - "dependencies"
+    groups:
+      # init and analyze must run the same version, or CodeQL fails with a configuration error.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
   - package-ecosystem: "docker"
     directory: "/"
     # The Node major is shared with package.json engines, CI's node-version and .nvmrc; bump them
