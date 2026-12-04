@@ -1306,6 +1306,10 @@ test.describe('Game dialogue editor — acceptance for #1501', () => {
 // Runs against the production build: next-pwa only emits the worker under webpack.
 test.describe('Service worker — production build', () => {
   test('is served, installs logged out, and keeps the app up offline without caching auth', async ({ page, context, request }) => {
+    // Installing precaches the whole build (~260 files, harper's WASM among them): about 10 s
+    // against staging from a fast connection, more from a busy runner. The default 30 s
+    // timed out the staging run and held the production deploy back.
+    test.setTimeout(120_000)
     const sw = await request.get('/sw.js')
     expect(sw.status()).toBe(200)
     expect(sw.headers()['content-type']).toMatch(/javascript/)
