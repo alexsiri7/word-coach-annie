@@ -57,14 +57,21 @@ export function useVersionCheck() {
         };
     }, [checkVersion, dismissed]);
 
-    // Listen for service worker controller changes (new SW activated via skipWaiting)
+    // Listen for service worker controller changes (new SW activated via skipWaiting).
+    // The first worker taking control of an uncontrolled page is its first install
+    // (clientsClaim), not a new version.
     useEffect(() => {
         if (dismissed) return;
         if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
             return;
         }
 
+        let hasController = !!navigator.serviceWorker.controller;
         const handleControllerChange = () => {
+            if (!hasController) {
+                hasController = true;
+                return;
+            }
             setUpdateAvailable(true);
         };
 
