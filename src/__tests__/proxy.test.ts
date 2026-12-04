@@ -359,6 +359,12 @@ describe("proxy", () => {
         expect(res.status).toBe(200);
     });
 
+    it("serves /offline to anonymous visitors, as the service worker precaches it signed out (#1735)", async () => {
+        vi.mocked(isAuthEnabled).mockReturnValue(true);
+        const res = await proxy(createRequest("/offline"));
+        expect(res.status).toBe(200);
+    });
+
     it("allows /landing path without auth", async () => {
         vi.mocked(isAuthEnabled).mockReturnValue(true);
         const req = createRequest("/landing");

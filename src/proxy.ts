@@ -101,6 +101,8 @@ const PUBLIC_PATHS = [
     "/oauth/register",
     "/oauth/token",
     "/version.json",
+    // The service worker precaches it as the offline fallback, often while signed out (#1735).
+    "/offline",
 ];
 
 const METRICS_PATH = "/api/metrics";
@@ -402,7 +404,11 @@ export const config = {
          * Match all paths except Next.js internals and static assets:
          * - _next/static, _next/image
          * - favicon, icons, manifest, service worker, workbox
+         * - any other root-level public/ script or image: next-pwa's hashed scripts that sw.js
+         *   importScripts and the icons it precaches must load signed out, or the worker
+         *   activates with an empty body (#1735). No route in src/app may sit at the root
+         *   with these extensions, or it would bypass authentication.
          */
-        "/((?!_next/static|_next/image|favicon\\.ico|favicon\\.png|icons/|manifest\\.json|sw\\.js|workbox-).*)",
+        "/((?!_next/static|_next/image|favicon\\.ico|favicon\\.png|icons/|manifest\\.json|sw\\.js|workbox-|[^/]+\\.(?:js|png|svg|ico)$).*)",
     ],
 };
