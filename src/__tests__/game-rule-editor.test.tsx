@@ -180,7 +180,25 @@ describe("rule editor", () => {
         expect(value).toEqual([{ putAway: true }]);
     });
 
-    it("drops an empty when from a reaction", () => {
+    it("authors a song from the dream: the picks, the essentials and the spots, and a sing", () => {
+        const metres: GameRefs = { ...refs, units: "metres" };
+        let value: Effect[] = [{ wait: 100 }];
+        const onChange = vi.fn((v: Effect[]) => { value = v; });
+        const c = render(<EffectList value={value} refs={metres} onChange={onChange} />);
+        pick(c, "Effect 1: kind", "compose");
+        expect(value).toEqual([{ compose: 4, essentials: [], spots: [] }]);
+        act(() => root!.render(<EffectList value={value} refs={metres} onChange={onChange} />));
+        type(c, "Effect 1: essentials", "bartender, guitar");
+        expect(value).toEqual([{ compose: 4, essentials: ["bartender", "guitar"], spots: [] }]);
+        act(() => root!.render(<EffectList value={value} refs={metres} onChange={onChange} />));
+        act(() => (Array.from(c.querySelectorAll("button")).find((b) => b.textContent === "+ spot") as HTMLButtonElement).click());
+        expect((value[0] as { spots: unknown[] }).spots).toHaveLength(1);
+        act(() => root!.render(<EffectList value={value} refs={metres} onChange={onChange} />));
+        pick(c, "Effect 1: kind", "sing");
+        expect(value).toEqual([{ sing: "" }]);
+    });
+
+        it("drops an empty when from a reaction", () => {
         const onChange = vi.fn();
         const reactions: Reaction[] = [{ when: [{ has: "map" }], effects: [] }];
         const c = render(<ReactionList value={reactions} refs={refs} onChange={onChange} />);
