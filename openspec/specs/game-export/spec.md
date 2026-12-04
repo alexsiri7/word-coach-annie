@@ -74,6 +74,10 @@ The manifest SHALL name the schema version the bundle follows. A game that uses 
 - WHEN an act has a hidden goal with three hidden goals under it
 - THEN the bundle's acts file holds them nested and hidden as authored, and the manifest names schema 1.3, the first the engine plays them in
 
+#### Scenario: A song from the dream
+- WHEN a game has a compose or a sing effect
+- THEN the manifest names schema 1.9, the first the engine plays them in
+
 #### Scenario: Several outcomes in an improv node
 - WHEN a game has an improv node with two outcomes and the schema version supports one
 - THEN the export is refused, naming the node and the limit

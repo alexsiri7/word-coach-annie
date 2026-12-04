@@ -103,6 +103,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     take: "take item", gather: "gather", set: "set flag", talk: "talk to", changeStat: "change stat", reachGoal: "reach goal",
     addGoal: "add objective", move: "move", hide: "hide protagonist", show: "show protagonist",
     zoom: "zoom in on", zoomOut: "zoom out", chat: "chat with", hold: "hold", putAway: "put away",
+    compose: "write a song", sing: "sing the song",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -146,6 +147,8 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "zoomOut": return { zoomOut: true };
         case "hold": return { hold: first("objects") };
         case "putAway": return { putAway: true };
+        case "compose": return { compose: 4, essentials: [], spots: [] };
+        case "sing": return { sing: "" };
         case "show": return { show: "player" };
         default: return { [name]: first(EFFECT_REF[name]!) } as Effect;
     }
@@ -425,6 +428,40 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                     const { by: _, ...rest } = value as { by?: string };
                     onChange((by === undefined ? rest : { ...rest, by }) as Effect);
                 }} />
+            )}
+            {name === "compose" && (() => {
+                const c = value as { compose: number; essentials: string[]; spots: FloorPoint[] };
+                const units = refs.units;
+                return (
+                    <>
+                        <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                            picks <NumberInput label={`${label}: picks`} min={1} value={c.compose} onChange={(compose) => onChange({ ...c, compose })} />
+                        </span>
+                        <TextInput
+                            label={`${label}: essentials`}
+                            placeholder="essentials: ids, comma-separated"
+                            wide
+                            value={c.essentials.join(", ")}
+                            onChange={(text) => onChange({ ...c, essentials: text.split(",").map((id) => id.trim()).filter(Boolean) })}
+                        />
+                        {c.spots.map((spot, i) => {
+                            const plane = planeOf(spot);
+                            const at = (p: { x: number; y: number }) => onChange({ ...c, spots: c.spots.map((s, j) => (j === i ? pointIn(unitsOf(spot), p) : s)) });
+                            return (
+                                <span key={i} className="inline-flex items-center gap-1 text-xs text-text-muted">
+                                    spot {i + 1}
+                                    <NumberInput label={`${label}: spot ${i + 1} x`} value={plane.x} onChange={(x) => at({ ...plane, x })} />
+                                    <NumberInput label={`${label}: spot ${i + 1} ${unitsOf(spot) === "metres" ? "z" : "y"}`} value={plane.y} onChange={(y) => at({ ...plane, y })} />
+                                    <button type="button" aria-label={`${label}: remove spot ${i + 1}`} onClick={() => onChange({ ...c, spots: c.spots.filter((_, j) => j !== i) })}>×</button>
+                                </span>
+                            );
+                        })}
+                        <button type="button" className="text-xs text-text-muted" onClick={() => onChange({ ...c, spots: [...c.spots, newPoint(units)] })}>+ spot</button>
+                    </>
+                );
+            })()}
+            {name === "sing" && (
+                <LineInput label={`${label}: line without a song`} value={String(v.sing ?? "")} onChange={(sing) => onChange({ sing })} />
             )}
             {name === "zoom" && (
                 <RefSelect label={`${label}: hotspot`} value={String(v.zoom ?? "")} options={refs.hotspots ?? []} onChange={(zoom) => onChange({ zoom: zoom ?? "" })} />

@@ -120,6 +120,8 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("talk" in e) return `talk to ${e.talk}`;
     if ("chat" in e) return `chat with ${e.chat}`;
     if ("hold" in e) return `${e.by ?? "protagonist"} holds ${e.hold}`;
+    if ("compose" in e) return `pick ${e.compose} for a song`;
+    if ("sing" in e) return "sing the song";
     if ("putAway" in e) return `${e.by ?? "protagonist"} puts it away`;
     if ("changeStat" in e) return `${e.changeStat} ${e.by >= 0 ? "+" : ""}${e.by}`;
     if ("move" in e) return `move ${moverName(e.move)}`;
