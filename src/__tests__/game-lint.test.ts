@@ -168,6 +168,15 @@ describe("lintGame", () => {
         expect(errors.filter((f) => f.object.id === "fame" && f.field.startsWith("grants")).map((f) => f.field)).toEqual(["grants[0].move", "grants[1]"]);
     });
 
+    it("checks a call-out's button: the bag, the goals or a world of the game", () => {
+        const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [
+            { announce: "Now you can dream!", at: "street" }, { announce: "Something new.", at: "bag" }, { announce: "Look up.", at: "goals" }, { announce: "Fly!", at: "sky" },
+        ] }] };
+        const { errors } = lintGame([...base, room("street", [bell])]);
+        expect(errors.filter((f) => f.field.includes("effects")).map((f) => f.field)).toEqual(["hotspots[0].interactions[0].effects[3].at"]);
+        expect(() => e("room", roomObject("street", [{ ...bell, interactions: [{ verb: "look", effects: [{ announce: " ", at: "bag" }] }] }]))).toThrow(/says something/);
+    });
+
     it("checks zooming: a zoom or dolly zoom needs a zoom out after it, on a hotspot of the room or the protagonist", () => {
         const fame = { id: "fame", name: "Fame", verb: "Look at", target: { node: "fame" }, walkTo: { x: 640, y: 600 }, interactions: [] };
         const street = e("room", { ...roomObject("street", [fame]), onStart: [

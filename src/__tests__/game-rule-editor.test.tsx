@@ -163,6 +163,18 @@ describe("rule editor", () => {
         expect(value).toEqual([{ zoomOut: true }]);
     });
 
+    it("authors a call-out on the bag, the goals or a world's button", () => {
+        let value: Effect[] = [{ wait: 100 }];
+        const onChange = vi.fn((v: Effect[]) => { value = v; });
+        const c = render(<EffectList value={value} refs={refs} onChange={onChange} />);
+        const again = () => act(() => root!.render(<EffectList value={value} refs={refs} onChange={onChange} />));
+        pick(c, "Effect 1: kind", "announce");
+        expect(value).toEqual([{ announce: "", at: "bag" }]);
+        again();
+        pick(c, "Effect 1: button", "street");
+        expect(value).toEqual([{ announce: "", at: "street" }]);
+    });
+
     it("authors a zoom on the protagonist, a dolly zoom on a face over a time, and an expression", () => {
         let value: Effect[] = [{ wait: 100 }];
         const onChange = vi.fn((v: Effect[]) => { value = v; });

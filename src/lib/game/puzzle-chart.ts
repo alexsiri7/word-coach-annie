@@ -130,6 +130,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("zoomOut" in e) return "zoom out";
     if ("dollyZoom" in e) return `dolly zoom on ${e.dollyZoom}`;
     if ("expression" in e) return `${e.by ?? "protagonist"} looks ${e.expression}`;
+    if ("announce" in e) return `call out "${e.announce}" on ${e.at}`;
     if ("show" in e) return "show player";
     if ("addGoal" in e) return `New objective: ${goalName(e.addGoal)}`;
     return `goal ${e.reachGoal}`;

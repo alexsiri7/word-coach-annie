@@ -31,9 +31,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * follows the player (Punland #233), minor 7 `hold` and `putAway`, minor 8 characters' objectives,
  * improv briefs and triggers, minor 9 `compose` and `sing`, a song from the dream, minor 10
  * `dollyZoom` and `expression`, minor 11 characters' rounds, minor 12 a character's pose, minor 13
- * a goal's `onReach`.
+ * a goal's `onReach`, minor 14 `announce`, a call-out on a button.
  */
 function schemaMinor(entries: GameObjectEntry[]): number {
+    if (usesRule(entries, "announce")) return 14;
     if (usesOnReach(entries)) return 13;
     if (usesPose(entries)) return 12;
     if (usesPatrol(entries)) return 11;

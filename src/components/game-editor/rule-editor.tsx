@@ -104,7 +104,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     addGoal: "add objective", move: "move", hide: "hide protagonist", show: "show protagonist",
     zoom: "zoom in on", zoomOut: "zoom out", chat: "chat with", hold: "hold", putAway: "put away",
     compose: "write a song", sing: "sing the song",
-    dollyZoom: "dolly zoom on", expression: "face",
+    dollyZoom: "dolly zoom on", expression: "face", announce: "call out",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -152,6 +152,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "sing": return { sing: "" };
         case "dollyZoom": return { dollyZoom: "player" };
         case "expression": return { expression: "surprised" };
+        case "announce": return { announce: "", at: "bag" };
         case "show": return { show: "player" };
         default: return { [name]: first(EFFECT_REF[name]!) } as Effect;
     }
@@ -476,6 +477,22 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">
                     over <NumberInput label={`${label}: milliseconds`} min={1} value={Number(v.ms ?? 3000)} onChange={(ms) => onChange({ dollyZoom: String(v.dollyZoom ?? "player"), ms })} /> ms
                 </span>
+            )}
+            {name === "announce" && (
+                <>
+                    <LineInput label={`${label}: call-out`} value={String(v.announce ?? "")} onChange={(announce) => onChange({ announce, at: String(v.at ?? "bag") })} />
+                    <span className="text-xs text-text-muted">on</span>
+                    <select
+                        aria-label={`${label}: button`}
+                        value={String(v.at ?? "bag")}
+                        onChange={(e) => onChange({ announce: String(v.announce ?? ""), at: e.target.value })}
+                        className={inputClass}
+                    >
+                        <option value="bag">the bag</option>
+                        <option value="goals">the goals</option>
+                        {refs.worlds.map((w) => <option key={w} value={w}>world: {w}</option>)}
+                    </select>
+                </>
             )}
             {name === "expression" && (
                 <>
