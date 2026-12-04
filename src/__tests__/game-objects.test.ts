@@ -95,6 +95,16 @@ describe("save_game_object", () => {
         expect(saved.goals[1].goals?.[1].goals?.[1].goals?.[0]).toEqual(deep);
     });
 
+    it("saves what reaching a goal does, and refuses one that names an unknown goal", async () => {
+        const { game, projectId } = await seededGame();
+        const onReach = [{ effects: [{ addGoal: "bow" }, { say: "Encore!" }] }];
+
+        const saved = await game.save(projectId, "act", { id: "2", name: "Act 2", goals: [{ id: "encore", name: "Encore", onReach }, { id: "bow", name: "Bow", hidden: true }] });
+        expect(saved.goals[0]).toEqual({ id: "encore", name: "Encore", onReach });
+        expect(await game.saveRefusal(projectId, "act", { id: "2", name: "Act 2", goals: [{ id: "encore", name: "Encore", onReach: [{ effects: [{ addGoal: "curtain" }] }] }] }))
+            .toMatch(/goals\[0\]\.onReach\[0\]\.effects\[0\]\.addGoal.*curtain/);
+    });
+
     it("saves a tree of nested and hidden goals, which rules add, reach and check with shown", async () => {
         const { game, projectId } = await seededGame();
         const tree = [{ id: "star", name: "Become a star", goals: [{ id: "crows", name: "Play the Three Crows", hidden: true, goals: [{ id: "crow-1", name: "The first crow", hidden: true }] }] }];

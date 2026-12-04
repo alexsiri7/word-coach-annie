@@ -93,6 +93,13 @@ An act's goals SHALL form a tree of objectives, as the engine plays them (punlan
 - WHEN a goal nested in one act has the id of a goal in another act
 - THEN Annie refuses the act, naming the nested goal's field
 
+### Requirement: What reaching a goal does
+A goal MAY say what reaching it does, as reactions written once on the goal (the engine's goal `onReach`, punland schema 1.13): the engine runs the first whose conditions hold however the goal is reached. Its effects MAY go to another room. The linter SHALL count them as effects of the game, and a bundle that has one SHALL name schema 1.13.
+
+#### Scenario: One moment, written once
+- WHEN the author adds "When reached" to a goal and gives it a line and a goTo
+- THEN Annie saves the act with the goal's onReach, the linter counts the room as reached, and the export names schema 1.13
+
 ### Requirement: Worlds
 A world SHALL have a start room and MAY be locked until all of its unlock conditions hold.
 

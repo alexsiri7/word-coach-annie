@@ -315,6 +315,11 @@ export interface Goal {
   goals?: Goal[];
   /** Goals of the same act this one opens once reached: each is added, as an addGoal would. */
   opens?: string[];
+  /**
+   * What reaching it does, written once (Punland's goal `onReach`, schema 1.13): however the goal
+   * is reached, the first reaction whose conditions hold runs. It may go to another room.
+   */
+  onReach?: Reaction[];
 }
 
 const GoalSchema: z.ZodType<Goal> = z.lazy(() =>
@@ -324,6 +329,7 @@ const GoalSchema: z.ZodType<Goal> = z.lazy(() =>
     hidden: z.boolean().optional(),
     goals: z.array(GoalSchema).optional(),
     opens: z.array(Id).optional(),
+    onReach: z.array(Reaction).optional(),
   }),
 );
 

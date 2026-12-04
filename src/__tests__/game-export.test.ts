@@ -106,6 +106,15 @@ describe("exportGame", () => {
         expect(read("content/rooms/street.json").hotspots[0].target).toEqual({ entity: "cop", at: { x: 1, z: -1 }, pose: "sit" });
     });
 
+    it("names schema 1.13 and writes what reaching a goal does", () => {
+        const onReach = [{ when: [{ flag: "loud" }], effects: [{ say: "Encore!" }] }, { effects: [{ say: "Thanks." }, { goTo: "street" }] }];
+        const result = exportGame(playable([e("act", { id: "1", name: "One", goals: [{ id: "play", name: "Play", goals: [{ id: "tune", name: "Tune", onReach }] }] })]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.13");
+        expect(read("content/acts.json").acts[0].goals[0].goals[0]).toEqual({ id: "tune", name: "Tune", onReach });
+    });
+
     it("names schema 1.6 when a room is in metres (Punland #233)", () => {
         const result = exportGame(
             [

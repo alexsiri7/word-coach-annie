@@ -292,7 +292,7 @@ function ActForm({ value, refs, onChange }: FormProps<Act>) {
                 )}
                 <ul ref={tree} className="space-y-2">
                     {goalTree(value.goals).map((placed) => (
-                        <GoalRow key={placed.index.join(".")} placed={placed} goals={value.goals} fresh={fresh} onChange={(goals) => onChange({ ...value, goals })} onRearrange={rearrange} />
+                        <GoalRow key={placed.index.join(".")} placed={placed} goals={value.goals} refs={refs} fresh={fresh} onChange={(goals) => onChange({ ...value, goals })} onRearrange={rearrange} />
                     ))}
                 </ul>
                 <AddRow label="Add goal" onClick={() => onChange({ ...value, goals: addChildGoal(value.goals, [], fresh()) })} />
@@ -344,9 +344,10 @@ function TreeButton({ label, icon: Icon, text, action, disabled, onClick }: { la
 }
 
 /** One goal of an act's tree, indented under its parent, with what moves it around the tree. */
-function GoalRow({ placed, goals, fresh, onChange, onRearrange }: {
+function GoalRow({ placed, goals, refs, fresh, onChange, onRearrange }: {
     placed: PlacedGoal;
     goals: Goal[];
+    refs: GameRefs;
     fresh: () => Goal;
     onChange: (goals: Goal[]) => void;
     onRearrange: (goals: Goal[], id: string, action: TreeAction) => void;
@@ -385,6 +386,7 @@ function GoalRow({ placed, goals, fresh, onChange, onRearrange }: {
                 <TreeButton label={`Outdent ${noun}`} icon={IndentDecrease} action="outdent" disabled={parents.length === 0} onClick={rearrange("outdent", outdentGoal)} />
                 <TreeButton label={`Add a goal under ${noun}`} icon={CornerDownRight} text="Sub-goal" onClick={() => onChange(addChildGoal(goals, index, fresh()))} />
                 <TreeButton label={`Add a goal ${noun} opens`} icon={Plus} text="Opens" disabled={others.length === 0} onClick={() => set({ ...goal, opens: [...opens, others.find((id) => !opens.includes(id)) ?? others[0]] })} />
+                <TreeButton label={`Add what reaching ${noun} does`} icon={Plus} text="When reached" disabled={goal.onReach !== undefined} onClick={() => set({ ...goal, onReach: [{ effects: [] }] })} />
             </div>
             {opens.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted" aria-label={`Goals ${noun} opens`}>
@@ -395,6 +397,12 @@ function GoalRow({ placed, goals, fresh, onChange, onRearrange }: {
                             <RemoveRow label={`Remove ${label} opens ${i + 1}`} onClick={() => set(optional(goal, "opens", removeAt(opens, i), (l) => l.length === 0))} />
                         </span>
                     ))}
+                </div>
+            )}
+            {goal.onReach !== undefined && (
+                <div className="space-y-1 text-xs text-text-muted" aria-label={`What reaching ${noun} does`}>
+                    <span>Once reached, however it is reached (an interaction, an item, a trigger, a cutscene or its last sub-goal), the first that applies runs:</span>
+                    <ReactionList value={goal.onReach} refs={refs} label={`${label} when reached`} onChange={(onReach) => set(optional(goal, "onReach", onReach, (l) => l.length === 0))} />
                 </div>
             )}
         </li>
