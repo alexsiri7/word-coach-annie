@@ -32,6 +32,7 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * `dollyZoom` and `expression`.
  */
 function schemaMinor(entries: GameObjectEntry[]): number {
+    if (usesPatrol(entries)) return 11;
     if (usesRule(entries, "dollyZoom") || usesRule(entries, "expression")) return 10;
     if (usesRule(entries, "compose") || usesRule(entries, "sing")) return 9;
     if (usesCharacterImprov(entries)) return 8;
@@ -43,6 +44,10 @@ function schemaMinor(entries: GameObjectEntry[]): number {
     if (usesRule(entries, "hide") || usesRule(entries, "show")) return 2;
     return usesRule(entries, "move") ? 1 : 0;
 }
+
+/** Whether a room places a character on its rounds (Punland's `patrol`, schema 1.11). */
+const usesPatrol = (entries: GameObjectEntry[]) =>
+    entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.patrol !== undefined));
 
 /** Whether a character has a player objective, improv briefs or triggers (schema 1.8). */
 const usesCharacterImprov = (entries: GameObjectEntry[]) =>

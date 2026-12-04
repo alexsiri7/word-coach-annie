@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { NameLink } from "@/components/game-editor/editor-link";
 import { ConditionList, EffectList, ReactionList, RefSelect, type GameRefs } from "@/components/game-editor/rule-editor";
 import { planeOf, pointIn, roomUnits } from "@/lib/game/floor";
-import { idProblem, isEntityHotspot, VERBS, type EntityHotspot, type FloorPoint, type Hotspot, type Interaction, type Room } from "@/schemas/game-objects";
+import { idProblem, isEntityHotspot, PATROL_CLIPS, VERBS, type EntityHotspot, type FloorPoint, type Hotspot, type Interaction, type Room } from "@/schemas/game-objects";
 import type { EntityRef } from "@/lib/game/hotspot-names";
 import { centroid, exitOf, replaceAt } from "./geometry";
 
@@ -46,6 +46,75 @@ function PointFields({ label, value, onChange }: { label: string; value: FloorPo
             <span className="text-xs text-text-muted pb-2 w-24">{label}</span>
             <Field label={across}><Input type="number" step={step} className="h-8 w-20" aria-label={`${label} x`} value={plane.x} onChange={(e) => set(Number(e.target.value), plane.y)} /></Field>
             <Field label={deep}><Input type="number" step={step} className="h-8 w-20" aria-label={`${label} ${metres ? "z" : "y"}`} value={plane.y} onChange={(e) => set(plane.x, Number(e.target.value))} /></Field>
+        </div>
+    );
+}
+
+/**
+ * A character's rounds of the room (Punland's `patrol`, "Characters walk their rounds"): the
+ * points it walks through from where it stands and back, how long it stands at each, and what it
+ * busies itself with there. Left with no points, the character stands still.
+ */
+function PatrolFields({ hotspot, onChange }: { hotspot: EntityHotspot; onChange: (h: EntityHotspot) => void }) {
+    const patrol = hotspot.target.patrol;
+    const set = (next: EntityHotspot["target"]["patrol"]) => {
+        const { patrol: _p, ...target } = hotspot.target;
+        onChange({ ...hotspot, target: next && next.path.length ? { ...target, patrol: next } : target });
+    };
+    const path = patrol?.path ?? [];
+    return (
+        <div className="space-y-2 rounded-md border border-border p-2" role="group" aria-label="Rounds">
+            <p className="text-xs text-text-muted">
+                {path.length
+                    ? "Walks from where it stands through these points and back, round the furniture, and stops for the player."
+                    : "Stands still. Add a point to have it walk rounds of the room."}
+            </p>
+            {path.map((point, i) => (
+                <div key={i} className="flex items-end gap-1">
+                    <PointFields label={`Point ${i + 1}`} value={point} onChange={(p) => set({ ...patrol!, path: replaceAt(path, i, p) })} />
+                    <Button variant="ghost" size="sm" className="h-8 text-danger" aria-label={`Remove point ${i + 1}`} onClick={() => set({ ...patrol!, path: path.filter((_, j) => j !== i) })}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                </div>
+            ))}
+            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => set({ ...(patrol ?? {}), path: [...path, path.at(-1) ?? hotspot.target.at] })}>
+                <Plus className="h-3.5 w-3.5 mr-1" /> Add a point to its rounds
+            </Button>
+            {path.length > 0 && (
+                <div className="flex items-end gap-2">
+                    <Field label="Stands at each (ms)">
+                        <Input
+                            type="number"
+                            min={0}
+                            step={100}
+                            className="h-8 w-24"
+                            aria-label="Stands at each point (ms)"
+                            placeholder="2500"
+                            value={patrol?.pauseMs ?? ""}
+                            onChange={(e) => {
+                                const { pauseMs: _m, ...rest } = patrol!;
+                                set(e.target.value === "" ? rest : { ...rest, pauseMs: Math.max(0, Number(e.target.value)) });
+                            }}
+                        />
+                    </Field>
+                    <Field label="Busy there with">
+                        <select
+                            aria-label="Busy at each point with"
+                            className={inputClass}
+                            value={patrol?.clip ?? ""}
+                            onChange={(e) => {
+                                const { clip: _c, ...rest } = patrol!;
+                                const clip = PATROL_CLIPS.find((c) => c === e.target.value);
+                                set(clip ? { ...rest, clip } : rest);
+                            }}
+                        >
+                            <option value="">nothing: stands idle</option>
+                            <option value="use">use (tidying, arranging)</option>
+                            <option value="pickup">pickup (picking things up)</option>
+                        </select>
+                    </Field>
+                </div>
+            )}
         </div>
     );
 }
@@ -366,6 +435,7 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                             />
                         </Field>
                         <PointFields label="Stands at" value={hotspot.target.at} onChange={(at) => onChange({ ...hotspot, target: { ...hotspot.target, at } })} />
+                        {byId.get(hotspot.target.entity)?.kind !== "object" && <PatrolFields hotspot={hotspot} onChange={onChange} />}
                     </>
                 ) : (
                     <Field label="Scene node">

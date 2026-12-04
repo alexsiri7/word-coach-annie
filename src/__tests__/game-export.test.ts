@@ -58,6 +58,30 @@ describe("exportGame", () => {
         expect(manifest([e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ hide: "player" }, { show: "player" }] }] })])).toBe("1.2");
     });
 
+    it("names schema 1.11 and writes the patrol when a character walks rounds of its room", () => {
+        const result = exportGame(
+            [
+                settings,
+                e("world", { id: "street", name: "Street", start: "street" }),
+                e("character", { id: "cop", name: "Cop", model: "character/cop" }),
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                    start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }],
+                    hotspots: [{
+                        id: "cop", verb: "Talk to", walkTo: { x: 1, z: -0.5 }, interactions: [],
+                        target: { entity: "cop", at: { x: 1, z: -1 }, patrol: { path: [{ x: -2, z: -1 }], pauseMs: 1000, clip: "use" } },
+                    }],
+                }),
+                e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+            ],
+            clean,
+        );
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.11");
+        expect(read("content/rooms/street.json").hotspots[0].target).toEqual({ entity: "cop", at: { x: 1, z: -1 }, patrol: { path: [{ x: -2, z: -1 }], pauseMs: 1000, clip: "use" } });
+    });
+
     it("names schema 1.6 when a room is in metres (Punland #233)", () => {
         const result = exportGame(
             [

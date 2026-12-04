@@ -328,3 +328,47 @@ describe("HotspotFields' character or prop picker", () => {
         expect(changes[0].target).toMatchObject({ entity: "lamp" });
     });
 });
+
+// Punland's "Characters walk their rounds" (schema 1.9): a character's patrol is edited on its hotspot.
+describe("HotspotFields' rounds", () => {
+    const copRef: Entities = { state: "loaded", byId: new Map([["cop", { kind: "character", name: "Beet cop" }], ["lamp", { kind: "object", name: "Old lamp" }]]) };
+    const cop: Hotspot = { id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 2.6, z: -1.3 } }, walkTo: { x: 1.9, z: -0.5 }, interactions: [] };
+    const fields = (hotspot: Hotspot, interact: (container: HTMLDivElement) => void) => {
+        const container = document.createElement("div");
+        const root = createRoot(container);
+        const changes: Hotspot[] = [];
+        act(() => root.render(
+            <EditorLinkProvider projectId="proj-1">
+                <HotspotFields hotspot={hotspot} room={{ ...pub, hotspots: [hotspot] }} refs={EMPTY_REFS} entities={copRef} onChange={(h) => changes.push(h)} onRename={() => {}} onDelete={() => {}} />
+            </EditorLinkProvider>,
+        ));
+        act(() => interact(container));
+        act(() => root.unmount());
+        return changes;
+    };
+    const button = (container: HTMLElement, name: RegExp) => [...container.querySelectorAll("button")].find((b) => name.test(b.textContent ?? "") || name.test(b.getAttribute("aria-label") ?? ""))!;
+
+    it("adds a first point to a character's rounds where it stands", () => {
+        const changes = fields(cop, (c) => button(c, /add a point to its rounds/i).click());
+        expect(changes.at(-1)!.target).toEqual({ entity: "cop", at: { x: 2.6, z: -1.3 }, patrol: { path: [{ x: 2.6, z: -1.3 }] } });
+    });
+
+    it("sets what it busies itself with at each point, and removing the last point stands it still", () => {
+        const walking: Hotspot = { ...cop, target: { entity: "cop", at: { x: 2.6, z: -1.3 }, patrol: { path: [{ x: 0, z: -1 }] } } };
+        const busy = fields(walking, (c) => {
+            const select = c.querySelector<HTMLSelectElement>('select[aria-label="Busy at each point with"]')!;
+            select.value = "use";
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        expect(busy.at(-1)!.target).toMatchObject({ patrol: { path: [{ x: 0, z: -1 }], clip: "use" } });
+        const still = fields(walking, (c) => button(c, /remove point 1/i).click());
+        expect(still.at(-1)!.target).toEqual({ entity: "cop", at: { x: 2.6, z: -1.3 } });
+    });
+
+    it("offers no rounds for a prop", () => {
+        const lamp: Hotspot = { ...cop, id: "lamp", target: { entity: "lamp", at: { x: 1, z: -1 } } };
+        let found = true;
+        fields(lamp, (c) => (found = c.querySelector('[aria-label="Rounds"]') !== null));
+        expect(found).toBe(false);
+    });
+});

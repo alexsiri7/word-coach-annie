@@ -220,12 +220,28 @@ const Interaction = z
     }
   });
 
+/** What a character on its rounds may busy itself with at each point (Punland's PATROL_CLIPS). */
+export const PATROL_CLIPS = ["use", "pickup"] as const;
+
+/**
+ * A character's rounds of its room (Punland scenes spec, "Characters walk their rounds", schema
+ * 1.11): from where it stands it walks through each point of `path` in turn and back, round the
+ * floor's dents, standing `pauseMs` at each (2500 when left out), playing `clip` there now and
+ * then if given. It stops for the player and walks on after.
+ */
+const Patrol = z.strictObject({
+  path: z.array(FloorPoint).min(1, "a patrol needs at least one point to walk to"),
+  pauseMs: z.number().min(0).optional(),
+  clip: z.enum(PATROL_CLIPS).optional(),
+});
+export type Patrol = z.infer<typeof Patrol>;
+
 const EntityHotspot = z.strictObject({
   id: Id,
   /** Its own name, which overrides its character's or object's; left out, it is called by theirs. */
   name: Name.optional(),
   verb: z.string(),
-  target: z.strictObject({ entity: Id, at: FloorPoint }),
+  target: z.strictObject({ entity: Id, at: FloorPoint, patrol: Patrol.optional() }),
   walkTo: FloorPoint,
   interactions: z.array(Interaction),
   presentWhen: Conditions.optional(),
