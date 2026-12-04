@@ -1301,3 +1301,28 @@ test.describe('Game dialogue editor — acceptance for #1501', () => {
     }
   })
 })
+
+test.describe('Service worker — #1735', () => {
+  // No auth headers: a signed-out visitor must still get a working worker.
+  test.use({ serviceWorkers: 'allow' })
+
+  test('installs for a signed-out visitor and serves the offline page', async ({ page, context, request }) => {
+    const sw = await request.get('/sw.js')
+    expect(sw.status()).toBe(200)
+    expect(sw.headers()['content-type']).toContain('javascript')
+
+    await page.goto('/login')
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    await expect
+      .poll(() => page.evaluate(async () => (await caches.keys()).some((k) => k.startsWith('workbox-precache'))))
+      .toBe(true)
+
+    await context.setOffline(true)
+    try {
+      await page.goto('/projects')
+      await expect(page.getByRole('heading', { name: "You're Offline" })).toBeVisible()
+    } finally {
+      await context.setOffline(false)
+    }
+  })
+})

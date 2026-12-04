@@ -11,6 +11,9 @@ export default defineConfig({
     baseURL: process.env.BASE_URL || 'http://localhost:3001',
     screenshot: 'only-on-failure',
     trace: 'on-first-retry',
+    // A worker answers requests page.route and setExtraHTTPHeaders never see; tests that
+    // exercise the worker opt back in (#1735).
+    serviceWorkers: 'block',
   },
   projects: [
     {
