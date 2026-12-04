@@ -9,9 +9,9 @@ permissions:
   contents: read
 
 env:
-  MEMORY_THRESHOLD_PCT: 90 # 76% is steady-state on 512 MB / 300 MB heap; alert only above 90%
+  MEMORY_THRESHOLD_PCT: 90 # of the container limit Railway reports (the Node heap is capped separately in the Dockerfile)
   CPU_THRESHOLD_PCT: 80
-  MEMORY_LIMIT_MB: 512 # Railway Hobby plan default; update if plan is upgraded
+  MEMORY_LIMIT_MB: 512 # Fallback only: the limit is read from Railway's MEMORY_LIMIT_GB metric (#1751)
 
 jobs:
   check-resources:
@@ -34,8 +34,9 @@ jobs:
             exit 0
           fi
 
-          # Railway removed memoryLimitMB from the ServiceInstance API — use the configurable limit
-          echo "Memory limit: ${MEMORY_LIMIT_MB} MB"
+          # Railway removed memoryLimitMB from the ServiceInstance API; its metrics carry the
+          # container's limit as MEMORY_LIMIT_GB instead. A hard-coded 512 MB alerted at 104%
+          # of a container that actually had 8 GB (#1751), so MEMORY_LIMIT_MB is only a fallback.
 
           # Query metrics for the last 30 minutes, one series per container instance.
           # Ungrouped, Railway sums every instance in the service, so the old and new containers
@@ -49,7 +50,7 @@ jobs:
             -H "Authorization: Bearer $RAILWAY_TOKEN" \
             -H "Content-Type: application/json" \
             -d "{
-              \"query\": \"query { metrics(projectId: \\\"$RAILWAY_PROJECT_ID\\\", serviceId: \\\"$RAILWAY_SERVICE_ID\\\", environmentId: \\\"$RAILWAY_ENVIRONMENT_ID\\\", startDate: \\\"$START\\\", endDate: \\\"$END\\\", measurements: [MEMORY_USAGE_GB, CPU_USAGE], groupBy: [DEPLOYMENT_INSTANCE_ID]) { measurement values { value } } }\"
+              \"query\": \"query { metrics(projectId: \\\"$RAILWAY_PROJECT_ID\\\", serviceId: \\\"$RAILWAY_SERVICE_ID\\\", environmentId: \\\"$RAILWAY_ENVIRONMENT_ID\\\", startDate: \\\"$START\\\", endDate: \\\"$END\\\", measurements: [MEMORY_USAGE_GB, MEMORY_LIMIT_GB, CPU_USAGE], groupBy: [DEPLOYMENT_INSTANCE_ID]) { measurement values { value } } }\"
             }")
 
           API_ERRORS=$(echo "$METRICS_RESPONSE" | jq -r '.errors // empty')
@@ -69,6 +70,18 @@ jobs:
             [.data.metrics[]
               | select(.measurement == "CPU_USAGE")
               | .values[].value] | if length == 0 then 0 else max end')
+
+          # The per-container limit; the smallest across instances, so a mid-resize never hides an alert.
+          LIMIT_GB=$(echo "$METRICS_RESPONSE" | jq -r '
+            [.data.metrics[]
+              | select(.measurement == "MEMORY_LIMIT_GB")
+              | .values[].value | select(. > 0)] | if length == 0 then empty else min end')
+          if [ -n "$LIMIT_GB" ] && [ "$LIMIT_GB" != "null" ]; then
+            MEMORY_LIMIT_MB=$(echo "$LIMIT_GB" | awk "{printf \"%.0f\", \$1 * 1024}")
+            echo "Memory limit: ${MEMORY_LIMIT_MB} MB (from Railway)"
+          else
+            echo "::warning::Railway returned no MEMORY_LIMIT_GB; using the fallback ${MEMORY_LIMIT_MB} MB"
+          fi
 
           # Handle empty/null values
           if [ -z "$MEMORY_GB" ] || [ "$MEMORY_GB" = "null" ]; then
