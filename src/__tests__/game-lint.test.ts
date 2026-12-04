@@ -197,6 +197,23 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("warns when two hotspots in one room are called the same, and not when a shared entity's hotspots have names of their own (#1738)", () => {
+        const pin = (id: string, x: number, name?: string) => ({ id, ...(name && { name }), verb: "Go to", target: { entity: "map-pin", at: { x, y: 600 } }, walkTo: { x, y: 600 }, interactions: [] });
+        const pinObject = e("object", { id: "map-pin", name: "Map pin", model: "character/c" });
+        const sameName = (room: GameObjectEntry) =>
+            lintGame([...base, pinObject, room]).warnings.filter((f) => f.message.includes("both called")).map((f) => `${f.field}: ${f.message}`);
+
+        expect(sameName(e("room", roomObject("street", [pin("coach-station", 100), pin("pub", 300), pin("high-street", 500, "Map pin")])))).toEqual([
+            'hotspots[high-street].name: Room street: hotspots coach-station and high-street are both called "Map pin", so the player can\'t tell them apart: give one a name of its own',
+            'hotspots[pub].name: Room street: hotspots coach-station and pub are both called "Map pin", so the player can\'t tell them apart: give one a name of its own',
+        ]);
+        expect(sameName(e("room", roomObject("street", [
+            pin("coach-station", 100, "Coach station"), pin("pub", 300, "The Three Crows"), pin("high-street", 500, "High Street"), pin("mayor", 700, "Mayor's office"),
+        ])))).toEqual([]);
+        const door = (id: string, is: string) => ({ id, name: "Door", verb: "Open", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [], presentWhen: [{ flag: "door", is }] });
+        expect(sameName(e("room", roomObject("street", [door("door-shut", "shut"), door("door-open", "open")])))).toEqual([]);
+    });
+
     it("checks moves: an unknown mover errs, the player stays on the floor, an object may leave the frame", () => {
         const coach = { id: "coach", verb: "Look at", target: { entity: "c", at: { x: 300, y: 541 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
         const street = e("room", { ...roomObject("street", [coach]), onStart: [{ effects: [
