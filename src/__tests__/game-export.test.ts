@@ -23,12 +23,27 @@ const refusal = (entries: GameObjectEntry[]) => {
 };
 
 describe("exportGame", () => {
-    it("refuses what schema version 1 cannot play, naming it", () => {
-        const line = { id: "hello", type: "line", speaker: "bartender", text: "Hello.", next: null };
+    it("exports a scripted conversation as its own file, naming schema 1.15 (Punland's conversations as graphs)", () => {
+        const nodes = [
+            { id: "hello", type: "line", speaker: "bartender", text: "Hello.", next: "ask" },
+            { id: "ask", type: "choice", options: [{ text: "A job?", next: "hire" }, { text: "Bye.", when: [{ goal: "start" }], next: null }] },
+            { id: "hire", type: "action", effects: [{ reachGoal: "start" }], next: "check" },
+            { id: "check", type: "branch", if: [{ goal: "start" }], then: null, else: "hello" },
+        ];
+        const result = exportGame(playable([e("character", { id: "bartender", name: "Bartender", model: "character/c" }), e("conversation", { id: "scripted", character: "bartender", entry: "hello", nodes })]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.15");
+        expect(read("manifest.json").files).toContain("content/conversations/scripted.json");
+        expect(read("content/conversations/scripted.json")).toEqual({ id: "scripted", character: "bartender", entry: "hello", nodes });
+        // A lone improv node is its character's sheet, with no file of its own until a converse names it.
+        const improvOnly = exportGame(playable([e("character", { id: "bartender", name: "Bartender", model: "character/c" }), conversation("talk", [improvNode()])]), clean);
+        if ("refused" in improvOnly) throw new Error(improvOnly.refused.join("\n"));
+        expect(improvOnly.bundle.files.map((f) => f.path)).not.toContain("content/conversations/talk.json");
+    });
+
+    it("refuses what the engine cannot play, naming it", () => {
         const promised = { id: "promised", when: "she promises", effects: [{ set: "door-open", to: true }], next: null };
-        expect(refusal([conversation("scripted", [line])])).toEqual([
-            'conversation "scripted": node "hello" is a line node, and schema version 1 plays improvised conversations only',
-        ]);
         expect(refusal([conversation("effects", [improvNode({ outcomes: [promised] })])])).toEqual([
             'conversation "effects": improv node "improv" has effects on its outcomes or fallback, and schema version 1 runs the character\'s onGoal instead',
         ]);

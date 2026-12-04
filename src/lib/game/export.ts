@@ -14,6 +14,8 @@ export { SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
  */
 
 const SHEETS = "characters";
+/** Where the engine reads a conversation it plays (Punland's content/conversations/<id>.json). */
+const CONVERSATIONS = "content/conversations";
 
 /** The files sorted by path, and the linter's warnings, which do not block an export. */
 export interface Bundle {
@@ -37,13 +39,15 @@ interface CharacterSheet {
 
 const where = ({ object }: Finding) => (object.kind === "game" ? "game settings" : `${object.kind} "${object.id}"`);
 
-/** The improv node a conversation is, or why schema version 1 cannot play it. */
-function improvOf(conversation: Conversation): { node: ImprovNode } | { problems: string[] } {
+/**
+ * The improv node a conversation has (its character's sheet), or none for a scripted conversation,
+ * or why the engine cannot play it. Lines, choices, actions and branches are played from the
+ * conversation's own file (Punland schema 1.15).
+ */
+function improvOf(conversation: Conversation): { node: ImprovNode | undefined } | { problems: string[] } {
     const at = `conversation "${conversation.id}"`;
     const problems = conversation.nodes.flatMap((node): string[] => {
-        if (node.type !== "improv") {
-            return [`${at}: node "${node.id}" is a ${node.type} node, and schema version ${SCHEMA_VERSION} plays improvised conversations only`];
-        }
+        if (node.type !== "improv") return [];
         const out: string[] = [];
         if (node.outcomes.length > 1) {
             out.push(`${at}: improv node "${node.id}" has ${node.outcomes.length} outcomes, and schema version ${SCHEMA_VERSION} allows one outcome per improv node`);
@@ -59,6 +63,19 @@ function improvOf(conversation: Conversation): { node: ImprovNode } | { problems
         problems.push(`${at} has ${improv.length} improv nodes, and schema version ${SCHEMA_VERSION} allows one per conversation`);
     }
     return problems.length > 0 ? { problems } : { node: improv[0] };
+}
+
+/**
+ * Whether the engine needs the conversation's own file: it has more than one improv node to play,
+ * or a `converse` effect names it.
+ */
+function played(conversation: Conversation, entries: GameObjectEntry[]): boolean {
+    if (conversation.nodes.some((node) => node.type !== "improv")) return true;
+    const names = (value: unknown): boolean =>
+        Array.isArray(value)
+            ? value.some(names)
+            : typeof value === "object" && value !== null && ((value as { converse?: unknown }).converse === conversation.id || Object.values(value).some(names));
+    return entries.some((e) => e.kind !== "conversation" && names(e.object));
 }
 
 function sheetOf(character: Character | undefined, name: string, node: ImprovNode): CharacterSheet {
@@ -102,6 +119,7 @@ export function exportGame(entries: GameObjectEntry[], lint: LintResult): Export
             refused.push(...improv.problems);
             continue;
         }
+        if (improv.node === undefined) continue;
         const taken = sheets.get(conversation.character);
         if (taken) {
             refused.push(
@@ -113,10 +131,11 @@ export function exportGame(entries: GameObjectEntry[], lint: LintResult): Export
     }
 
     const byId = new Map(characters.map((c) => [c.id, c]));
-    const files = bundleFilesOf(
-        entries,
-        [...sheets].map(([id, { node }]) => bundleFile(`${SHEETS}/${id}.json`, sheetOf(byId.get(id), byId.get(id)?.name ?? id, node))),
-    );
+    const conversations = objectsOf(entries, "conversation").filter((c) => c.nodes.length > 0 && played(c, entries));
+    const files = bundleFilesOf(entries, [
+        ...[...sheets].map(([id, { node }]) => bundleFile(`${SHEETS}/${id}.json`, sheetOf(byId.get(id), byId.get(id)?.name ?? id, node))),
+        ...conversations.map((c) => bundleFile(`${CONVERSATIONS}/${c.id}.json`, c)),
+    ]);
     // The bytes the game would read, checked as the game checks them: every problem in the engine's words, unless the lint already quoted it.
     const engine = files ? engineIssues(files).map(describeEngineIssue) : [];
     refused.push(...engine.filter((problem) => !refused.some((line) => line.includes(problem))));

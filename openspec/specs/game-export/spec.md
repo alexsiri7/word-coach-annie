@@ -13,6 +13,13 @@ Annie SHALL export a game as one bundle: a manifest that names the game, its sch
 - WHEN the author exports a game that passes the linter
 - THEN the bundle holds the manifest, the content files, the registry and the character sheets, and no model file
 
+### Requirement: Conversations the engine plays
+The bundle SHALL hold the file of each conversation the engine plays from its own nodes (Punland schema 1.15): one with lines, choices, actions or branches, or one a converse effect names. A conversation that is a lone improv node SHALL stay its character's AI sheet only.
+
+#### Scenario: A scripted conversation
+- WHEN a game has a conversation with a line, a choice, an action and a branch
+- THEN the bundle holds it as content/conversations/<id>.json and names schema 1.15
+
 ### Requirement: Rooms as authored
 Each room's content file SHALL carry its hotspots and exits exactly as the author saved them in Annie: targets, floor points, interactions and arrival points unchanged. A hotspot that places a character or object SHALL carry its own name if it has one, else that entity's name as it is at the export.
 
@@ -71,7 +78,7 @@ Every build, test run, typecheck and dev server of Annie SHALL first have Punlan
 The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. Until the schema version allows it, an improv node with more than one outcome is such a case. The minor version SHALL be the oldest that plays everything the game uses.
 
 #### Scenario: The minor versions
-- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), or dollyZoom and expression (10)
+- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), or a conversation played from its own file (15)
 - THEN the manifest names the highest of those minors that the game uses
 
 #### Scenario: An objectives tree
