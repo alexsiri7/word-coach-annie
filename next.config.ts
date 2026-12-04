@@ -120,6 +120,8 @@ const pwaConfig = withPWA({
   dest: "public",
   disable: process.env.NODE_ENV === "development",
   customWorkerSrc: "src/worker",
+  // version.json is how open tabs notice a new deploy: a precached copy would be stale.
+  publicExcludes: ["!noprecache/**/*", "!version.json"],
   cacheOnFrontEndNav: true,
   // The plugin defaults to reloading the page on every browser "online" event, which
   // would discard unsaved editor content when the connection flaps (WCA-037). Updates
