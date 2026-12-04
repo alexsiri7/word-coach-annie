@@ -365,6 +365,22 @@ describe("HotspotFields' rounds", () => {
         expect(still.at(-1)!.target).toEqual({ entity: "cop", at: { x: 2.6, z: -1.3 } });
     });
 
+    it("seats a character, and stands it again", () => {
+        const seated = fields(cop, (c) => {
+            const select = c.querySelector<HTMLSelectElement>('select[aria-label="Rests"]')!;
+            select.value = "sit";
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        expect(seated.at(-1)!.target).toEqual({ entity: "cop", at: { x: 2.6, z: -1.3 }, pose: "sit" });
+        const sitting: Hotspot = { ...cop, target: { entity: "cop", at: { x: 2.6, z: -1.3 }, pose: "sit" } };
+        const standing = fields(sitting, (c) => {
+            const select = c.querySelector<HTMLSelectElement>('select[aria-label="Rests"]')!;
+            select.value = "";
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        expect(standing.at(-1)!.target).toEqual({ entity: "cop", at: { x: 2.6, z: -1.3 } });
+    });
+
     it("offers no rounds for a prop", () => {
         const lamp: Hotspot = { ...cop, id: "lamp", target: { entity: "lamp", at: { x: 1, z: -1 } } };
         let found = true;

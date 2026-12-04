@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { NameLink } from "@/components/game-editor/editor-link";
 import { ConditionList, EffectList, ReactionList, RefSelect, type GameRefs } from "@/components/game-editor/rule-editor";
 import { planeOf, pointIn, roomUnits } from "@/lib/game/floor";
-import { idProblem, isEntityHotspot, PATROL_CLIPS, VERBS, type EntityHotspot, type FloorPoint, type Hotspot, type Interaction, type Room } from "@/schemas/game-objects";
+import { idProblem, isEntityHotspot, PATROL_CLIPS, POSES, VERBS, type EntityHotspot, type FloorPoint, type Hotspot, type Interaction, type Room } from "@/schemas/game-objects";
 import type { EntityRef } from "@/lib/game/hotspot-names";
 import { centroid, exitOf, replaceAt } from "./geometry";
 
@@ -435,7 +435,26 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                             />
                         </Field>
                         <PointFields label="Stands at" value={hotspot.target.at} onChange={(at) => onChange({ ...hotspot, target: { ...hotspot.target, at } })} />
-                        {byId.get(hotspot.target.entity)?.kind !== "object" && <PatrolFields hotspot={hotspot} onChange={onChange} />}
+                        {byId.get(hotspot.target.entity)?.kind !== "object" && (
+                            <>
+                                <Field label="Rests">
+                                    <select
+                                        aria-label="Rests"
+                                        className={inputClass}
+                                        value={hotspot.target.pose ?? ""}
+                                        onChange={(e) => {
+                                            const { pose: _p, ...target } = hotspot.target;
+                                            const pose = POSES.find((p) => p === e.target.value);
+                                            onChange({ ...hotspot, target: pose ? { ...target, pose } : target });
+                                        }}
+                                    >
+                                        <option value="">standing</option>
+                                        <option value="sit">sitting (stands at the seat's front edge)</option>
+                                    </select>
+                                </Field>
+                                <PatrolFields hotspot={hotspot} onChange={onChange} />
+                            </>
+                        )}
                     </>
                 ) : (
                     <Field label="Scene node">
