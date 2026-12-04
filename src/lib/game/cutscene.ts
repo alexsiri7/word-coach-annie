@@ -81,7 +81,15 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             return direction(`${names.stat(effect.changeStat)} ${by}.`, named("stat", effect.changeStat));
         }
         if ("hide" in effect) return direction(`${names.protagonist} is out of sight.`);
-        if ("zoom" in effect) return direction(`The camera moves in on ${effect.zoom}.`);
+        if ("zoom" in effect) return direction(`The camera moves in on ${effect.zoom === "player" ? names.protagonist : effect.zoom}.`);
+        if ("dollyZoom" in effect) {
+            const who = effect.dollyZoom === "player" ? names.protagonist : effect.dollyZoom;
+            return direction(`Dolly zoom on ${who}'s face: the camera backs away as the lens narrows${effect.ms ? `, over ${formatPause(effect.ms)}` : ""}.`);
+        }
+        if ("expression" in effect) {
+            const who = effect.by ? names.character(effect.by) : names.protagonist;
+            return direction(effect.expression === "neutral" ? `${who}'s face goes back to normal.` : `${who} looks ${effect.expression}.`, ...(effect.by ? [named("character", effect.by)] : []));
+        }
         if ("zoomOut" in effect) return direction("The camera goes back to the room.");
         if ("hold" in effect) {
             const who = effect.by ? names.character(effect.by) : names.protagonist;

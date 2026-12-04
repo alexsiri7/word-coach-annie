@@ -17,7 +17,7 @@ import { planeOf, pointIn, roomUnits, unitsOf, type FloorUnits } from "@/lib/gam
 import type { EditorTarget } from "@/lib/game/editor-href";
 import { cn } from "@/lib/utils";
 import {
-    CONDITION_NAMES, EFFECT_NAMES,
+    CONDITION_NAMES, EFFECT_NAMES, EXPRESSIONS,
     type Condition, type Effect, type FlagValue, type FloorPoint, type GameObjectKind,
 } from "@/schemas/game-objects";
 import { OpenLink } from "./editor-link";
@@ -39,7 +39,7 @@ export interface GameRefs {
     objects: string[];
     /** Hotspots that place an entity (a character or an object) in a room: what a `move` can move. */
     movers: string[];
-    /** Every room's hotspots: what a `zoom` can move the camera in on. */
+    /** Every room's hotspots: what a `zoom` or `dollyZoom` can move the camera in on, besides the protagonist. */
     hotspots?: string[];
     /** The act each goal is in: a goal's editor is its act's. */
     goalActs?: Record<string, string>;
@@ -104,6 +104,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     addGoal: "add objective", move: "move", hide: "hide protagonist", show: "show protagonist",
     zoom: "zoom in on", zoomOut: "zoom out", chat: "chat with", hold: "hold", putAway: "put away",
     compose: "write a song", sing: "sing the song",
+    dollyZoom: "dolly zoom on", expression: "face",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -149,6 +150,8 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "putAway": return { putAway: true };
         case "compose": return { compose: 4, essentials: [], spots: [] };
         case "sing": return { sing: "" };
+        case "dollyZoom": return { dollyZoom: "player" };
+        case "expression": return { expression: "surprised" };
         case "show": return { show: "player" };
         default: return { [name]: first(EFFECT_REF[name]!) } as Effect;
     }
@@ -463,8 +466,32 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
             {name === "sing" && (
                 <LineInput label={`${label}: line without a song`} value={String(v.sing ?? "")} onChange={(sing) => onChange({ sing })} />
             )}
-            {name === "zoom" && (
-                <RefSelect label={`${label}: hotspot`} value={String(v.zoom ?? "")} options={refs.hotspots ?? []} onChange={(zoom) => onChange({ zoom: zoom ?? "" })} />
+            {(name === "zoom" || name === "dollyZoom") && (
+                <RefSelect label={`${label}: hotspot`} value={v[name] === "player" ? undefined : String(v[name] ?? "")} options={refs.hotspots ?? []} allowNone="(protagonist)" onChange={(on) => {
+                    const target = on ?? "player";
+                    onChange(name === "zoom" ? { zoom: target } : { ...(value as { ms?: number }), dollyZoom: target });
+                }} />
+            )}
+            {name === "dollyZoom" && (
+                <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                    over <NumberInput label={`${label}: milliseconds`} min={1} value={Number(v.ms ?? 3000)} onChange={(ms) => onChange({ dollyZoom: String(v.dollyZoom ?? "player"), ms })} /> ms
+                </span>
+            )}
+            {name === "expression" && (
+                <>
+                    <RefSelect label={`${label}: who`} value={v.by as string | undefined} options={refs.characters} allowNone="(protagonist)" open="character" onChange={(by) => {
+                        const expression = v.expression as (typeof EXPRESSIONS)[number];
+                        onChange(by === undefined ? { expression } : { expression, by });
+                    }} />
+                    <select
+                        aria-label={`${label}: expression`}
+                        value={String(v.expression ?? "neutral")}
+                        onChange={(e) => onChange({ ...(value as { by?: string }), expression: e.target.value as (typeof EXPRESSIONS)[number] })}
+                        className={inputClass}
+                    >
+                        {EXPRESSIONS.map((x) => <option key={x} value={x}>{x}</option>)}
+                    </select>
+                </>
             )}
             {ref && (
                 <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref, refs)} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Effect)} />

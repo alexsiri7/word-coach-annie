@@ -163,6 +163,40 @@ describe("rule editor", () => {
         expect(value).toEqual([{ zoomOut: true }]);
     });
 
+    it("authors a zoom on the protagonist, a dolly zoom on a face over a time, and an expression", () => {
+        let value: Effect[] = [{ wait: 100 }];
+        const onChange = vi.fn((v: Effect[]) => { value = v; });
+        const withHotspots = { ...refs, hotspots: ["fame", "rival"] };
+        const c = render(<EffectList value={value} refs={withHotspots} onChange={onChange} />);
+        const again = () => act(() => root!.render(<EffectList value={value} refs={withHotspots} onChange={onChange} />));
+        pick(c, "Effect 1: kind", "zoom");
+        again();
+        pick(c, "Effect 1: hotspot", "");
+        expect(value).toEqual([{ zoom: "player" }]);
+        again();
+        pick(c, "Effect 1: kind", "dollyZoom");
+        expect(value).toEqual([{ dollyZoom: "player" }]);
+        again();
+        pick(c, "Effect 1: hotspot", "rival");
+        expect(value).toEqual([{ dollyZoom: "rival" }]);
+        again();
+        act(() => {
+            const input = c.querySelector<HTMLInputElement>('input[aria-label="Effect 1: milliseconds"]')!;
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "2500");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(value).toEqual([{ dollyZoom: "rival", ms: 2500 }]);
+        again();
+        pick(c, "Effect 1: kind", "expression");
+        expect(value).toEqual([{ expression: "surprised" }]);
+        again();
+        pick(c, "Effect 1: expression", "neutral");
+        expect(value).toEqual([{ expression: "neutral" }]);
+        again();
+        pick(c, "Effect 1: who", "bartender");
+        expect(value).toEqual([{ expression: "neutral", by: "bartender" }]);
+    });
+
     it("authors a hold of one of the game's objects, by the protagonist or a character, and a put away", () => {
         let value: Effect[] = [{ wait: 100 }];
         const onChange = vi.fn((v: Effect[]) => { value = v; });

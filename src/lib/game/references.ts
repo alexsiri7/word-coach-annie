@@ -51,6 +51,7 @@ function effectRefs(effect: Effect, path: Path): Reference[] {
     if ("chat" in effect) return ref("character", effect.chat, "chat");
     if ("hold" in effect) return [...ref("object", effect.hold, "hold"), ...(effect.by === undefined ? [] : ref("character", effect.by, "by"))];
     if ("putAway" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
+    if ("expression" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
     if ("changeStat" in effect) return ref("stat", effect.changeStat, "changeStat");
     if ("reachGoal" in effect) return ref("goal", effect.reachGoal, "reachGoal");
     if ("addGoal" in effect) return ref("goal", effect.addGoal, "addGoal");

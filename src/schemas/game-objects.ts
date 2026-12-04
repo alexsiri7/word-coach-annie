@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "act", "goal", "shown", "visited", "world", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing",
+  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
@@ -81,8 +81,10 @@ export type Effect =
   | { hide: "player" }
   | { show: "player"; at?: FloorPoint }
   /**
-   * The camera moves in on a hotspot of the room (`zoom`), looking the way the room's camera
-   * does, or back to the room's view (`zoomOut`). Every zoom needs a zoomOut after it in the same effects.
+   * The camera moves in on a hotspot of the room or on the protagonist ("player") (`zoom`), looking
+   * the way the room's camera does, or back to the room's view (`zoomOut`). A zoom on a character
+   * (a singer on a stage) moves in slowly and swings a little round them. Every zoom needs a
+   * zoomOut after it in the same effects.
    */
   | { zoom: string }
   | { zoomOut: true }
@@ -102,7 +104,20 @@ export type Effect =
    */
   | { compose: number; essentials: string[]; spots: FloorPoint[] }
   /** The protagonist sings the composed song, two lines at a time; `sing` is said instead when no song was composed. */
-  | { sing: string };
+  | { sing: string }
+  /**
+   * A dolly zoom (the "Vertigo" shot) on the face of the protagonist ("player") or of what a
+   * hotspot of the room places: the camera backs away over `ms` (3000 when left out) while the
+   * lens narrows, so the face stays the same size and the room behind it stretches. Held until a
+   * zoomOut, which it needs after it in the same effects, as a zoom does.
+   */
+  | { dollyZoom: string; ms?: number }
+  /** The protagonist's face, or the character `by`'s, shows an expression until another one or the room changes. */
+  | { expression: Expression; by?: string };
+
+/** The faces an `expression` can put on (Punland's EXPRESSIONS): neutral is the model's own. */
+export const EXPRESSIONS = ["neutral", "surprised"] as const;
+export type Expression = (typeof EXPRESSIONS)[number];
 
 /**
  * A condition or effect is an object keyed by its name. The name is found first, so an
@@ -186,6 +201,8 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
       if (c.spots.length < c.compose) ctx.addIssue({ code: "custom", message: `give at least ${c.compose} spots, one for each pick`, path: ["spots"] });
     }),
   sing: z.strictObject({ sing: z.string() }),
+  dollyZoom: z.strictObject({ dollyZoom: Id, ms: z.number().positive("A dolly zoom takes more than 0 ms").optional() }),
+  expression: z.strictObject({ expression: z.enum(EXPRESSIONS), by: Id.optional() }),
 });
 
 const Conditions = z.array(ConditionSchema);

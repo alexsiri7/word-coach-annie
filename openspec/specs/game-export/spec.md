@@ -68,7 +68,11 @@ Every build, test run, typecheck and dev server of Annie SHALL first have Punlan
 - THEN the build fails, naming the validator file it could not fetch
 
 ### Requirement: Engine compatibility
-The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. Until the schema version allows it, an improv node with more than one outcome is such a case. The minor version SHALL be the oldest that plays everything the game uses: 1 for move, 2 for hide and show, 3 for nested or hidden goals, addGoal and shown, 4 for zoom and zoomOut, 5 for chat, 6 for metres, 7 for hold and putAway.
+The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. Until the schema version allows it, an improv node with more than one outcome is such a case. The minor version SHALL be the oldest that plays everything the game uses.
+
+#### Scenario: The minor versions
+- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), or dollyZoom and expression (10)
+- THEN the manifest names the highest of those minors that the game uses
 
 #### Scenario: An objectives tree
 - WHEN an act has a hidden goal with three hidden goals under it
