@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { lintGame } from "@/lib/game/lint";
 import { improvNode } from "./game-fixtures";
-import { GameObjectEntrySchema, type GameObjectEntry } from "@/schemas/game-objects";
+import { GameObjectEntrySchema, type Condition, type GameObjectEntry } from "@/schemas/game-objects";
 
 const e = (kind: string, object: object) => GameObjectEntrySchema.parse({ kind, object }) as GameObjectEntry;
 const floor = [{ x: 0, y: 500 }, { x: 1280, y: 500 }, { x: 1280, y: 640 }, { x: 0, y: 640 }];
@@ -212,6 +212,11 @@ describe("lintGame", () => {
         ])))).toEqual([]);
         const door = (id: string, is: string) => ({ id, name: "Door", verb: "Open", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [], presentWhen: [{ flag: "door", is }] });
         expect(sameName(e("room", roomObject("street", [door("door-shut", "shut"), door("door-open", "open")])))).toEqual([]);
+        const stand = (id: string, presentWhen: Condition[]) => ({ id, name: "Map stand", verb: "Look at", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [], presentWhen });
+        expect(sameName(e("room", roomObject("street", [stand("stand", [{ not: { pickedUp: "map" } }]), stand("stand-taken", [{ pickedUp: "map" }])])))).toEqual([]);
+        expect(sameName(e("room", roomObject("street", [stand("stand", [{ flag: "night" }]), stand("stand-lit", [{ pickedUp: "map" }])])))).toEqual([
+            'hotspots[stand-lit].name: Room street: hotspots stand and stand-lit are both called "Map stand", so the player can\'t tell them apart: give one a name of its own',
+        ]);
     });
 
     it("checks moves: an unknown mover errs, the player stays on the floor, an object may leave the frame", () => {
