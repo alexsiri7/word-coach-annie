@@ -28,9 +28,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * Minor 1 adds `move`, minor 2 `hide` and `show`, minor 3 nested and hidden goals, `addGoal` and
  * `shown`, minor 4 `zoom` and `zoomOut`, minor 5 `chat`, minor 6 rooms in metres and a camera that
  * follows the player (Punland #233), minor 7 `hold` and `putAway`, minor 8 characters' objectives,
- * improv briefs and triggers.
+ * improv briefs and triggers, minor 9 `compose` and `sing`, a song from the dream.
  */
 function schemaMinor(entries: GameObjectEntry[]): number {
+    if (usesRule(entries, "compose") || usesRule(entries, "sing")) return 9;
     if (usesCharacterImprov(entries)) return 8;
     if (usesRule(entries, "hold") || usesRule(entries, "putAway")) return 7;
     if (usesMetres(entries)) return 6;

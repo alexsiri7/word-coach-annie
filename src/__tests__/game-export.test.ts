@@ -94,6 +94,7 @@ describe("exportGame", () => {
         expect(bundle([zooming, e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ chat: "c" }] }] })]).schema).toBe("1.5");
         const holding = e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ hold: "g", by: "c" }, { putAway: true, by: "c" }] }] });
         expect(bundle([zooming, holding, e("object", { id: "g", name: "Guitar", model: "object/g" })]).schema).toBe("1.7");
+        expect(bundle([zooming, e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ sing: "La." }] }] })]).schema).toBe("1.9");
         const reacting = (effects: object[], when?: object[]) => e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects, ...(when && { when }) }] });
         expect(bundle([zooming, reacting([{ addGoal: "star" }])]).schema).toBe("1.3");
         expect(bundle([zooming, reacting([{ hide: "player" }, { show: "player" }], [{ not: { shown: "star" } }])]).schema).toBe("1.3");

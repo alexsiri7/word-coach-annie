@@ -87,6 +87,8 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             const who = effect.by ? names.character(effect.by) : names.protagonist;
             return direction(`${who} holds ${effect.hold}, ready to play.`, ...(effect.by ? [named("character", effect.by)] : []));
         }
+        if ("compose" in effect) return direction(`${names.protagonist} picks ${effect.compose} of the people and things met so far, and a song is written from them.`);
+        if ("sing" in effect) return direction(`${names.protagonist} sings the song.`);
         if ("putAway" in effect) return direction(`${effect.by ? names.character(effect.by) : names.protagonist} puts it away.`);
         if ("show" in effect) {
             return direction(effect.at ? `${names.protagonist} appears at ${pointLabel(effect.at)}.` : `${names.protagonist} appears.`);

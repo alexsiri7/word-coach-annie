@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "act", "goal", "shown", "visited", "world", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway",
+  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
@@ -93,7 +93,16 @@ export type Effect =
    * a `putAway` (by the same one) or the room changes; the one on the protagonist's back is hidden meanwhile.
    */
   | { hold: string; by?: string }
-  | { putAway: true; by?: string };
+  | { putAway: true; by?: string }
+  /**
+   * The protagonist writes a song (Punland worlds spec, "A song from the dream"): the characters and
+   * objects they came across stand at `spots`, strongest encounters first, and they pick `compose`
+   * of them, `essentials` filling up when fewer were met; the effects after it wait for the song,
+   * composed by the AI or, without it, by the game. Only in a room's interactions or cutscenes.
+   */
+  | { compose: number; essentials: string[]; spots: FloorPoint[] }
+  /** The protagonist sings the composed song, two lines at a time; `sing` is said instead when no song was composed. */
+  | { sing: string };
 
 /**
  * A condition or effect is an object keyed by its name. The name is found first, so an
@@ -170,6 +179,13 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   chat: z.strictObject({ chat: Id }),
   hold: z.strictObject({ hold: Id, by: Id.optional() }),
   putAway: z.strictObject({ putAway: z.literal(true), by: Id.optional() }),
+  compose: z
+    .strictObject({ compose: z.number().int().min(1), essentials: z.array(Id), spots: z.array(FloorPoint) })
+    .superRefine((c, ctx) => {
+      if (c.essentials.length < c.compose) ctx.addIssue({ code: "custom", message: `name at least ${c.compose} essentials, one for each pick`, path: ["essentials"] });
+      if (c.spots.length < c.compose) ctx.addIssue({ code: "custom", message: `give at least ${c.compose} spots, one for each pick`, path: ["spots"] });
+    }),
+  sing: z.strictObject({ sing: z.string() }),
 });
 
 const Conditions = z.array(ConditionSchema);
@@ -405,6 +421,7 @@ const Room = z
           written(effect.to, [...path, k, "to"]);
           written(effect.from, [...path, k, "from"]);
         } else if ("show" in effect) written(effect.at, [...path, k, "at"]);
+        else if ("compose" in effect) effect.spots.forEach((spot, s) => written(spot, [...path, k, "spots", s]));
       });
     }
     if (room.camera) {
