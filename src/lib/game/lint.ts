@@ -302,11 +302,14 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         let zoomedAt: number | null = null;
         t.effects.forEach((eff, i) => {
             if ("zoomOut" in eff) zoomedAt = null;
-            if (!("zoom" in eff)) return;
+            if (!("zoom" in eff) && !("dollyZoom" in eff)) return;
             zoomedAt = i;
+            const [field, on] = "zoom" in eff ? ["zoom", eff.zoom] : ["dollyZoom", eff.dollyZoom];
+            // The protagonist ("player") is always there to zoom on.
+            if (on === "player") return;
             const room = t.room ? entries.find((e): e is Extract<GameObjectEntry, { kind: "room" }> => e.kind === "room" && e.object.id === t.room) : undefined;
-            if (room && !room.object.hotspots.some((h) => h.id === eff.zoom)) {
-                error(t.entry, [...effectPath(t, i), "zoom"], `${t.label}: zooms on "${eff.zoom}", which is not a hotspot of room ${t.room}`);
+            if (room && !room.object.hotspots.some((h) => h.id === on)) {
+                error(t.entry, [...effectPath(t, i), field], `${t.label}: zooms on "${on}", which is neither a hotspot of room ${t.room} nor the protagonist`);
             }
         });
         if (zoomedAt !== null) {
