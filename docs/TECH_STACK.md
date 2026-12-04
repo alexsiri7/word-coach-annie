@@ -28,7 +28,7 @@ hierarchical story structure, world-building tools, and AI chat integration.
 
 | Component | Technology | Details |
 |-----------|-----------|---------|
-| Framework | Next.js 16.2.6 | App Router, API routes; webpack opt-in via `--webpack` flag (Next.js 16 defaults to Turbopack); `asyncWebAssembly: true, layers: true` enabled in webpack config for harper.js WASM support |
+| Framework | Next.js 16.2.6 | App Router, API routes; `next dev` uses Turbopack (Next.js 16 default); production `npm run build` uses `--webpack` because next-pwa's service-worker generation is a webpack plugin (#1735), and `scripts/check-service-worker.mjs` fails the build if `public/sw.js` is missing; `asyncWebAssembly: true, layers: true` enabled in webpack config for harper.js WASM support |
 | Runtime | Node.js 20 | Docker base: `node:20-slim` |
 | Language | TypeScript 5.7.3 | Strict mode |
 | ORM | Prisma 7.6.0 | Type-safe DB access with `@prisma/adapter-pg` |
@@ -78,7 +78,7 @@ Core models for hierarchical story structure:
 | Styling | Tailwind CSS 3.4 | With tailwind-animate, tailwind-merge, CVA |
 | XSS Protection | DOMPurify | HTML sanitization |
 | State | React hooks | No external state library |
-| PWA | next-pwa | App-shell navigation caching (NetworkFirst, 5s timeout), runtime caching for API routes; offline fallback page at `/offline` |
+| PWA | next-pwa | App-shell navigation caching (NetworkFirst, 5s timeout), no caching of authenticated API responses (MED-17); OAuth and `/api/auth/*` NetworkOnly; offline fallback page at `/offline` |
 
 ### Key UI Features
 - Hierarchical outline tree (acts → chapters → scenes)

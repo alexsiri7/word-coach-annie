@@ -48,6 +48,8 @@ const nextConfig: NextConfig = {
       "@radix-ui/react-slot",
     ],
   },
+  // `next dev` runs Turbopack; `npm run build` runs webpack (--webpack) because next-pwa
+  // only generates the service worker under webpack (#1735).
   turbopack: {
     // Enable WASM support for harper.js: the binary.js entry point references
     // harper_wasm_bg.wasm via new URL("harper_wasm_bg.wasm", import.meta.url).
@@ -60,6 +62,7 @@ const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_BUILD_VERSION: commitSha(),
   },
+  // The production build's harper.js WASM support (the turbopack block covers next dev).
   webpack(config: Record<string, unknown>, { isServer }: { isServer: boolean }) {
     if (!isServer) {
       config.experiments = { ...(config.experiments as Record<string, unknown>), asyncWebAssembly: true, layers: true };

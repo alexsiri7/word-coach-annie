@@ -13,7 +13,8 @@
     "predev:secure": "node scripts/punland-validator.mjs",
     "dev:secure": "next dev --experimental-https -H 127.0.0.1",
     "prebuild": "node scripts/punland-validator.mjs",
-    "build": "next build",
+    "build": "next build --webpack",
+    "postbuild": "node scripts/check-service-worker.mjs",
     "start": "next start",
     "test": "vitest",
     "test:run": "vitest run",
@@ -30,7 +31,7 @@
     "test:screenshots": "playwright test e2e/visual.spec.ts",
     "test:screenshots:update": "playwright test e2e/visual.spec.ts --update-snapshots",
     "preanalyze": "node scripts/punland-validator.mjs",
-    "analyze": "ANALYZE=true next build",
+    "analyze": "ANALYZE=true next build --webpack",
     "postinstall": "prisma generate"
   },
   "dependencies": {
