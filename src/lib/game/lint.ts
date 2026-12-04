@@ -13,6 +13,7 @@ import {
     type GameObjectEntry,
     type GameObjectKind,
     type Goal,
+    type Hotspot,
     type Path,
 } from "@/schemas/game-objects";
 
@@ -74,6 +75,18 @@ const SAVE_KEY_MAX = 40;
  * parser drops every tab and line break.
  */
 const isFileName = (id: string) => !/[/\\#?%\t\n\r]/.test(id) && id !== "." && id !== "..";
+
+const conditionKey = (c: Condition): string =>
+    "not" in c ? `not ${conditionKey(c.not)}` : JSON.stringify(Object.entries(c).sort(([a], [b]) => a.localeCompare(b)));
+
+/** Whether two conditions can never both hold: one negates the other, or they want one flag at different values. */
+const contradicts = (a: Condition, b: Condition): boolean =>
+    ("not" in a && conditionKey(a.not) === conditionKey(b)) ||
+    ("not" in b && conditionKey(b.not) === conditionKey(a)) ||
+    ("flag" in a && "flag" in b && a.flag === b.flag && a.is !== undefined && b.is !== undefined && a.is !== b.is);
+
+/** Whether two lists of conditions, each true when all of its conditions are, can never both be true. */
+const neverBoth = (a: Condition[], b: Condition[]) => a.some((x) => b.some((y) => contradicts(x, y)));
 
 /** The path of a trigger's `i`th effect: a puzzle's effects are its grants themselves. */
 const effectPath = (t: Trigger, i: number): Path => (t.entry.kind === "puzzle" ? [...t.path, i] : [...t.path, "effects", i]);
@@ -335,6 +348,23 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
             if (isEntityHotspot(h) && !isOnFloor(h.target.at, room.object.walkable)) {
                 warn(room, ["hotspots", index, "target", "at"], `Room ${room.object.id}: ${hotspotName(h, entities)} stands at ${pointLabel(h.target.at)}, off the room's walkable floor: fine behind a counter, if it is on the room's 3D floor; to start it off-screen, give its first move a "from" point instead`);
             }
+        });
+    }
+
+    // ── Hotspots called the same ──────────────────────────────────────────────
+    // The player tells a room's hotspots apart by name: two called the same (as entity hotspots
+    // sharing one object are, without names of their own) look like one destination. Two that can
+    // never show at once are one thing in two states, so they are left alone.
+    for (const room of entries) {
+        if (room.kind !== "room") continue;
+        const calledBefore = new Map<string, Hotspot[]>();
+        room.object.hotspots.forEach((h, index) => {
+            const name = hotspotName(h, entities);
+            const key = name.trim().toLowerCase();
+            const earlier = calledBefore.get(key) ?? [];
+            calledBefore.set(key, [...earlier, h]);
+            const alongside = earlier.find((other) => !neverBoth(other.presentWhen ?? [], h.presentWhen ?? []));
+            if (alongside) warn(room, ["hotspots", index, "name"], `Room ${room.object.id}: hotspots ${alongside.id} and ${h.id} are both called "${name}", so the player can't tell them apart: give one a name of its own`);
         });
     }
 

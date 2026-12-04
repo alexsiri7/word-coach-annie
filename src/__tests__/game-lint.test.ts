@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { lintGame } from "@/lib/game/lint";
 import { improvNode } from "./game-fixtures";
-import { GameObjectEntrySchema, type GameObjectEntry } from "@/schemas/game-objects";
+import { GameObjectEntrySchema, type Condition, type GameObjectEntry } from "@/schemas/game-objects";
 
 const e = (kind: string, object: object) => GameObjectEntrySchema.parse({ kind, object }) as GameObjectEntry;
 const floor = [{ x: 0, y: 500 }, { x: 1280, y: 500 }, { x: 1280, y: 640 }, { x: 0, y: 640 }];
@@ -194,6 +194,28 @@ describe("lintGame", () => {
         expect(errors.filter((f) => f.message.includes("walkable floor"))).toEqual([]);
         expect(warnings.filter((f) => f.message.includes("walkable floor")).map((f) => `${f.field}: ${f.message}`)).toEqual([
             'hotspots[coach].target.at: Room street: Coach stands at (-350, 541), off the room\'s walkable floor: fine behind a counter, if it is on the room\'s 3D floor; to start it off-screen, give its first move a "from" point instead',
+        ]);
+    });
+
+    it("warns when two hotspots in one room are called the same, and not when a shared entity's hotspots have names of their own (#1738)", () => {
+        const pin = (id: string, x: number, name?: string) => ({ id, ...(name && { name }), verb: "Go to", target: { entity: "map-pin", at: { x, y: 600 } }, walkTo: { x, y: 600 }, interactions: [] });
+        const pinObject = e("object", { id: "map-pin", name: "Map pin", model: "character/c" });
+        const sameName = (room: GameObjectEntry) =>
+            lintGame([...base, pinObject, room]).warnings.filter((f) => f.message.includes("both called")).map((f) => `${f.field}: ${f.message}`);
+
+        expect(sameName(e("room", roomObject("street", [pin("coach-station", 100), pin("pub", 300), pin("high-street", 500, "Map pin")])))).toEqual([
+            'hotspots[high-street].name: Room street: hotspots coach-station and high-street are both called "Map pin", so the player can\'t tell them apart: give one a name of its own',
+            'hotspots[pub].name: Room street: hotspots coach-station and pub are both called "Map pin", so the player can\'t tell them apart: give one a name of its own',
+        ]);
+        expect(sameName(e("room", roomObject("street", [
+            pin("coach-station", 100, "Coach station"), pin("pub", 300, "The Three Crows"), pin("high-street", 500, "High Street"), pin("mayor", 700, "Mayor's office"),
+        ])))).toEqual([]);
+        const door = (id: string, is: string) => ({ id, name: "Door", verb: "Open", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [], presentWhen: [{ flag: "door", is }] });
+        expect(sameName(e("room", roomObject("street", [door("door-shut", "shut"), door("door-open", "open")])))).toEqual([]);
+        const stand = (id: string, presentWhen: Condition[]) => ({ id, name: "Map stand", verb: "Look at", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [], presentWhen });
+        expect(sameName(e("room", roomObject("street", [stand("stand", [{ not: { pickedUp: "map" } }]), stand("stand-taken", [{ pickedUp: "map" }])])))).toEqual([]);
+        expect(sameName(e("room", roomObject("street", [stand("stand", [{ flag: "night" }]), stand("stand-lit", [{ pickedUp: "map" }])])))).toEqual([
+            'hotspots[stand-lit].name: Room street: hotspots stand and stand-lit are both called "Map stand", so the player can\'t tell them apart: give one a name of its own',
         ]);
     });
 
