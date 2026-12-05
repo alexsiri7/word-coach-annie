@@ -1,4 +1,4 @@
-import type { Condition, DialogueNode, Effect, FloorPoint, GameObjectEntry, Model, Path, Puzzle } from "@/schemas/game-objects";
+import { isAnnounceButton, type Condition, type DialogueNode, type Effect, type FloorPoint, type GameObjectEntry, type Model, type Path, type Puzzle } from "@/schemas/game-objects";
 import { goalTree } from "@/lib/game/goal-tree";
 
 /** What an object can name: an object of one of these kinds, or a goal of any act. */
@@ -53,7 +53,7 @@ function effectRefs(effect: Effect, path: Path): Reference[] {
     if ("putAway" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
     if ("expression" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
     // A call-out on the bag or the goals names no object; on any other button, a world.
-    if ("announce" in effect) return effect.at === "bag" || effect.at === "goals" ? [] : ref("world", effect.at, "at");
+    if ("announce" in effect) return isAnnounceButton(effect.at) ? [] : ref("world", effect.at, "at");
     if ("changeStat" in effect) return ref("stat", effect.changeStat, "changeStat");
     if ("reachGoal" in effect) return ref("goal", effect.reachGoal, "reachGoal");
     if ("addGoal" in effect) return ref("goal", effect.addGoal, "addGoal");

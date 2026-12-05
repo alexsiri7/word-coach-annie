@@ -17,7 +17,7 @@ import { planeOf, pointIn, roomUnits, unitsOf, type FloorUnits } from "@/lib/gam
 import type { EditorTarget } from "@/lib/game/editor-href";
 import { cn } from "@/lib/utils";
 import {
-    CONDITION_NAMES, EFFECT_NAMES, EXPRESSIONS,
+    ANNOUNCE_BUTTONS, CONDITION_NAMES, EFFECT_NAMES, EXPRESSIONS,
     type Condition, type Effect, type FlagValue, type FloorPoint, type GameObjectKind,
 } from "@/schemas/game-objects";
 import { OpenLink } from "./editor-link";
@@ -152,7 +152,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "sing": return { sing: "" };
         case "dollyZoom": return { dollyZoom: "player" };
         case "expression": return { expression: "surprised" };
-        case "announce": return { announce: "", at: "bag" };
+        case "announce": return { announce: "", at: ANNOUNCE_BUTTONS[0] };
         case "show": return { show: "player" };
         default: return { [name]: first(EFFECT_REF[name]!) } as Effect;
     }
@@ -480,16 +480,15 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
             )}
             {name === "announce" && (
                 <>
-                    <LineInput label={`${label}: call-out`} value={String(v.announce ?? "")} onChange={(announce) => onChange({ announce, at: String(v.at ?? "bag") })} />
+                    <LineInput label={`${label}: call-out`} value={String(v.announce ?? "")} onChange={(announce) => onChange({ announce, at: String(v.at ?? ANNOUNCE_BUTTONS[0]) })} />
                     <span className="text-xs text-text-muted">on</span>
                     <select
                         aria-label={`${label}: button`}
-                        value={String(v.at ?? "bag")}
+                        value={String(v.at ?? ANNOUNCE_BUTTONS[0])}
                         onChange={(e) => onChange({ announce: String(v.announce ?? ""), at: e.target.value })}
                         className={inputClass}
                     >
-                        <option value="bag">the bag</option>
-                        <option value="goals">the goals</option>
+                        {ANNOUNCE_BUTTONS.map((b) => <option key={b} value={b}>the {b}</option>)}
                         {refs.worlds.map((w) => <option key={w} value={w}>world: {w}</option>)}
                     </select>
                 </>

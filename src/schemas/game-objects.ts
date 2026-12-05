@@ -123,6 +123,7 @@ export type Effect =
 
 /** The buttons an `announce` can call out besides the worlds' (Punland's ANNOUNCE_BUTTONS). */
 export const ANNOUNCE_BUTTONS = ["bag", "goals"] as const;
+export const isAnnounceButton = (at: string): at is (typeof ANNOUNCE_BUTTONS)[number] => (ANNOUNCE_BUTTONS as readonly string[]).includes(at);
 
 /** The faces an `expression` can put on (Punland's EXPRESSIONS): neutral is the model's own. */
 export const EXPRESSIONS = ["neutral", "surprised"] as const;

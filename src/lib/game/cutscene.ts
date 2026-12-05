@@ -1,5 +1,5 @@
 import { pointLabel } from "@/lib/game/floor";
-import type { Condition, Effect, FloorPoint } from "@/schemas/game-objects";
+import { isAnnounceButton, type Condition, type Effect, type FloorPoint } from "@/schemas/game-objects";
 
 /**
  * A cutscene, as the engine plays it: a list of reactions, of which the first whose conditions
@@ -91,7 +91,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             return direction(effect.expression === "neutral" ? `${who}'s face goes back to normal.` : `${who} looks ${effect.expression}.`, ...(effect.by ? [named("character", effect.by)] : []));
         }
         if ("zoomOut" in effect) return direction("The camera goes back to the room.");
-        if ("announce" in effect) return direction(`Called out on the ${effect.at === "bag" ? "bag" : effect.at === "goals" ? "goals" : `${effect.at} world's`} button: "${effect.announce}"`);
+        if ("announce" in effect) return direction(`Called out on the ${isAnnounceButton(effect.at) ? effect.at : `${effect.at} world's`} button: "${effect.announce}"`);
         if ("hold" in effect) {
             const who = effect.by ? names.character(effect.by) : names.protagonist;
             return direction(`${who} holds ${effect.hold}, ready to play.`, ...(effect.by ? [named("character", effect.by)] : []));
