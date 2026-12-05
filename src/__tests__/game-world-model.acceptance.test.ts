@@ -89,6 +89,18 @@ describe("game-world-model", () => {
             expect(reason).toContain("teleport");
             for (const name of EFFECT_NAMES) expect(reason).toContain(name);
         });
+
+        it("A call-out on a button", async () => {
+            const { game, projectId } = await seededGame();
+            const bell = hotspot("bell", [{ verb: "look", effects: [
+                { announce: "Something new.", at: "bag" }, { announce: "Look up.", at: "goals" }, { announce: "Now you can dream!", at: "street" },
+            ] }]);
+            await game.save(projectId, "room", streetWith(bell));
+
+            const reason = await game.saveRefusal(projectId, "room", streetWith(hotspot("bell", [{ verb: "look", effects: [{ announce: "Fly!", at: "sky" }] }])));
+
+            expect(reason).toContain("sky");
+        });
     });
 
     describe("Requirement: Interactions", () => {
