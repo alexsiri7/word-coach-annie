@@ -25,18 +25,11 @@ Rules SHALL be written only from the engine's vocabulary. Conditions are has, pi
 - THEN the rule is saved and shows in the interaction
 
 ### Requirement: Effects
-Rules SHALL be written only from the engine's vocabulary. Effects are say (optionally by someone), goTo (optionally at a point), goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom (a hotspot or the protagonist), zoomOut, chat, hold (an object), putAway, compose, sing, dollyZoom (a face, optionally over ms), expression (neutral or surprised) and announce. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
+Rules SHALL be written only from the engine's vocabulary. Effects are say (optionally by someone), goTo (optionally at a point), goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom (a hotspot or the protagonist), zoomOut, chat, hold (an object), putAway, compose, sing, dollyZoom (a face, optionally over ms), expression (neutral or surprised) and announce (a call-out on the bag, the goals or a world's button). Annie MUST refuse an effect outside it, or one naming an object that does not exist.
 
 #### Scenario: An unknown effect
 - WHEN a rule names an effect the engine does not have
 - THEN Annie refuses it and lists the effects it does accept
-
-### Requirement: Call-outs
-An announce effect SHALL name the text of a short call-out and its button: "bag" (the inventory), "goals" (the goals panel's header) or one of the game's worlds. Annie MUST refuse an empty call-out and a button the game does not have.
-
-#### Scenario: The dream's call-out
-- WHEN a rule calls out "Now you can dream!" on the Dream world's button
-- THEN the rule is saved, and the bundle names schema 1.14
 
 ### Requirement: Interactions
 Each interaction on a hotspot SHALL have a verb (look, use, talk, pickup or go), an item when the verb is use, optional conditions that must all hold, and an ordered list of effects.
