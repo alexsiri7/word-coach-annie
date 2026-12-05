@@ -81,6 +81,15 @@ export async function isTokenFamilyRevoked(familyId: string): Promise<boolean> {
 }
 
 /**
+ * Revoke a token family on purpose (an MCP grant the user revoked, src/lib/mcp-grants.ts) until
+ * `expiresAt`, which must outlive every family member. Idempotent; throws on DB errors, so a
+ * revocation that did not happen is never reported as done.
+ */
+export async function revokeTokenFamily(familyId: string, userId: string, expiresAt: Date): Promise<void> {
+    await claimToken(familyKey(familyId), userId, expiresAt);
+}
+
+/**
  * Called after claimToken returned false for `jti`. If that jti was claimed
  * longer than REFRESH_REUSE_GRACE_MS ago, the token chain has forked (a stolen
  * copy is in play), so revoke its whole family until `expiresAt`, which must

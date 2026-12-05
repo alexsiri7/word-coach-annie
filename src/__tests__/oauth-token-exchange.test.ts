@@ -52,6 +52,8 @@ async function issueCode(): Promise<string> {
 describe("POST /oauth/token authorization_code exchange", () => {
   beforeEach(async () => {
     await prisma.oAuthAuthCode.deleteMany();
+    // The exchange records the approval as a grant, which belongs to a real user.
+    await prisma.user.create({ data: { id: "user-1", email: "user@test.com", googleId: "google-user-1" } });
     for (const id of [CLIENT_ID, "other-client"]) {
       await registerClient({
         client_id: id,
@@ -97,6 +99,14 @@ describe("POST /oauth/token authorization_code exchange", () => {
     const statuses = (await Promise.all(Array.from({ length: 5 }, () => exchange({ code })))).map((r) => r.status);
     expect(statuses.filter((s) => s === 200)).toHaveLength(1);
     expect(statuses.filter((s) => s === 400)).toHaveLength(4);
+  });
+
+  it("an exchange records one grant for the user and client (#1573)", async () => {
+    const code = await issueCode();
+    expect((await exchange({ code })).status).toBe(200);
+
+    const grants = await prisma.mcpGrant.findMany();
+    expect(grants).toEqual([expect.objectContaining({ userId: "user-1", clientId: CLIENT_ID })]);
   });
 
   it("an expired code is rejected and deleted", async () => {
