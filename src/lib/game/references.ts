@@ -2,7 +2,7 @@ import { isAnnounceButton, type Condition, type DialogueNode, type Effect, type 
 import { goalTree } from "@/lib/game/goal-tree";
 
 /** What an object can name: an object of one of these kinds, or a goal of any act. */
-export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model";
+export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model" | "conversation" | "question" | "knowledge";
 
 export interface Reference {
     kind: ReferenceKind;
@@ -31,6 +31,7 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
     if ("shown" in condition) return ref("goal", condition.shown, "shown");
     if ("visited" in condition) return ref("room", condition.visited, "visited");
     if ("world" in condition) return ref("world", condition.world, "world");
+    if ("known" in condition) return ref("knowledge", condition.known, "known");
     if ("not" in condition) return conditionRefs(condition.not, [...path, "not"]);
     // `gathered` names free-text material, not an object.
     return [];
@@ -49,6 +50,9 @@ function effectRefs(effect: Effect, path: Path): Reference[] {
     if ("set" in effect) return ref("flag", effect.set, "set");
     if ("talk" in effect) return ref("character", effect.talk, "talk");
     if ("chat" in effect) return ref("character", effect.chat, "chat");
+    if ("converse" in effect) return ref("conversation", effect.converse, "converse");
+    if ("ask" in effect) return ref("question", effect.ask, "ask");
+    if ("learn" in effect) return ref("knowledge", effect.learn, "learn");
     if ("hold" in effect) return [...ref("object", effect.hold, "hold"), ...(effect.by === undefined ? [] : ref("character", effect.by, "by"))];
     if ("putAway" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
     if ("expression" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
@@ -153,6 +157,17 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                     ...reactionsRefs(trigger.onFire, ["triggers", i, "onFire"]),
                     ...(trigger.useItem === undefined ? [] : [{ kind: "item" as const, id: trigger.useItem, path: ["triggers", i, "useItem"] }]),
                 ]),
+                ...(object.goals ?? []).flatMap((goal, i) => conditionsRefs(goal.when, ["goals", i, "when"])),
+                ...(object.knows ?? []).map((id, i) => ({ kind: "knowledge" as const, id, path: ["knows", i] })),
+                ...(object.doesNotKnow ?? []).map((id, i) => ({ kind: "knowledge" as const, id, path: ["doesNotKnow", i] })),
+            ];
+        case "question":
+            return [...conditionsRefs(object.opensWhen, ["opensWhen"]), ...conditionsRefs(object.closesWhen, ["closesWhen"])];
+        case "knowledge":
+            return [
+                ...object.answers.map((id, i) => ({ kind: "question" as const, id, path: ["answers", i] })),
+                ...effectsRefs(object.effects ?? [], ["effects"]),
+                ...(object.useItems ?? []).map((id, i) => ({ kind: "item" as const, id, path: ["useItems", i] })),
             ];
         case "room":
             return [
@@ -239,7 +254,8 @@ export function linksOf(entry: GameObjectEntry): Reference[] {
                 ...object.nodes.flatMap((node, n): Reference[] => {
                     switch (node.type) {
                         case "line":
-                            return [link("character", node.speaker, "nodes", n, "speaker")];
+                            // "player" is the protagonist, whom no character object stands for.
+                            return node.speaker === "player" ? [] : [link("character", node.speaker, "nodes", n, "speaker")];
                         case "improv":
                             return node.mustSay.flatMap((must, i) =>
                                 must.unlessHas === undefined ? [] : [link("item", must.unlessHas, "nodes", n, "mustSay", i, "unlessHas")],
@@ -255,6 +271,8 @@ export function linksOf(entry: GameObjectEntry): Reference[] {
         case "act":
         case "puzzle":
         case "model":
+        case "question":
+        case "knowledge":
             return [];
     }
 }

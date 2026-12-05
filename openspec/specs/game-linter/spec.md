@@ -64,6 +64,21 @@ The linter SHALL warn about flags that are set but never read, items nothing use
 - WHEN a flag is set by an effect and no condition names it
 - THEN the linter reports a warning naming the flag
 
+### Requirement: Questions nobody can answer
+The linter SHALL report as an error a question that no knowledge item answers, or whose answers no character can give (none knows them and none is common to a character not a stranger to it): the player would ask around for good. It SHALL warn about a question that never opens (no opensWhen and no ask effect) and a knowledge item that answers nothing, or has no fact or no line.
+
+#### Scenario: A dead end
+- GIVEN a question answered only by a knowledge item no character knows, and that is not common
+- THEN the linter reports an error on the question
+
+#### Scenario: A holder nobody can ask
+- GIVEN a knowledge item only one character knows, and that character is in no room the player can reach or has no improvised conversation
+- THEN the linter warns that it can't be asked for
+
+#### Scenario: A question opened only by an effect
+- GIVEN a question with no opensWhen that an ask effect opens
+- THEN the linter does not warn that it never opens
+
 ### Requirement: The engine's own checks
 The linter SHALL run the game engine's content validator (game-export, "The engine's validator") over the bundle the game exports to, and report each problem it finds as an error at the object and field it is about, in the engine's words, unless it already reports an error at that field. The linter's own checks, such as reachability and softlocks, SHALL stay, so Annie is as strict as the engine or stricter.
 

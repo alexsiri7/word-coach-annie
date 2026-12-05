@@ -18,14 +18,25 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - THEN Annie lists where it is used and does not delete it until the author confirms
 
 ### Requirement: Conditions
-Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least), act, goal, shown, visited, world and not. Annie MUST refuse a condition outside that vocabulary, and one that names an object that does not exist.
+Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least), act, goal, shown, visited, world, known (a knowledge item) and not. Annie MUST refuse a condition outside that vocabulary, and one that names an object that does not exist.
 
 #### Scenario: Building a rule
 - WHEN the author gives an interaction the condition 'has the map' and the effect 'say a line'
 - THEN the rule is saved and shows in the interaction
 
+### Requirement: The NPC model and the player's questions
+Annie SHALL let the author give a character a personality, goals of its own (each with conditions), the knowledge items it knows and the common ones it does not; and write the player's questions (words, when each opens and closes) and knowledge items (the questions each answers, the fact the AI may say, the line without it, whether it is common, its effects and items that give it).
+
+#### Scenario: Who knows what
+- WHEN the author ticks a character against a knowledge item in the who-knows-what table
+- THEN the character knows it; for common knowledge, unticking makes the character a stranger to it
+
+#### Scenario: A knowledge item names a question that does not exist
+- WHEN a knowledge item answers a question id the game does not have
+- THEN the linter reports it as an error
+
 ### Requirement: Effects
-A rule's effects SHALL come only from the engine's vocabulary: say (optionally by someone), goTo (optionally at a point), goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom (a hotspot or the protagonist), zoomOut, chat, hold (an object), putAway, compose, sing, dollyZoom (a face, optionally over ms), expression (neutral or surprised) and announce. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
+A rule's effects SHALL come only from the engine's vocabulary: say, goTo, goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression (neutral or surprised), announce, converse (a conversation, optionally from one of its nodes), ask (a question) and learn (a knowledge item). Annie MUST refuse an effect outside it, or one naming an object that does not exist.
 
 #### Scenario: An unknown effect
 - WHEN a rule names an effect the engine does not have

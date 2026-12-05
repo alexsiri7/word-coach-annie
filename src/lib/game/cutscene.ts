@@ -110,6 +110,9 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             return direction(`${who} ${from}${to}.`);
         }
         if ("addGoal" in effect) return direction(`New objective: ${names.goal(effect.addGoal)}.`);
+        if ("converse" in effect) return direction(`Conversation: ${effect.converse}${effect.at ? `, from ${effect.at}` : ""}.`);
+        if ("ask" in effect) return direction(`Question opens: ${effect.ask}.`);
+        if ("learn" in effect) return direction(`Learned: ${effect.learn}.`);
         return direction(`Goal reached: ${names.goal(effect.reachGoal)}.`);
     });
 }

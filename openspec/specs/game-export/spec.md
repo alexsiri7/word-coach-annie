@@ -13,6 +13,20 @@ Annie SHALL export a game as one bundle: a manifest that names the game, its sch
 - WHEN the author exports a game that passes the linter
 - THEN the bundle holds the manifest, the content files, the registry and the character sheets, and no model file
 
+### Requirement: Conversations the engine plays
+The bundle SHALL hold the file of each conversation the engine plays from its own nodes (Punland schema 1.15): one with lines, choices, actions or branches, or one a converse effect names. A conversation that is a lone improv node SHALL stay its character's AI sheet only.
+
+#### Scenario: A scripted conversation
+- WHEN a game has a conversation with a line, a choice, an action and a branch
+- THEN the bundle holds it as content/conversations/<id>.json and names schema 1.15
+
+### Requirement: Knowledge and the NPC model
+A game with questions or knowledge items SHALL be exported with content/knowledge.json and name schema 1.16. Each character's sheet SHALL carry its personality (in place of its conversation's persona), its goals, the knowledge items it can give (its own, marked so, and the common ones it is no stranger to) and every question's words; content/characters.json keeps only what the engine's rules read (knows, doesNotKnow).
+
+#### Scenario: A character's sheet
+- GIVEN a character with a personality, a goal and an item it knows, and a common item
+- THEN its sheet has the personality, the goal and both items, and content/characters.json has neither the personality nor the goal
+
 ### Requirement: Rooms as authored
 Each room's content file SHALL carry its hotspots and exits exactly as the author saved them in Annie: targets, floor points, interactions and arrival points unchanged. A hotspot that places a character or object SHALL carry its own name if it has one, else that entity's name as it is at the export.
 
@@ -68,10 +82,10 @@ Every build, test run, typecheck and dev server of Annie SHALL first have Punlan
 - THEN the build fails, naming the validator file it could not fetch
 
 ### Requirement: Engine compatibility
-The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. Until the schema version allows it, an improv node with more than one outcome is such a case. The minor version SHALL be the oldest that plays everything the game uses.
+The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. The minor version SHALL be the oldest that plays everything the game uses.
 
 #### Scenario: The minor versions
-- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), characters' rounds (11), a pose (12), a goal's onReach (13), or announce (14)
+- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), announce (14), a conversation played from its own file (15), or questions and knowledge (16)
 - THEN the manifest names the highest of those minors that the game uses
 
 #### Scenario: An objectives tree
@@ -83,8 +97,8 @@ The manifest SHALL name the schema version the bundle follows. A game that uses 
 - THEN the manifest names schema 1.9, the first the engine plays them in
 
 #### Scenario: Several outcomes in an improv node
-- WHEN a game has an improv node with two outcomes and the schema version supports one
-- THEN the export is refused, naming the node and the limit
+- WHEN a game has an improv node with two outcomes
+- THEN the bundle holds the node's conversation with both, and its character's sheet offers both as triggers, naming schema 1.15
 
 ### Requirement: Getting the bundle
 The author SHALL be able to download the bundle from the app, an agent SHALL be able to export through Annie's MCP tools, and a job SHALL be able to fetch it with a game-export API token, which reaches nothing else; all three return the same bundle.

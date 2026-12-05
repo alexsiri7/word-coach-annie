@@ -18,7 +18,7 @@ describe("game-export", () => {
     describe("Requirement: The bundle", () => {
         it("Exporting a game", async () => {
             const { game, projectId } = await seededGame();
-            const improv = improvNode({ mustSay: [{ text: "The kitchen always needs a pair of paws.", unlessHas: "map" }] });
+            const improv = improvNode({ mustSay: [{ text: "The kitchen always needs a pair of paws.", unlessHas: "map" }], outcomes: [] });
             await game.save(projectId, "conversation", { id: "bartender-talk", character: "bartender", entry: "improv", nodes: [improv] });
 
             await game.save(projectId, "model", model("object/flyer", { status: "in progress" }));
@@ -163,10 +163,12 @@ describe("game-export", () => {
                 })],
             });
 
-            const reason = await game.refusal("export_game", { projectId });
+            const bundle = await game.call<{ files: { path: string; content: string }[] }>("export_game", { projectId });
+            const read = (path: string) => JSON.parse(bundle.files.find((f) => f.path === path)!.content);
 
-            expect(reason).toContain("pitch");
-            expect(reason).toContain("outcome");
+            expect(read("content/conversations/bartender-talk.json").nodes[0].outcomes.map((o: { id: string }) => o.id)).toEqual(["promised", "refused"]);
+            expect(read("characters/bartender.json").triggers.map((t: { id: string }) => t.id)).toEqual(["promised", "refused"]);
+            expect(read("manifest.json").schemaVersion).toBe("1.15");
         });
     });
 

@@ -1,4 +1,4 @@
-import { bundleFilesOf, CONTENT, inStoryOrder, objectsOf, type BundleFile } from "@/lib/game/bundle";
+import { bundleFilesOf, CONTENT, conversationFiles, inStoryOrder, objectsOf, type BundleFile } from "@/lib/game/bundle";
 import type { Finding, ObjectRef } from "@/lib/game/lint";
 import { MANIFEST_FILE, readManifest } from "@/lib/game/punland/content/manifest";
 import { readContent, type ContentIssue } from "@/lib/game/punland/content/validate";
@@ -42,6 +42,11 @@ function locate(entries: GameObjectEntry[], { file, field }: ContentIssue): { en
         return at && entry ? { entry, path: pathOf(field.slice(at[0].length)) } : settings([]);
     };
     const ids = (kind: GameObjectEntry["kind"]) => objectsOf(entries, kind).map((o) => o.id);
+    const conversation = new RegExp(`^${CONTENT}/conversations/(.+)\\.json$`).exec(file);
+    if (conversation) {
+        const entry = entries.find((e) => e.kind === "conversation" && e.object.id === conversation[1]);
+        return entry ? { entry, path: pathOf(field) } : settings([]);
+    }
     const room = new RegExp(`^${CONTENT}/rooms/(.+)\\.json$`).exec(file);
     if (room) {
         const entry = entries.find((e) => e.kind === "room" && e.object.id === room[1]);
@@ -80,7 +85,8 @@ const refOf = (entry: GameObjectEntry): ObjectRef => ({ kind: entry.kind, id: en
  * bundle, and the linter already says why.
  */
 export function engineFindings(entries: GameObjectEntry[]): Finding[] {
-    const files = bundleFilesOf(entries);
+    // The conversations the engine plays from their own files are part of what it checks.
+    const files = bundleFilesOf(entries, conversationFiles(entries));
     if (!files) return [];
     return engineIssues(files).map((issue) => {
         const at = locate(entries, issue);

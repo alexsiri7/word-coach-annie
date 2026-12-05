@@ -8,9 +8,9 @@ import { goalTree } from "@/lib/game/goal-tree";
  * are limited to the engine's vocabulary, listed here in the engine's order.
  */
 
-export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "act", "goal", "shown", "visited", "world", "not"] as const;
+export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "act", "goal", "shown", "visited", "world", "known", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce",
+  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
@@ -50,6 +50,8 @@ export type Condition =
   | { shown: string }
   | { visited: string }
   | { world: string }
+  /** The knowledge item is known: a character gave it (Punland schema 1.16). */
+  | { known: string }
   | { not: Condition };
 
 export type Effect =
@@ -119,7 +121,13 @@ export type Effect =
    * "Now you can dream!" on the Dream world's button. `at` is "bag" (the inventory), "goals" (the
    * goals panel's header) or a world's id (its button in the world switcher).
    */
-  | { announce: string; at: string };
+  | { announce: string; at: string }
+  /** A conversation plays in the panel with its character, from its entry or the node `at` (Punland schema 1.15). */
+  | { converse: string; at?: string }
+  /** Opens the player's question until it is answered or closed (Punland schema 1.16). */
+  | { ask: string }
+  /** The knowledge item is known: its questions close, and its effects run. */
+  | { learn: string };
 
 /** The buttons an `announce` can call out besides the worlds' (Punland's ANNOUNCE_BUTTONS). */
 export const ANNOUNCE_BUTTONS = ["bag", "goals"] as const;
@@ -178,6 +186,7 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
     shown: z.strictObject({ shown: Id }),
     visited: z.strictObject({ visited: Id }),
     world: z.strictObject({ world: Id }),
+    known: z.strictObject({ known: Id }),
     not: z.strictObject({ not: ConditionSchema }),
   }),
 );
@@ -214,6 +223,9 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   dollyZoom: z.strictObject({ dollyZoom: Id, ms: z.number().positive("A dolly zoom takes more than 0 ms").optional() }),
   expression: z.strictObject({ expression: z.enum(EXPRESSIONS), by: Id.optional() }),
   announce: z.strictObject({ announce: z.string().trim().min(1, "A call-out says something"), at: Id }),
+  converse: z.strictObject({ converse: Id, at: Id.optional() }),
+  ask: z.strictObject({ ask: Id }),
+  learn: z.strictObject({ learn: Id }),
 });
 
 const Conditions = z.array(ConditionSchema);
@@ -403,6 +415,16 @@ const Character = z
     id: Id,
     name: Name,
     model: Id,
+    /**
+     * The NPC model (Punland docs/CONVERSATIONS.md, "The NPC model", schema 1.16): how the
+     * character talks, always in its improv prompt; what it wants for itself, each while its
+     * conditions hold; and which knowledge items it can give besides the common ones, or which
+     * common ones it can't.
+     */
+    personality: z.string().optional(),
+    goals: z.array(z.strictObject({ text: z.string(), when: Conditions.optional() })).optional(),
+    knows: z.array(Id).optional(),
+    doesNotKnow: z.array(Id).optional(),
     onGoal: z.array(Reaction).optional(),
     /** What the player is trying to do, as the character is told it in improv. */
     playerObjective: z.string().optional(),
@@ -419,6 +441,31 @@ const Character = z
   });
 
 const Prop = z.strictObject({ id: Id, name: Name, model: Id });
+
+/**
+ * A question the player can have (Punland docs/CONVERSATIONS.md, "Knowledge and the player's open
+ * questions", schema 1.16): open while `opensWhen` holds or since an `ask` effect opened it, until a
+ * knowledge item that answers it is known or `closesWhen` holds. Without `opensWhen`, only an `ask`
+ * opens it.
+ */
+const Question = z.strictObject({ id: Id, text: z.string().min(1, "A question needs its words"), opensWhen: Conditions.optional(), closesWhen: Conditions.optional() });
+
+/**
+ * Something a character can tell the player: it answers its questions. A character gives it when
+ * it is in its `knows`, or it is `common` and not in its `doesNotKnow`. `fact` is what the model is
+ * told it may say; `line` is said without the model; its effects run once it is given.
+ */
+const Knowledge = z.strictObject({
+  id: Id,
+  answers: z.array(Id),
+  // Left empty while it is being written; the engine's validator refuses an export until it is not.
+  fact: z.string(),
+  line: z.string(),
+  common: z.boolean().optional(),
+  effects: Effects.optional(),
+  /** Using one of these items on a character who can give it, while it answers an open question, gives it (the first carried). */
+  useItems: z.array(Id).optional(),
+});
 
 const Model = z.strictObject({
   id: Id,
@@ -535,11 +582,18 @@ const DialogueNode = z.discriminatedUnion("type", [
       z.strictObject({
         id: Id,
         when: z.string(),
+        /** The engine's own conditions: the outcome is offered, and taken, only while they hold. */
+        requires: Conditions.optional(),
+        /** What the character says as it is taken without the model's words. */
+        line: z.string().optional(),
+        /** The item that takes it without the AI. */
+        useItem: Id.optional(),
         effects: Effects,
         next: Next,
       }),
     ),
-    fallback: z.strictObject({ effects: Effects, next: Next }).optional(),
+    /** What the node does without the AI (Punland's offline fallback): the character's line, effects, and where the conversation goes on. */
+    fallback: z.strictObject({ line: z.string().optional(), effects: Effects, next: Next }).optional(),
     canned: z.string(),
     turnLimit: TurnLimit.optional(),
   }),
@@ -595,6 +649,8 @@ export const GameObjectEntrySchema = z.discriminatedUnion("kind", [
   entry("model", Model),
   entry("room", Room),
   entry("conversation", Conversation),
+  entry("question", Question),
+  entry("knowledge", Knowledge),
 ]);
 
 export type GameObjectEntry = z.infer<typeof GameObjectEntrySchema>;
@@ -634,6 +690,8 @@ export type Puzzle = z.infer<typeof Puzzle>;
 export type Character = z.infer<typeof Character>;
 export type CharacterTrigger = z.infer<typeof Trigger>;
 export type Prop = z.infer<typeof Prop>;
+export type Question = z.infer<typeof Question>;
+export type Knowledge = z.infer<typeof Knowledge>;
 export type Model = z.infer<typeof Model>;
 export type Room = z.infer<typeof Room>;
 export type DialogueNode = z.infer<typeof DialogueNode>;

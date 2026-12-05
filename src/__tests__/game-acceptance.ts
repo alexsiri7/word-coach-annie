@@ -20,7 +20,7 @@ import { testPrisma } from "./setup";
 // ─── The engine's vocabulary ─────────────────────────────────────────────────
 
 import type {
-    Act, Character, Conversation, Effect, Flag, GameSettings, Item, Model, Prop, Puzzle, Room, Stat, World,
+    Act, Character, Conversation, Effect, Flag, GameSettings, Item, Knowledge, Model, Prop, Puzzle, Question, Room, Stat, World,
 } from "@/schemas/game-objects";
 import type { NamedRoom } from "@/lib/game/hotspot-names";
 
@@ -53,6 +53,8 @@ export interface GameObjectInput {
     model: Model;
     room: Room;
     conversation: Conversation;
+    question: Question;
+    knowledge: Knowledge;
 }
 
 export type Kind = keyof GameObjectInput;
@@ -219,7 +221,7 @@ export async function seedGame(game: GameClient, projectId: string): Promise<voi
     await game.save(projectId, "act", { id: "1", name: "Act 1", goals: [{ id: "enter-shop", name: "Get into the shop" }] });
     await game.save(projectId, "room", room("shop", [COUNTER]));
     await game.save(projectId, "room", room("street", [FLYER, DOOR]));
-    await game.save(projectId, "conversation", { id: "bartender-talk", character: "bartender", entry: "improv", nodes: [improvNode()] });
+    await game.save(projectId, "conversation", { id: "bartender-talk", character: "bartender", entry: "improv", nodes: [improvNode({ outcomes: [] })] });
     await game.save(projectId, "game", {
         id: "game",
         name: "Tune Street",
