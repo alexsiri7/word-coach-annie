@@ -36,7 +36,7 @@ Annie SHALL let the author give a character a personality, goals of its own (eac
 - THEN the linter reports it as an error
 
 ### Requirement: Effects
-A rule's effects SHALL come only from the engine's vocabulary: say, goTo, goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression (neutral or surprised), converse (a conversation, optionally from one of its nodes), ask (a question) and learn (a knowledge item). Annie MUST refuse an effect outside it, or one naming an object that does not exist.
+A rule's effects SHALL come only from the engine's vocabulary: say, goTo, goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression (neutral or surprised), converse (a conversation, optionally from a node and in a play mode), ask (a question) and learn (a knowledge item). Annie MUST refuse an effect outside it, or one naming an object that does not exist.
 
 #### Scenario: An unknown effect
 - WHEN a rule names an effect the engine does not have

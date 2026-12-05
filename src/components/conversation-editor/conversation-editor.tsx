@@ -16,6 +16,7 @@ import { useGameRefs } from "@/components/game-editor/use-game-refs";
 import { editorHref } from "@/lib/game/editor-href";
 import { NameLink } from "@/components/game-editor/editor-link";
 import { PreviewPanel } from "./preview-panel";
+import { PlaySelect } from "@/components/game-editor/rule-editor";
 import { deleteNode, freshId, layoutConversation, newNode, placeNew, renameNode, setSlot, type NodeType, type Position } from "./graph";
 
 const AUTOSAVE_MS = 800;
@@ -354,6 +355,20 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
                         {characterNames.get(conversation.character) ?? conversation.character}
                     </NameLink>
                 </span>
+                <label className="inline-flex items-center gap-1 text-xs text-text-muted">
+                    Plays
+                    <PlaySelect
+                        label="Plays"
+                        value={conversation.play}
+                        none="in the panel (default)"
+                        onChange={(play) =>
+                            edit((doc) => {
+                                const { play: _old, ...rest } = doc;
+                                return play === undefined || play === "chat" ? rest : { ...rest, play };
+                            }, true)
+                        }
+                    />
+                </label>
                 <span className={cn("ml-auto text-xs", saveError ? "text-danger" : "text-text-muted")} role="status" aria-live="polite">
                     {saveError
                         ? `Not saved: ${saveError.reason}. ${saveError.refused ? "Edits will not save until this is fixed." : "Your next edit will try again."}`
