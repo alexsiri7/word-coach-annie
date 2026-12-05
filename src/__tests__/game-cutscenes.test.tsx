@@ -51,6 +51,18 @@ describe("screenplay", () => {
         ]);
     });
 
+    it("reads a call-out as a stage direction naming its button", () => {
+        expect(screenplay([
+            { announce: "Something new.", at: "bag" },
+            { announce: "Check your goals.", at: "goals" },
+            { announce: "Now you can dream!", at: "dream" },
+        ], names)).toEqual([
+            { type: "direction", text: 'Called out on the bag button: "Something new."' },
+            { type: "direction", text: 'Called out on the goals button: "Check your goals."' },
+            { type: "direction", text: 'Called out on the dream world\'s button: "Now you can dream!"' },
+        ]);
+    });
+
     it("summarises conditions", () => {
         expect(whenSummary(undefined)).toBe("always");
         expect(whenSummary([{ act: "1" }, { not: { goal: "lives-here" } }, { stat: "followers", atLeast: 5 }])).toBe("act 1, not goal lives-here, followers ≥ 5");
