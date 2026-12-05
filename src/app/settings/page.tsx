@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ApiTokensCard } from "@/components/api-tokens-card";
+import { ConnectedAppsCard } from "@/components/connected-apps-card";
 import { useAiSettings } from "@/components/settings/use-ai-settings";
 import { useHashnodeIntegration } from "@/components/settings/use-hashnode-integration";
 import { useGoogleDocsIntegration } from "@/components/settings/use-google-docs-integration";
@@ -66,6 +67,7 @@ export default function SettingsPage() {
         )}
         <CalendarFeedSection feed={feed} />
         <ApiTokensCard />
+        <ConnectedAppsCard />
         <PrivacySection privacy={privacy} />
       </div>
     </main>
