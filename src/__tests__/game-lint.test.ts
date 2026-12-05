@@ -173,7 +173,7 @@ describe("lintGame", () => {
             { announce: "Now you can dream!", at: "street" }, { announce: "Something new.", at: "bag" }, { announce: "Look up.", at: "goals" }, { announce: "Fly!", at: "sky" },
         ] }] };
         const { errors } = lintGame([...base, room("street", [bell])]);
-        expect(errors.filter((f) => f.field.includes("effects")).map((f) => f.field)).toEqual(["hotspots[0].interactions[0].effects[3].at"]);
+        expect(errors.filter((f) => f.field.includes("effects")).map((f) => f.field)).toEqual(["hotspots[bell].interactions[0].effects[3].at"]);
         expect(() => e("room", roomObject("street", [{ ...bell, interactions: [{ verb: "look", effects: [{ announce: " ", at: "bag" }] }] }]))).toThrow(/says something/);
     });
 
