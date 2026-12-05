@@ -40,6 +40,7 @@ function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): numb
     if (usesRule(entries, "play")) return 17;
     if (usesKnowledge(entries)) return 16;
     if (files.some((f) => f.path.startsWith(`${CONTENT}/conversations/`)) || usesRule(entries, "converse")) return 15;
+    if (usesRule(entries, "announce")) return 14;
     if (usesOnReach(entries)) return 13;
     if (usesPose(entries)) return 12;
     if (usesPatrol(entries)) return 11;
