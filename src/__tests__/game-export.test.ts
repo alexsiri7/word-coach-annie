@@ -97,7 +97,7 @@ describe("exportGame", () => {
         // What it can give: the common item, and its own.
         expect(sheet.knowledge).toEqual([
             { id: "mayor-office", answers: ["where-mayor"], fact: "Her office is off the High Street.", line: "Off the High Street, kid." },
-            { id: "meet-mayor", answers: ["prove-it"], fact: "Win the Mayor over.", line: "Meet the Mayor." },
+            { id: "meet-mayor", answers: ["prove-it"], fact: "Win the Mayor over.", line: "Meet the Mayor.", own: true },
         ]);
         expect(sheet.questions).toEqual([
             { id: "where-mayor", text: "Where do I find the Mayor?" },

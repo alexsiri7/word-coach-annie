@@ -21,7 +21,7 @@ The bundle SHALL hold the file of each conversation the engine plays from its ow
 - THEN the bundle holds it as content/conversations/<id>.json and names schema 1.15
 
 ### Requirement: Knowledge and the NPC model
-A game with questions or knowledge items SHALL be exported with content/knowledge.json and name schema 1.16. Each character's sheet SHALL carry its personality (in place of its conversation's persona), its goals, the knowledge items it can give (its own and the common ones it is no stranger to) and every question's words; content/characters.json keeps only what the engine's rules read (knows, doesNotKnow).
+A game with questions or knowledge items SHALL be exported with content/knowledge.json and name schema 1.16. Each character's sheet SHALL carry its personality (in place of its conversation's persona), its goals, the knowledge items it can give (its own, marked so, and the common ones it is no stranger to) and every question's words; content/characters.json keeps only what the engine's rules read (knows, doesNotKnow).
 
 #### Scenario: A character's sheet
 - GIVEN a character with a personality, a goal and an item it knows, and a common item

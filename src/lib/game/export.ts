@@ -38,7 +38,8 @@ interface CharacterSheet {
     triggers?: { id: string; condition: string; when?: Condition[]; line?: string }[];
     /** The NPC model (Punland docs/CONVERSATIONS.md): its own goals, what it can tell, and every question's words. */
     goals?: { line: string; when?: Condition[] }[];
-    knowledge?: { id: string; answers: string[]; fact: string; line: string }[];
+    /** `own`: in the character's `knows`, not only common knowledge it can give. */
+    knowledge?: { id: string; answers: string[]; fact: string; line: string; own?: true }[];
     questions?: { id: string; text: string }[];
 }
 
@@ -103,7 +104,9 @@ function sheetOf(
     }));
     const mustSay = node.mustSay.map((must) => ({ ...lineOf(must), ...(must.unlessHas !== undefined && { unless_carrying: must.unlessHas }) }));
     const goals = (character?.goals ?? []).filter((g) => g.text.trim()).map(lineOf);
-    const knowledge = world.knowledge.filter((k) => canGive(character, k)).map(({ id, answers, fact, line }) => ({ id, answers, fact, line }));
+    const knowledge = world.knowledge
+        .filter((k) => canGive(character, k))
+        .map(({ id, answers, fact, line }) => ({ id, answers, fact, line, ...(character?.knows?.includes(id) && { own: true as const }) }));
     return {
         name,
         sheet,
