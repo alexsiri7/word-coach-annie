@@ -71,6 +71,10 @@ The linter SHALL report as an error a question that no knowledge item answers, o
 - GIVEN a question answered only by a knowledge item no character knows, and that is not common
 - THEN the linter reports an error on the question
 
+#### Scenario: A holder nobody can ask
+- GIVEN a knowledge item only one character knows, and that character is in no room the player can reach or has no improvised conversation
+- THEN the linter warns that it can't be asked for
+
 #### Scenario: A question opened only by an effect
 - GIVEN a question with no opensWhen that an ask effect opens
 - THEN the linter does not warn that it never opens

@@ -618,6 +618,19 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
             warn(entry, [], `question "${id}" never opens: it has no opensWhen, and no ask effect opens it`);
         }
     }
+    // A unique item is asked of its holders in a conversation: one placed in a room the player can reach.
+    const talkers = new Set(entries.flatMap((e) => (e.kind === "conversation" && e.object.nodes.some((n) => n.type === "improv") ? [e.object.character] : [])));
+    const placedIn = (character: string) =>
+        rooms.filter((r) => r.kind === "room" && r.object.hotspots.some((h) => "entity" in h.target && h.target.entity === character)).map((r) => r.object.id);
+    for (const entry of knowledge) {
+        const holders = characters.filter((c) => c.knows?.includes(entry.object.id));
+        if (entry.object.common || holders.length === 0) continue;
+        const askable = holders.some((c) => talkers.has(c.id) && placedIn(c.id).some((room) => reached.has(room)));
+        if (!askable) {
+            const who = holders.map((c) => `"${c.id}"`).join(", ");
+            warn(entry, [], `knowledge item "${entry.object.id}" can't be asked for: ${holders.length === 1 ? `its holder ${who} is not` : `none of its holders ${who} is`} in a room the player can reach with an improvised conversation`);
+        }
+    }
     for (const entry of knowledge) {
         if (entry.object.answers.length === 0) warn(entry, ["answers"], `knowledge item "${entry.object.id}" answers no question`);
         if (!entry.object.fact.trim()) warn(entry, ["fact"], `knowledge item "${entry.object.id}" has no fact for the AI to tell`);

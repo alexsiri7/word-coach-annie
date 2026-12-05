@@ -56,6 +56,7 @@ describe("lintGame", () => {
         ]);
         expect(of(warnings)).toEqual([
             'loose: knowledge item "loose" answers no question',
+            'meet-mayor: knowledge item "meet-mayor" can\'t be asked for: its holder "bartender" is not in a room the player can reach with an improvised conversation',
             'nothing: knowledge item "nothing" has no fact for the AI to tell',
             'nothing: knowledge item "nothing" has no line to say without the AI',
             'never: question "never" never opens: it has no opensWhen, and no ask effect opens it',
@@ -65,6 +66,11 @@ describe("lintGame", () => {
         const asked = lintGame([...base, ...characters, ...questions, ...knowledge, ask]);
         expect(of(asked.warnings)).not.toContain('never: question "never" never opens: it has no opensWhen, and no ask effect opens it');
         expect(asked.errors.filter((f) => f.object.kind === "room")).toEqual([]);
+        // Placed in a room the player reaches, with an improvised conversation: it can be asked for.
+        const pub = room("street", [{ id: "bartender", verb: "Talk to", target: { entity: "bartender", at: { x: 640, y: 600 } }, walkTo: { x: 640, y: 600 }, interactions: [] }]);
+        const talk = e("conversation", { id: "talk", character: "bartender", entry: "improv", nodes: [improvNode()] });
+        const askable = lintGame([...base, ...characters, ...questions, ...knowledge, pub, talk]);
+        expect(of(askable.warnings).filter((w) => w.includes("can't be asked for"))).toEqual([]);
         const unknown = room("street", [{ id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", when: [{ known: "x" }], effects: [{ ask: "y" }, { learn: "z" }] }] }]);
         expect(lintGame([...base, unknown]).errors.map((f) => f.message)).toEqual(expect.arrayContaining(['no knowledge "x" exists', 'no question "y" exists', 'no knowledge "z" exists']));
     });
