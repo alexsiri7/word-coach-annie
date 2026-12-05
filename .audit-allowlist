@@ -11,7 +11,7 @@
 # Stale entries: scripts/audit-filter.mjs fails the gate on any entry that
 # `npm audit` no longer reports. Delete such entries rather than keeping them.
 #
-# Last reviewed: 2026-12-01
+# Last reviewed: 2026-12-05
 #
 # Source: glob (via @sentry/bundler-plugins, archiver-utils, workbox-build transitive chains)
 # Justification: AbortSignal cancellation bypass requires calling glob() with an
@@ -24,6 +24,15 @@
 # @sentry/nextjs (11.x -> 10.x) or a major bump of archiver (7.x -> 8.x).
 # App risk: LOW — no runtime glob-pattern filesystem traversal in this app's code paths.
 GHSA-3g3m-2fjr-6pw4
+#
+# Source: glob (the same archiver-utils and workbox-build chains as GHSA-3g3m-2fjr-6pw4 above)
+# Justification: an absolute `ignore` pattern is skipped when the glob's root or cwd contains
+# braces. The app never globs at runtime (archiver gets in-memory JSON via archive.append()),
+# and the workbox service-worker build globs the app's own build output, whose path has no braces.
+# Upgrade path: glob 14.0.6 fixes it; the nested glob 10.x/7.x copies move only with the same
+# archiver 7.x -> 8.x and workbox major bumps as above.
+# App risk: LOW — no runtime glob, and no attacker-chosen root or ignore patterns at build time.
+GHSA-c6wh-w8c3-cv3g
 #
 # Source: minimatch (via eslint, @typescript-eslint/typescript-estree, and the same
 # glob/archiver-utils/workbox-build chains as above)
