@@ -3,6 +3,7 @@ import { engineFindings } from "@/lib/game/engine";
 import { isOnFloor, pointLabel } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 import { entityNames, hotspotName } from "@/lib/game/hotspot-names";
+import { canGive } from "@/lib/game/knowledge";
 import { linksOf, nodeConditionsOf, nodeEffectsOf, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
 import {
     formatPath,
@@ -14,6 +15,7 @@ import {
     type GameObjectKind,
     type Goal,
     type Hotspot,
+    type Knowledge,
     type Path,
 } from "@/schemas/game-objects";
 
@@ -154,6 +156,9 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
             return entry.object.nodes.flatMap((node, n) =>
                 nodeEffectsOf(node).map(({ effects, path }): Trigger => ({ object, entry, path: ["nodes", n, ...path], when: [], effects, label: `${entry.object.id} ${node.id}` })),
             );
+        case "knowledge":
+            // What learning it does runs once a character gives it.
+            return [{ object, entry, path: [], when: [], effects: entry.object.effects ?? [], label: `learning ${entry.object.id}` }];
         default:
             return [];
     }
@@ -170,6 +175,8 @@ function conditionsOf(entries: GameObjectEntry[]): Condition[] {
         for (const t of triggersOf(entry)) t.when.forEach(walk);
         if (entry.kind === "act") (entry.object.next ?? []).forEach((n) => (n.when ?? []).forEach(walk));
         if (entry.kind === "world") (entry.object.unlockWhen ?? []).forEach(walk);
+        if (entry.kind === "question") [...(entry.object.opensWhen ?? []), ...(entry.object.closesWhen ?? [])].forEach(walk);
+        if (entry.kind === "character") (entry.object.goals ?? []).forEach((g) => (g.when ?? []).forEach(walk));
         if (entry.kind === "room") entry.object.hotspots.forEach((h) => (h.presentWhen ?? []).forEach(walk));
         if (entry.kind === "puzzle") walk(entry.object.solvedWhen);
         if (entry.kind === "conversation") entry.object.nodes.flatMap(nodeConditionsOf).forEach(({ when }) => (when ?? []).forEach(walk));
@@ -589,6 +596,45 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
                 });
             });
         }
+    }
+
+    // ── Questions and knowledge (Punland docs/CONVERSATIONS.md) ───────────────
+    // A question nobody can answer is a dead end: the player asks around for good.
+    const characters = entries.flatMap((e) => (e.kind === "character" ? [e.object] : []));
+    const knowledge = entries.flatMap((e) => (e.kind === "knowledge" ? [e] : []));
+    const givers = (k: Knowledge) => characters.filter((c) => canGive(c, k));
+    const asked = new Set(allEffects.flatMap((e) => ("ask" in e ? [e.ask] : [])));
+    for (const entry of entries) {
+        if (entry.kind !== "question") continue;
+        const { id, opensWhen } = entry.object;
+        const answering = knowledge.filter((k) => k.object.answers.includes(id));
+        if (answering.length === 0) {
+            error(entry, [], `question "${id}" has no answer: no knowledge item answers it, so the player would ask around for good`);
+        } else if (answering.every((k) => givers(k.object).length === 0)) {
+            const items = answering.map((k) => `"${k.object.id}"`).join(", ");
+            error(entry, [], `question "${id}" can't be answered: no character knows ${items}, and ${answering.length === 1 ? "it isn't" : "none is"} common knowledge`);
+        }
+        if (opensWhen === undefined && !asked.has(id)) {
+            warn(entry, [], `question "${id}" never opens: it has no opensWhen, and no ask effect opens it`);
+        }
+    }
+    // A unique item is asked of its holders in a conversation: one placed in a room the player can reach.
+    const talkers = new Set(entries.flatMap((e) => (e.kind === "conversation" && e.object.nodes.some((n) => n.type === "improv") ? [e.object.character] : [])));
+    const placedIn = (character: string) =>
+        rooms.filter((r) => r.kind === "room" && r.object.hotspots.some((h) => "entity" in h.target && h.target.entity === character)).map((r) => r.object.id);
+    for (const entry of knowledge) {
+        const holders = characters.filter((c) => c.knows?.includes(entry.object.id));
+        if (entry.object.common || holders.length === 0) continue;
+        const askable = holders.some((c) => talkers.has(c.id) && placedIn(c.id).some((room) => reached.has(room)));
+        if (!askable) {
+            const who = holders.map((c) => `"${c.id}"`).join(", ");
+            warn(entry, [], `knowledge item "${entry.object.id}" can't be asked for: ${holders.length === 1 ? `its holder ${who} is not` : `none of its holders ${who} is`} in a room the player can reach with an improvised conversation`);
+        }
+    }
+    for (const entry of knowledge) {
+        if (entry.object.answers.length === 0) warn(entry, ["answers"], `knowledge item "${entry.object.id}" answers no question`);
+        if (!entry.object.fact.trim()) warn(entry, ["fact"], `knowledge item "${entry.object.id}" has no fact for the AI to tell`);
+        if (!entry.object.line.trim()) warn(entry, ["line"], `knowledge item "${entry.object.id}" has no line to say without the AI`);
     }
 
     // ── The engine's own validator ────────────────────────────────────────────

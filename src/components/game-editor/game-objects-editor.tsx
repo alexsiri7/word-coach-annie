@@ -18,7 +18,7 @@ import {
     addChildGoal, freshGoalId, goalTree, indentGoal, moveGoal, outdentGoal, removeGoal, replaceGoal, type GoalIndex, type PlacedGoal,
 } from "@/lib/game/goal-tree";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
-import { idProblem, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Model, type Prop, type Stat, type World } from "@/schemas/game-objects";
+import { idProblem, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Stat, type World } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterPages } from "./character-pages";
@@ -26,12 +26,12 @@ import { ConditionList, EffectList, ReactionList, RefSelect, refsFrom, type Game
 
 const AUTOSAVE_MS = 800;
 
-export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "object", "model"] as const;
+export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "object", "model"] as const;
 export type EditableKind = (typeof KINDS)[number];
 
 export const KIND_LABELS: Record<EditableKind, string> = {
     game: "Game", item: "Items", flag: "Flags", stat: "Stats", act: "Acts", world: "Worlds",
-    character: "Characters", object: "Props", model: "Models",
+    character: "Characters", question: "Questions", knowledge: "Knowledge", object: "Props", model: "Models",
 };
 
 const KIND_HINTS: Record<EditableKind, string> = {
@@ -41,7 +41,9 @@ const KIND_HINTS: Record<EditableKind, string> = {
     stat: "Numbers that grow as the player plays, such as followers.",
     act: "The acts, their goals, and which act comes next.",
     world: "The worlds rooms belong to, and when a locked one opens.",
-    character: "Who the player meets, and what happens when their goal is reached.",
+    character: "Who the player meets: how they talk, what they want, what they know, and what happens when their goal is reached.",
+    question: "What the player asks around about, and when each question opens and closes.",
+    knowledge: "What characters can tell the player: the questions it answers, and who knows it.",
     object: "Things placed in rooms that are not characters.",
     model: "The 3D model files the engine draws, by their path.",
 };
@@ -49,7 +51,7 @@ const KIND_HINTS: Record<EditableKind, string> = {
 type AnyObject = { id: string } & Record<string, unknown>;
 type Objects = Record<EditableKind | "room", AnyObject[]>;
 
-const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], object: [], model: [], room: [] };
+const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], object: [], model: [], room: [] };
 
 /** Fields a read adds that a write ignores; kept out of the editor's copy so saves send only the object. */
 const DERIVED: Partial<Record<EditableKind, string[]>> = { act: ["final"], model: ["placeholder", "storyObjectId"] };
@@ -73,6 +75,8 @@ export function newObject(kind: EditableKind, id: string, objects: Objects): Any
         case "act": return { id, name: id, goals: [] };
         case "world": return { id, name: id, start: firstRoom };
         case "character": return { id, name: id, model: firstModel("character") };
+        case "question": return { id, text: `${id}?`, opensWhen: [] };
+        case "knowledge": return { id, answers: [], fact: "", line: "" };
         case "object": return { id, name: id, model: firstModel("object") };
         case "model": return { id, kind: "object", file: `models/objects/${id}.glb`, artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "placeholder" };
     }
@@ -80,6 +84,7 @@ export function newObject(kind: EditableKind, id: string, objects: Objects): Any
 
 function objectLabel(kind: EditableKind, object: AnyObject): string {
     if (kind === "game") return String(object.name ?? "Game");
+    if (kind === "question") return String(object.text ?? object.id);
     if (kind === "flag" || kind === "model") return object.id;
     return typeof object.name === "string" && object.name !== object.id ? `${object.name}` : object.id;
 }
@@ -444,6 +449,34 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
             <CharacterPages id={value.id} except="object" />
             <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
             <RefField label="Model" value={value.model} options={modelIds(models, "character")} open="model" onChange={(model) => onChange({ ...value, model })} />
+            <Group label="Who they are">
+                <Field label="Personality" hint="How they talk, always in their improv: it takes the place of their conversation's persona.">
+                    <Textarea rows={3} value={value.personality ?? ""} onChange={(e) => onChange(optional(value, "personality", e.target.value, (t) => t.trim() === ""))} />
+                </Field>
+                <span className="block text-xs font-medium text-text-muted">What they want for themselves</span>
+                <BriefList
+                    value={value.goals ?? []}
+                    refs={refs}
+                    noun="goal"
+                    textLabel="They want"
+                    emptyText="No goals of their own."
+                    onChange={(goals) => onChange(optional(value, "goals", goals, (l) => l.length === 0))}
+                />
+                <IdList
+                    label="Knows, besides common knowledge"
+                    noun="knowledge item"
+                    value={value.knows ?? []}
+                    options={refs.knowledge}
+                    onChange={(knows) => onChange(optional(value, "knows", knows, (l) => l.length === 0))}
+                />
+                <IdList
+                    label="A stranger to this common knowledge"
+                    noun="common knowledge item"
+                    value={value.doesNotKnow ?? []}
+                    options={refs.knowledge}
+                    onChange={(doesNotKnow) => onChange(optional(value, "doesNotKnow", doesNotKnow, (l) => l.length === 0))}
+                />
+            </Group>
             <Group label="Improv: what the player wants">
                 <TextField
                     label="The player is trying to"
@@ -471,28 +504,43 @@ type Brief = NonNullable<Character["briefs"]>[number];
  * A character's improv instructions by situation (Punland dialogue spec, "What the character knows
  * now"): "When … → instructions", each given to the character while all its conditions hold.
  */
-function BriefList({ value, refs, onChange }: { value: Brief[]; refs: GameRefs; onChange: (value: Brief[]) => void }) {
+function BriefList({
+    value,
+    refs,
+    onChange,
+    noun = "improv instruction",
+    textLabel = "Improv instructions",
+    emptyText = "No instructions that change with the story.",
+}: {
+    value: Brief[];
+    refs: GameRefs;
+    onChange: (value: Brief[]) => void;
+    noun?: string;
+    textLabel?: string;
+    emptyText?: string;
+}) {
+    const Noun = noun[0].toUpperCase() + noun.slice(1);
     return (
         <div className="space-y-2">
-            {value.length === 0 && <p className="text-xs italic text-text-muted">No instructions that change with the story.</p>}
+            {value.length === 0 && <p className="text-xs italic text-text-muted">{emptyText}</p>}
             {value.map((brief, i) => {
                 const set = (next: Brief) => onChange(replaceAt(value, i, next));
                 return (
-                    <section key={i} aria-label={`Improv instruction ${i + 1}`} className="grid gap-2 rounded-md border border-border p-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] md:items-start">
+                    <section key={i} aria-label={`${Noun} ${i + 1}`} className="grid gap-2 rounded-md border border-border p-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] md:items-start">
                         <div>
                             <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">When</span>
                             <ConditionList value={brief.when ?? []} refs={refs} emptyText="Always" onChange={(when) => set(optional(brief, "when", when, (l) => l.length === 0))} />
                         </div>
                         <span aria-hidden className="hidden pt-5 text-text-muted md:block">→</span>
                         <label className="block">
-                            <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Improv instructions</span>
+                            <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">{textLabel}</span>
                             <Textarea rows={4} value={brief.text} onChange={(e) => set({ ...brief, text: e.target.value })} />
                         </label>
-                        <RemoveRow label={`Remove improv instruction ${i + 1}`} onClick={() => onChange(removeAt(value, i))} />
+                        <RemoveRow label={`Remove ${noun} ${i + 1}`} onClick={() => onChange(removeAt(value, i))} />
                     </section>
                 );
             })}
-            <AddRow label="Add improv instruction" onClick={() => onChange([...value, { text: "" }])} />
+            <AddRow label={`Add ${noun}`} onClick={() => onChange([...value, { text: "" }])} />
         </div>
     );
 }
@@ -545,6 +593,130 @@ function TriggerList({ value, refs, onChange }: { value: CharacterTrigger[]; ref
             })}
             <AddRow label="Add trigger" onClick={() => onChange([...value, { id: freshId(), condition: "", onFire: [{ effects: [] }] }])} />
         </div>
+    );
+}
+
+/** A list of ids picked from `options`, each removable; a new one is the first not yet listed. */
+function IdList({ label, noun, value, options, onChange }: { label: string; noun: string; value: string[]; options: string[]; onChange: (value: string[]) => void }) {
+    const free = options.filter((id) => !value.includes(id));
+    return (
+        <div className="space-y-1" aria-label={label}>
+            <span className="block text-xs font-medium text-text-muted">{label}</span>
+            {value.length === 0 && <p className="text-xs italic text-text-muted">None.</p>}
+            <div className="flex flex-wrap items-center gap-2">
+                {value.map((id, i) => (
+                    <span key={i} className="inline-flex items-center gap-1">
+                        <RefSelect label={`${label} ${i + 1}`} value={id} options={options} onChange={(next) => onChange(replaceAt(value, i, next ?? ""))} />
+                        <RemoveRow label={`Remove ${noun} ${i + 1}`} onClick={() => onChange(removeAt(value, i))} />
+                    </span>
+                ))}
+            </div>
+            {free.length > 0 && <AddRow label={`Add ${noun}`} onClick={() => onChange([...value, free[0]])} />}
+        </div>
+    );
+}
+
+/** A question the player can have (Punland docs/CONVERSATIONS.md): its words, and when it opens and closes. */
+function QuestionForm({ value, refs, onChange }: FormProps<Question>) {
+    const opensByItself = value.opensWhen !== undefined;
+    return (
+        <>
+            <TextField label="The player asks" value={value.text} hint="Shown in the goals panel as “Ask around: …”, and offered without the AI as “Ask: …”." onChange={(text) => onChange({ ...value, text })} />
+            <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={opensByItself} onChange={(e) => onChange(optional(value, "opensWhen", e.target.checked ? [] : undefined))} />
+                Opens by itself from the story (otherwise only an “open question” effect opens it)
+            </label>
+            {opensByItself && (
+                <Field label="Opens while">
+                    <ConditionList value={value.opensWhen ?? []} refs={refs} emptyText="From the start" onChange={(opensWhen) => onChange({ ...value, opensWhen })} />
+                </Field>
+            )}
+            <Field label="Closes, besides being answered, once" hint="E.g. the flag its answer sets, so a game saved after it was answered another way doesn't ask again.">
+                <ConditionList value={value.closesWhen ?? []} refs={refs} emptyText="Only when answered" onChange={(closesWhen) => onChange(optional(value, "closesWhen", closesWhen, (l) => l.length === 0))} />
+            </Field>
+        </>
+    );
+}
+
+/** What a character can tell the player: the questions it answers, what the AI may say, the line without it, and what learning it does. */
+function KnowledgeForm({ value, refs, onChange }: FormProps<Knowledge>) {
+    return (
+        <>
+            <IdList label="Answers" noun="question" value={value.answers} options={refs.questions} onChange={(answers) => onChange({ ...value, answers })} />
+            <Field label="What the AI may say (the fact)">
+                <Textarea rows={2} value={value.fact} placeholder="The Mayor's office is off the High Street." onChange={(e) => onChange({ ...value, fact: e.target.value })} />
+            </Field>
+            <TextField label="Said without the AI" value={value.line} hint="In the voice of whoever gives it." onChange={(line) => onChange({ ...value, line })} />
+            <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={value.common === true} onChange={(e) => onChange(optional(value, "common", e.target.checked || undefined))} />
+                Common knowledge: anyone can give it, unless they are a stranger to it
+            </label>
+            <IdList
+                label="Without the AI, using one of these items on someone who knows it gives it"
+                noun="item"
+                value={value.useItems ?? []}
+                options={refs.items}
+                onChange={(useItems) => onChange(optional(value, "useItems", useItems, (l) => l.length === 0))}
+            />
+            <Field label="Once learned">
+                <EffectList value={value.effects ?? []} refs={refs} onChange={(effects) => onChange(optional(value, "effects", effects, (l) => l.length === 0))} />
+            </Field>
+        </>
+    );
+}
+
+/**
+ * Who knows what (Punland docs/CONVERSATIONS.md, "Knowledge and the player's open questions"):
+ * characters by knowledge items. A tick gives a character an item; for common knowledge, every
+ * character is ticked unless it is a stranger to it.
+ */
+export function KnowledgeMatrix({ characters, knowledge, onChange }: { characters: Character[]; knowledge: Knowledge[]; onChange: (character: Character) => void }) {
+    if (characters.length === 0 || knowledge.length === 0) return null;
+    const knows = (c: Character, k: Knowledge) => (c.knows ?? []).includes(k.id) || (k.common === true && !(c.doesNotKnow ?? []).includes(k.id));
+    const toggle = (c: Character, k: Knowledge, on: boolean) => {
+        const without = (list: string[] | undefined) => (list ?? []).filter((id) => id !== k.id);
+        if (k.common) {
+            const doesNotKnow = on ? without(c.doesNotKnow) : [...without(c.doesNotKnow), k.id];
+            return onChange(optional(c, "doesNotKnow", doesNotKnow, (l) => l.length === 0));
+        }
+        const list = on ? [...without(c.knows), k.id] : without(c.knows);
+        onChange(optional(c, "knows", list, (l) => l.length === 0));
+    };
+    return (
+        <Group label="Who knows what">
+            <div className="overflow-x-auto">
+                <table className="text-xs" aria-label="Who knows what">
+                    <thead>
+                        <tr>
+                            <th className="p-1 text-left font-medium text-text-muted">Character</th>
+                            {knowledge.map((k) => (
+                                <th key={k.id} scope="col" className="p-1 text-left font-medium">
+                                    {k.id}
+                                    {k.common && <span className="block font-normal text-text-muted">common</span>}
+                                </th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {characters.map((c) => (
+                            <tr key={c.id}>
+                                <th scope="row" className="p-1 text-left font-medium">{c.name}</th>
+                                {knowledge.map((k) => (
+                                    <td key={k.id} className="p-1 text-center">
+                                        <input
+                                            type="checkbox"
+                                            aria-label={`${c.name} knows ${k.id}`}
+                                            checked={knows(c, k)}
+                                            onChange={(e) => toggle(c, k, e.target.checked)}
+                                        />
+                                    </td>
+                                ))}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </Group>
     );
 }
 
@@ -606,6 +778,8 @@ function KindForm({ kind, ...props }: { kind: EditableKind } & FormProps<AnyObje
         case "act": return <ActForm {...p} />;
         case "world": return <WorldForm {...p} />;
         case "character": return <CharacterForm {...p} />;
+        case "question": return <QuestionForm {...p} />;
+        case "knowledge": return <KnowledgeForm {...p} />;
         case "object": return <PropForm {...p} />;
         case "model": return <ModelForm {...p} />;
     }
@@ -835,6 +1009,13 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                         <SaveIndicator save={save} />
                     </div>
                     {save.state === "failed" && <p role="alert" className="rounded-md border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger">{save.reason}</p>}
+                    {kind === "knowledge" && (
+                        <KnowledgeMatrix
+                            characters={objects.character as unknown as Character[]}
+                            knowledge={objects.knowledge as unknown as Knowledge[]}
+                            onChange={(c) => edit("character", c as unknown as AnyObject)}
+                        />
+                    )}
 
                     {kind !== "game" && (
                         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
