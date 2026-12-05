@@ -71,3 +71,6 @@ export const SENTRY_REPLAY_CONSENT_KEY = "consent:sentry_replay";
 
 // GET /api/projects/accessible rejects more ids per request; the offline cache batches by it.
 export const ACCESSIBLE_PROJECT_IDS_MAX = 100;
+
+/** Prefix of the localStorage keys holding each game project's picked act (game-act-filter); logout clears them. */
+export const ACT_FILTER_KEY_PREFIX = "game-act-filter:";

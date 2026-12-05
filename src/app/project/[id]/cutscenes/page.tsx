@@ -1,5 +1,6 @@
 "use client";
 
+import { ActPicker, useActFilter } from "@/components/game-editor/act-filter";
 import { use } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Clapperboard } from "lucide-react";
@@ -14,6 +15,7 @@ export default function CutscenesPage({ params }: { params: Promise<{ id: string
   // The address (editorHref): ?owner=room:<id> or character:<id>, and &scene=<n>.
   const searchParams = useSearchParams();
   const { owner, scene } = cutsceneAddress(searchParams.get("owner"), searchParams.get("scene"));
+  const actFilter = useActFilter(projectId);
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <header className="flex items-center gap-3 px-4 py-2.5 border-b border-border bg-surface-raised flex-shrink-0">
@@ -24,10 +26,11 @@ export default function CutscenesPage({ params }: { params: Promise<{ id: string
           <Clapperboard className="h-4 w-4 text-text-muted" />
           <h1 className="text-sm font-medium">Cutscenes</h1>
         </div>
+        <ActPicker filter={actFilter} className="ml-auto" />
       </header>
       <div className="flex-1 overflow-hidden">
         <EditorLinkProvider projectId={projectId}>
-          <CutsceneEditor projectId={projectId} owner={owner && `${owner.kind}:${owner.id}`} scene={scene} />
+          <CutsceneEditor projectId={projectId} owner={owner && `${owner.kind}:${owner.id}`} scene={scene} actFilter={actFilter} />
         </EditorLinkProvider>
       </div>
     </div>

@@ -244,6 +244,7 @@ export async function exportProjectJson(projectId: string) {
     gameObjects: gameObjects.map((g) => ({
       kind: g.kind,
       object: storedObject(g),
+      ...(g.acts.length > 0 && { acts: g.acts }),
       createdAt: g.createdAt.toISOString(),
     })),
   };
