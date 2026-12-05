@@ -58,10 +58,8 @@ describe("exportGame", () => {
     });
 
     it("refuses what the engine cannot play, naming it", () => {
-        const fallback = { effects: [{ set: "door-open", to: true }], next: null };
-        expect(refusal([conversation("effects", [improvNode({ fallback })])])).toEqual([
-            'conversation "effects": improv node "improv" has effects on its fallback, which the engine does not play yet',
-        ]);
+        const fallback = { line: "Busy night.", effects: [{ set: "door-open", to: true }], next: null };
+        expect(refusal([e("flag", { id: "door-open" }), conversation("effects", [improvNode({ fallback })])])).toEqual([]);
         expect(refusal([conversation("two", [improvNode(), improvNode({ id: "again" })])])).toEqual([
             'conversation "two" has 2 improv nodes, and schema version 1 allows one per conversation',
         ]);

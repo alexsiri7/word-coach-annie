@@ -537,7 +537,8 @@ const DialogueNode = z.discriminatedUnion("type", [
         next: Next,
       }),
     ),
-    fallback: z.strictObject({ effects: Effects, next: Next }).optional(),
+    /** What the node does without the AI (Punland's offline fallback): the character's line, effects, and where the conversation goes on. */
+    fallback: z.strictObject({ line: z.string().optional(), effects: Effects, next: Next }).optional(),
     canned: z.string(),
     turnLimit: TurnLimit.optional(),
   }),

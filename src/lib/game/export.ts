@@ -48,11 +48,7 @@ function improvOf(conversation: Conversation): { node: ImprovNode | undefined } 
     const at = `conversation "${conversation.id}"`;
     const problems = conversation.nodes.flatMap((node): string[] => {
         if (node.type !== "improv") return [];
-        const out: string[] = [];
-        if ((node.fallback?.effects ?? []).length > 0) {
-            out.push(`${at}: improv node "${node.id}" has effects on its fallback, which the engine does not play yet`);
-        }
-        return out;
+        return [];
     });
     const improv = conversation.nodes.filter((node): node is ImprovNode => node.type === "improv");
     if (problems.length === 0 && improv.length > 1) {
@@ -66,7 +62,9 @@ function improvOf(conversation: Conversation): { node: ImprovNode | undefined } 
  * or a `converse` effect names it.
  */
 function played(conversation: Conversation, entries: GameObjectEntry[]): boolean {
-    if (conversation.nodes.some((node) => node.type !== "improv" || node.outcomes.length > 0)) return true;
+    const scripted = (node: Conversation["nodes"][number]) =>
+        node.type !== "improv" || node.outcomes.length > 0 || node.fallback?.line !== undefined || (node.fallback?.effects ?? []).length > 0 || (node.fallback?.next ?? null) !== null;
+    if (conversation.nodes.some(scripted)) return true;
     const names = (value: unknown): boolean =>
         Array.isArray(value)
             ? value.some(names)
