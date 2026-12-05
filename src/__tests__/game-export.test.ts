@@ -16,6 +16,8 @@ const playable = (entries: GameObjectEntry[]) => [
     ...entries,
 ];
 const conversation = (id: string, nodes: object[]) => e("conversation", { id, character: "bartender", entry: "improv", nodes });
+/** The character the conversations are with: one with outcomes is its own file, which names it. */
+const bartender = e("character", { id: "bartender", name: "Bartender", model: "character/c" });
 
 const refusal = (entries: GameObjectEntry[]) => {
     const result = exportGame(playable(entries), clean);
@@ -59,11 +61,11 @@ describe("exportGame", () => {
 
     it("refuses what the engine cannot play, naming it", () => {
         const fallback = { line: "Busy night.", effects: [{ set: "door-open", to: true }], next: null };
-        expect(refusal([e("flag", { id: "door-open" }), conversation("effects", [improvNode({ fallback })])])).toEqual([]);
-        expect(refusal([conversation("two", [improvNode(), improvNode({ id: "again" })])])).toEqual([
+        expect(refusal([bartender, e("flag", { id: "door-open" }), conversation("effects", [improvNode({ fallback })])])).toEqual([]);
+        expect(refusal([bartender, conversation("two", [improvNode(), improvNode({ id: "again" })])])).toEqual([
             'conversation "two" has 2 improv nodes, and schema version 1 allows one per conversation',
         ]);
-        expect(refusal([conversation("a", [improvNode()]), conversation("b", [improvNode()])])).toEqual([
+        expect(refusal([bartender, conversation("a", [improvNode()]), conversation("b", [improvNode()])])).toEqual([
             'character "bartender" has improvised conversations "a" and "b", and schema version 1 gives a character one',
         ]);
     });
@@ -198,7 +200,7 @@ describe("exportGame", () => {
         const saved = conversation("bartender-talk", [node]);
         expect(saved.object).toMatchObject({ nodes: [{ brief: knowsNow, mustSay }] });
         const sheet = (entry: GameObjectEntry) => {
-            const result = exportGame(playable([entry]), clean);
+            const result = exportGame(playable([bartender, entry]), clean);
             if ("refused" in result) throw new Error(result.refused.join("\n"));
             return JSON.parse(String(result.bundle.files.find((f) => f.path === "characters/bartender.json")?.content));
         };
