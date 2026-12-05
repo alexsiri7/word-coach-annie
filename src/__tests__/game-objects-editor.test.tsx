@@ -89,6 +89,58 @@ describe("GameObjectsEditor", () => {
         expect(container.textContent).toContain("Saved");
     });
 
+    it("edits a character's NPC model, its knowledge and the questions, and who knows what", async () => {
+        // Punland docs/CONVERSATIONS.md, "The NPC model" and "Knowledge and the player's open questions".
+        OBJECTS.character = [
+            { id: "bartender", name: "Bartender", model: "character/crow", knows: ["meet-mayor"] },
+            { id: "dog", name: "Dog", model: "character/crow" },
+        ];
+        OBJECTS.question = [{ id: "where-mayor", text: "Where do I find the Mayor?", opensWhen: [] }];
+        OBJECTS.knowledge = [
+            { id: "meet-mayor", answers: [], fact: "", line: "" },
+            { id: "mayor-office", answers: ["where-mayor"], fact: "Off the High Street.", line: "Off the High Street, kid.", common: true },
+        ];
+        try {
+            await mount();
+            act(() => button("Characters").click());
+            act(() => button("Bartender").click());
+            typeInto(labelled("Personality"), "Dry, unhurried and quietly kind.");
+            act(() => button("Add goal").click());
+            typeInto(container.querySelector('section[aria-label="Goal 1"] textarea')!, "Keep the bar running.");
+            await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+            expect(puts.at(-1)?.body).toEqual({
+                id: "bartender",
+                name: "Bartender",
+                model: "character/crow",
+                knows: ["meet-mayor"],
+                personality: "Dry, unhurried and quietly kind.",
+                goals: [{ text: "Keep the bar running." }],
+            });
+
+            act(() => button("Questions").click());
+            expect(container.textContent).toContain("Where do I find the Mayor?");
+            act(() => button("Knowledge").click());
+            // Who knows what: the bartender knows her own item; common knowledge is everyone's but a stranger's.
+            const tick = (who: string, what: string) => container.querySelector<HTMLInputElement>(`input[aria-label="${who} knows ${what}"]`)!;
+            expect([tick("Bartender", "meet-mayor").checked, tick("Dog", "meet-mayor").checked]).toEqual([true, false]);
+            expect([tick("Bartender", "mayor-office").checked, tick("Dog", "mayor-office").checked]).toEqual([true, true]);
+            act(() => tick("Dog", "mayor-office").click());
+            act(() => tick("Dog", "meet-mayor").click());
+            await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+            expect(puts.at(-1)?.body).toEqual({ id: "dog", name: "Dog", model: "character/crow", doesNotKnow: ["mayor-office"], knows: ["meet-mayor"] });
+
+            act(() => button("meet-mayor").click());
+            typeInto(labelled("What the AI may say (the fact)"), "Win the Mayor over.");
+            act(() => button("Add question").click());
+            await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+            expect(puts.at(-1)?.body).toEqual({ id: "meet-mayor", answers: ["where-mayor"], fact: "Win the Mayor over.", line: "" });
+        } finally {
+            delete OBJECTS.character;
+            delete OBJECTS.question;
+            delete OBJECTS.knowledge;
+        }
+    });
+
     it("shows the server's refusal", async () => {
         await mount();
         refuse = "A name is required";

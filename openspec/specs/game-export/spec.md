@@ -20,6 +20,13 @@ The bundle SHALL hold the file of each conversation the engine plays from its ow
 - WHEN a game has a conversation with a line, a choice, an action and a branch
 - THEN the bundle holds it as content/conversations/<id>.json and names schema 1.15
 
+### Requirement: Knowledge and the NPC model
+A game with questions or knowledge items SHALL be exported with content/knowledge.json and name schema 1.16. Each character's sheet SHALL carry its personality (in place of its conversation's persona), its goals, the knowledge items it can give (its own, marked so, and the common ones it is no stranger to) and every question's words; content/characters.json keeps only what the engine's rules read (knows, doesNotKnow).
+
+#### Scenario: A character's sheet
+- GIVEN a character with a personality, a goal and an item it knows, and a common item
+- THEN its sheet has the personality, the goal and both items, and content/characters.json has neither the personality nor the goal
+
 ### Requirement: Rooms as authored
 Each room's content file SHALL carry its hotspots and exits exactly as the author saved them in Annie: targets, floor points, interactions and arrival points unchanged. A hotspot that places a character or object SHALL carry its own name if it has one, else that entity's name as it is at the export.
 
@@ -78,7 +85,7 @@ Every build, test run, typecheck and dev server of Annie SHALL first have Punlan
 The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. The minor version SHALL be the oldest that plays everything the game uses.
 
 #### Scenario: The minor versions
-- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), or a conversation played from its own file (15)
+- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), a conversation played from its own file (15), or questions and knowledge (16)
 - THEN the manifest names the highest of those minors that the game uses
 
 #### Scenario: An objectives tree

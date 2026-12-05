@@ -103,6 +103,7 @@ export function conditionText(c: Condition, goalName: (id: string) => string = b
     if ("goal" in c) return `goal ${c.goal}`;
     if ("shown" in c) return `${goalName(c.shown)} is shown`;
     if ("visited" in c) return `visited ${c.visited}`;
+    if ("known" in c) return `knows ${c.known}`;
     return `in ${c.world}`;
 }
 
@@ -133,6 +134,8 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("show" in e) return "show player";
     if ("addGoal" in e) return `New objective: ${goalName(e.addGoal)}`;
     if ("converse" in e) return `conversation ${e.converse}`;
+    if ("ask" in e) return `asks ${e.ask}`;
+    if ("learn" in e) return `learns ${e.learn}`;
     return `goal ${e.reachGoal}`;
 }
 

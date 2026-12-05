@@ -32,9 +32,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * improv briefs and triggers, minor 9 `compose` and `sing`, a song from the dream, minor 10
  * `dollyZoom` and `expression`, minor 11 characters' rounds, minor 12 a character's pose, minor 13
  * a goal's `onReach`, minor 14 `announce` (a call-out on a button), minor 15 conversations played
- * from their own files (`converse`, lines, choices, actions and branches).
+ * from their own files (`converse`, lines, choices, actions and branches), minor 16 the player's
+ * questions and characters' knowledge (content/knowledge.json, `knows`, `ask`, `learn`, `known`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesKnowledge(entries)) return 16;
     if (files.some((f) => f.path.startsWith(`${CONTENT}/conversations/`)) || usesRule(entries, "converse")) return 15;
     if (usesOnReach(entries)) return 13;
     if (usesPose(entries)) return 12;
@@ -50,6 +52,15 @@ function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): numb
     if (usesRule(entries, "hide") || usesRule(entries, "show")) return 2;
     return usesRule(entries, "move") ? 1 : 0;
 }
+
+/** Whether the game has questions or knowledge, or names them (Punland schema 1.16). */
+const usesKnowledge = (entries: GameObjectEntry[]) =>
+    entries.some(
+        (e) => e.kind === "question" || e.kind === "knowledge" || (e.kind === "character" && (e.object.knows !== undefined || e.object.doesNotKnow !== undefined)),
+    ) ||
+    usesRule(entries, "ask") ||
+    usesRule(entries, "learn") ||
+    usesRule(entries, "known");
 
 /** Whether a goal says what reaching it does (Punland's goal `onReach`, schema 1.13). */
 const usesOnReach = (entries: GameObjectEntry[]) =>
@@ -169,7 +180,14 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
             start: game.start.items,
             items: Object.fromEntries(objectsOf(entries, "item").map((item) => [item.id, withoutId(item)])),
         }),
-        bundleFile(`${CONTENT}/characters.json`, { protagonist: game.protagonist, characters: objectsOf(entries, "character") }),
+        // A character's personality and goals are its improv sheet's (characters/<id>.json), not the engine's.
+        bundleFile(`${CONTENT}/characters.json`, {
+            protagonist: game.protagonist,
+            characters: objectsOf(entries, "character").map(({ personality: _p, goals: _g, ...character }) => character),
+        }),
+        ...(objectsOf(entries, "question").length > 0 || objectsOf(entries, "knowledge").length > 0
+            ? [bundleFile(`${CONTENT}/knowledge.json`, { questions: objectsOf(entries, "question"), knowledge: objectsOf(entries, "knowledge") })]
+            : []),
         bundleFile(`${CONTENT}/objects.json`, { objects: objectsOf(entries, "object") }),
         bundleFile(`${CONTENT}/stats.json`, { stats: objectsOf(entries, "stat") }),
         bundleFile(`${CONTENT}/acts.json`, { acts: inStoryOrder(objectsOf(entries, "act")) }),

@@ -82,6 +82,56 @@ describe("exportGame", () => {
         expect(paths).toContain("content/conversations/talk.json");
     });
 
+    it("writes the player's questions and the knowledge that answers them, and each character's NPC model into its sheet, as schema 1.16", () => {
+        const bartender = e("character", {
+            id: "bartender",
+            name: "Bartender",
+            model: "character/c",
+            personality: "Dry, unhurried and quietly kind.",
+            goals: [{ text: "Keep the bar running." }, { text: "Find a cook.", when: [{ not: { flag: "door-open" } }] }],
+            knows: ["meet-mayor"],
+        });
+        const dog = e("character", { id: "dog", name: "Dog", model: "character/c", doesNotKnow: ["mayor-office"] });
+        const questions = [
+            e("question", { id: "where-mayor", text: "Where do I find the Mayor?", opensWhen: [{ flag: "door-open" }] }),
+            e("question", { id: "prove-it", text: "How do I prove I live here?" }),
+        ];
+        const knowledge = [
+            e("knowledge", { id: "mayor-office", answers: ["where-mayor"], fact: "Her office is off the High Street.", line: "Off the High Street, kid.", common: true, effects: [{ set: "door-open", to: true }] }),
+            e("knowledge", { id: "meet-mayor", answers: ["prove-it"], fact: "Win the Mayor over.", line: "Meet the Mayor." }),
+        ];
+        const result = exportGame(
+            playable([bartender, dog, e("flag", { id: "door-open" }), ...questions, ...knowledge, conversation("talk", [improvNode({ persona: "Old persona." })])]),
+            clean,
+        );
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.16");
+        expect(read("content/knowledge.json")).toEqual({ questions: questions.map((q) => q.object), knowledge: knowledge.map((k) => k.object) });
+        // The engine gets what the rules need; the personality and goals are the sheet's.
+        expect(read("content/characters.json").characters).toEqual([
+            { id: "bartender", name: "Bartender", model: "character/c", knows: ["meet-mayor"] },
+            { id: "dog", name: "Dog", model: "character/c", doesNotKnow: ["mayor-office"] },
+        ]);
+        const sheet = read("characters/bartender.json");
+        expect(sheet.sheet.startsWith("Dry, unhurried and quietly kind.")).toBe(true);
+        expect(sheet.sheet).not.toContain("Old persona.");
+        expect(sheet.goals).toEqual([{ line: "Keep the bar running." }, { line: "Find a cook.", when: [{ not: { flag: "door-open" } }] }]);
+        // What it can give: the common item, and its own.
+        expect(sheet.knowledge).toEqual([
+            { id: "mayor-office", answers: ["where-mayor"], fact: "Her office is off the High Street.", line: "Off the High Street, kid." },
+            { id: "meet-mayor", answers: ["prove-it"], fact: "Win the Mayor over.", line: "Meet the Mayor.", own: true },
+        ]);
+        expect(sheet.questions).toEqual([
+            { id: "where-mayor", text: "Where do I find the Mayor?" },
+            { id: "prove-it", text: "How do I prove I live here?" },
+        ]);
+        // A game without questions or knowledge has no knowledge.json.
+        const none = exportGame(playable([]), clean);
+        if ("refused" in none) throw new Error(none.refused.join("\n"));
+        expect(none.bundle.files.map((f) => f.path)).not.toContain("content/knowledge.json");
+    });
+
     it("refuses what the engine cannot play, naming it", () => {
         const fallback = { line: "Busy night.", effects: [{ set: "door-open", to: true }], next: null };
         expect(refusal([bartender, e("flag", { id: "door-open" }), conversation("effects", [improvNode({ fallback })])])).toEqual([]);

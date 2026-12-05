@@ -1,7 +1,8 @@
 import { bundleFile, bundleFilesOf, conversationFiles, objectsOf, SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
 import { describeEngineIssue, engineIssues } from "@/lib/game/engine";
+import { canGive } from "@/lib/game/knowledge";
 import type { Finding, LintResult } from "@/lib/game/lint";
-import type { Character, Condition, Conversation, GameObjectEntry, ImprovNode } from "@/schemas/game-objects";
+import type { Character, Condition, Conversation, GameObjectEntry, ImprovNode, Knowledge, Question } from "@/schemas/game-objects";
 
 export { SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
 
@@ -33,6 +34,11 @@ interface CharacterSheet {
     must_say?: { line: string; when?: Condition[]; unless_carrying?: string }[];
     player_objective?: string;
     triggers?: { id: string; condition: string; when?: Condition[]; line?: string }[];
+    /** The NPC model (Punland docs/CONVERSATIONS.md): its own goals, what it can tell, and every question's words. */
+    goals?: { line: string; when?: Condition[] }[];
+    /** `own`: in the character's `knows`, not only common knowledge it can give. */
+    knowledge?: { id: string; answers: string[]; fact: string; line: string; own?: true }[];
+    questions?: { id: string; text: string }[];
 }
 
 const where = ({ object }: Finding) => (object.kind === "game" ? "game settings" : `${object.kind} "${object.id}"`);
@@ -55,8 +61,15 @@ function improvOf(conversation: Conversation): { node: ImprovNode | undefined } 
     return problems.length > 0 ? { problems } : { node: improv[0] };
 }
 
-function sheetOf(character: Character | undefined, name: string, node: ImprovNode): CharacterSheet {
-    const sheet = [node.persona, node.knows && `What you know: ${node.knows}`, node.mustNotReveal && `What you must not reveal: ${node.mustNotReveal}`]
+function sheetOf(
+    character: Character | undefined,
+    name: string,
+    node: ImprovNode,
+    world: { questions: Question[]; knowledge: Knowledge[] } = { questions: [], knowledge: [] },
+): CharacterSheet {
+    // The character's personality, once it has one, is how it talks wherever it improvises.
+    const persona = character?.personality?.trim() ? character.personality : node.persona;
+    const sheet = [persona, node.knows && `What you know: ${node.knows}`, node.mustNotReveal && `What you must not reveal: ${node.mustNotReveal}`]
         .filter(Boolean)
         .join("\n\n");
     const lineOf = ({ text, when }: { text: string; when?: Condition[] }) => ({ line: text, ...(when && when.length > 0 && { when }) });
@@ -73,6 +86,10 @@ function sheetOf(character: Character | undefined, name: string, node: ImprovNod
         ...(line !== undefined && { line }),
     }));
     const mustSay = node.mustSay.map((must) => ({ ...lineOf(must), ...(must.unlessHas !== undefined && { unless_carrying: must.unlessHas }) }));
+    const goals = (character?.goals ?? []).filter((g) => g.text.trim()).map(lineOf);
+    const knowledge = world.knowledge
+        .filter((k) => canGive(character, k))
+        .map(({ id, answers, fact, line }) => ({ id, answers, fact, line, ...(character?.knows?.includes(id) && { own: true as const }) }));
     return {
         name,
         sheet,
@@ -82,6 +99,9 @@ function sheetOf(character: Character | undefined, name: string, node: ImprovNod
         ...(mustSay.length > 0 && { must_say: mustSay }),
         ...(character?.playerObjective && { player_objective: character.playerObjective }),
         ...(triggers.length > 0 && { triggers }),
+        ...(goals.length > 0 && { goals }),
+        ...(knowledge.length > 0 && { knowledge }),
+        ...(world.questions.length > 0 && { questions: world.questions.map(({ id, text }) => ({ id, text })) }),
     };
 }
 
@@ -112,8 +132,9 @@ export function exportGame(entries: GameObjectEntry[], lint: LintResult): Export
     }
 
     const byId = new Map(characters.map((c) => [c.id, c]));
+    const world = { questions: objectsOf(entries, "question"), knowledge: objectsOf(entries, "knowledge") };
     const files = bundleFilesOf(entries, [
-        ...[...sheets].map(([id, { node }]) => bundleFile(`${SHEETS}/${id}.json`, sheetOf(byId.get(id), byId.get(id)?.name ?? id, node))),
+        ...[...sheets].map(([id, { node }]) => bundleFile(`${SHEETS}/${id}.json`, sheetOf(byId.get(id), byId.get(id)?.name ?? id, node, world))),
         ...conversationFiles(entries),
     ]);
     // The bytes the game would read, checked as the game checks them: every problem in the engine's words, unless the lint already quoted it.
