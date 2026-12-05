@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { exportGame } from "@/lib/game/export";
+import { lintGame } from "@/lib/game/lint";
 import { GameObjectEntrySchema, type GameObjectEntry } from "@/schemas/game-objects";
 import { improvNode } from "./game-fixtures";
 
@@ -57,6 +58,28 @@ describe("exportGame", () => {
             { id: "promised", condition: "she promises", when: [{ goal: "start" }], line: "I promise." },
             { id: "refused", condition: "she refuses" },
         ]);
+    });
+
+    it("exports a conversation another conversation goes on to, and lets the protagonist speak a line", () => {
+        // The crows' introductions: lines (the player's among them), then the crow's own improvised conversation.
+        const intro = e("conversation", {
+            id: "intro",
+            character: "bartender",
+            entry: "hi",
+            nodes: [
+                { id: "hi", type: "line", speaker: "bartender", text: "Evening.", next: "me" },
+                { id: "me", type: "line", speaker: "player", text: "Evening!", next: "on" },
+                { id: "on", type: "action", effects: [{ converse: "talk" }], next: null },
+            ],
+        });
+        const opening = e("act", { id: "1", name: "One", goals: [{ id: "start", name: "Start", onReach: [{ effects: [{ converse: "intro" }] }] }] });
+        const entries = playable([bartender, opening, intro, conversation("talk", [improvNode({ outcomes: [] })])]);
+        expect(lintGame(entries).errors.filter((f) => f.object.kind === "conversation" || f.object.kind === "act")).toEqual([]);
+        const result = exportGame(entries, clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const paths = result.bundle.files.map((f) => f.path);
+        expect(paths).toContain("content/conversations/intro.json");
+        expect(paths).toContain("content/conversations/talk.json");
     });
 
     it("writes the player's questions and the knowledge that answers them, and each character's NPC model into its sheet, as schema 1.16", () => {

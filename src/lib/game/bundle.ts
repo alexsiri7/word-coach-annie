@@ -1,5 +1,5 @@
 import { entityNames, withName } from "@/lib/game/hotspot-names";
-import type { GameObjectEntry, Model } from "@/schemas/game-objects";
+import type { Conversation, GameObjectEntry, Model } from "@/schemas/game-objects";
 import { roomUnits } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 
@@ -86,6 +86,30 @@ function usesMetres(entries: GameObjectEntry[]): boolean {
 }
 
 export const CONTENT = "content";
+/** Where the engine reads a conversation it plays (Punland's content/conversations/<id>.json). */
+export const CONVERSATIONS = `${CONTENT}/conversations`;
+
+/**
+ * Whether the engine needs the conversation's own file: it has more than one improv node to play,
+ * or a `converse` effect names it, in another conversation too.
+ */
+function played(conversation: Conversation, entries: GameObjectEntry[]): boolean {
+    const scripted = (node: Conversation["nodes"][number]) =>
+        node.type !== "improv" || node.outcomes.length > 0 || node.fallback?.line !== undefined || (node.fallback?.effects ?? []).length > 0 || (node.fallback?.next ?? null) !== null;
+    if (conversation.nodes.some(scripted)) return true;
+    const names = (value: unknown): boolean =>
+        Array.isArray(value)
+            ? value.some(names)
+            : typeof value === "object" && value !== null && ((value as { converse?: unknown }).converse === conversation.id || Object.values(value).some(names));
+    return entries.some((e) => !(e.kind === "conversation" && e.object.id === conversation.id) && names(e.object));
+}
+
+/** The conversations the engine plays from their own files, as those files. */
+export function conversationFiles(entries: GameObjectEntry[]): BundleFile[] {
+    return objectsOf(entries, "conversation")
+        .filter((c) => c.nodes.length > 0 && played(c, entries))
+        .map((c) => bundleFile(`${CONVERSATIONS}/${c.id}.json`, c));
+}
 const MODELS = "assets/models.json";
 
 export interface BundleFile {

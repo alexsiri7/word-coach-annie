@@ -1,4 +1,4 @@
-import { bundleFile, bundleFilesOf, objectsOf, SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
+import { bundleFile, bundleFilesOf, conversationFiles, objectsOf, SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
 import { describeEngineIssue, engineIssues } from "@/lib/game/engine";
 import { canGive } from "@/lib/game/knowledge";
 import type { Finding, LintResult } from "@/lib/game/lint";
@@ -15,8 +15,6 @@ export { SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
  */
 
 const SHEETS = "characters";
-/** Where the engine reads a conversation it plays (Punland's content/conversations/<id>.json). */
-const CONVERSATIONS = "content/conversations";
 
 /** The files sorted by path, and the linter's warnings, which do not block an export. */
 export interface Bundle {
@@ -61,21 +59,6 @@ function improvOf(conversation: Conversation): { node: ImprovNode | undefined } 
         problems.push(`${at} has ${improv.length} improv nodes, and schema version ${SCHEMA_VERSION} allows one per conversation`);
     }
     return problems.length > 0 ? { problems } : { node: improv[0] };
-}
-
-/**
- * Whether the engine needs the conversation's own file: it has more than one improv node to play,
- * or a `converse` effect names it.
- */
-function played(conversation: Conversation, entries: GameObjectEntry[]): boolean {
-    const scripted = (node: Conversation["nodes"][number]) =>
-        node.type !== "improv" || node.outcomes.length > 0 || node.fallback?.line !== undefined || (node.fallback?.effects ?? []).length > 0 || (node.fallback?.next ?? null) !== null;
-    if (conversation.nodes.some(scripted)) return true;
-    const names = (value: unknown): boolean =>
-        Array.isArray(value)
-            ? value.some(names)
-            : typeof value === "object" && value !== null && ((value as { converse?: unknown }).converse === conversation.id || Object.values(value).some(names));
-    return entries.some((e) => e.kind !== "conversation" && names(e.object));
 }
 
 function sheetOf(
@@ -150,10 +133,9 @@ export function exportGame(entries: GameObjectEntry[], lint: LintResult): Export
 
     const byId = new Map(characters.map((c) => [c.id, c]));
     const world = { questions: objectsOf(entries, "question"), knowledge: objectsOf(entries, "knowledge") };
-    const conversations = objectsOf(entries, "conversation").filter((c) => c.nodes.length > 0 && played(c, entries));
     const files = bundleFilesOf(entries, [
         ...[...sheets].map(([id, { node }]) => bundleFile(`${SHEETS}/${id}.json`, sheetOf(byId.get(id), byId.get(id)?.name ?? id, node, world))),
-        ...conversations.map((c) => bundleFile(`${CONVERSATIONS}/${c.id}.json`, c)),
+        ...conversationFiles(entries),
     ]);
     // The bytes the game would read, checked as the game checks them: every problem in the engine's words, unless the lint already quoted it.
     const engine = files ? engineIssues(files).map(describeEngineIssue) : [];

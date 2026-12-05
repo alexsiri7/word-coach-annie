@@ -252,7 +252,8 @@ export function linksOf(entry: GameObjectEntry): Reference[] {
                 ...object.nodes.flatMap((node, n): Reference[] => {
                     switch (node.type) {
                         case "line":
-                            return [link("character", node.speaker, "nodes", n, "speaker")];
+                            // "player" is the protagonist, whom no character object stands for.
+                            return node.speaker === "player" ? [] : [link("character", node.speaker, "nodes", n, "speaker")];
                         case "improv":
                             return node.mustSay.flatMap((must, i) =>
                                 must.unlessHas === undefined ? [] : [link("item", must.unlessHas, "nodes", n, "mustSay", i, "unlessHas")],
