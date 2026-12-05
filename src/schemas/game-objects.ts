@@ -527,6 +527,12 @@ const DialogueNode = z.discriminatedUnion("type", [
       z.strictObject({
         id: Id,
         when: z.string(),
+        /** The engine's own conditions: the outcome is offered, and taken, only while they hold. */
+        requires: Conditions.optional(),
+        /** What the character says as it is taken without the model's words. */
+        line: z.string().optional(),
+        /** The item that takes it without the AI. */
+        useItem: Id.optional(),
         effects: Effects,
         next: Next,
       }),

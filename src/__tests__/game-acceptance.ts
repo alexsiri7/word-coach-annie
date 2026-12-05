@@ -219,7 +219,7 @@ export async function seedGame(game: GameClient, projectId: string): Promise<voi
     await game.save(projectId, "act", { id: "1", name: "Act 1", goals: [{ id: "enter-shop", name: "Get into the shop" }] });
     await game.save(projectId, "room", room("shop", [COUNTER]));
     await game.save(projectId, "room", room("street", [FLYER, DOOR]));
-    await game.save(projectId, "conversation", { id: "bartender-talk", character: "bartender", entry: "improv", nodes: [improvNode()] });
+    await game.save(projectId, "conversation", { id: "bartender-talk", character: "bartender", entry: "improv", nodes: [improvNode({ outcomes: [] })] });
     await game.save(projectId, "game", {
         id: "game",
         name: "Tune Street",

@@ -75,7 +75,7 @@ Every build, test run, typecheck and dev server of Annie SHALL first have Punlan
 - THEN the build fails, naming the validator file it could not fetch
 
 ### Requirement: Engine compatibility
-The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. Until the schema version allows it, an improv node with more than one outcome is such a case. The minor version SHALL be the oldest that plays everything the game uses.
+The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. Until the engine plays it, effects on an improv node's fallback are such a case. The minor version SHALL be the oldest that plays everything the game uses.
 
 #### Scenario: The minor versions
 - WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), or a conversation played from its own file (15)
@@ -90,8 +90,8 @@ The manifest SHALL name the schema version the bundle follows. A game that uses 
 - THEN the manifest names schema 1.9, the first the engine plays them in
 
 #### Scenario: Several outcomes in an improv node
-- WHEN a game has an improv node with two outcomes and the schema version supports one
-- THEN the export is refused, naming the node and the limit
+- WHEN a game has an improv node with two outcomes
+- THEN the bundle holds the node's conversation with both, and its character's sheet offers both as triggers, naming schema 1.15
 
 ### Requirement: Getting the bundle
 The author SHALL be able to download the bundle from the app, an agent SHALL be able to export through Annie's MCP tools, and a job SHALL be able to fetch it with a game-export API token, which reaches nothing else; all three return the same bundle.

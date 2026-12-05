@@ -49,12 +49,8 @@ function improvOf(conversation: Conversation): { node: ImprovNode | undefined } 
     const problems = conversation.nodes.flatMap((node): string[] => {
         if (node.type !== "improv") return [];
         const out: string[] = [];
-        if (node.outcomes.length > 1) {
-            out.push(`${at}: improv node "${node.id}" has ${node.outcomes.length} outcomes, and schema version ${SCHEMA_VERSION} allows one outcome per improv node`);
-        }
-        const effects = [...node.outcomes.flatMap((o) => o.effects), ...(node.fallback?.effects ?? [])];
-        if (effects.length > 0) {
-            out.push(`${at}: improv node "${node.id}" has effects on its outcomes or fallback, and schema version ${SCHEMA_VERSION} runs the character's onGoal instead`);
+        if ((node.fallback?.effects ?? []).length > 0) {
+            out.push(`${at}: improv node "${node.id}" has effects on its fallback, which the engine does not play yet`);
         }
         return out;
     });
@@ -70,7 +66,7 @@ function improvOf(conversation: Conversation): { node: ImprovNode | undefined } 
  * or a `converse` effect names it.
  */
 function played(conversation: Conversation, entries: GameObjectEntry[]): boolean {
-    if (conversation.nodes.some((node) => node.type !== "improv")) return true;
+    if (conversation.nodes.some((node) => node.type !== "improv" || node.outcomes.length > 0)) return true;
     const names = (value: unknown): boolean =>
         Array.isArray(value)
             ? value.some(names)
@@ -85,7 +81,11 @@ function sheetOf(character: Character | undefined, name: string, node: ImprovNod
     const lineOf = ({ text, when }: { text: string; when?: Condition[] }) => ({ line: text, ...(when && when.length > 0 && { when }) });
     // The conversation's own brief, then the character's improv instructions by situation.
     const brief = [...node.brief, ...(character?.briefs ?? [])].map(lineOf);
-    const triggers = (character?.triggers ?? []).map(({ id, condition, when, line }) => ({
+    // The character's triggers, and the node's outcomes, which are triggers of its while the node plays.
+    const triggers = [
+        ...(character?.triggers ?? []),
+        ...node.outcomes.map(({ id, when, requires, line }) => ({ id, condition: when, when: requires, line })),
+    ].map(({ id, condition, when, line }) => ({
         id,
         condition,
         ...(when && when.length > 0 && { when }),

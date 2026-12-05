@@ -37,15 +37,30 @@ describe("exportGame", () => {
         expect(read("manifest.json").files).toContain("content/conversations/scripted.json");
         expect(read("content/conversations/scripted.json")).toEqual({ id: "scripted", character: "bartender", entry: "hello", nodes });
         // A lone improv node is its character's sheet, with no file of its own until a converse names it.
-        const improvOnly = exportGame(playable([e("character", { id: "bartender", name: "Bartender", model: "character/c" }), conversation("talk", [improvNode()])]), clean);
+        const improvOnly = exportGame(playable([e("character", { id: "bartender", name: "Bartender", model: "character/c" }), conversation("talk", [improvNode({ outcomes: [] })])]), clean);
         if ("refused" in improvOnly) throw new Error(improvOnly.refused.join("\n"));
         expect(improvOnly.bundle.files.map((f) => f.path)).not.toContain("content/conversations/talk.json");
     });
 
+    it("exports an improv node's several outcomes, with their effects, in its conversation and as its character's triggers", () => {
+        const outcomes = [
+            { id: "promised", when: "she promises", requires: [{ goal: "start" }], line: "I promise.", effects: [{ set: "door-open", to: true }], next: null },
+            { id: "refused", when: "she refuses", useItem: "map", effects: [], next: null },
+        ];
+        const result = exportGame(playable([e("character", { id: "bartender", name: "Bartender", model: "character/c" }), e("flag", { id: "door-open" }), e("item", { id: "map", name: "Map", noUse: "No." }), conversation("talk", [improvNode({ outcomes })])]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("content/conversations/talk.json").nodes[0].outcomes).toEqual(outcomes);
+        expect(read("characters/bartender.json").triggers).toEqual([
+            { id: "promised", condition: "she promises", when: [{ goal: "start" }], line: "I promise." },
+            { id: "refused", condition: "she refuses" },
+        ]);
+    });
+
     it("refuses what the engine cannot play, naming it", () => {
-        const promised = { id: "promised", when: "she promises", effects: [{ set: "door-open", to: true }], next: null };
-        expect(refusal([conversation("effects", [improvNode({ outcomes: [promised] })])])).toEqual([
-            'conversation "effects": improv node "improv" has effects on its outcomes or fallback, and schema version 1 runs the character\'s onGoal instead',
+        const fallback = { effects: [{ set: "door-open", to: true }], next: null };
+        expect(refusal([conversation("effects", [improvNode({ fallback })])])).toEqual([
+            'conversation "effects": improv node "improv" has effects on its fallback, which the engine does not play yet',
         ]);
         expect(refusal([conversation("two", [improvNode(), improvNode({ id: "again" })])])).toEqual([
             'conversation "two" has 2 improv nodes, and schema version 1 allows one per conversation',
@@ -219,7 +234,7 @@ describe("exportGame", () => {
             briefs: [{ when: [{ goal: "start" }], text: "You have heard the cat play." }],
             triggers: [trigger],
         });
-        const result = exportGame(playable([bartender, conversation("bartender-talk", [improvNode({ brief: [{ text: "The bar opens at six." }] })])]), clean);
+        const result = exportGame(playable([bartender, conversation("bartender-talk", [improvNode({ brief: [{ text: "The bar opens at six." }], outcomes: [] })])]), clean);
         if ("refused" in result) throw new Error(result.refused.join("\n"));
         const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
         expect(read("characters/bartender.json")).toMatchObject({
