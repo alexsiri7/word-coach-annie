@@ -17,7 +17,7 @@ import { planeOf, pointIn, roomUnits, unitsOf, type FloorUnits } from "@/lib/gam
 import type { EditorTarget } from "@/lib/game/editor-href";
 import { cn } from "@/lib/utils";
 import {
-    CONDITION_NAMES, EFFECT_NAMES, EXPRESSIONS,
+    ANNOUNCE_BUTTONS, CONDITION_NAMES, EFFECT_NAMES, EXPRESSIONS,
     type Condition, type Effect, type FlagValue, type FloorPoint, type GameObjectKind,
 } from "@/schemas/game-objects";
 import { OpenLink } from "./editor-link";
@@ -111,7 +111,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     addGoal: "add objective", move: "move", hide: "hide protagonist", show: "show protagonist",
     zoom: "zoom in on", zoomOut: "zoom out", chat: "chat with", hold: "hold", putAway: "put away",
     compose: "write a song", sing: "sing the song",
-    dollyZoom: "dolly zoom on", expression: "face", converse: "play conversation",
+    dollyZoom: "dolly zoom on", expression: "face", announce: "call out", converse: "play conversation",
     ask: "open question", learn: "learn",
 };
 
@@ -160,6 +160,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "sing": return { sing: "" };
         case "dollyZoom": return { dollyZoom: "player" };
         case "expression": return { expression: "surprised" };
+        case "announce": return { announce: "", at: ANNOUNCE_BUTTONS[0] };
         case "show": return { show: "player" };
         default: return { [name]: first(EFFECT_REF[name]!) } as Effect;
     }
@@ -484,6 +485,21 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">
                     over <NumberInput label={`${label}: milliseconds`} min={1} value={Number(v.ms ?? 3000)} onChange={(ms) => onChange({ dollyZoom: String(v.dollyZoom ?? "player"), ms })} /> ms
                 </span>
+            )}
+            {name === "announce" && (
+                <>
+                    <LineInput label={`${label}: call-out`} value={String(v.announce ?? "")} onChange={(announce) => onChange({ announce, at: String(v.at ?? ANNOUNCE_BUTTONS[0]) })} />
+                    <span className="text-xs text-text-muted">on</span>
+                    <select
+                        aria-label={`${label}: button`}
+                        value={String(v.at ?? ANNOUNCE_BUTTONS[0])}
+                        onChange={(e) => onChange({ announce: String(v.announce ?? ""), at: e.target.value })}
+                        className={inputClass}
+                    >
+                        {ANNOUNCE_BUTTONS.map((b) => <option key={b} value={b}>the {b}</option>)}
+                        {refs.worlds.map((w) => <option key={w} value={w}>world: {w}</option>)}
+                    </select>
+                </>
             )}
             {name === "expression" && (
                 <>

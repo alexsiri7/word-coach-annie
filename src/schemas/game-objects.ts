@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "act", "goal", "shown", "visited", "world", "known", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "converse", "ask", "learn",
+  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
@@ -116,12 +116,22 @@ export type Effect =
   | { dollyZoom: string; ms?: number }
   /** The protagonist's face, or the character `by`'s, shows an expression until another one or the room changes. */
   | { expression: Expression; by?: string }
+  /**
+   * A short call-out on a button, which flashes: something new the player can do now, such as
+   * "Now you can dream!" on the Dream world's button. `at` is "bag" (the inventory), "goals" (the
+   * goals panel's header) or a world's id (its button in the world switcher).
+   */
+  | { announce: string; at: string }
   /** A conversation plays in the panel with its character, from its entry or the node `at` (Punland schema 1.15). */
   | { converse: string; at?: string }
   /** Opens the player's question until it is answered or closed (Punland schema 1.16). */
   | { ask: string }
   /** The knowledge item is known: its questions close, and its effects run. */
   | { learn: string };
+
+/** The buttons an `announce` can call out besides the worlds' (Punland's ANNOUNCE_BUTTONS). */
+export const ANNOUNCE_BUTTONS = ["bag", "goals"] as const;
+export const isAnnounceButton = (at: string): at is (typeof ANNOUNCE_BUTTONS)[number] => (ANNOUNCE_BUTTONS as readonly string[]).includes(at);
 
 /** The faces an `expression` can put on (Punland's EXPRESSIONS): neutral is the model's own. */
 export const EXPRESSIONS = ["neutral", "surprised"] as const;
@@ -212,6 +222,7 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   sing: z.strictObject({ sing: z.string() }),
   dollyZoom: z.strictObject({ dollyZoom: Id, ms: z.number().positive("A dolly zoom takes more than 0 ms").optional() }),
   expression: z.strictObject({ expression: z.enum(EXPRESSIONS), by: Id.optional() }),
+  announce: z.strictObject({ announce: z.string().trim().min(1, "A call-out says something"), at: Id }),
   converse: z.strictObject({ converse: Id, at: Id.optional() }),
   ask: z.strictObject({ ask: Id }),
   learn: z.strictObject({ learn: Id }),
