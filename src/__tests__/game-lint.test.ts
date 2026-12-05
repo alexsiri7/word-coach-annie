@@ -170,10 +170,16 @@ describe("lintGame", () => {
 
     it("checks a call-out's button: the bag, the goals or a world of the game", () => {
         const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [
-            { announce: "Now you can dream!", at: "street" }, { announce: "Something new.", at: "bag" }, { announce: "Look up.", at: "goals" }, { announce: "Fly!", at: "sky" },
+            { announce: "Now you can dream!", at: "dream" }, { announce: "Something new.", at: "bag" }, { announce: "Look up.", at: "goals" }, { announce: "Fly!", at: "sky" },
+            // A room is not a button: "pub" is a room of the game, not a world.
+            { announce: "In the pub!", at: "pub" },
         ] }] };
-        const { errors } = lintGame([...base, room("street", [bell])]);
-        expect(errors.filter((f) => f.field.includes("effects")).map((f) => f.field)).toEqual(["hotspots[bell].interactions[0].effects[3].at"]);
+        const dream = e("world", { id: "dream", name: "Dream", start: "street" });
+        const { errors } = lintGame([...base, dream, room("street", [bell]), room("pub", [])]);
+        expect(errors.filter((f) => f.field.includes("effects")).map((f) => f.field)).toEqual([
+            "hotspots[bell].interactions[0].effects[3].at",
+            "hotspots[bell].interactions[0].effects[4].at",
+        ]);
         expect(() => e("room", roomObject("street", [{ ...bell, interactions: [{ verb: "look", effects: [{ announce: " ", at: "bag" }] }] }]))).toThrow(/says something/);
     });
 

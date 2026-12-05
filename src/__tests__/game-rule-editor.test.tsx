@@ -171,8 +171,11 @@ describe("rule editor", () => {
         pick(c, "Effect 1: kind", "announce");
         expect(value).toEqual([{ announce: "", at: "bag" }]);
         again();
+        type(c, "Effect 1: call-out", "Now you can dream!");
+        expect(value).toEqual([{ announce: "Now you can dream!", at: "bag" }]);
+        again();
         pick(c, "Effect 1: button", "street");
-        expect(value).toEqual([{ announce: "", at: "street" }]);
+        expect(value).toEqual([{ announce: "Now you can dream!", at: "street" }]);
     });
 
     it("authors a zoom on the protagonist, a dolly zoom on a face over a time, and an expression", () => {
