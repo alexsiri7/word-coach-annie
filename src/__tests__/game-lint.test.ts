@@ -24,6 +24,51 @@ describe("lintGame", () => {
         expect(warnings.filter((w) => w.object.id === "coach")).toEqual([]);
     });
 
+    it("errs on a question nobody can answer, and warns on one that never opens and knowledge that answers nothing", () => {
+        const characters = [
+            e("character", { id: "bartender", name: "Bartender", model: "character/c", knows: ["meet-mayor"] }),
+            e("character", { id: "dog", name: "Dog", model: "character/c", doesNotKnow: ["strings"] }),
+        ];
+        const questions = [
+            e("question", { id: "prove-it", text: "How do I prove I live here?", opensWhen: [] }),
+            e("question", { id: "where-crows", text: "Where are the musicians?", opensWhen: [] }),
+            e("question", { id: "where-string", text: "Where do I get a string?", opensWhen: [] }),
+            e("question", { id: "dead-end", text: "Who stole my song?", opensWhen: [] }),
+            e("question", { id: "never", text: "What is the meaning of life?" }),
+        ];
+        const knowledge = [
+            // Unique, and a character knows it: answerable.
+            e("knowledge", { id: "meet-mayor", answers: ["prove-it"], fact: "Win the Mayor over.", line: "Meet the Mayor." }),
+            // Unique, and nobody knows it: a dead end.
+            e("knowledge", { id: "crows-at-pub", answers: ["where-crows"], fact: "At the pub.", line: "At the pub." }),
+            // Common: anyone but a stranger to it gives it.
+            e("knowledge", { id: "strings", answers: ["where-string"], fact: "The shop.", line: "The shop.", common: true }),
+            e("knowledge", { id: "nothing", answers: ["never"], fact: "", line: "" }),
+            e("knowledge", { id: "loose", answers: [], fact: "F.", line: "L." }),
+        ];
+        const { errors, warnings } = lintGame([...base, ...characters, ...questions, ...knowledge]);
+        const of = (list: { object: { kind: string; id: string }; message: string }[]) =>
+            list.filter((f) => f.object.kind === "question" || f.object.kind === "knowledge").map((f) => `${f.object.id}: ${f.message}`);
+        expect(of(errors)).toEqual([
+            "dead-end: question \"dead-end\" has no answer: no knowledge item answers it, so the player would ask around for good",
+            'never: question "never" can\'t be answered: no character knows "nothing", and it isn\'t common knowledge',
+            'where-crows: question "where-crows" can\'t be answered: no character knows "crows-at-pub", and it isn\'t common knowledge',
+        ]);
+        expect(of(warnings)).toEqual([
+            'loose: knowledge item "loose" answers no question',
+            'nothing: knowledge item "nothing" has no fact for the AI to tell',
+            'nothing: knowledge item "nothing" has no line to say without the AI',
+            'never: question "never" never opens: it has no opensWhen, and no ask effect opens it',
+        ]);
+        // An ask opens it; a known condition names the knowledge.
+        const ask = room("street", [{ id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", when: [{ known: "loose" }], effects: [{ ask: "never" }] }] }]);
+        const asked = lintGame([...base, ...characters, ...questions, ...knowledge, ask]);
+        expect(of(asked.warnings)).not.toContain('never: question "never" never opens: it has no opensWhen, and no ask effect opens it');
+        expect(asked.errors.filter((f) => f.object.kind === "room")).toEqual([]);
+        const unknown = room("street", [{ id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", when: [{ known: "x" }], effects: [{ ask: "y" }, { learn: "z" }] }] }]);
+        expect(lintGame([...base, unknown]).errors.map((f) => f.message)).toEqual(expect.arrayContaining(['no knowledge "x" exists', 'no question "y" exists', 'no knowledge "z" exists']));
+    });
+
     it("blames an ending on the unreachable act before it", () => {
         const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ reachGoal: "done" }] }] };
         const acts = [
