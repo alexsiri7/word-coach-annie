@@ -2,7 +2,7 @@ import type { Condition, DialogueNode, Effect, FloorPoint, GameObjectEntry, Mode
 import { goalTree } from "@/lib/game/goal-tree";
 
 /** What an object can name: an object of one of these kinds, or a goal of any act. */
-export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model";
+export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model" | "conversation";
 
 export interface Reference {
     kind: ReferenceKind;
@@ -49,6 +49,7 @@ function effectRefs(effect: Effect, path: Path): Reference[] {
     if ("set" in effect) return ref("flag", effect.set, "set");
     if ("talk" in effect) return ref("character", effect.talk, "talk");
     if ("chat" in effect) return ref("character", effect.chat, "chat");
+    if ("converse" in effect) return ref("conversation", effect.converse, "converse");
     if ("hold" in effect) return [...ref("object", effect.hold, "hold"), ...(effect.by === undefined ? [] : ref("character", effect.by, "by"))];
     if ("putAway" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
     if ("expression" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");

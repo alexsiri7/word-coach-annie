@@ -132,6 +132,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("expression" in e) return `${e.by ?? "protagonist"} looks ${e.expression}`;
     if ("show" in e) return "show player";
     if ("addGoal" in e) return `New objective: ${goalName(e.addGoal)}`;
+    if ("converse" in e) return `conversation ${e.converse}`;
     return `goal ${e.reachGoal}`;
 }
 

@@ -184,7 +184,7 @@ function existing(entries: GameObjectEntry[]): Map<ReferenceKind, Set<string>> {
         ids.get(kind)!.add(id);
     };
     for (const entry of entries) {
-        if (entry.kind !== "game" && entry.kind !== "puzzle" && entry.kind !== "conversation") add(entry.kind, entry.object.id);
+        if (entry.kind !== "game" && entry.kind !== "puzzle") add(entry.kind, entry.object.id);
         if (entry.kind === "act") goalTree(entry.object.goals).forEach(({ goal }) => add("goal", goal.id));
     }
     return ids;

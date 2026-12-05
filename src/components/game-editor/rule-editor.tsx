@@ -37,6 +37,8 @@ export interface GameRefs {
     characters: string[];
     /** The game's objects (props): what a `hold` holds. */
     objects: string[];
+    /** The game's conversations: what a `converse` plays. */
+    conversations: string[];
     /** Hotspots that place an entity (a character or an object) in a room: what a `move` can move. */
     movers: string[];
     /** Every room's hotspots: what a `zoom` or `dollyZoom` can move the camera in on, besides the protagonist. */
@@ -49,10 +51,10 @@ export interface GameRefs {
     units?: FloorUnits;
 }
 
-export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], goalDepths: {}, rooms: [], worlds: [], characters: [], objects: [], movers: [] };
+export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], goalDepths: {}, rooms: [], worlds: [], characters: [], objects: [], conversations: [], movers: [] };
 
 /** The kinds whose ids rules name (goals come from acts). */
-export const REF_KINDS = ["item", "flag", "stat", "act", "room", "world", "character", "object"] as const;
+export const REF_KINDS = ["item", "flag", "stat", "act", "room", "world", "character", "object", "conversation"] as const;
 
 /** A goal as the game objects API returns it, as far as a rule names it. */
 export interface GoalRef {
@@ -71,7 +73,7 @@ export function refsFrom(
         goals: goals.map((p) => p.goal.id),
         goalDepths: Object.fromEntries(goals.map((p) => [p.goal.id, p.parents.length])),
         goalActs: Object.fromEntries(goals.map((p) => [p.goal.id, p.act])),
-        rooms: ids("room"), worlds: ids("world"), characters: ids("character"), objects: ids("object"),
+        rooms: ids("room"), worlds: ids("world"), characters: ids("character"), objects: ids("object"), conversations: ids("conversation"),
         movers: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).filter((h) => h.target && "entity" in h.target).map((h) => h.id)))],
         hotspots: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).map((h) => h.id)))],
         roomUnits: Object.fromEntries(
@@ -83,7 +85,7 @@ export function refsFrom(
 type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots" | "goalActs" | "roomUnits" | "units">;
 
 const REF_OBJECT_KIND: Partial<Record<RefKind, GameObjectKind>> = {
-    items: "item", flags: "flag", stats: "stat", acts: "act", rooms: "room", worlds: "world", characters: "character", objects: "object",
+    items: "item", flags: "flag", stats: "stat", acts: "act", rooms: "room", worlds: "world", characters: "character", objects: "object", conversations: "conversation",
 };
 
 /** Where a picked id of a kind is edited: its own editor, or for a goal its act's. */
@@ -104,7 +106,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     addGoal: "add objective", move: "move", hide: "hide protagonist", show: "show protagonist",
     zoom: "zoom in on", zoomOut: "zoom out", chat: "chat with", hold: "hold", putAway: "put away",
     compose: "write a song", sing: "sing the song",
-    dollyZoom: "dolly zoom on", expression: "face",
+    dollyZoom: "dolly zoom on", expression: "face", converse: "play conversation",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -112,7 +114,7 @@ const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> 
 };
 
 const EFFECT_REF: Partial<Record<(typeof EFFECT_NAMES)[number], RefKind>> = {
-    goTo: "rooms", pickUp: "items", give: "items", take: "items", set: "flags", talk: "characters", chat: "characters", changeStat: "stats", reachGoal: "goals", addGoal: "goals", hold: "objects",
+    goTo: "rooms", pickUp: "items", give: "items", take: "items", set: "flags", talk: "characters", chat: "characters", converse: "conversations", changeStat: "stats", reachGoal: "goals", addGoal: "goals", hold: "objects",
 };
 
 const inputClass =

@@ -242,6 +242,29 @@ function ImprovFields({ node, nodeIds, refs, onChange }: { node: ImprovNode; nod
                                 <RemoveButton label={`Remove outcome ${outcome.id}`} onClick={() => onChange({ ...node, outcomes: removeAt(node.outcomes, i) })} />
                             </div>
                             <Field label="When"><Input className="h-8" value={outcome.when} onChange={(e) => set({ ...outcome, when: e.target.value })} /></Field>
+                            <Field label="Line said when taken without the AI">
+                                <Input
+                                    className="h-8"
+                                    aria-label={`Outcome ${outcome.id} line`}
+                                    value={outcome.line ?? ""}
+                                    onChange={(e) => {
+                                        const { line: _line, ...rest } = outcome;
+                                        set(e.target.value ? { ...rest, line: e.target.value } : rest);
+                                    }}
+                                />
+                            </Field>
+                            <Field label="Item that takes it without the AI">
+                                <Input
+                                    className="h-8"
+                                    aria-label={`Outcome ${outcome.id} item`}
+                                    placeholder="item id"
+                                    value={outcome.useItem ?? ""}
+                                    onChange={(e) => {
+                                        const { useItem: _useItem, ...rest } = outcome;
+                                        set(e.target.value ? { ...rest, useItem: e.target.value } : rest);
+                                    }}
+                                />
+                            </Field>
                             <Field label="Effects"><EffectList refs={refs} value={outcome.effects} onChange={(effects) => set({ ...outcome, effects })} /></Field>
                             <NextField label={`Outcome ${outcome.id} next`} value={outcome.next} nodeIds={nodeIds} onChange={(next) => set({ ...outcome, next })} />
                         </fieldset>
@@ -261,6 +284,17 @@ function ImprovFields({ node, nodeIds, refs, onChange }: { node: ImprovNode; nod
             </label>
             {node.fallback && (
                 <fieldset className="space-y-2 rounded-md border border-border p-2">
+                    <Field label="Fallback line (said when the AI can't answer)">
+                        <Input
+                            className="h-8"
+                            aria-label="Fallback line"
+                            value={node.fallback.line ?? ""}
+                            onChange={(e) => {
+                                const { line: _line, ...rest } = node.fallback!;
+                                onChange({ ...node, fallback: e.target.value ? { ...rest, line: e.target.value } : rest });
+                            }}
+                        />
+                    </Field>
                     <Field label="Fallback effects"><EffectList refs={refs} value={node.fallback.effects} onChange={(effects) => onChange({ ...node, fallback: { ...node.fallback!, effects } })} /></Field>
                     <NextField
                         label="Fallback next"
