@@ -132,6 +132,21 @@ describe("exportGame", () => {
         expect(none.bundle.files.map((f) => f.path)).not.toContain("content/knowledge.json");
     });
 
+    it("names schema 1.17 and writes how a conversation plays: in the room or as a cutscene", () => {
+        const nodes = [
+            { id: "hello", type: "line", speaker: "bartender", text: "Hello.", next: "chat" },
+            { id: "chat", type: "line", speaker: "bartender", text: "Sit down.", next: null, play: "chat" },
+        ];
+        const scene = e("conversation", { id: "scene", character: "bartender", entry: "hello", play: "cutscene", nodes });
+        const opening = e("act", { id: "1", name: "One", goals: [{ id: "start", name: "Start", onReach: [{ effects: [{ converse: "scene", play: "room" }] }] }] });
+        const result = exportGame(playable([bartender, scene, opening]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.17");
+        expect(read("content/conversations/scene.json")).toMatchObject({ play: "cutscene", nodes: [{ id: "hello" }, { id: "chat", play: "chat" }] });
+        expect(read("content/acts.json").acts[0].goals[0].onReach[0].effects[0]).toEqual({ converse: "scene", play: "room" });
+    });
+
     it("refuses what the engine cannot play, naming it", () => {
         const fallback = { line: "Busy night.", effects: [{ set: "door-open", to: true }], next: null };
         expect(refusal([bartender, e("flag", { id: "door-open" }), conversation("effects", [improvNode({ fallback })])])).toEqual([]);

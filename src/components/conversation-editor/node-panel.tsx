@@ -15,7 +15,7 @@ import {
 } from "@/schemas/game-objects";
 import { TYPE_LABELS } from "./conversation-canvas";
 import { freshId } from "./graph";
-import { ConditionList, EMPTY_REFS, EffectList, type GameRefs } from "@/components/game-editor/rule-editor";
+import { ConditionList, EMPTY_REFS, EffectList, PlaySelect, type GameRefs } from "@/components/game-editor/rule-editor";
 
 const END = "";
 
@@ -432,6 +432,19 @@ export function NodePanel({ node, nodeIds, characterIds, refs = EMPTY_REFS, isEn
                 </ul>
             )}
             {fields}
+            {node.type !== "improv" && (
+                <Field label="From here on, plays">
+                    <PlaySelect
+                        label="From here on, plays"
+                        value={node.play}
+                        none="as before"
+                        onChange={(play) => {
+                            const { play: _old, ...rest } = node;
+                            onChange((play === undefined ? rest : { ...rest, play }) as DialogueNode);
+                        }}
+                    />
+                </Field>
+            )}
             <Button
                 variant="ghost"
                 size="sm"

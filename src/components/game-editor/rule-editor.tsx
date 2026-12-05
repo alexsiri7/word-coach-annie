@@ -17,8 +17,8 @@ import { planeOf, pointIn, roomUnits, unitsOf, type FloorUnits } from "@/lib/gam
 import type { EditorTarget } from "@/lib/game/editor-href";
 import { cn } from "@/lib/utils";
 import {
-    ANNOUNCE_BUTTONS, CONDITION_NAMES, EFFECT_NAMES, EXPRESSIONS,
-    type Condition, type Effect, type FlagValue, type FloorPoint, type GameObjectKind,
+    ANNOUNCE_BUTTONS, CONDITION_NAMES, EFFECT_NAMES, EXPRESSIONS, PLAY_MODES,
+    type Condition, type Effect, type FlagValue, type FloorPoint, type GameObjectKind, type PlayMode,
 } from "@/schemas/game-objects";
 import { OpenLink } from "./editor-link";
 
@@ -406,6 +406,18 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
 }
 
 /** The fields of one effect (its name picker included). */
+/** How a conversation plays: the panel, the room, or a cutscene (Punland's play modes); `none` leaves it to the conversation. */
+export const PLAY_LABELS: Record<PlayMode, string> = { chat: "in the panel", room: "in the room", cutscene: "as a cutscene" };
+
+export function PlaySelect({ label, value, none, onChange }: { label: string; value: PlayMode | undefined; none: string; onChange: (play: PlayMode | undefined) => void }) {
+    return (
+        <select aria-label={label} value={value ?? ""} onChange={(e) => onChange((e.target.value || undefined) as PlayMode | undefined)} className={inputClass}>
+            <option value="">{none}</option>
+            {PLAY_MODES.map((m) => <option key={m} value={m}>{PLAY_LABELS[m]}</option>)}
+        </select>
+    );
+}
+
 export function EffectFields({ value, refs, onChange, label }: { value: Effect; refs: GameRefs; onChange: (e: Effect) => void; label: string }) {
     const name = nameOf(value) as (typeof EFFECT_NAMES)[number];
     const ref = EFFECT_REF[name];
@@ -516,6 +528,12 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                         {EXPRESSIONS.map((x) => <option key={x} value={x}>{x}</option>)}
                     </select>
                 </>
+            )}
+            {name === "converse" && (
+                <PlaySelect label={`${label}: plays`} value={v.play as PlayMode | undefined} none="as it says" onChange={(play) => {
+                    const { play: _, ...rest } = value as { converse: string; at?: string; play?: PlayMode };
+                    onChange(play === undefined ? rest : { ...rest, play });
+                }} />
             )}
             {ref && (
                 <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref, refs)} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Effect)} />

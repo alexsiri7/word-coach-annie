@@ -123,11 +123,19 @@ export type Effect =
    */
   | { announce: string; at: string }
   /** A conversation plays in the panel with its character, from its entry or the node `at` (Punland schema 1.15). */
-  | { converse: string; at?: string }
+  | { converse: string; at?: string; play?: PlayMode }
   /** Opens the player's question until it is answered or closed (Punland schema 1.16). */
   | { ask: string }
   /** The knowledge item is known: its questions close, and its effects run. */
   | { learn: string };
+
+/**
+ * How a conversation plays (Punland's PLAY_MODES, docs/CONVERSATIONS.md "Play modes", schema 1.17):
+ * in the panel (`chat`, the default), in the room, or as a cutscene; a choice always opens the panel.
+ */
+export const PLAY_MODES = ["chat", "room", "cutscene"] as const;
+export type PlayMode = (typeof PLAY_MODES)[number];
+const Play = z.enum(PLAY_MODES).optional();
 
 /** The buttons an `announce` can call out besides the worlds' (Punland's ANNOUNCE_BUTTONS). */
 export const ANNOUNCE_BUTTONS = ["bag", "goals"] as const;
@@ -223,7 +231,7 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   dollyZoom: z.strictObject({ dollyZoom: Id, ms: z.number().positive("A dolly zoom takes more than 0 ms").optional() }),
   expression: z.strictObject({ expression: z.enum(EXPRESSIONS), by: Id.optional() }),
   announce: z.strictObject({ announce: z.string().trim().min(1, "A call-out says something"), at: Id }),
-  converse: z.strictObject({ converse: Id, at: Id.optional() }),
+  converse: z.strictObject({ converse: Id, at: Id.optional(), play: Play }),
   ask: z.strictObject({ ask: Id }),
   learn: z.strictObject({ learn: Id }),
 });
@@ -559,17 +567,19 @@ export const FALLBACK = "fallback";
  * it is what the node does at the turn limit or without the AI.
  */
 const DialogueNode = z.discriminatedUnion("type", [
-  z.strictObject({ id: Id, type: z.literal("line"), speaker: Id, text: z.string(), next: Next }),
+  z.strictObject({ id: Id, type: z.literal("line"), speaker: Id, text: z.string(), next: Next, play: Play }),
   z.strictObject({
     id: Id,
     type: z.literal("choice"),
     options: z.array(z.strictObject({ text: z.string(), when: Conditions.optional(), next: Next })),
+    play: Play,
   }),
-  z.strictObject({ id: Id, type: z.literal("action"), effects: Effects, next: Next }),
-  z.strictObject({ id: Id, type: z.literal("branch"), if: Conditions, then: Next, else: Next }),
+  z.strictObject({ id: Id, type: z.literal("action"), effects: Effects, next: Next, play: Play }),
+  z.strictObject({ id: Id, type: z.literal("branch"), if: Conditions, then: Next, else: Next, play: Play }),
   z.strictObject({
     id: Id,
     type: z.literal("improv"),
+    play: Play,
     persona: z.string(),
     knows: z.string(),
     mustNotReveal: z.string(),
@@ -599,7 +609,7 @@ const DialogueNode = z.discriminatedUnion("type", [
   }),
 ]);
 
-const Conversation = z.strictObject({ id: Id, character: Id, entry: Id, nodes: z.array(DialogueNode) });
+const Conversation = z.strictObject({ id: Id, character: Id, entry: Id, play: Play, nodes: z.array(DialogueNode) });
 
 /** Why a node cannot have `id` beside nodes with the ids `others`, or null when it can. */
 export function nodeIdClash(id: string, others: readonly string[]): string | null {

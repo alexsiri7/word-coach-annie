@@ -33,9 +33,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * `dollyZoom` and `expression`, minor 11 characters' rounds, minor 12 a character's pose, minor 13
  * a goal's `onReach`, minor 14 `announce` (a call-out on a button), minor 15 conversations played
  * from their own files (`converse`, lines, choices, actions and branches), minor 16 the player's
- * questions and characters' knowledge (content/knowledge.json, `knows`, `ask`, `learn`, `known`).
+ * questions and characters' knowledge (content/knowledge.json, `knows`, `ask`, `learn`, `known`),
+ * minor 17 conversations played in the room or as a cutscene (`play`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesRule(entries, "play")) return 17;
     if (usesKnowledge(entries)) return 16;
     if (files.some((f) => f.path.startsWith(`${CONTENT}/conversations/`)) || usesRule(entries, "converse")) return 15;
     if (usesRule(entries, "announce")) return 14;
