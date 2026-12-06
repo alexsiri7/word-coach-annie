@@ -323,6 +323,28 @@ Wherever a game editor shows a reference to another game object, the author SHAL
 - WHEN any page links to a game editor
 - THEN its address comes from the shared helper, which a test checks
 
+### Requirement: Moving between game screens
+Every game screen (game objects, the rooms list and a room, cutscenes, the puzzle chart, the conversations list and a conversation, and the story) SHALL show one bar of the game's screens, from the same list as the landing's tiles, with the current screen marked.
+
+#### Scenario: The screens' bar
+- WHEN the author is on the rooms list or a room
+- THEN a bar links Game objects, Rooms, Cutscenes, Puzzle chart, Conversations and Story to the same places as the landing's tiles, with Rooms marked as the current screen
+
+### Requirement: Jumping to anything in a game
+Cmd/Ctrl+K, or the Jump button of the screens' bar or the landing, SHALL open a keyboard-driven jump box that searches every game object of every kind, room hotspot, cutscene and act goal by name and id, and opens the chosen one's editor at its address. A room found there SHALL also offer to play the game from that room. On the story, where Cmd/Ctrl+K is the manuscript's search, the box SHALL open from its button only.
+
+#### Scenario: Jumping to a goal
+- WHEN the author presses Cmd/Ctrl+K on a game screen, types part of a goal's name and presses Enter
+- THEN the game objects page opens on the goal's act
+
+#### Scenario: Jumping to a cutscene
+- WHEN the author finds a room's second opening scene in the jump box and chooses it
+- THEN the cutscenes page opens on that room's second scene
+
+#### Scenario: Playing from a room
+- WHEN the author highlights a room in the jump box and presses Shift+Enter, or its Play button
+- THEN the game opens on the dev site in that room, or the box says why it can't play
+
 ### Requirement: Everything about a character or a room in one place
 A character's editor SHALL show one compact overview of what of it is made elsewhere: its conversations, goal reactions, the rooms and hotspots that place it, the knowledge it can tell and the rules that talk or chat to it. A room's editor SHALL show its opening cutscene and the hotspots of other rooms that lead into it. Each entry SHALL link to where it is edited, and SHALL be found with the same reference walk the linter uses.
 
