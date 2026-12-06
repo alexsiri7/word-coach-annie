@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { GameObjectsEditor, newObject } from "@/components/game-editor/game-objects-editor";
-import { fakeTab, startOf } from "./play-link";
+import { fakeTab } from "./play-link";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -266,7 +266,8 @@ describe("GameObjectsEditor", () => {
             await act(async () => { button("Play from this act").click(); });
             await act(async () => { await vi.runOnlyPendingTimersAsync(); });
             expect(puts.map((p) => p.body.name)).toEqual(["The second act"]);
-            expect(tab.location.href).toBe("https://punland-dev.pages.dev/#annie=p1&room=coach-station&act=1");
+            // Only the act: the engine starts it in the game's start room (Punland #478).
+            expect(tab.location.href).toBe("https://punland-dev.pages.dev/#annie=p1&act=1");
 
             // The start room's opening would play: the act says where it starts (Punland #474), saved with it.
             const room = container.querySelector<HTMLSelectElement>('select[aria-label="Starts in room"]')!;
@@ -278,8 +279,8 @@ describe("GameObjectsEditor", () => {
             vi.stubGlobal("open", vi.fn(() => again));
             await act(async () => { button("Play from this act").click(); });
             await act(async () => { await vi.runOnlyPendingTimersAsync(); });
-            expect(again.location.href).toBe("https://punland-dev.pages.dev/#annie=p1&room=pub&act=1");
-            expect(startOf(again.location.href)).toMatchObject({ room: "pub" });
+            // Still only the act: a room in the link would win over where the act starts.
+            expect(again.location.href).toBe("https://punland-dev.pages.dev/#annie=p1&act=1");
             expect(puts.at(-1)!.body.start).toEqual({ room: "pub" });
         } finally {
             delete OBJECTS.game;

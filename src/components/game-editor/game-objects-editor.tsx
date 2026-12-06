@@ -1191,9 +1191,9 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
         if (timer.current) clearTimeout(timer.current);
         await flush();
         if (pending.current.size) return { problem: "the game is not saved yet" };
-        const start = room ?? (objects?.game[0] as GameSettings | undefined)?.start.room;
-        if (!start) return { problem: "the game has no start room" };
-        return { start: { room: start, act } };
+        // The engine starts the act where the act says (Punland #478), else in the game's start room.
+        if (!room && !(objects?.game[0] as GameSettings | undefined)?.start.room) return { problem: "the game has no start room" };
+        return { start: { act } };
     };
 
     const edit = (k: EditableKind, object: AnyObject) => {

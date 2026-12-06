@@ -167,7 +167,7 @@ The cutscene editor (for a room's scene), the room editor, the conversation edit
 
 #### Scenario: Playing from an act
 - WHEN the author presses Play from this act in the act editor
-- THEN the game opens in a new tab with a new game in the room the act starts in (the game's start room unless the act names one), in that act rather than the first, with the act's starting conditions holding
+- THEN the game opens in a new tab with a new game in the room and at the point the act starts in (the game's start room unless the act names one), in that act rather than the first, with the act's starting conditions holding
 
 #### Scenario: A game that can't be exported
 - WHEN the author presses Play and the export is refused
