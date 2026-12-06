@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { getLatestWordCounts } from "@/lib/latest-content";
 import { getCurrentUserId } from "@/lib/api-auth";
 import { logger } from "@/lib/logger";
 import { isGoogleAuthMode } from "@/lib/auth";
@@ -53,23 +54,7 @@ export async function GET(request: NextRequest) {
     });
 
     // Batch: get latest content version word counts for all scenes in one query
-    // Use distinct to only fetch the latest version per scene, avoiding loading
-    // the full version history for every scene.
-    const sceneIds = allScenes.map((s) => s.id);
-    const latestVersions = sceneIds.length > 0
-      ? await prisma.contentVersion.findMany({
-          where: { nodeId: { in: sceneIds } },
-          orderBy: { createdAt: "desc" },
-          distinct: ["nodeId"],
-          select: { nodeId: true, wordCount: true },
-        })
-      : [];
-
-    // Build map: nodeId -> latest version's wordCount
-    const latestWordCounts = new Map<string, number>();
-    for (const v of latestVersions) {
-      latestWordCounts.set(v.nodeId, v.wordCount ?? 0);
-    }
+    const latestWordCounts = await getLatestWordCounts(allScenes.map((s) => s.id));
 
     // Calculate word counts and scene counts per project
     const projectWordCounts = new Map<string, number>();

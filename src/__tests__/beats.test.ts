@@ -28,7 +28,10 @@ vi.mock("@/lib/db", () => {
     return { prisma: mockPrisma };
 });
 
-vi.mock("@/lib/latest-content", () => ({ getLatestContent: vi.fn() }));
+vi.mock("@/lib/latest-content", () => ({
+    getLatestContent: vi.fn(),
+    getLatestWordCounts: vi.fn().mockResolvedValue(new Map()),
+}));
 
 describe("Scene Beats", () => {
     beforeEach(() => {

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { mcpCache } from "@/lib/cache";
 import { htmlToMarkdown, type MarkdownOptions } from "@/lib/html-to-markdown";
 import { buildOutlineTree, type OutlineNode } from "@/lib/outline-tree";
+import { getLatestWordCounts } from "@/lib/latest-content";
 import { UserFacingError } from "@/lib/controllers/errors";
 
 export async function exportManuscript(projectId: string, options: MarkdownOptions = {}): Promise<string> {
@@ -165,23 +166,10 @@ async function _getProjectSummary(projectId: string) {
     }
 
     const sceneIds = nodes.filter((n) => n.type === "SCENE").map((n) => n.id);
+    const latestWordCounts = await getLatestWordCounts(sceneIds);
     let totalWordCount = 0;
-
-    if (sceneIds.length > 0) {
-        const allVersions = await prisma.contentVersion.findMany({
-            where: { nodeId: { in: sceneIds } },
-            orderBy: { createdAt: "desc" },
-            select: { nodeId: true, wordCount: true },
-        });
-
-        // First match per nodeId is latest due to orderBy desc
-        const seen = new Set<string>();
-        for (const v of allVersions) {
-            if (!seen.has(v.nodeId)) {
-                seen.add(v.nodeId);
-                totalWordCount += v.wordCount ?? 0;
-            }
-        }
+    for (const wc of latestWordCounts.values()) {
+        totalWordCount += wc;
     }
 
     const objectIdsForCount = await prisma.storyObject.findMany({

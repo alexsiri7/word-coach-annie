@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { getLatestWordCounts } from "@/lib/latest-content";
 import { assertActiveProjectLimit } from "@/lib/project-limit";
 import { sanitizeInput } from "@/lib/sanitize-server";
 import { UserFacingError } from "@/lib/controllers/errors";
@@ -31,22 +32,7 @@ export class ProjectsController {
         });
 
         // Batch: get latest content version word counts for all scenes
-        const sceneIds = allScenes.map((s) => s.id);
-        const allVersions = sceneIds.length > 0
-            ? await prisma.contentVersion.findMany({
-                where: { nodeId: { in: sceneIds } },
-                orderBy: { createdAt: "desc" },
-                select: { nodeId: true, wordCount: true },
-            })
-            : [];
-
-        // Build map: nodeId -> latest wordCount (first per nodeId due to orderBy desc)
-        const latestWordCounts = new Map<string, number>();
-        for (const v of allVersions) {
-            if (!latestWordCounts.has(v.nodeId)) {
-                latestWordCounts.set(v.nodeId, v.wordCount ?? 0);
-            }
-        }
+        const latestWordCounts = await getLatestWordCounts(allScenes.map((s) => s.id));
 
         // Calculate word counts per project
         const projectWordCounts = new Map<string, number>();
@@ -90,25 +76,10 @@ export class ProjectsController {
             select: { id: true },
         });
 
+        const latestWordCounts = await getLatestWordCounts(scenes.map((s) => s.id));
         let wordCount = 0;
-        if (scenes.length > 0) {
-            const sceneIds = scenes.map((s) => s.id);
-            const versions = await prisma.contentVersion.findMany({
-                where: { nodeId: { in: sceneIds } },
-                orderBy: { createdAt: "desc" },
-                select: { nodeId: true, wordCount: true },
-            });
-
-            const latestWordCounts = new Map<string, number>();
-            for (const v of versions) {
-                if (!latestWordCounts.has(v.nodeId)) {
-                    latestWordCounts.set(v.nodeId, v.wordCount ?? 0);
-                }
-            }
-
-            for (const wc of latestWordCounts.values()) {
-                wordCount += wc;
-            }
+        for (const wc of latestWordCounts.values()) {
+            wordCount += wc;
         }
 
         return {

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { getLatestWordCounts } from "@/lib/latest-content";
 
 export interface PartProgress {
   id: string;
@@ -41,38 +42,24 @@ export interface ProjectProgress {
 
 export class ProgressController {
   static async getProjectProgress(projectId: string): Promise<ProjectProgress> {
-    // Get all structure nodes with latest content version word counts
+    // Get all structure nodes, then fetch latest scene word counts in one DISTINCT ON query
     const nodes = await prisma.structureNode.findMany({
       where: { projectId },
       orderBy: [{ orderIndex: "asc" }],
       include: {
-        contentVersions: {
-          orderBy: { createdAt: "desc" },
-          take: 1,
-          select: { wordCount: true },
-        },
         children: {
           orderBy: [{ orderIndex: "asc" }],
           include: {
-            contentVersions: {
-              orderBy: { createdAt: "desc" },
-              take: 1,
-              select: { wordCount: true },
-            },
             children: {
               orderBy: [{ orderIndex: "asc" }],
-              include: {
-                contentVersions: {
-                  orderBy: { createdAt: "desc" },
-                  take: 1,
-                  select: { wordCount: true },
-                },
-              },
             },
           },
         },
       },
     });
+
+    const sceneIds = nodes.filter((n) => n.type === "SCENE").map((n) => n.id);
+    const latestWordCounts = await getLatestWordCounts(sceneIds);
 
     // Get only top-level nodes (parentId = null)
     const topLevel = nodes.filter((n) => n.parentId === null);
@@ -91,7 +78,7 @@ export class ProgressController {
 
     const processNode = (n: typeof nodes[0]) => {
       if (n.type === "SCENE") {
-        const wc = n.contentVersions[0]?.wordCount ?? 0;
+        const wc = latestWordCounts.get(n.id) ?? 0;
         totalWords += wc;
         totalScenes++;
         allScenes.push({ id: n.id, title: n.title, status: n.status, synopsis: n.synopsis, parentId: n.parentId });
@@ -115,7 +102,7 @@ export class ProgressController {
 
         const walkChildren = (node: typeof nodes[0]) => {
           if (node.type === "SCENE") {
-            const wc = node.contentVersions[0]?.wordCount ?? 0;
+            const wc = latestWordCounts.get(node.id) ?? 0;
             partWords += wc;
             totalWords += wc;
             totalScenes++;
