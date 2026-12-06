@@ -627,7 +627,7 @@ A `GAME` project's world model: the objects an adventure game for the Punland en
 | Kind | Shape |
 |------|-------|
 | `game` | `{ id: "game", name, start: { room, items }, protagonist: { name, model } }` |
-| `item` | `{ id, name, noUse, uses?: [{ item, when?, effects }], onUse?: [{ when?, effects }] }` |
+| `item` | `{ id, name, noUse, model?, uses?: [{ item, when?, effects }], onUse?: [{ when?, effects }] }`; `model` is the object model the bag shows it by (left out, `object/<id>` if there is one, else its icon; schema 1.33) |
 | `flag` | `{ id, description? }` |
 | `stat` | `{ id, name, start, hidden? }`, or `{ id, name, sumOf: [stat ids], hidden? }` for a stat that is the sum of others |
 | `act` | `{ id, name, goals: [{ id, name, hidden?, goals? }], next?: [{ act, when? }], startWith? }`; `startWith` is the conditions a game started in the act begins with, as if earlier acts were played (`has`, `pickedUp`, `gathered`, `flag`, `stat`, `highest`, `visited`, `known`, under `not` too; schema 1.30); a goal's `goals` are its child goals, to any depth, and a `hidden` goal shows only once an `addGoal` or `reachGoal` names it or a goal below it |

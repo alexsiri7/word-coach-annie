@@ -162,6 +162,17 @@ An act MAY have starting conditions: what a game started in that act begins with
 - WHEN the author saves a starting condition naming a goal
 - THEN Annie refuses it, naming the conditions a game can start with
 
+### Requirement: An item's model
+An item MAY name the object model the bag shows it by. Annie SHALL refuse a save that names a model the game lacks or one that is not an object model, and the linter MUST flag an item whose model is not an object model. Left out, the engine shows the object model with the item's id if there is one, else the item's icon.
+
+#### Scenario: A flyer shown by its prop
+- WHEN the author gives the item lesson-flyer the model object/flyer
+- THEN the item saves, and the export writes its model and names schema 1.33
+
+#### Scenario: A character model for an item
+- WHEN the author saves an item whose model is a character model
+- THEN Annie refuses it, saying the model is a character model, not an object model
+
 ### Requirement: Objectives tree
 An act's goals SHALL form a tree of objectives, as the engine plays them (punland issue 188): a goal MAY hold child goals, to any depth, and is reached once all of them are; a goal MAY be hidden, so it does not show until an addGoal effect, or a reachGoal, names it or a goal below it. The shown condition holds once a goal shows. A goal id MUST be unique across the whole game, nested goals included.
 

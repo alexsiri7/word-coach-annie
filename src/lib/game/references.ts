@@ -255,6 +255,8 @@ export function modelLinksOf(entry: GameObjectEntry): ModelLink[] {
             return link("object", entry.object.model, "model");
         case "room":
             return link("scene", entry.object.model, "model");
+        case "item":
+            return entry.object.model === undefined ? [] : link("object", entry.object.model, "model");
         default:
             return [];
     }
@@ -279,6 +281,7 @@ export function linksOf(entry: GameObjectEntry): Reference[] {
             return [link("room", object.start, "start")];
         case "character":
         case "object":
+        case "item":
             return modelLinksOf(entry);
         case "room":
             return [
@@ -308,7 +311,6 @@ export function linksOf(entry: GameObjectEntry): Reference[] {
                     }
                 }),
             ];
-        case "item":
         case "flag":
         case "stat":
         case "act":

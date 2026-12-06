@@ -58,6 +58,17 @@ describe("lintGame", () => {
         expect(errors.map((f) => f.field)).toEqual(expect.arrayContaining(["startWith[0].flag", "startWith[1].has"]));
     });
 
+    // Punland #456: an item's model is an object model, as a prop's is.
+    it("errs on an item whose model is not an object model, and on one the game lacks", () => {
+        const item = (model: string) => e("item", { id: "flyer", name: "Flyer", noUse: "No.", model });
+        expect(lintGame([...base, room("street", []), item("character/c")]).errors).toContainEqual(
+            expect.objectContaining({ object: { kind: "item", id: "flyer" }, field: "model", message: 'model "character/c" is a character model, not a object model' }),
+        );
+        expect(lintGame([...base, room("street", []), item("object/flyer")]).errors).toContainEqual(
+            expect.objectContaining({ object: { kind: "item", id: "flyer" }, field: "model", message: 'no model "object/flyer" exists' }),
+        );
+    });
+
     it("counts a hotspot's present-when as reading its flag", () => {
         const coach = { id: "coach", name: "Coach", verb: "Look at", target: { node: "coach" }, walkTo: { x: 640, y: 600 }, interactions: [], presentWhen: [{ flag: "coach", is: "in" }] };
         const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ set: "coach", to: "in" }] }] };

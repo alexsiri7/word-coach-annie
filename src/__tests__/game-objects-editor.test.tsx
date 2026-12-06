@@ -379,6 +379,26 @@ describe("GameObjectsEditor", () => {
         }
     });
 
+    // Punland #456: the bag shows an item by an object model, picked from the game's object models.
+    it("picks an item's object model, and clears it", async () => {
+        const models = OBJECTS.model;
+        OBJECTS.model = [...models, { id: "object/guitar", kind: "object", file: "models/objects/guitar.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final", placeholder: false }];
+        try {
+            await mount();
+            act(() => button("Guitar").click());
+            const select = container.querySelector<HTMLSelectElement>('select[aria-label="Model"]')!;
+            expect([...select.options].map((o) => o.value)).not.toContain("character/crow");
+            act(() => { select.value = "object/guitar"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+            await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+            expect(puts.at(-1)!.body.model).toBe("object/guitar");
+            act(() => { select.value = ""; select.dispatchEvent(new Event("change", { bubbles: true })); });
+            await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+            expect(puts.at(-1)!.body).not.toHaveProperty("model");
+        } finally {
+            OBJECTS.model = models;
+        }
+    });
+
     it("lists where an object is used before deleting it", async () => {
         usedBy = [{ kind: "room", id: "pub", field: "hotspots[0].interactions[0].item" }];
         await mount();
