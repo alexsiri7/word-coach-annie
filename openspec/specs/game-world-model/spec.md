@@ -151,6 +151,17 @@ An act SHALL list its goals and its next entries in order. Annie MUST require th
 - WHEN the last next entry of an act that is not final has a condition
 - THEN Annie reports the problem
 
+### Requirement: Starting conditions of an act
+An act MAY have starting conditions: what a game started in that act begins with, as if the earlier acts were played. They SHALL be conditions of the game's vocabulary limited to has, pickedUp, gathered, flag, stat, visited and known, each possibly under not, and Annie MUST refuse any other. The engine makes them hold when a game starts in the act, and ignores them when the act is reached in play.
+
+#### Scenario: Act 2 starts with what act 1 leaves
+- WHEN the author gives act 2 the starting conditions flag arrived and has guitar, and plays from act 2
+- THEN the new game is in act 2 with the arrived flag set and the guitar carried
+
+#### Scenario: A goal as a starting condition
+- WHEN the author saves a starting condition naming a goal
+- THEN Annie refuses it, naming the conditions a game can start with
+
 ### Requirement: Objectives tree
 An act's goals SHALL form a tree of objectives, as the engine plays them (punland issue 188): a goal MAY hold child goals, to any depth, and is reached once all of them are; a goal MAY be hidden, so it does not show until an addGoal effect, or a reachGoal, names it or a goal below it. The shown condition holds once a goal shows. A goal id MUST be unique across the whole game, nested goals included.
 

@@ -46,6 +46,18 @@ describe("lintGame", () => {
         expect(errors.map((f) => f.field)).toContain("hotspots[cop].target.patrol.path[0].hold");
     });
 
+    // Punland schema 1.30: an act's starting conditions give a game started there the state earlier acts leave.
+    it("refuses a starting condition that isn't state, and checks the ids of the ones that are", () => {
+        const act = (startWith: object[]) => ({ kind: "act", object: { id: "2", name: "Act 2", goals: [{ id: "g2", name: "G" }], startWith } });
+        for (const bad of [{ goal: "g2" }, { not: { act: "1" } }, { shown: "g2" }, { world: "street" }]) {
+            const parsed = GameObjectEntrySchema.safeParse(act([bad]));
+            expect(parsed.success).toBe(false);
+            expect(parsed.error?.issues[0].message).toMatch(/^a starting condition can't be "(goal|act|shown|world)"/);
+        }
+        const { errors } = lintGame([...base, room("street", []), e("act", act([{ flag: "arrived" }, { has: "guitar" }]).object)]);
+        expect(errors.map((f) => f.field)).toEqual(expect.arrayContaining(["startWith[0].flag", "startWith[1].has"]));
+    });
+
     it("counts a hotspot's present-when as reading its flag", () => {
         const coach = { id: "coach", name: "Coach", verb: "Look at", target: { node: "coach" }, walkTo: { x: 640, y: 600 }, interactions: [], presentWhen: [{ flag: "coach", is: "in" }] };
         const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ set: "coach", to: "in" }] }] };
