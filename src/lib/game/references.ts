@@ -2,7 +2,7 @@ import { isAnnounceButton, type Condition, type DialogueNode, type Effect, type 
 import { goalTree } from "@/lib/game/goal-tree";
 
 /** What an object can name: an object of one of these kinds, or a goal of any act. */
-export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model" | "conversation" | "question" | "knowledge" | "ranking" | "watch";
+export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model" | "conversation" | "question" | "knowledge" | "ranking" | "watch" | "instrument";
 
 export interface Reference {
     kind: ReferenceKind;
@@ -40,8 +40,10 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
     if ("known" in condition) return ref("knowledge", condition.known, "known");
     // The entry is checked against the ranking by the linter.
     if ("rank" in condition) return ref("ranking", condition.rank, "rank");
+    if ("inBand" in condition) return ref("character", condition.inBand, "inBand");
+    if ("bandHas" in condition) return ref("instrument", condition.bandHas, "bandHas");
     if ("not" in condition) return conditionRefs(condition.not, [...path, "not"]);
-    // `gathered` names free-text material, not an object.
+    // `gathered` names free-text material and `bandSize` a number, not an object.
     return [];
 }
 
@@ -70,6 +72,9 @@ function effectRefs(effect: Effect, path: Path): Reference[] {
     if ("changeStat" in effect) return ref("stat", effect.changeStat, "changeStat");
     if ("reachGoal" in effect) return ref("goal", effect.reachGoal, "reachGoal");
     if ("addGoal" in effect) return ref("goal", effect.addGoal, "addGoal");
+    // Whether the character plays the instrument is checked by the linter.
+    if ("join" in effect) return [...ref("character", effect.join, "join"), ...ref("instrument", effect.as, "as")];
+    if ("leave" in effect) return ref("character", effect.leave, "leave");
     return [];
 }
 
@@ -171,6 +176,10 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                 ...(object.doesNotKnow ?? []).map((id, i) => ({ kind: "knowledge" as const, id, path: ["doesNotKnow", i] })),
                 ...conditionsRefs(object.stays, ["stays"]),
                 ...effectsRefs(object.onQuit ?? [], ["onQuit"]),
+                ...(object.plays ?? []).flatMap((play, i) => [
+                    { kind: "instrument" as const, id: play.instrument, path: ["plays", i, "instrument"] },
+                    ...(play.raises ?? []).map((raise, j) => ({ kind: "stat" as const, id: raise.stat, path: ["plays", i, "raises", j, "stat"] })),
+                ]),
             ];
         case "watch":
             return [...conditionsRefs(object.when, ["when"]), ...effectsRefs(object.effects, ["effects"])];
@@ -219,6 +228,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
         case "flag":
         case "object":
         case "model":
+        case "instrument":
             return [];
     }
 }
@@ -298,6 +308,7 @@ export function linksOf(entry: GameObjectEntry): Reference[] {
         case "knowledge":
         case "ranking":
         case "watch":
+        case "instrument":
             return [];
     }
 }

@@ -292,6 +292,40 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("errs on joining as an instrument the character doesn't play, on an unknown instrument, and on raising a computed stat", () => {
+        const { errors } = lintGame([
+            ...base,
+            e("instrument", { id: "guitar", name: "Guitar" }),
+            e("instrument", { id: "drums", name: "Drums" }),
+            e("stat", { id: "looks", name: "Looks", start: 0 }),
+            e("stat", { id: "total", name: "Total", sumOf: ["looks"] }),
+            e("character", { id: "kurt", name: "Kurt", model: "character/c", plays: [{ instrument: "guitar", skill: 4, raises: [{ stat: "total", by: 2 }] }] }),
+            e("room", { ...roomObject("street", []), onStart: [
+                { effects: [{ join: "kurt", as: "guitar" }, { join: "kurt", as: "drums" }, { join: "ghost", as: "drums" }] },
+                { when: [{ bandHas: "tuba" }], effects: [{ leave: "kurt" }] },
+            ] }),
+        ]);
+        expect(errors.filter((f) => /instrument|band|total|ghost/.test(f.message)).map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toEqual([
+            "kurt plays[0].raises[0].stat: character kurt: stat total is the sum of looks, so only they can change it",
+            'street onStart[0].effects[1].as: character "kurt" doesn\'t play instrument "drums"',
+            'street onStart[0].effects[2].join: no character "ghost" exists',
+            'street onStart[1].when[0].bandHas: no instrument "tuba" exists',
+        ]);
+    });
+
+    it("counts a band member's raises in what a stat can reach", () => {
+        const game = (raise: number) => lintGame([
+            ...base,
+            e("instrument", { id: "guitar", name: "Guitar" }),
+            e("stat", { id: "followers", name: "Followers", start: 0 }),
+            e("character", { id: "kurt", name: "Kurt", model: "character/c", plays: [{ instrument: "guitar", skill: 4, raises: [{ stat: "followers", by: raise }] }] }),
+            e("puzzle", { id: "fans", name: "Win fans", requires: [], solvedWhen: { stat: "followers", atLeast: 5 }, grants: [] }),
+        ]);
+        const about = (r: ReturnType<typeof lintGame>) => [...r.errors, ...r.warnings].filter((f) => f.message.includes("followers can reach"));
+        expect(about(game(5))).toEqual([]);
+        expect(about(game(4)).map((f) => f.message)).toEqual([expect.stringContaining("followers can reach at most 4, not 5")]);
+    });
+
     it("warns about a board size with no board, and errs on a board naming an unknown ranking", () => {
         const charts = e("ranking", { id: "charts", name: "Charts", entries: [{ id: "paws", name: "Paws", player: true, score: [{ value: 1 }] }] });
         const spot = (id: string, extra: object) => ({ id, name: id, verb: "Look at", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [], ...extra });

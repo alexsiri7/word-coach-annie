@@ -13,7 +13,7 @@ import { HotspotFields } from "@/components/room-editor/room-panel";
 
 const refs: GameRefs = {
     items: ["map", "guitar"], flags: ["door-open"], stats: ["followers"], acts: ["1"], goals: ["star", "own-song"], goalDepths: { star: 0, "own-song": 1 },
-    rooms: ["pub", "street"], worlds: ["street"], characters: ["bartender"], objects: ["guitar", "electric-guitar"], conversations: ["bartender-talk"], questions: [], knowledge: [], rankings: ["charts"], rankingEntries: { charts: ["paws", "dog"] }, movers: ["coach"],
+    rooms: ["pub", "street"], worlds: ["street"], characters: ["bartender"], objects: ["guitar", "electric-guitar"], conversations: ["bartender-talk"], questions: [], knowledge: [], rankings: ["charts"], rankingEntries: { charts: ["paws", "dog"] }, instruments: ["guitar", "drums"], characterInstruments: { bartender: ["drums"] }, movers: ["coach"],
 };
 
 let root: Root | null = null;
@@ -133,6 +133,32 @@ describe("rule editor", () => {
         expect(onChange).toHaveBeenLastCalledWith([{ rank: "charts", entry: "dog", atMost: 1 }]);
         type(ranked, "Condition 1: top", "3");
         expect(onChange).toHaveBeenLastCalledWith([{ rank: "charts", entry: "paws", atMost: 3 }]);
+    });
+
+    it("authors a join on one of the character's instruments, and a band condition's skill and size", () => {
+        let value: Effect[] = [{ wait: 100 }];
+        const onChange = vi.fn((v: Effect[]) => { value = v; });
+        const c = render(<EffectList value={value} refs={refs} onChange={onChange} />);
+        pick(c, "Effect 1: kind", "join");
+        expect(value).toEqual([{ join: "bartender", as: "drums" }]);
+        act(() => root!.render(<EffectList value={value} refs={refs} onChange={onChange} />));
+        const on = c.querySelector<HTMLSelectElement>('select[aria-label="Effect 1: on"]')!;
+        expect([...on.options].map((o) => o.value)).toEqual(["drums"]);
+
+        const conditions = vi.fn();
+        const has = render(<ConditionList value={[{ bandHas: "guitar" }]} refs={refs} onChange={conditions} />);
+        pick(has, "Condition 1: skill", "atLeast");
+        expect(conditions).toHaveBeenLastCalledWith([{ bandHas: "guitar", skill: 3 }]);
+        const size = render(<ConditionList value={[{ bandSize: { atLeast: 2 } }]} refs={refs} onChange={conditions} />);
+        type(size, "Condition 1: members", "4");
+        expect(conditions).toHaveBeenLastCalledWith([{ bandSize: { atLeast: 4 } }]);
+    });
+
+    it("reads each character's instruments", () => {
+        expect(refsFrom({ instrument: [{ id: "guitar" }], character: [{ id: "kurt", plays: [{ instrument: "guitar" }] }, { id: "cop" }] })).toMatchObject({
+            instruments: ["guitar"],
+            characterInstruments: { kurt: ["guitar"], cop: [] },
+        });
     });
 
     it("reads each ranking's entries", () => {

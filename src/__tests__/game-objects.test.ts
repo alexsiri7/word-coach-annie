@@ -52,6 +52,25 @@ describe("save_game_object", () => {
         expect(await game.saveRefusal(projectId, "watch", { ...walkOut, when: [{ flag: "nope" }] })).toBe('when[0].flag: there is no flag "nope" in this game');
     });
 
+    it("saves the instruments, what a character plays and a band's rules, and refuses a bad skill, an instrument listed twice or an unknown one", async () => {
+        const { game, projectId } = await seededGame();
+        const kurt = { id: "bartender", name: "Bartender", model: "character/bartender", plays: [{ instrument: "guitar", skill: 4, raises: [{ stat: "followers", by: 5 }] }, { instrument: "drums", skill: 1 }] };
+        const lineUp = { id: "line-up", when: [{ not: { inBand: "bartender" } }, { bandHas: "drums", skill: 2 }, { bandSize: { atLeast: 1 } }], effects: [{ join: "bartender", as: "guitar" }, { leave: "bartender" }] };
+
+        await game.save(projectId, "instrument", { id: "guitar", name: "Guitar" });
+        await game.save(projectId, "instrument", { id: "drums", name: "Drums" });
+        await game.save(projectId, "character", kurt);
+        await game.save(projectId, "watch", lineUp);
+
+        expect(await game.get(projectId, "character", "bartender")).toMatchObject({ plays: kurt.plays });
+        expect(await game.get(projectId, "watch", "line-up")).toEqual(lineUp);
+        const playing = (plays: unknown[]) => game.saveRefusal(projectId, "character", { ...kurt, plays } as never);
+        expect(await playing([{ instrument: "guitar", skill: 6 }])).toBe("plays[0].skill: A skill is 1 to 5");
+        expect(await playing([{ instrument: "guitar", skill: 2 }, { instrument: "guitar", skill: 3 }])).toBe('plays[1].instrument: instrument "guitar" is listed twice');
+        expect(await playing([{ instrument: "tuba", skill: 2 }])).toBe('plays[0].instrument: there is no instrument "tuba" in this game');
+        expect(await game.saveRefusal(projectId, "watch", { ...lineUp, when: [{ bandSize: { atLeast: 0 } }] })).toBe("when[0].bandSize.atLeast: A band size is 1 or more");
+    });
+
     it("saves a ranking, and refuses one naming an unknown stat, two entries with one id, or two protagonists", async () => {
         const { game, projectId } = await seededGame();
         const charts = {

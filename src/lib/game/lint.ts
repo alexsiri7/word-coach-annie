@@ -424,6 +424,16 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
             }
         });
     }
+    for (const character of entries) {
+        if (character.kind !== "character") continue;
+        character.object.plays?.forEach((play, i) =>
+            play.raises?.forEach((raise, j) => {
+                if (sums.has(raise.stat)) {
+                    error(character, ["plays", i, "raises", j, "stat"], `character ${character.object.id}: stat ${raise.stat} is the sum of ${sums.get(raise.stat)!.join(", ")}, so only they can change it`);
+                }
+            }),
+        );
+    }
     for (const stat of entries) {
         if (stat.kind !== "stat" || !stat.object.sumOf) continue;
         const cycle = sumCycle(stat.object.id, sums);
@@ -472,6 +482,13 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         if ("pickUp" in eff) obtainable.add(eff.pickUp);
         if ("reachGoal" in eff) goalsReached.add(eff.reachGoal);
         if ("gather" in eff) gathered.add(eff.gather);
+    }
+    // A band member's raises count while they are in the band.
+    for (const entry of entries) {
+        if (entry.kind !== "character") continue;
+        for (const { stat, by } of (entry.object.plays ?? []).flatMap((p) => p.raises ?? [])) {
+            if (by > 0) statGain.set(stat, (statGain.get(stat) ?? 0) + by);
+        }
     }
 
     const acts = entries.filter((e): e is Extract<GameObjectEntry, { kind: "act" }> => e.kind === "act");
@@ -720,6 +737,18 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
                 error(entry, ["entries", i, "score", last, "when"], `entry "${e.id}" of ranking "${entry.object.id}" has no score when none of its rows' conditions hold: give its last row no condition`);
             }
         });
+    }
+
+    // ── The band ──────────────────────────────────────────────────────────────
+    // A character joins the band only on an instrument they play.
+    const plays = new Map(characters.map((c) => [c.id, new Set((c.plays ?? []).map((p) => p.instrument))]));
+    for (const entry of entries) {
+        for (const ref of referencesOf(entry)) {
+            if (ref.kind !== "instrument" || ref.path.at(-1) !== "as") continue;
+            const join = valueAt(entry.object, ref.path.slice(0, -1)) as { join: string } | undefined;
+            const instruments = join && plays.get(join.join);
+            if (instruments && !instruments.has(ref.id)) error(entry, ref.path, `character "${join.join}" doesn't play instrument "${ref.id}"`);
+        }
     }
 
     // ── Watches ───────────────────────────────────────────────────────────────

@@ -2,7 +2,7 @@ import { bundleFile, bundleFilesOf, conversationFiles, objectsOf, SCHEMA_VERSION
 import { describeEngineIssue, engineIssues } from "@/lib/game/engine";
 import { canGive } from "@/lib/game/knowledge";
 import type { Finding, LintResult } from "@/lib/game/lint";
-import type { Character, Condition, Conversation, GameObjectEntry, ImprovNode, Knowledge, Question } from "@/schemas/game-objects";
+import type { Character, Condition, Conversation, GameObjectEntry, ImprovNode, Instrument, Knowledge, Question } from "@/schemas/game-objects";
 
 export { SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
 
@@ -65,7 +65,7 @@ function sheetOf(
     character: Character | undefined,
     name: string,
     node: ImprovNode,
-    world: { questions: Question[]; knowledge: Knowledge[] } = { questions: [], knowledge: [] },
+    world: { questions: Question[]; knowledge: Knowledge[]; instruments: Instrument[] },
 ): CharacterSheet {
     // The character's personality, once it has one, is how it talks wherever it improvises.
     const persona = character?.personality?.trim() ? character.personality : node.persona;
@@ -73,8 +73,9 @@ function sheetOf(
         .filter(Boolean)
         .join("\n\n");
     const lineOf = ({ text, when }: { text: string; when?: Condition[] }) => ({ line: text, ...(when && when.length > 0 && { when }) });
-    // The conversation's own brief, then the character's improv instructions by situation.
+    // The conversation's own brief, then the character's improv instructions by situation, then what they play.
     const brief = [...node.brief, ...(character?.briefs ?? [])].map(lineOf);
+    if (character?.plays?.length) brief.push({ line: playsLine(character.plays, world.instruments) });
     // The character's triggers, and the node's outcomes, which are triggers of its while the node plays.
     const triggers = [
         ...(character?.triggers ?? []),
@@ -105,6 +106,13 @@ function sheetOf(
     };
 }
 
+/** "You play Guitar (skill 4 of 5) and Drums (skill 2 of 5)." */
+function playsLine(plays: NonNullable<Character["plays"]>, instruments: Instrument[]): string {
+    const named = plays.map(({ instrument, skill }) => `${instruments.find((i) => i.id === instrument)?.name ?? instrument} (skill ${skill} of 5)`);
+    const list = named.length === 1 ? named[0] : `${named.slice(0, -1).join(", ")} and ${named.at(-1)}`;
+    return `You play ${list}.`;
+}
+
 /**
  * The game as a bundle, or why it cannot be one: the linter's errors, among them ids the engine
  * could not find a file by, then what the schema version cannot express. Objects keep the order they are given in, the order they were added.
@@ -132,7 +140,7 @@ export function exportGame(entries: GameObjectEntry[], lint: LintResult): Export
     }
 
     const byId = new Map(characters.map((c) => [c.id, c]));
-    const world = { questions: objectsOf(entries, "question"), knowledge: objectsOf(entries, "knowledge") };
+    const world = { questions: objectsOf(entries, "question"), knowledge: objectsOf(entries, "knowledge"), instruments: objectsOf(entries, "instrument") };
     const files = bundleFilesOf(entries, [
         ...[...sheets].map(([id, { node }]) => bundleFile(`${SHEETS}/${id}.json`, sheetOf(byId.get(id), byId.get(id)?.name ?? id, node, world))),
         ...conversationFiles(entries),

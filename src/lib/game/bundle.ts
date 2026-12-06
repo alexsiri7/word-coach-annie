@@ -39,9 +39,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * compared with another (`atLeast: { stat, plus? }`), minor 22 which stat is highest (`highest`, `among`), minor 23
  * fading the screen out and in (`fade`), minor 24 rankings (content/rankings.json and `rank`),
  * minor 25 watches (content/watches.json, a character's `stays` and `onQuit`), minor 26 ranking boards (a hotspot's
- * `board` and `size`, `showRanking`).
+ * `board` and `size`, `showRanking`), minor 27 the band roster (content/instruments.json, a character's `plays`,
+ * `join`, `leave`, `inBand`, `bandHas`, `bandSize`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "instrument" || (e.kind === "character" && e.object.plays !== undefined)) || BAND_RULES.some((rule) => usesRule(entries, rule))) return 27;
     if (usesRule(entries, "showRanking") || entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => h.board !== undefined))) return 26;
     if (entries.some((e) => e.kind === "watch" || (e.kind === "character" && (e.object.stays !== undefined || e.object.onQuit !== undefined)))) return 25;
     if (entries.some((e) => e.kind === "ranking") || usesRule(entries, "rank")) return 24;
@@ -69,6 +71,8 @@ function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): numb
     if (usesRule(entries, "hide") || usesRule(entries, "show")) return 2;
     return usesRule(entries, "move") ? 1 : 0;
 }
+
+const BAND_RULES = ["join", "leave", "inBand", "bandHas", "bandSize"];
 
 /** Whether the game has questions or knowledge, or names them (Punland schema 1.16). */
 const usesKnowledge = (entries: GameObjectEntry[]) =>
@@ -220,6 +224,7 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
             : []),
         ...(objectsOf(entries, "ranking").length > 0 ? [bundleFile(`${CONTENT}/rankings.json`, { rankings: objectsOf(entries, "ranking") })] : []),
         ...(objectsOf(entries, "watch").length > 0 ? [bundleFile(`${CONTENT}/watches.json`, { watches: objectsOf(entries, "watch") })] : []),
+        ...(objectsOf(entries, "instrument").length > 0 ? [bundleFile(`${CONTENT}/instruments.json`, { instruments: objectsOf(entries, "instrument") })] : []),
         bundleFile(`${CONTENT}/objects.json`, { objects: objectsOf(entries, "object") }),
         bundleFile(`${CONTENT}/stats.json`, { stats: objectsOf(entries, "stat") }),
         bundleFile(`${CONTENT}/acts.json`, { acts: inStoryOrder(objectsOf(entries, "act")) }),

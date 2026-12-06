@@ -8,9 +8,9 @@ import { goalTree } from "@/lib/game/goal-tree";
  * are limited to the engine's vocabulary, listed here in the engine's order.
  */
 
-export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "rank", "not"] as const;
+export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "rank", "inBand", "bandHas", "bandSize", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking",
+  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "join", "leave",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
@@ -19,6 +19,9 @@ const Id = z
   .min(1, "An id is required")
   .refine((id) => id.trim() === id, "An id cannot start or end with a space");
 const Name = z.string().min(1, "A name is required");
+
+/** How well a band member plays an instrument: 1 to 5. */
+const Skill = z.number().int("A skill is a whole number").min(1, "A skill is 1 to 5").max(5, "A skill is 1 to 5");
 
 export const TurnLimit = z.number().int("A turn limit is a whole number").positive("A turn limit is at least 1");
 
@@ -63,6 +66,12 @@ export type Condition =
   | { known: string }
   /** The ranking's entry is placed `atMost` or better: 1 is first (Punland rankings). */
   | { rank: string; entry: string; atMost: number }
+  /** The character is in the band (Punland band roster). */
+  | { inBand: string }
+  /** A member of the band plays the instrument, at `skill` or better when given (Punland band roster). */
+  | { bandHas: string; skill?: number }
+  /** The band has at least `atLeast` members (Punland band roster). */
+  | { bandSize: { atLeast: number } }
   | { not: Condition };
 
 export type Effect =
@@ -146,7 +155,11 @@ export type Effect =
   /** Opens the player's question until it is answered or closed (Punland schema 1.16). */
   | { ask: string }
   /** The knowledge item is known: its questions close, and its effects run. */
-  | { learn: string };
+  | { learn: string }
+  /** The character joins the band on one of the instruments they play (Punland band roster). */
+  | { join: string; as: string }
+  /** The character leaves the band (Punland band roster). */
+  | { leave: string };
 
 /**
  * How a conversation plays (Punland's PLAY_MODES, docs/CONVERSATIONS.md "Play modes", schema 1.17):
@@ -223,6 +236,9 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
     world: z.strictObject({ world: Id }),
     known: z.strictObject({ known: Id }),
     rank: z.strictObject({ rank: Id, entry: Id, atMost: z.number().int().min(1, "A place is 1 or more") }),
+    inBand: z.strictObject({ inBand: Id }),
+    bandHas: z.strictObject({ bandHas: Id, skill: Skill.optional() }),
+    bandSize: z.strictObject({ bandSize: z.strictObject({ atLeast: z.number().int().min(1, "A band size is 1 or more") }) }),
     not: z.strictObject({ not: ConditionSchema }),
   }),
 );
@@ -264,6 +280,8 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   converse: z.strictObject({ converse: Id, at: Id.optional(), play: Play }),
   ask: z.strictObject({ ask: Id }),
   learn: z.strictObject({ learn: Id }),
+  join: z.strictObject({ join: Id, as: Id }),
+  leave: z.strictObject({ leave: Id }),
 });
 
 const Conditions = z.array(ConditionSchema);
@@ -510,8 +528,17 @@ const Character = z
      */
     stays: Conditions.optional(),
     onQuit: Effects.optional(),
+    /**
+     * The instruments the character can join the band on, each at a skill from 1 to 5 (Punland band
+     * roster). While they are in the band, the `raises` of the one they joined as are added to those
+     * stats, and taken back when they leave.
+     */
+    plays: z.array(z.strictObject({ instrument: Id, skill: Skill, raises: z.array(z.strictObject({ stat: Id, by: z.number() })).optional() })).optional(),
   })
   .superRefine((character, ctx) => {
+    character.plays?.forEach(({ instrument }, i) => {
+      if (character.plays!.findIndex((p) => p.instrument === instrument) !== i) ctx.addIssue({ code: "custom", message: `instrument "${instrument}" is listed twice`, path: ["plays", i, "instrument"] });
+    });
     const seen = new Set<string>();
     for (const [i, trigger] of (character.triggers ?? []).entries()) {
       if (seen.has(trigger.id)) ctx.addIssue({ code: "custom", message: `another trigger is already called "${trigger.id}"`, path: ["triggers", i, "id"] });
@@ -561,6 +588,9 @@ const Ranking = z
  * whose `when` has just come to hold runs its effects; once a game unless `repeat`.
  */
 const Watch = z.strictObject({ id: Id, when: Conditions.min(1, "A watch needs a condition to wait for"), effects: Effects, repeat: z.boolean().optional() });
+
+/** An instrument a band member can play (Punland band roster). */
+const Instrument = z.strictObject({ id: Id, name: Name });
 
 /**
  * A question the player can have (Punland docs/CONVERSATIONS.md, "Knowledge and the player's open
@@ -779,6 +809,7 @@ export const GameObjectEntrySchema = z.discriminatedUnion("kind", [
   entry("knowledge", Knowledge),
   entry("ranking", Ranking),
   entry("watch", Watch),
+  entry("instrument", Instrument),
 ]);
 
 export type GameObjectEntry = z.infer<typeof GameObjectEntrySchema>;
@@ -823,6 +854,7 @@ export type Knowledge = z.infer<typeof Knowledge>;
 export type Ranking = z.infer<typeof Ranking>;
 export type ScoreValue = z.infer<typeof ScoreValue>;
 export type Watch = z.infer<typeof Watch>;
+export type Instrument = z.infer<typeof Instrument>;
 export type Model = z.infer<typeof Model>;
 export type Room = z.infer<typeof Room>;
 export type DialogueNode = z.infer<typeof DialogueNode>;

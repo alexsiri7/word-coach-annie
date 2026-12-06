@@ -7,7 +7,7 @@ A game that does not hold together should be caught in Annie, not by a player. T
 ## Requirements
 
 ### Requirement: Schema and references
-The linter SHALL report every object that breaks the game's schema, and every reference to a room, item, flag, stat, act, goal, world, character, object or model that does not exist. Each finding SHALL say where it is: the object and the field.
+The linter SHALL report every object that breaks the game's schema, and every reference to a room, item, flag, stat, act, goal, world, character, object, model or instrument that does not exist. Each finding SHALL say where it is: the object and the field.
 
 #### Scenario: A dangling exit
 - WHEN an exit leads to a room that has been deleted
@@ -133,6 +133,17 @@ The linter SHALL check a watch's and a character's quitting effects as it checks
 #### Scenario: A watch that feeds itself
 - WHEN a repeating watch waits for a stat to reach a level and its effects change that stat
 - THEN the linter reports a warning on that effect
+
+### Requirement: The band
+The linter SHALL report as an error a join naming an instrument its character does not play, and SHALL count band members' raises in what a stat can reach.
+
+#### Scenario: Joining on an instrument they don't play
+- WHEN an effect has a character join the band as an instrument that is not among the ones they play
+- THEN the linter reports an error on the instrument
+
+#### Scenario: Raises toward a goal
+- WHEN a condition needs a stat that only a band member's raises can bring up to its level
+- THEN the linter does not report it as never holding
 
 ### Requirement: Errors and warnings
 Each finding SHALL be an error or a warning. Errors MUST block an export and warnings MUST NOT.

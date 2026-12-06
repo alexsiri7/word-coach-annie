@@ -304,6 +304,30 @@ describe("exportGame", () => {
         expect(read("content/rooms/street.json").hotspots[0].target).toEqual({ entity: "cop", at: { x: 1, z: -1 }, visit: { from: { x: -3, z: -0.5 }, stayMs: 40000, awayMs: 20000 } });
     });
 
+    it("names schema 1.27 and writes the instruments to their own file and what a character plays with the character", () => {
+        // The engine at the pinned commit can't run a band yet (punland#405), so this reads the files Annie writes.
+        const instruments = [{ id: "guitar", name: "Guitar" }, { id: "drums", name: "Drums" }];
+        const plays = [{ instrument: "guitar", skill: 4, raises: [{ stat: "fans", by: 5 }] }, { instrument: "drums", skill: 2 }];
+        const kurt = e("character", { id: "kurt", name: "Kurt", model: "character/c", plays });
+        const files = bundleFilesOf([settings, ...instruments.map((i) => e("instrument", i)), kurt, e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] })]);
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.27");
+        expect(read("content/instruments.json")).toEqual({ instruments });
+        expect(read("content/characters.json").characters[0]).toMatchObject({ plays });
+        // A rule of the band alone names it too.
+        const watch = e("watch", { id: "w", when: [{ bandSize: { atLeast: 2 } }], effects: [] });
+        expect(JSON.parse(String(bundleFilesOf([settings, watch])?.find((f) => f.path === "manifest.json")?.content)).schemaVersion).toBe("1.27");
+    });
+
+    it("names what a character plays last in its sheet's brief", () => {
+        const kurt = e("character", { id: "bartender", name: "Bartender", model: "character/c", plays: [{ instrument: "guitar", skill: 4 }, { instrument: "drums", skill: 2 }, { instrument: "keys", skill: 1 }] });
+        const instruments = [e("instrument", { id: "guitar", name: "Guitar" }), e("instrument", { id: "drums", name: "Drums" })];
+        const result = exportGame(playable([kurt, ...instruments, conversation("talk", [improvNode({ brief: [{ text: "Be brief." }] })])]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const brief = JSON.parse(String(result.bundle.files.find((f) => f.path === "characters/bartender.json")?.content)).brief;
+        expect(brief).toEqual([{ line: "Be brief." }, { line: "You play Guitar (skill 4 of 5), Drums (skill 2 of 5) and keys (skill 1 of 5)." }]);
+    });
+
     it("names schema 1.26 and writes a ranking board as authored", () => {
         const charts = { id: "charts", name: "Charts", entries: [{ id: "paws", name: "Paws", player: true, score: [{ value: 1 }] }] };
         const chart = { id: "chart", name: "Chart", verb: "Look at", target: { node: "chart" }, walkTo: { x: 0, z: -0.5 }, board: "charts", size: 5, interactions: [{ verb: "look", effects: [{ showRanking: "charts" }] }] };

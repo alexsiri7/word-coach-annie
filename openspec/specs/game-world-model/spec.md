@@ -7,7 +7,7 @@ An author building an adventure game in Annie describes how the game works as da
 ## Requirements
 
 ### Requirement: Game objects
-Annie SHALL let the author create, edit and delete the objects a game is made of: items, flags, stats, acts with their goals, worlds, puzzles, rankings and watches. They live in the story bible of a game project, next to its characters and locations.
+Annie SHALL let the author create, edit and delete the objects a game is made of: items, flags, stats, acts with their goals, worlds, puzzles, rankings, watches and instruments. They live in the story bible of a game project, next to its characters and locations.
 
 #### Scenario: Adding an item
 - WHEN the author adds an item with a name and the line said when it is used on something it does not fit
@@ -42,7 +42,7 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - THEN Annie lists where it is used and does not delete it until the author confirms
 
 ### Requirement: Conditions
-Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least a number, or at least another stat plus an offset), highest (a stat at least every other of a list, a tie going to the one listed first), act, goal, shown, visited, world, known (a knowledge item), rank (a ranking's entry placed n or better) and not. Annie MUST refuse a condition outside that vocabulary, and one that names an object that does not exist.
+Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least a number, or at least another stat plus an offset), highest (a stat at least every other of a list, a tie going to the one listed first), act, goal, shown, visited, world, known (a knowledge item), rank (a ranking's entry placed n or better), the band's (below) and not. Annie MUST refuse any other, or one naming an object that does not exist.
 
 #### Scenario: Building a rule
 - WHEN the author gives an interaction the condition 'has the map' and the effect 'say a line'
@@ -68,7 +68,7 @@ Annie SHALL let the author give a character a personality, goals of its own (eac
 - THEN the linter reports it as an error
 
 ### Requirement: Effects
-A rule's effects SHALL come only from the engine's vocabulary: say, goTo, goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade and showRanking. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
+A rule's effects SHALL come only from the engine's vocabulary: say, goTo, goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, showRanking, and the band's join and leave (below). Annie MUST refuse an effect outside it, or one naming an object that does not exist.
 
 #### Scenario: An unknown effect
 - WHEN a rule names an effect the engine does not have
@@ -81,6 +81,13 @@ A rule's effects SHALL come only from the engine's vocabulary: say, goTo, goBack
 #### Scenario: A call-out on a button
 - WHEN a rule announces something at a button other than the bag, the goals or a world of the game
 - THEN Annie refuses it
+
+### Requirement: The band
+Annie SHALL let the author give a character the instruments they play, each at a skill from 1 to 5 and with the stats it raises, and write the band's rules: the effects join (a character, as one of the instruments they play) and leave, and the conditions inBand (a character in the band), bandHas (an instrument in the band, at an optional skill or better) and bandSize (at least n members).
+
+#### Scenario: A band line-up
+- WHEN the author gives characters the instruments they play, each with a skill from 1 to 5 and what it raises
+- THEN a join effect puts a character in the band on one of their instruments, that instrument's raises count while they are in it and are taken back when they leave, and Annie refuses a skill outside 1 to 5, an instrument listed twice, or one the game does not have
 
 ### Requirement: Interactions
 Each interaction on a hotspot SHALL have a verb (look, use, talk, pickup or go), an item when the verb is use, optional conditions that must all hold, and an ordered list of effects.

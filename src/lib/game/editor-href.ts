@@ -10,7 +10,7 @@ export type EditorTarget =
     | { kind: "cutscene"; owner?: { kind: "room" | "character"; id: string }; scene?: number };
 
 /** The kinds the game objects page edits. */
-export const GAME_PAGE_KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "object", "model"] as const;
+export const GAME_PAGE_KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "instrument", "question", "knowledge", "ranking", "watch", "object", "model"] as const;
 export type GamePageKind = (typeof GAME_PAGE_KINDS)[number];
 
 export function isGamePageKind(kind: string | null | undefined): kind is GamePageKind {

@@ -18,6 +18,7 @@ const OBJECTS: Record<string, unknown[]> = {
     room: [{ id: "pub" }],
     stat: [{ id: "total", name: "Total", start: 0 }],
     ranking: [{ id: "charts", name: "Charts", entries: [{ id: "paws", name: "Paws", player: true, score: [{ value: 0 }] }] }],
+    instrument: [{ id: "guitar", name: "Guitar" }, { id: "drums", name: "Drums" }],
     watch: [{ id: "walk-out", when: [{ flag: "angry" }], effects: [{ say: "Bye." }] }],
     model: [{ id: "character/crow", kind: "character", file: "models/characters/crow.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final", placeholder: false }],
 };
@@ -351,6 +352,28 @@ describe("GameObjectsEditor", () => {
         });
         // Only one entry can be the protagonist.
         expect(container.querySelector<HTMLOptionElement>('select[aria-label="Entry 2: who"] option[value="player"]')!.disabled).toBe(true);
+    });
+
+    it("edits what a character plays: an instrument, its skill and what it raises", async () => {
+        OBJECTS.character = [{ id: "kurt", name: "Kurt", model: "character/crow" }];
+        try {
+            await mount();
+            act(() => button("Characters").click());
+            act(() => button("Kurt").click());
+            act(() => button("Add instrument").click());
+            typeInto(container.querySelector('input[aria-label="Instrument 1: skill"]')!, "4");
+            act(() => button("Add raise").click());
+            typeInto(container.querySelector('input[aria-label="Instrument 1 raise 1: by"]')!, "5");
+            await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+            expect(puts.at(-1)).toEqual({
+                url: "/api/projects/p1/game/objects/character/kurt",
+                body: { id: "kurt", name: "Kurt", model: "character/crow", plays: [{ instrument: "guitar", skill: 4, raises: [{ stat: "total", by: 5 }] }] },
+            });
+            act(() => button("Add instrument").click());
+            expect(container.querySelector<HTMLSelectElement>('select[aria-label="Instrument 2"]')!.value).toBe("drums");
+        } finally {
+            delete OBJECTS.character;
+        }
     });
 
     it("creates an object from its id", async () => {
