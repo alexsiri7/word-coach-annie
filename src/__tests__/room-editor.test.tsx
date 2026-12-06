@@ -388,3 +388,43 @@ describe("HotspotFields' rounds", () => {
         expect(found).toBe(false);
     });
 });
+
+// Punland's ranking boards (schema 1.26): a hotspot can show a ranking's top places when looked at.
+describe("HotspotFields' ranking board", () => {
+    const chart: Hotspot = { id: "chart", verb: "Look at", target: { node: "chart" }, walkTo: { x: 0, z: -0.5 }, interactions: [] };
+    const fields = (hotspot: Hotspot, interact: (container: HTMLDivElement) => void) => {
+        const container = document.createElement("div");
+        const root = createRoot(container);
+        const changes: Hotspot[] = [];
+        act(() => root.render(
+            <EditorLinkProvider projectId="proj-1">
+                <HotspotFields hotspot={hotspot} room={{ ...pub, hotspots: [hotspot] }} refs={{ ...EMPTY_REFS, rankings: ["charts"] }} entities={{ state: "loaded", byId: new Map() }} onChange={(h) => changes.push(h)} onRename={() => {}} onDelete={() => {}} />
+            </EditorLinkProvider>,
+        ));
+        act(() => interact(container));
+        act(() => root.unmount());
+        return changes;
+    };
+    const pick = (c: HTMLElement, label: string, value: string) => {
+        const select = c.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+        select.value = value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const type = (c: HTMLElement, label: string, value: string) => {
+        const input = c.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+
+    it("shows a ranking, with how many places only once it shows one", () => {
+        let sizeShown = true;
+        expect(fields(chart, (c) => { sizeShown = c.querySelector('input[aria-label="Places shown"]') !== null; pick(c, "Board", "charts"); }).at(-1)).toEqual({ ...chart, board: "charts" });
+        expect(sizeShown).toBe(false);
+        expect(fields({ ...chart, board: "charts" }, (c) => type(c, "Places shown", "5")).at(-1)).toEqual({ ...chart, board: "charts", size: 5 });
+        expect(fields({ ...chart, board: "charts", size: 5 }, (c) => type(c, "Places shown", "10")).at(-1)).toEqual({ ...chart, board: "charts" });
+    });
+
+    it("drops the size with the board", () => {
+        expect(fields({ ...chart, board: "charts", size: 5 }, (c) => pick(c, "Board", "")).at(-1)).toEqual(chart);
+    });
+});

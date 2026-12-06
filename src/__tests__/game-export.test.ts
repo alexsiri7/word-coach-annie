@@ -304,6 +304,24 @@ describe("exportGame", () => {
         expect(read("content/rooms/street.json").hotspots[0].target).toEqual({ entity: "cop", at: { x: 1, z: -1 }, visit: { from: { x: -3, z: -0.5 }, stayMs: 40000, awayMs: 20000 } });
     });
 
+    it("names schema 1.26 and writes a ranking board as authored", () => {
+        const charts = { id: "charts", name: "Charts", entries: [{ id: "paws", name: "Paws", player: true, score: [{ value: 1 }] }] };
+        const chart = { id: "chart", name: "Chart", verb: "Look at", target: { node: "chart" }, walkTo: { x: 0, z: -0.5 }, board: "charts", size: 5, interactions: [{ verb: "look", effects: [{ showRanking: "charts" }] }] };
+        const files = bundleFilesOf([
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("ranking", charts),
+            e("room", {
+                id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }], hotspots: [chart],
+            }),
+            e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+        ]);
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.26");
+        expect(read("content/rooms/street.json").hotspots[0]).toMatchObject({ board: "charts", size: 5, interactions: [{ effects: [{ showRanking: "charts" }] }] });
+    });
+
     it("names schema 1.24 and writes the rankings to their own file", () => {
         // The engine at the pinned commit can't play a ranking yet (punland#403), so this reads the files Annie writes.
         const charts = {

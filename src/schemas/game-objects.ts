@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "rank", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade",
+  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
@@ -107,6 +107,8 @@ export type Effect =
    * in the same effects.
    */
   | { fade: "out" | "in"; ms?: number; colour?: "black" | "white" }
+  /** Opens a ranking's chart, as a ranking board does, from a cutscene or an online room. */
+  | { showRanking: string }
   /** A cutscene's lines from here on go between the protagonist and the character, in the conversation bar, close up, until the cutscene ends. */
   | { chat: string }
   /**
@@ -244,6 +246,7 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   show: z.strictObject({ show: z.literal("player"), at: FloorPoint.optional() }),
   zoom: z.strictObject({ zoom: Id }),
   zoomOut: z.strictObject({ zoomOut: z.literal(true) }),
+  showRanking: z.strictObject({ showRanking: Id }),
   fade: z.strictObject({ fade: z.enum(["out", "in"]), ms: z.number().positive("A fade takes more than 0 ms").optional(), colour: z.enum(["black", "white"]).optional() }),
   chat: z.strictObject({ chat: Id }),
   hold: z.strictObject({ hold: Id, by: Id.optional() }),
@@ -319,6 +322,10 @@ const EntityHotspot = z.strictObject({
   walkTo: FloorPoint,
   interactions: z.array(Interaction),
   presentWhen: Conditions.optional(),
+  /** Looking at it opens a ranking's chart: places and names, the player's line highlighted (Punland ranking boards). */
+  board: Id.optional(),
+  /** How many places the board shows: 10 when left out. */
+  size: z.number().int().min(1, "A board shows at least one place").optional(),
 });
 
 const NodeHotspot = z.strictObject({
@@ -329,6 +336,10 @@ const NodeHotspot = z.strictObject({
   walkTo: FloorPoint,
   interactions: z.array(Interaction),
   presentWhen: Conditions.optional(),
+  /** Looking at it opens a ranking's chart: places and names, the player's line highlighted (Punland ranking boards). */
+  board: Id.optional(),
+  /** How many places the board shows: 10 when left out. */
+  size: z.number().int().min(1, "A board shows at least one place").optional(),
 });
 
 /** Whether `value`, a hotspot as stored or sent, targets a character or an object. */

@@ -117,7 +117,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     zoom: "zoom in on", zoomOut: "zoom out", chat: "chat with", hold: "hold", putAway: "put away",
     compose: "write a song", sing: "sing the song",
     dollyZoom: "dolly zoom on", expression: "face", announce: "call out", converse: "play conversation",
-    ask: "open question", learn: "learn", fade: "fade",
+    ask: "open question", learn: "learn", fade: "fade", showRanking: "show ranking",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -125,7 +125,7 @@ const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> 
 };
 
 const EFFECT_REF: Partial<Record<(typeof EFFECT_NAMES)[number], RefKind>> = {
-    goTo: "rooms", pickUp: "items", give: "items", take: "items", set: "flags", talk: "characters", chat: "characters", converse: "conversations", ask: "questions", learn: "knowledge", changeStat: "stats", reachGoal: "goals", addGoal: "goals", hold: "objects",
+    goTo: "rooms", pickUp: "items", give: "items", take: "items", set: "flags", talk: "characters", chat: "characters", converse: "conversations", ask: "questions", learn: "knowledge", showRanking: "rankings", changeStat: "stats", reachGoal: "goals", addGoal: "goals", hold: "objects",
 };
 
 const inputClass =
