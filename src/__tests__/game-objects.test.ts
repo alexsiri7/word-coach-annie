@@ -312,6 +312,17 @@ describe("save_game_object", () => {
         expect(((await game.get(projectId, "room", "street")) as { hotspots: { name?: string }[] }).hotspots[0]).toMatchObject({ name: "Gig flyer" });
     });
 
+    // Punland #474: an act starts in a room of the game, at a point on its floor.
+    it("saves where an act starts, and refuses a room the game lacks or a point off its floor", async () => {
+        const { game, projectId } = await seededGame();
+        const stored = (await game.get(projectId, "act", "1")) as Record<string, unknown>;
+        const { final: _final, ...one } = stored;
+        const act = (start: object) => ({ ...one, start }) as never;
+        expect(await game.save(projectId, "act", act({ room: "shop" }))).toMatchObject({ start: { room: "shop" } });
+        expect(await game.saveRefusal(projectId, "act", act({ room: "attic" }))).toBe('start.room: there is no room "attic" in this game');
+        expect(await game.saveRefusal(projectId, "act", act({ room: "shop", at: { x: 5000, y: 5000 } }))).toMatch(/^start\.at: .* is off the floor of room "shop"$/);
+    });
+
     it("refuses a model the registry does not have, and one saved as another kind while it is used", async () => {
         const { game, projectId } = await seededGame();
 

@@ -173,6 +173,14 @@ An act MAY have starting conditions: what a game started in that act begins with
 - WHEN the author gives act 2 the starting conditions flag arrived and has guitar, and plays from act 2
 - THEN the new game is in act 2 with the arrived flag set and the guitar carried
 
+#### Scenario: Act 2 starts in the pub
+- WHEN the author has act 2 start in the pub, and plays from act 2
+- THEN the new game begins in the pub at its start point, the act saves its start room, and the export writes it and names schema 1.34
+
+#### Scenario: A start point off the room's floor
+- WHEN the author saves an act that starts at a point off its room's floor
+- THEN Annie refuses it, naming the point and the room
+
 #### Scenario: A goal as a starting condition
 - WHEN the author saves a starting condition naming a goal
 - THEN Annie refuses it, naming the conditions a game can start with
@@ -314,3 +322,14 @@ Wherever a game editor shows a reference to another game object, the author SHAL
 #### Scenario: No address by hand
 - WHEN any page links to a game editor
 - THEN its address comes from the shared helper, which a test checks
+
+### Requirement: Everything about a character or a room in one place
+A character's editor SHALL show one compact overview of what of it is made elsewhere: its conversations, goal reactions, the rooms and hotspots that place it, the knowledge it can tell and the rules that talk or chat to it. A room's editor SHALL show its opening cutscene and the hotspots of other rooms that lead into it. Each entry SHALL link to where it is edited, and SHALL be found with the same reference walk the linter uses.
+
+#### Scenario: A character's overview
+- WHEN the author opens the cop, whom a conversation belongs to, who has a goal reaction, whom a pub hotspot places, who knows the alibi and is a stranger to some common gossip, and whom a puzzle and the pub's opening talk to
+- THEN the overview links to the conversation, to the goal reaction in Cutscenes, to the pub, to the alibi and the common knowledge but not the gossip, and to the puzzle and the pub's opening cutscene
+
+#### Scenario: A room's overview
+- WHEN the author opens the pub, which has an opening cutscene and which a street door leads into
+- THEN the room editor links to each reaction of its opening in Cutscenes and to the street, naming its door

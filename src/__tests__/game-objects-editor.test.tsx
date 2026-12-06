@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { GameObjectsEditor, newObject } from "@/components/game-editor/game-objects-editor";
-import { fakeTab, startOf } from "./play-link";
+import { fakeTab } from "./play-link";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -254,7 +254,7 @@ describe("GameObjectsEditor", () => {
         expect(container.querySelector<HTMLButtonElement>('button[aria-label="Indent goal 1"]')!.disabled).toBe(true);
     });
 
-    it("plays a new game in an act, in the room picked or the game's start room, saving the act first", async () => {
+    it("plays a new game in an act, where the act starts or in the game's start room, saving the act first", async () => {
         OBJECTS.game = [{ id: "game", name: "G", start: { room: "coach-station", items: [] }, protagonist: { name: "P", model: "character/crow" } }];
         const tab = fakeTab();
         vi.stubGlobal("open", vi.fn(() => tab));
@@ -266,21 +266,22 @@ describe("GameObjectsEditor", () => {
             await act(async () => { button("Play from this act").click(); });
             await act(async () => { await vi.runOnlyPendingTimersAsync(); });
             expect(puts.map((p) => p.body.name)).toEqual(["The second act"]);
-            expect(tab.location.href).toBe("https://punland-dev.pages.dev/#annie=p1&room=coach-station&act=1");
+            // Only the act: the engine starts it in the game's start room (Punland #478).
+            expect(tab.location.href).toBe("https://punland-dev.pages.dev/#annie=p1&act=1");
 
-            // The start room's opening would play: the author picks a room the act happens in, kept for the act.
-            const room = container.querySelector<HTMLSelectElement>('select[aria-label="Start this act in room"]')!;
+            // The start room's opening would play: the act says where it starts (Punland #474), saved with it.
+            const room = container.querySelector<HTMLSelectElement>('select[aria-label="Starts in room"]')!;
             act(() => {
                 room.value = "pub";
                 room.dispatchEvent(new Event("change", { bubbles: true }));
             });
-            expect(window.localStorage.getItem("annie:act-play-room:p1:1")).toBe("pub");
             const again = fakeTab();
             vi.stubGlobal("open", vi.fn(() => again));
             await act(async () => { button("Play from this act").click(); });
             await act(async () => { await vi.runOnlyPendingTimersAsync(); });
-            expect(again.location.href).toBe("https://punland-dev.pages.dev/#annie=p1&room=pub&act=1");
-            expect(startOf(again.location.href)).toMatchObject({ room: "pub" });
+            // Still only the act: a room in the link would win over where the act starts.
+            expect(again.location.href).toBe("https://punland-dev.pages.dev/#annie=p1&act=1");
+            expect(puts.at(-1)!.body.start).toEqual({ room: "pub" });
         } finally {
             delete OBJECTS.game;
             window.localStorage.clear();
@@ -553,5 +554,65 @@ describe("GameObjectsEditor at an address (issue 1698)", () => {
         } finally {
             objects.watch = OBJECTS.watch;
         }
+    });
+});
+
+describe("A character's overview (issue 1819)", () => {
+    let root: Root;
+    let container: HTMLDivElement;
+    const objects: Record<string, unknown[]> = {
+        ...OBJECTS,
+        character: [{ id: "cop", name: "The cop", model: "character/crow", knows: ["alibi"], doesNotKnow: ["gossip"], onGoal: [{ when: [{ flag: "bribed" }], effects: [{ say: "Fine." }] }] }],
+        knowledge: [
+            { id: "alibi", answers: [], fact: "", line: "" },
+            { id: "weather", answers: [], fact: "", line: "", common: true },
+            { id: "gossip", answers: [], fact: "", line: "", common: true },
+            { id: "secret", answers: [], fact: "", line: "" },
+        ],
+        room: [{
+            id: "pub", world: "street", model: "scene/pub", label: "PUB", place: { verb: "In", name: "The pub" }, hint: "", start: { x: 0, y: 0 }, walkable: [],
+            hotspots: [
+                { id: "cop", name: "The cop", verb: "Talk to", target: { entity: "cop", at: { x: 1, y: 1 } }, walkTo: { x: 1, y: 2 }, interactions: [{ verb: "talk", effects: [{ talk: "cop" }] }] },
+                { id: "bar", name: "Bar", verb: "Look at", target: { node: "bar" }, walkTo: { x: 3, y: 3 }, interactions: [] },
+            ],
+            onStart: [{ effects: [{ chat: "cop" }] }],
+        }],
+        conversation: [{ id: "cop-talk", character: "cop", nodes: [] }],
+        puzzle: [{ id: "bribe", name: "Bribe", requires: [], solvedWhen: { flag: "bribed" }, grants: [{ talk: "cop" }] }],
+    };
+
+    beforeEach(() => {
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => json({ objects: objects[new URL(url, "http://x").searchParams.get("kind") ?? ""] ?? [] })));
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+    afterEach(() => {
+        act(() => root.unmount());
+        document.body.innerHTML = "";
+        vi.unstubAllGlobals();
+        window.history.replaceState(null, "", "/");
+    });
+
+    it("gathers its conversation, goal reactions, rooms, knowledge and the rules that talk to it, each linked", async () => {
+        await act(async () => root.render(<EditorLinkProvider projectId="p1"><GameObjectsEditor projectId="p1" initialKind="character" initialId="cop" /></EditorLinkProvider>));
+        await act(async () => { await Promise.resolve(); });
+        const overview = container.querySelector('[data-testid="character-overview"]')!;
+        expect(overview.getAttribute("aria-label")).toBe("Everything about The cop");
+        const links = [...overview.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
+        expect(links).toEqual([
+            ["cop-talk", "/project/p1/conversations/cop-talk"],
+            ["Edit in Cutscenes", "/project/p1/cutscenes?owner=character%3Acop"],
+            ["Reaction 1: when flag bribed", "/project/p1/cutscenes?owner=character%3Acop&scene=0"],
+            ["PUB", "/project/p1/rooms/pub"],
+            ["alibi", "/project/p1/game?kind=knowledge&id=alibi"],
+            ["weather", "/project/p1/game?kind=knowledge&id=weather"],
+            ["room pub · hotspots[cop].interactions[0].effects[0]", "/project/p1/rooms/pub"],
+            ["room pub · onStart[0].effects[0]", "/project/p1/cutscenes?owner=room%3Apub&scene=0"],
+            ["puzzle bribe · grants[0]", "/project/p1/puzzles?id=bribe"],
+        ]);
+        expect(overview.textContent).toContain("hotspot cop");
+        expect(overview.textContent).not.toContain("Bar");
+        expect(overview.textContent).toContain("weather · common");
     });
 });
