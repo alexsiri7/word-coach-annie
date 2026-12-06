@@ -34,9 +34,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * a goal's `onReach`, minor 14 `announce` (a call-out on a button), minor 15 conversations played
  * from their own files (`converse`, lines, choices, actions and branches), minor 16 the player's
  * questions and characters' knowledge (content/knowledge.json, `knows`, `ask`, `learn`, `known`),
- * minor 17 conversations played in the room or as a cutscene (`play`).
+ * minor 17 conversations played in the room or as a cutscene (`play`), minor 18 townsfolk who come
+ * and go (`visit`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesVisit(entries)) return 18;
     if (usesRule(entries, "play")) return 17;
     if (usesKnowledge(entries)) return 16;
     if (files.some((f) => f.path.startsWith(`${CONTENT}/conversations/`)) || usesRule(entries, "converse")) return 15;
@@ -72,6 +74,10 @@ const usesOnReach = (entries: GameObjectEntry[]) =>
 /** Whether a room places a character in a pose, such as sitting (Punland's `pose`, schema 1.12). */
 const usesPose = (entries: GameObjectEntry[]) =>
     entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.pose !== undefined));
+
+/** Whether a room has a character that comes and goes (Punland's `visit`, schema 1.18). */
+const usesVisit = (entries: GameObjectEntry[]) =>
+    entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.visit !== undefined));
 
 /** Whether a room places a character on its rounds (Punland's `patrol`, schema 1.11). */
 const usesPatrol = (entries: GameObjectEntry[]) =>
