@@ -629,11 +629,16 @@ A `GAME` project's world model: the objects an adventure game for the Punland en
 | `game` | `{ id: "game", name, start: { room, items }, protagonist: { name, model } }` |
 | `item` | `{ id, name, noUse, uses?: [{ item, when?, effects }], onUse?: [{ when?, effects }] }` |
 | `flag` | `{ id, description? }` |
-| `stat` | `{ id, name, start }` |
+| `stat` | `{ id, name, start, hidden? }`, or `{ id, name, sumOf: [stat ids], hidden? }` for a stat that is the sum of others |
 | `act` | `{ id, name, goals: [{ id, name, hidden?, goals? }], next?: [{ act, when? }] }`; a goal's `goals` are its child goals, to any depth, and a `hidden` goal shows only once an `addGoal` or `reachGoal` names it or a goal below it |
 | `world` | `{ id, name, start, locked?, unlockWhen? }` |
 | `puzzle` | `{ id, name, requires, solvedWhen, grants }` |
-| `character` | `{ id, name, model, onGoal? }` |
+| `character` | `{ id, name, model, onGoal?, personality?, goals?, knows?, doesNotKnow?, playerObjective?, briefs?, triggers?, stays?, onQuit?, plays? }`; `stays` and `onQuit` are a band member's terms (once `stays` stops holding they leave and `onQuit` runs), `plays: [{ instrument, skill: 1-5, raises?: [{ stat, by }] }]` what they can play in the band |
+| `question` | `{ id, text, opensWhen?, closesWhen? }`: something the player asks around about |
+| `knowledge` | `{ id, answers, fact, line, common?, effects?, useItems? }`: what a character can tell the player, closing the questions it answers |
+| `ranking` | `{ id, name, entries: [{ id, name, player?, character?, score: [{ when?, value }] }] }`: a chart ordered by score, highest first |
+| `watch` | `{ id, when, effects, repeat? }`: runs its effects by itself the moment `when` comes to hold, once unless `repeat` |
+| `instrument` | `{ id, name }`: something a band member plays |
 | `object` | `{ id, name, model }` |
 | `model` | `{ id, kind: scene \| character \| object, file, height?, artSpec: { prompt, notes, referenceImages }, status }` |
 | `room` | `{ id, world, model, label, place, hint, start, walkable, hotspots, onStart? }`; a hotspot's `interactions` are `{ verb, item?, when?, effects }` |
@@ -641,8 +646,8 @@ A `GAME` project's world model: the objects an adventure game for the Punland en
 
 Rules use only the engine's vocabulary, each condition or effect an object keyed by its name:
 
-- **Conditions**: `has`, `pickedUp`, `gathered`, `flag` (with optional `is`), `stat` (with `atLeast`), `act`, `goal`, `shown` (a goal shows: it is not hidden, or was added or reached), `visited`, `world`, `not`.
-- **Effects**: `say` (optional `by`), `goTo` (optional `at` floor point), `goBack`, `wait`, `pickUp`, `give`, `take`, `gather`, `set` (with `to`), `talk`, `changeStat` (with `by`), `reachGoal`, `addGoal` (shows a hidden goal and the hidden goals above it), `move`, `hide`, `show`.
+- **Conditions**: `has`, `pickedUp`, `gathered`, `flag` (with optional `is`), `stat` (with `atLeast`), `act`, `goal`, `shown` (a goal shows: it is not hidden, or was added or reached), `visited`, `world`, `known` (a knowledge item), `highest` (with `among`), `rank` (a ranking's `entry` placed `atMost` or better), `inBand` (a character), `bandHas` (an instrument, optional `skill`), `bandSize` (`atLeast` and/or `atMost`), `not`. A `stat` condition's `atLeast` can be `{ stat, plus? }` to compare with another stat.
+- **Effects**: `say` (optional `by`), `goTo` (optional `at` floor point), `goBack`, `wait`, `pickUp`, `give`, `take`, `gather`, `set` (with `to`), `talk`, `changeStat` (with `by`), `reachGoal`, `addGoal` (shows a hidden goal and the hidden goals above it), `move`, `hide`, `show`, `zoom`, `zoomOut`, `dollyZoom`, `expression`, `chat`, `hold`, `putAway`, `compose`, `sing`, `announce`, `converse`, `ask`, `learn`, `fade`, `showRanking`, `join` (with `as`, an instrument the character plays), `leave`. A room hotspot can also show a ranking when looked at: `board` (a ranking) and `size` (places shown, 10 unless given).
 
 A save is refused, with the field and the problem, when an object has an unknown or misspelt field, a condition or effect outside the vocabulary, or a rule naming an item, flag, stat, act, goal, room, world or character the game does not have. Also refused: an interaction whose verb is not `look`, `use`, `talk`, `pickup` or `go`; an item on any verb but `use`, or none on `use`; a goal id another act already has, or one listed twice in the act, nested goals included; an act saved without a goal that a rule still names; an act whose last `next` entry has a condition (it could get stuck); `unlockWhen` on a world that is not `locked`; any object in a project that is not a `GAME`. In a conversation: two nodes with the same id, an improv node without a `turnLimit`, an improv outcome with the id `fallback` (a preview step uses it to take the node's fallback), and two outcomes of one improv node with the same id. A path names a hotspot or a dialogue node by its id, e.g. `nodes[pitch].turnLimit`.
 

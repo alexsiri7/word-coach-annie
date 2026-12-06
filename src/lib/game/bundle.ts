@@ -20,6 +20,11 @@ function usesRule(entries: GameObjectEntry[], key: string): boolean {
     return entries.some((e) => has(e.object));
 }
 
+/** Whether the game has a band: instruments, what characters play, or a rule that joins, leaves or reads the band. */
+const usesBand = (entries: GameObjectEntry[]) =>
+    entries.some((e) => e.kind === "instrument" || (e.kind === "character" && e.object.plays !== undefined)) ||
+    ["join", "leave", "inBand", "bandHas", "bandSize"].some((key) => usesRule(entries, key));
+
 /** Whether an act's goals are more than a flat list: nested, or marked hidden. */
 const usesGoalTree = (entries: GameObjectEntry[]) =>
     entries.some((e) => e.kind === "act" && e.object.goals.some((goal) => goal.goals !== undefined || goal.hidden !== undefined));
@@ -39,11 +44,13 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * compared with another (`atLeast: { stat, plus? }`), minor 22 which stat is highest (`highest`, `among`), minor 23
  * fading the screen out and in (`fade`), minor 24 rankings (content/rankings.json and `rank`),
  * minor 25 watches (content/watches.json, a character's `stays` and `onQuit`), minor 26 ranking boards (a hotspot's
- * `board` and `size`, `showRanking`), minor 27 the band roster, minor 28 sound (a room's `music` and
+ * `board` and `size`, `showRanking`), minor 27 the band roster (content/instruments.json, a character's `plays`,
+ * `join`, `leave`, `inBand`, `bandHas`, `bandSize`), minor 28 sound (a room's `music` and
  * `ambience`, `sound` and `music`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
     if (usesRule(entries, "sound") || usesRule(entries, "music") || entries.some((e) => e.kind === "room" && (e.object.music !== undefined || e.object.ambience !== undefined))) return 28;
+    if (usesBand(entries)) return 27;
     if (usesRule(entries, "showRanking") || entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => h.board !== undefined))) return 26;
     if (entries.some((e) => e.kind === "watch" || (e.kind === "character" && (e.object.stays !== undefined || e.object.onQuit !== undefined)))) return 25;
     if (entries.some((e) => e.kind === "ranking") || usesRule(entries, "rank")) return 24;
@@ -222,6 +229,7 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
             : []),
         ...(objectsOf(entries, "ranking").length > 0 ? [bundleFile(`${CONTENT}/rankings.json`, { rankings: objectsOf(entries, "ranking") })] : []),
         ...(objectsOf(entries, "watch").length > 0 ? [bundleFile(`${CONTENT}/watches.json`, { watches: objectsOf(entries, "watch") })] : []),
+        ...(objectsOf(entries, "instrument").length > 0 ? [bundleFile(`${CONTENT}/instruments.json`, { instruments: objectsOf(entries, "instrument") })] : []),
         bundleFile(`${CONTENT}/objects.json`, { objects: objectsOf(entries, "object") }),
         bundleFile(`${CONTENT}/stats.json`, { stats: objectsOf(entries, "stat") }),
         bundleFile(`${CONTENT}/acts.json`, { acts: inStoryOrder(objectsOf(entries, "act")) }),

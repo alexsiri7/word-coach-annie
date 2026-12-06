@@ -2,7 +2,7 @@ import { isAnnounceButton, type Condition, type DialogueNode, type Effect, type 
 import { goalTree } from "@/lib/game/goal-tree";
 
 /** What an object can name: an object of one of these kinds, or a goal of any act. */
-export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model" | "conversation" | "question" | "knowledge" | "ranking" | "watch";
+export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model" | "conversation" | "question" | "knowledge" | "ranking" | "watch" | "instrument";
 
 export interface Reference {
     kind: ReferenceKind;
@@ -40,6 +40,8 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
     if ("known" in condition) return ref("knowledge", condition.known, "known");
     // The entry is checked against the ranking by the linter.
     if ("rank" in condition) return ref("ranking", condition.rank, "rank");
+    if ("inBand" in condition) return ref("character", condition.inBand, "inBand");
+    if ("bandHas" in condition) return ref("instrument", condition.bandHas, "bandHas");
     if ("not" in condition) return conditionRefs(condition.not, [...path, "not"]);
     // `gathered` names free-text material, not an object.
     return [];
@@ -62,6 +64,9 @@ function effectRefs(effect: Effect, path: Path): Reference[] {
     if ("ask" in effect) return ref("question", effect.ask, "ask");
     if ("learn" in effect) return ref("knowledge", effect.learn, "learn");
     if ("showRanking" in effect) return ref("ranking", effect.showRanking, "showRanking");
+    // Whether the character plays the instrument is checked by the linter.
+    if ("join" in effect) return [...ref("character", effect.join, "join"), ...ref("instrument", effect.as, "as")];
+    if ("leave" in effect) return ref("character", effect.leave, "leave");
     if ("hold" in effect) return [...ref("object", effect.hold, "hold"), ...(effect.by === undefined ? [] : ref("character", effect.by, "by"))];
     if ("putAway" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
     if ("expression" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
@@ -171,9 +176,15 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                 ...(object.doesNotKnow ?? []).map((id, i) => ({ kind: "knowledge" as const, id, path: ["doesNotKnow", i] })),
                 ...conditionsRefs(object.stays, ["stays"]),
                 ...effectsRefs(object.onQuit ?? [], ["onQuit"]),
+                ...(object.plays ?? []).flatMap((p, i) => [
+                    { kind: "instrument" as const, id: p.instrument, path: ["plays", i, "instrument"] },
+                    ...(p.raises ?? []).map((r, j) => ({ kind: "stat" as const, id: r.stat, path: ["plays", i, "raises", j, "stat"] })),
+                ]),
             ];
         case "watch":
             return [...conditionsRefs(object.when, ["when"]), ...effectsRefs(object.effects, ["effects"])];
+        case "instrument":
+            return [];
         case "question":
             return [...conditionsRefs(object.opensWhen, ["opensWhen"]), ...conditionsRefs(object.closesWhen, ["closesWhen"])];
         case "knowledge":
@@ -298,6 +309,7 @@ export function linksOf(entry: GameObjectEntry): Reference[] {
         case "knowledge":
         case "ranking":
         case "watch":
+        case "instrument":
             return [];
     }
 }

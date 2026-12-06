@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { bundleFilesOf } from "@/lib/game/bundle";
-import { exportGame } from "@/lib/game/export";
+import { exportGame, sheetOf } from "@/lib/game/export";
 import { lintGame } from "@/lib/game/lint";
 import { GameObjectEntrySchema, type GameObjectEntry } from "@/schemas/game-objects";
 import { improvNode } from "./game-fixtures";
@@ -302,6 +302,29 @@ describe("exportGame", () => {
         const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
         expect(read("manifest.json").schemaVersion).toBe("1.18");
         expect(read("content/rooms/street.json").hotspots[0].target).toEqual({ entity: "cop", at: { x: 1, z: -1 }, visit: { from: { x: -3, z: -0.5 }, stayMs: 40000, awayMs: 20000 } });
+    });
+
+    it("names schema 1.27, writes the instruments to their own file and what a character plays with the character", () => {
+        // The engine at the pinned commit has no band yet (punland#405), so this reads the files Annie writes.
+        const plays = [{ instrument: "guitar", skill: 4, raises: [{ stat: "fans", by: 10 }] }];
+        const files = bundleFilesOf([
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("stat", { id: "fans", name: "Fans", start: 0 }),
+            e("instrument", { id: "guitar", name: "Guitar" }),
+            e("character", { id: "kurt", name: "Kurt", model: "character/c", plays }),
+            e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+        ]);
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.27");
+        expect(read("content/instruments.json")).toEqual({ instruments: [{ id: "guitar", name: "Guitar" }] });
+        expect(read("content/characters.json").characters[0]).toMatchObject({ plays });
+    });
+
+    it("tells a character in improv what it plays, and how well", () => {
+        const kurt = { id: "kurt", name: "Kurt", model: "character/c", personality: "Mumbles.", plays: [{ instrument: "guitar", skill: 4 }, { instrument: "drums", skill: 1 }] };
+        const sheet = sheetOf(kurt, "Kurt", improvNode({ outcomes: [] }), { questions: [], knowledge: [], instruments: [{ id: "guitar", name: "Guitar" }] });
+        expect(sheet.sheet).toContain("Mumbles.\n\nWhat you play: Guitar (good), drums (can keep a beat)");
     });
 
     it("names schema 1.26 and writes a ranking board as authored", () => {

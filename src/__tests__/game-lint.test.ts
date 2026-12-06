@@ -310,6 +310,29 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("reads a character's quitting as running once its stay condition fails, not while it holds", () => {
+        // The drummer quits once the band is not booked: that is not after the rule that books it, so it can take the sticks first.
+        const drummer = e("character", { id: "drummer", name: "Drummer", model: "character/c", stays: [{ flag: "booked" }], onQuit: [{ take: "sticks" }] });
+        const street = e("room", { ...roomObject("street", []), onStart: [{ when: [{ has: "sticks" }], effects: [{ set: "booked", to: true }] }] });
+        const { errors } = lintGame([...base, e("flag", { id: "booked" }), e("item", { id: "sticks", name: "Sticks", noUse: "No." }), drummer, street]);
+        expect(errors.filter((f) => f.message.includes("takes sticks")).map((f) => `${f.field}: ${f.message}`)).toEqual([
+            'onQuit[0].take: "drummer quitting" takes sticks, and can run before "street on entering" needs it',
+        ]);
+    });
+
+    it("errs on a join on an instrument the character does not play, and warns about an instrument nobody plays", () => {
+        const kurt = e("character", { id: "kurt", name: "Kurt", model: "character/c", plays: [{ instrument: "guitar", skill: 4 }] });
+        const street = e("room", { ...roomObject("street", []), onStart: [
+            { effects: [{ join: "kurt", as: "guitar" }] },
+            { effects: [{ join: "kurt", as: "drums" }, { leave: "kurt" }] },
+        ] });
+        const { errors, warnings } = lintGame([...base, e("instrument", { id: "guitar", name: "Guitar" }), e("instrument", { id: "drums", name: "Drums" }), kurt, street]);
+        expect(errors.filter((f) => f.message.includes("band")).map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toEqual([
+            'street onStart[1].effects[0].as: character "kurt" joins the band as "drums", which they do not play',
+        ]);
+        expect(warnings.filter((f) => f.object.kind === "instrument").map((f) => f.message)).toEqual(['instrument "drums": no character plays it']);
+    });
+
     it("warns about a board size with no board, and errs on a board naming an unknown ranking", () => {
         const charts = e("ranking", { id: "charts", name: "Charts", entries: [{ id: "paws", name: "Paws", player: true, score: [{ value: 1 }] }] });
         const spot = (id: string, extra: object) => ({ id, name: id, verb: "Look at", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [], ...extra });

@@ -83,6 +83,32 @@ describe("save_game_object", () => {
         );
     });
 
+    it("saves instruments and what a character plays, and refuses an unknown instrument, a skill out of 1 to 5, or one instrument twice", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "instrument", { id: "guitar", name: "Guitar" });
+        await game.save(projectId, "instrument", { id: "drums", name: "Drums" });
+        const bartender = {
+            id: "bartender", name: "Bartender", model: "character/bartender",
+            plays: [{ instrument: "guitar", skill: 4, raises: [{ stat: "followers", by: 10 }] }, { instrument: "drums", skill: 1 }],
+        };
+
+        await game.save(projectId, "character", bartender);
+
+        expect(await game.get(projectId, "character", "bartender")).toMatchObject({ plays: bartender.plays });
+        expect(await game.saveRefusal(projectId, "character", { ...bartender, plays: [{ instrument: "bass", skill: 3 }] })).toBe('plays[0].instrument: there is no instrument "bass" in this game');
+        expect(await game.saveRefusal(projectId, "character", { ...bartender, plays: [{ instrument: "guitar", skill: 6 }] })).toMatch(/A skill is 1 to 5/);
+        expect(await game.saveRefusal(projectId, "character", { ...bartender, plays: [{ instrument: "guitar", skill: 2 }, { instrument: "guitar", skill: 3 }] })).toMatch(/instrument "guitar" is listed twice/);
+        await game.save(projectId, "room", streetWith({ verb: "look", when: [{ bandSize: { atLeast: 1, atMost: 3 } }, { bandHas: "drums", skill: 2 }, { not: { inBand: "bartender" } }], effects: [{ join: "bartender", as: "guitar" }] }));
+        expect(await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ bandHas: "bass" }], effects: [] }))).toBe(
+            'hotspots[sign].interactions[0].when[0].bandHas: there is no instrument "bass" in this game',
+        );
+        expect(await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ bandSize: { atLeast: 4, atMost: 2 } }], effects: [] }))).toMatch(/never holds/);
+        expect(await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ bandSize: {} }], effects: [] }))).toMatch(/say at least, at most, or both/);
+        expect(await game.saveRefusal(projectId, "room", streetWith({ verb: "look", effects: [{ leave: "nobody" }] }))).toBe(
+            'hotspots[sign].interactions[0].effects[0].leave: there is no character "nobody" in this game',
+        );
+    });
+
     it("refuses a condition that names a flag the game does not have", async () => {
         const { game, projectId } = await seededGame();
 
