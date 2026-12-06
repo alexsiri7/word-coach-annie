@@ -240,6 +240,29 @@ describe("exportGame", () => {
         expect(read("content/stats.json").stats[2]).toEqual({ id: "total", name: "Total", sumOf: ["looks", "lyrics"] });
     });
 
+    it("names schema 1.21 and writes a stat compared with another stat", () => {
+        const ahead = { stat: "paws", atLeast: { stat: "dog", plus: 1 } };
+        // The engine at the pinned commit can't compare two stats yet (punland#401), so this reads the files Annie writes.
+        const files = bundleFilesOf(
+            [
+                settings,
+                e("world", { id: "street", name: "Street", start: "street" }),
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                    start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }], hotspots: [],
+                }),
+                e("stat", { id: "paws", name: "Paws", start: 0 }),
+                e("stat", { id: "dog", name: "Dog", start: 50 }),
+                e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }], next: [{ act: "b", when: [ahead] }, { act: "c" }] }),
+                e("act", { id: "b", name: "B", goals: [] }),
+                e("act", { id: "c", name: "C", goals: [] }),
+            ],
+        );
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.21");
+        expect(JSON.stringify(read("content/acts.json"))).toContain(JSON.stringify(ahead));
+    });
+
     it("names schema 1.18 and writes the visit when a character comes and goes", () => {
         const result = exportGame(
             [
