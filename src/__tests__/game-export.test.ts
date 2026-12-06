@@ -254,6 +254,30 @@ describe("exportGame", () => {
         expect(read("content/acts.json").acts.find((a: { id: string }) => a.id === "b").startWith).toEqual(startWith);
     });
 
+    // Punland #443: the player asks characters about open goals, and knowledge can answer a goal.
+    it("names schema 1.31 and writes a goal's ask and knowledge answering a goal", () => {
+        const result = exportGame(
+            [
+                settings,
+                e("world", { id: "street", name: "Street", start: "street" }),
+                e("character", { id: "cop", name: "Cop", model: "character/cop", knows: ["crows-road"] }),
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                    start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }],
+                    hotspots: [{ id: "cop", verb: "Talk to", walkTo: { x: 1, z: -0.5 }, interactions: [], target: { entity: "cop", at: { x: 1, z: -1 } } }],
+                }),
+                e("knowledge", { id: "crows-road", answers: ["go-crows"], fact: "The Three Crows is up the road.", line: "Up the road, son." }),
+                e("act", { id: "a", name: "A", goals: [{ id: "go-crows", name: "Go to The Three Crows", ask: "Where are the musicians?" }, { id: "g", name: "G", ask: false }] }),
+            ],
+            clean,
+        );
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.31");
+        expect(read("content/acts.json").acts[0].goals).toEqual([{ id: "go-crows", name: "Go to The Three Crows", ask: "Where are the musicians?" }, { id: "g", name: "G", ask: false }]);
+        expect(read("content/knowledge.json").knowledge[0].answers).toEqual(["go-crows"]);
+    });
+
     // Punland #456: the bag shows an item by its object model.
     it("names schema 1.33 and writes an item's model", () => {
         const result = exportGame(
@@ -273,6 +297,27 @@ describe("exportGame", () => {
         const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
         expect(read("manifest.json").schemaVersion).toBe("1.33");
         expect(read("content/items.json").items["lesson-flyer"]).toMatchObject({ model: "object/flyer" });
+    });
+
+    // Punland #474: a game started in an act begins where the act says.
+    it("names schema 1.34 and writes where an act starts", () => {
+        const result = exportGame(
+            [
+                settings,
+                e("world", { id: "street", name: "Street", start: "street" }),
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                    start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }], hotspots: [],
+                }),
+                e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }], next: [{ act: "b" }] }),
+                e("act", { id: "b", name: "B", goals: [{ id: "h", name: "H" }], start: { room: "street", at: { x: 1, z: -1 } } }),
+            ],
+            clean,
+        );
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.34");
+        expect(read("content/acts.json").acts.find((a: { id: string }) => a.id === "b").start).toEqual({ room: "street", at: { x: 1, z: -1 } });
     });
 
     it("names schema 1.19 and writes a hidden stat as hidden", () => {

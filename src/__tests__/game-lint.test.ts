@@ -69,6 +69,22 @@ describe("lintGame", () => {
         );
     });
 
+    // Punland #443 (schema 1.31): knowledge answers a question or a goal; a goal asked in the author's words wants an answer.
+    it("takes a goal as what knowledge answers, and warns of an unanswered asked goal and a question with a goal's id", () => {
+        const act = e("act", { id: "1", name: "Act 1", goals: [{ id: "go-crows", name: "Go to The Three Crows", ask: "Where are the musicians?" }, { id: "fix", name: "Fix it", ask: "Who fixes guitars?" }, { id: "quiet", name: "Q", ask: false }] });
+        const knows = e("knowledge", { id: "crows-road", answers: ["go-crows", "nowhere"], fact: "Up the road.", line: "Up the road." });
+        const clash = e("question", { id: "fix", text: "Who fixes guitars?", opensWhen: [] });
+        const { errors, warnings } = lintGame([...base, room("street", []), act, knows, clash]);
+        const messages = [...errors, ...warnings].map((f) => `${f.field}: ${f.message}`);
+        expect(errors.map((f) => f.field)).toContain("answers[1]");
+        expect(errors.find((f) => f.field === "answers[1]")?.message).toMatch(/no question or goal "nowhere" exists/);
+        expect(errors.some((f) => f.field === "answers[0]")).toBe(false);
+        expect(messages).toContainEqual(expect.stringMatching(/^goals\[1\]\.ask: goal "fix" is asked about \("Who fixes guitars\?"\), but no knowledge item answers it/));
+        expect(messages.some((m) => m.includes('goal "go-crows" is asked about'))).toBe(false);
+        expect(messages.some((m) => m.includes('goal "quiet"'))).toBe(false);
+        expect(messages).toContainEqual(expect.stringMatching(/^id: question "fix" has a goal's id/));
+    });
+
     it("counts a hotspot's present-when as reading its flag", () => {
         const coach = { id: "coach", name: "Coach", verb: "Look at", target: { node: "coach" }, walkTo: { x: 640, y: 600 }, interactions: [], presentWhen: [{ flag: "coach", is: "in" }] };
         const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ set: "coach", to: "in" }] }] };
@@ -107,7 +123,7 @@ describe("lintGame", () => {
             'where-crows: question "where-crows" can\'t be answered: no character knows "crows-at-pub", and it isn\'t common knowledge',
         ]);
         expect(of(warnings)).toEqual([
-            'loose: knowledge item "loose" answers no question',
+            'loose: knowledge item "loose" answers no question or goal',
             'meet-mayor: knowledge item "meet-mayor" can\'t be asked for: its holder "bartender" is not in a room the player can reach with an improvised conversation',
             'nothing: knowledge item "nothing" has no fact for the AI to tell',
             'nothing: knowledge item "nothing" has no line to say without the AI',

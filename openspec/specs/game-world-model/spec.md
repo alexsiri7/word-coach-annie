@@ -75,7 +75,7 @@ Annie SHALL let the author give a character a personality, goals of its own (eac
 - THEN the character knows it; for common knowledge, unticking makes the character a stranger to it
 
 #### Scenario: A knowledge item names a question that does not exist
-- WHEN a knowledge item answers a question id the game does not have
+- WHEN a knowledge item answers an id that is neither a question nor a goal of the game
 - THEN the linter reports it as an error
 
 ### Requirement: Effects
@@ -110,6 +110,21 @@ Each interaction on a hotspot SHALL have a verb (look, use, talk, pickup or go),
 #### Scenario: A condition gates an interaction
 - WHEN a hotspot has several interactions with the same verb and the first one's condition does not hold
 - THEN the first interaction whose conditions all hold is the one that runs
+
+### Requirement: Objectives the player can ask about
+A goal MAY say how the player asks characters about it while it is open: in the author's words, or never; left unsaid, the player asks by its name. A knowledge item MAY answer goals as well as questions. The linter SHALL warn of a goal asked in the author's words that no knowledge item answers, and of a question whose id is a goal's.
+
+#### Scenario: A knowledge item answers an objective
+- WHEN the author makes a knowledge item answer the goal "Go to The Three Crows" and a character knows it
+- THEN the game saves and exports, and the export names schema 1.31
+
+#### Scenario: Nobody can help
+- WHEN a goal is asked about in the author's words and no knowledge item answers it
+- THEN the linter warns that every character can only shrug
+
+#### Scenario: A question with a goal's id
+- WHEN a question has the same id as a goal
+- THEN the linter warns that a knowledge item answering it is ambiguous
 
 ### Requirement: Puzzles
 A puzzle SHALL have a name and three parts: requires (conditions that make it available), solved_when (the condition that marks it done) and grants (the effects when it is solved). A puzzle MUST NOT hold logic of its own: it only names and orders conditions, flags and effects the game already has. Puzzles depend on each other through the flags they grant.
@@ -157,6 +172,14 @@ An act MAY have starting conditions: what a game started in that act begins with
 #### Scenario: Act 2 starts with what act 1 leaves
 - WHEN the author gives act 2 the starting conditions flag arrived and has guitar, and plays from act 2
 - THEN the new game is in act 2 with the arrived flag set and the guitar carried
+
+#### Scenario: Act 2 starts in the pub
+- WHEN the author has act 2 start in the pub, and plays from act 2
+- THEN the new game begins in the pub at its start point, the act saves its start room, and the export writes it and names schema 1.34
+
+#### Scenario: A start point off the room's floor
+- WHEN the author saves an act that starts at a point off its room's floor
+- THEN Annie refuses it, naming the point and the room
 
 #### Scenario: A goal as a starting condition
 - WHEN the author saves a starting condition naming a goal
@@ -251,6 +274,18 @@ Annie SHALL give a GAME project a game objects page where the author edits every
 - WHEN the author changes an item's line for when it does not fit
 - THEN the item is saved with the new line
 
+### Requirement: Pickers show names
+A picker of another game object SHALL list each object by its name with its id beside it, so the author finds it by name, and SHALL store the id. A kind without names (flags, knowledge, conversations, models) SHALL be listed by id. A cutscene's preview and its scene list SHALL write the objects they name by their names.
+
+#### Scenario: A picker shows names
+- WHEN the author picks the item a rule names, in a game whose item "mane-string" is called "Mane string"
+- THEN the picker lists it as "Mane string — mane-string", goals are listed by name indented under their parents, and picking it stores "mane-string"
+- AND an id the game lacks is still listed as missing
+
+#### Scenario: A cutscene names what it uses
+- WHEN a scene's conditions name an item and a room
+- THEN the preview's scene list reads them by their names
+
 ### Requirement: Saves from an older copy
 An editor's save SHALL name the version of the object it was made from. When the stored object has changed since, Annie SHALL refuse the save instead of overwriting the change, and the editor SHALL show the stored object and say the edit was not saved. A save that names no version, as an agent's does, SHALL replace the object as before.
 
@@ -285,6 +320,12 @@ Wherever a game editor shows a reference to another game object, the author SHAL
 - WHEN a rule names an item, flag, stat, act, goal, room, world or character, or a room hotspot names a character or leads to a room
 - THEN an open link beside it opens that object's editor; a goal opens its act
 
+#### Scenario: What uses an object
+- WHEN the author looks at an object in the game objects page
+- THEN a "Used by" section lists every object and field in the game that names it (rules, conditions, hotspots, cutscenes, conversations, knowledge, act goals, models and the other links a delete lists), each with a readable field path and a link to the editor that shows it (a room's opening or a character's goal reaction opens its cutscene); an act's list includes what names its goals, with the goal named; it is worked out from the objects the page has loaded, so it follows unsaved edits
+- AND for a flag the section is split into "Set by" (effects that set it) and "Read by" (conditions that read it)
+- AND when nothing names the object it says "Nothing uses it yet"
+
 #### Scenario: Opening at an address
 - WHEN the game objects page, a room, a conversation, the cutscenes page or the puzzle chart is opened at an address
 - THEN it shows the addressed object selected
@@ -292,3 +333,36 @@ Wherever a game editor shows a reference to another game object, the author SHAL
 #### Scenario: No address by hand
 - WHEN any page links to a game editor
 - THEN its address comes from the shared helper, which a test checks
+
+### Requirement: Moving between game screens
+Every game screen (game objects, the rooms list and a room, cutscenes, the puzzle chart, the conversations list and a conversation, and the story) SHALL show one bar of the game's screens, from the same list as the landing's tiles, with the current screen marked.
+
+#### Scenario: The screens' bar
+- WHEN the author is on the rooms list or a room
+- THEN a bar links Game objects, Rooms, Cutscenes, Puzzle chart, Conversations and Story to the same places as the landing's tiles, with Rooms marked as the current screen
+
+### Requirement: Jumping to anything in a game
+Cmd/Ctrl+K, or the Jump button of the screens' bar or the landing, SHALL open a keyboard-driven jump box that searches every game object of every kind, room hotspot, cutscene and act goal by name and id, and opens the chosen one's editor at its address. A room found there SHALL also offer to play the game from that room. On the story, where Cmd/Ctrl+K is the manuscript's search, the box SHALL open from its button only.
+
+#### Scenario: Jumping to a goal
+- WHEN the author presses Cmd/Ctrl+K on a game screen, types part of a goal's name and presses Enter
+- THEN the game objects page opens on the goal's act
+
+#### Scenario: Jumping to a cutscene
+- WHEN the author finds a room's second opening scene in the jump box and chooses it
+- THEN the cutscenes page opens on that room's second scene
+
+#### Scenario: Playing from a room
+- WHEN the author highlights a room in the jump box and presses Shift+Enter, or its Play button
+- THEN the game opens on the dev site in that room, or the box says why it can't play
+
+### Requirement: Everything about a character or a room in one place
+A character's editor SHALL show one compact overview of what of it is made elsewhere: its conversations, goal reactions, the rooms and hotspots that place it, the knowledge it can tell and the rules that talk or chat to it. A room's editor SHALL show its opening cutscene and the hotspots of other rooms that lead into it. Each entry SHALL link to where it is edited, and SHALL be found with the same reference walk the linter uses.
+
+#### Scenario: A character's overview
+- WHEN the author opens the cop, whom a conversation belongs to, who has a goal reaction, whom a pub hotspot places, who knows the alibi and is a stranger to some common gossip, and whom a puzzle and the pub's opening talk to
+- THEN the overview links to the conversation, to the goal reaction in Cutscenes, to the pub, to the alibi and the common knowledge but not the gossip, and to the puzzle and the pub's opening cutscene
+
+#### Scenario: A room's overview
+- WHEN the author opens the pub, which has an opening cutscene and which a street door leads into
+- THEN the room editor links to each reaction of its opening in Cutscenes and to the street, naming its door

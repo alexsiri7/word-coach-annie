@@ -39,6 +39,18 @@ describe("save_game_object", () => {
         expect(await game.saveRefusal(projectId, "stat", { id: "looks", name: "Looks", start: 0, hidden: "yes" } as never)).toMatch(/^hidden: /);
     });
 
+    // Punland #443 (schema 1.31): a goal says how it is asked about, and knowledge may answer it.
+    it("saves a goal's ask and knowledge answering a goal, and refuses an answer that is neither question nor goal", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "act", { id: "askable", name: "Askable", goals: [{ id: "go-crows", name: "Go to The Three Crows", ask: "Where are the musicians?" }, { id: "quiet", name: "Quiet", ask: false }] });
+        await game.save(projectId, "knowledge", { id: "crows-road", answers: ["go-crows"], fact: "Up the road.", line: "Up the road, son." });
+
+        expect(await game.get(projectId, "act", "askable")).toMatchObject({ goals: [{ id: "go-crows", ask: "Where are the musicians?" }, { id: "quiet", ask: false }] });
+        expect(await game.get(projectId, "knowledge", "crows-road")).toMatchObject({ answers: ["go-crows"] });
+        expect(await game.saveRefusal(projectId, "knowledge", { id: "lost", answers: ["nowhere"], fact: "", line: "" })).toBe('answers[0]: there is no question or goal "nowhere" in this game');
+        expect(await game.saveRefusal(projectId, "act", { id: "askable", name: "Askable", goals: [{ id: "go-crows", name: "Go", ask: "" }] })).toMatch(/^goals\[0\]\.ask: /);
+    });
+
     it("saves a watch and a band member's terms, and refuses a watch without a condition or naming an unknown flag", async () => {
         const { game, projectId } = await seededGame();
         const walkOut = { id: "walk-out", when: [{ not: { stat: "followers", atLeast: 5 } }], effects: [{ say: "I'm off.", by: "bartender" }, { set: "door-open", to: true }], repeat: true };
@@ -298,6 +310,17 @@ describe("save_game_object", () => {
         await game.save(projectId, "room", room("street", [{ ...FLYER, name: "Flyer" }, DOOR]));
         await game.save(projectId, "object", { id: "flyer", name: "Gig flyer", model: "object/flyer" });
         expect(((await game.get(projectId, "room", "street")) as { hotspots: { name?: string }[] }).hotspots[0]).toMatchObject({ name: "Gig flyer" });
+    });
+
+    // Punland #474: an act starts in a room of the game, at a point on its floor.
+    it("saves where an act starts, and refuses a room the game lacks or a point off its floor", async () => {
+        const { game, projectId } = await seededGame();
+        const stored = (await game.get(projectId, "act", "1")) as Record<string, unknown>;
+        const { final: _final, ...one } = stored;
+        const act = (start: object) => ({ ...one, start }) as never;
+        expect(await game.save(projectId, "act", act({ room: "shop" }))).toMatchObject({ start: { room: "shop" } });
+        expect(await game.saveRefusal(projectId, "act", act({ room: "attic" }))).toBe('start.room: there is no room "attic" in this game');
+        expect(await game.saveRefusal(projectId, "act", act({ room: "shop", at: { x: 5000, y: 5000 } }))).toMatch(/^start\.at: .* is off the floor of room "shop"$/);
     });
 
     it("refuses a model the registry does not have, and one saved as another kind while it is used", async () => {

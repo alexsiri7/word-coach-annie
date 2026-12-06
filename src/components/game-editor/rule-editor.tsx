@@ -59,6 +59,29 @@ export interface GameRefs {
     roomUnits?: Record<string, FloorUnits>;
     /** In a room's editor, what its floor points are in: a `move` or `show` there is written that way. */
     units?: FloorUnits;
+    /**
+     * What each named object is called, by kind and id (issue 1820): a picker shows the name with
+     * the id beside it. Kinds without names (flags, knowledge, conversations, models) are left out.
+     */
+    names?: RefNames;
+    /** Each ranking's entries' names, by ranking and entry id. */
+    rankingEntryNames?: Record<string, Record<string, string>>;
+}
+
+/** The kinds of refs that have names: what a picker of each shows beside the id. */
+export type NamedRefKind = "items" | "stats" | "acts" | "goals" | "rooms" | "worlds" | "characters" | "objects" | "questions" | "rankings" | "instruments" | "movers" | "hotspots";
+
+/** Names by kind, then id. */
+export type RefNames = Partial<Record<NamedRefKind, Record<string, string>>>;
+
+/** What a picker of a kind shows beside each id: its name, when the kind has names. */
+export function namesOf(refs: GameRefs, kind: string): Record<string, string> | undefined {
+    return refs.names?.[kind as NamedRefKind];
+}
+
+/** An id as a reader knows it: its name when it has one, else the id itself. */
+export function refName(refs: GameRefs, kind: string, id: string): string {
+    return namesOf(refs, kind)?.[id] || id;
 }
 
 export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], goalDepths: {}, rooms: [], worlds: [], characters: [], objects: [], conversations: [], questions: [], knowledge: [], rankings: [], instruments: [], movers: [] };
@@ -69,14 +92,38 @@ export const REF_KINDS = ["item", "flag", "stat", "act", "room", "world", "chara
 /** A goal as the game objects API returns it, as far as a rule names it. */
 export interface GoalRef {
     id: string;
+    name?: string;
     goals?: GoalRef[];
+}
+
+/** One object as the game objects API returns it, as far as the refs need it. */
+export interface RefSource {
+    id: string;
+    name?: string;
+    /** A room's place (what the game calls it) and label; a question's words. */
+    place?: { name?: string };
+    label?: string;
+    text?: string;
+    goals?: GoalRef[];
+    entries?: { id: string; name?: string }[];
+    plays?: { instrument: string }[];
+    hotspots?: { id: string; name?: string; target?: object }[];
+    walkable?: FloorPoint[];
+    start?: FloorPoint;
 }
 
 /** The refs of a game's objects, given each kind's list as the game objects API returns it. */
 export function refsFrom(
-    byKind: Partial<Record<(typeof REF_KINDS)[number], { id: string; goals?: GoalRef[]; entries?: { id: string }[]; plays?: { instrument: string }[]; hotspots?: { id: string; target?: object }[]; walkable?: FloorPoint[]; start?: FloorPoint }[]>>,
+    byKind: Partial<Record<(typeof REF_KINDS)[number], RefSource[]>>,
 ): GameRefs {
     const ids = (kind: (typeof REF_KINDS)[number]) => (byKind[kind] ?? []).map((o) => o.id);
+    // A room is called by its place's name or its label, a question by its words, the rest by their name.
+    const called = (o: RefSource) => o.name || o.place?.name || o.label || o.text || "";
+    // The first of an id wins; a name that is just the id adds nothing.
+    const namesBy = (list: readonly { id: string; name: string }[]) =>
+        Object.fromEntries(list.filter((o) => o.name && o.name !== o.id).reverse().map((o) => [o.id, o.name]));
+    const named = (kind: (typeof REF_KINDS)[number]) => namesBy((byKind[kind] ?? []).map((o) => ({ id: o.id, name: called(o) })));
+    const roomHotspots = (byKind.room ?? []).flatMap((r) => r.hotspots ?? []);
     const goals = (byKind.act ?? []).flatMap((a) => goalTree(a.goals ?? []).map((p) => ({ ...p, act: a.id })));
     return {
         items: ids("item"), flags: ids("flag"), stats: ids("stat"), acts: ids("act"),
@@ -94,10 +141,18 @@ export function refsFrom(
         roomUnits: Object.fromEntries(
             (byKind.room ?? []).flatMap((r) => (r.start ? [[r.id, roomUnits({ walkable: r.walkable ?? [], start: r.start })]] : [])),
         ),
+        names: {
+            items: named("item"), stats: named("stat"), acts: named("act"), rooms: named("room"), worlds: named("world"), characters: named("character"),
+            objects: named("object"), questions: named("question"), rankings: named("ranking"), instruments: named("instrument"),
+            goals: namesBy(goals.map((p) => ({ id: p.goal.id, name: p.goal.name ?? "" }))),
+            hotspots: namesBy(roomHotspots.map((h) => ({ id: h.id, name: h.name ?? "" }))),
+            movers: namesBy(roomHotspots.filter((h) => h.target && "entity" in h.target).map((h) => ({ id: h.id, name: h.name ?? "" }))),
+        },
+        rankingEntryNames: Object.fromEntries((byKind.ranking ?? []).map((r) => [r.id, namesBy((r.entries ?? []).map((e) => ({ id: e.id, name: e.name ?? "" })))])),
     };
 }
 
-type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots" | "goalActs" | "roomUnits" | "units" | "rankingEntries" | "characterInstruments">;
+type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots" | "goalActs" | "roomUnits" | "units" | "rankingEntries" | "characterInstruments" | "names" | "rankingEntryNames">;
 
 const REF_OBJECT_KIND: Partial<Record<RefKind, GameObjectKind>> = {
     items: "item", flags: "flag", stats: "stat", acts: "act", rooms: "room", worlds: "world", characters: "character", objects: "object", conversations: "conversation",
@@ -130,6 +185,12 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
     has: "items", pickedUp: "items", flag: "flags", stat: "stats", highest: "stats", act: "acts", goal: "goals", shown: "goals", visited: "rooms", world: "worlds", known: "knowledge", rank: "rankings", inBand: "characters", bandHas: "instruments",
 };
+
+/** What the id a condition names is called: `refName` for the kind the condition names. */
+export function conditionRefName(refs: GameRefs, condition: string, id: string): string {
+    const kind = CONDITION_REF[condition as (typeof CONDITION_NAMES)[number]];
+    return kind ? refName(refs, kind, id) : id;
+}
 
 const EFFECT_REF: Partial<Record<(typeof EFFECT_NAMES)[number], RefKind>> = {
     goTo: "rooms", pickUp: "items", give: "items", take: "items", set: "flags", talk: "characters", chat: "characters", converse: "conversations", ask: "questions", learn: "knowledge", showRanking: "rankings", join: "characters", leave: "characters", changeStat: "stats", reachGoal: "goals", addGoal: "goals", hold: "objects",
@@ -195,12 +256,17 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
  * A picker for an id of one kind; an id the game lacks is kept and marked missing. With `open`, an
  * icon beside it opens the picked object's editor (issue 1698).
  */
-export function RefSelect({ value, options, onChange, label, allowNone, depths, open }: {
+export function RefSelect({ value, options, onChange, label, allowNone, depths, open, names }: {
     value: string | undefined;
     options: string[];
     onChange: (value: string | undefined) => void;
     label: string;
     allowNone?: string;
+    /**
+     * What each option is called (issue 1820): an option with a name reads "Name — id", so it is
+     * found by typing its name, and the id it stores is still shown. The value stays the id.
+     */
+    names?: Record<string, string>;
     /** How far to indent each option, for goals listed under their parents. */
     depths?: Record<string, number>;
     /** The editor of a picked id: an object kind, or a function for ids edited elsewhere. */
@@ -208,16 +274,18 @@ export function RefSelect({ value, options, onChange, label, allowNone, depths, 
 }) {
     const missing = value !== undefined && value !== "" && !options.includes(value);
     const target = open && value && !missing ? (typeof open === "function" ? open(value) : { kind: open, id: value }) : null;
+    const picked = value && !missing ? optionText(value, names) : undefined;
     const select = (
         <select
             aria-label={label}
+            title={picked}
             value={value ?? ""}
             onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)}
             className={cn(inputClass, "min-w-24 max-w-48", missing && "border-danger text-danger")}
         >
             {(allowNone !== undefined || value === undefined || value === "") && <option value="">{allowNone ?? "(pick one)"}</option>}
             {missing && <option value={value}>{`${value} (missing)`}</option>}
-            {options.map((id) => <option key={id} value={id}>{"\u00a0\u00a0\u00a0".repeat(depths?.[id] ?? 0) + id}</option>)}
+            {options.map((id) => <option key={id} value={id}>{"\u00a0\u00a0\u00a0".repeat(depths?.[id] ?? 0) + optionText(id, names)}</option>)}
         </select>
     );
     if (!open) return select;
@@ -228,6 +296,12 @@ export function RefSelect({ value, options, onChange, label, allowNone, depths, 
             <OpenLink target={target} label={`Open ${value}`} />
         </span>
     );
+}
+
+/** An option as a picker lists it: "Name — id" when the id has a name, else the id. */
+export function optionText(id: string, names?: Record<string, string>): string {
+    const name = names?.[id];
+    return name && name !== id ? `${name} \u2014 ${id}` : id;
 }
 
 function NumberInput({ value, onChange, label, min }: { value: number; onChange: (n: number) => void; label: string; min?: number }) {
@@ -295,7 +369,7 @@ function FlagValueInput({ value, onChange, label }: { value: FlagValue | undefin
 export const newPoint = (units: FloorUnits = "scene"): FloorPoint => (units === "metres" ? { x: 0, z: -0.5 } : { x: 640, y: 600 });
 
 /** A floor point's numbers, as it is written: x and y in scene pixels, or x and z in metres; a new one in `units`. */
-function PointInputs({ value, onChange, label, checkboxText = "at", units }: { value: FloorPoint | undefined; onChange: (p: FloorPoint | undefined) => void; label: string; checkboxText?: string; units?: FloorUnits }) {
+export function PointInputs({ value, onChange, label, checkboxText = "at", units }: { value: FloorPoint | undefined; onChange: (p: FloorPoint | undefined) => void; label: string; checkboxText?: string; units?: FloorUnits }) {
     const written = value ? unitsOf(value) : (units ?? "scene");
     const plane = value ? planeOf(value) : null;
     return (
@@ -400,7 +474,7 @@ function withRef(value: Condition, name: string, id: string): Condition {
 }
 
 /** The stats a highest condition compares, in order: on a tie the one listed first counts as highest. */
-function AmongList({ label, value, options, onChange }: { label: string; value: string[]; options: string[]; onChange: (among: string[]) => void }) {
+function AmongList({ label, value, options, names, onChange }: { label: string; value: string[]; options: string[]; names?: Record<string, string>; onChange: (among: string[]) => void }) {
     const free = options.filter((id) => !value.includes(id));
     const swap = (i: number, j: number) => onChange(moved(value, i, j));
     return (
@@ -408,7 +482,7 @@ function AmongList({ label, value, options, onChange }: { label: string; value: 
             of
             {value.map((id, i) => (
                 <span key={`${id}-${i}`} className="inline-flex items-center gap-0.5 rounded-md border border-border px-1">
-                    <RefSelect label={`${label}: among ${i + 1}`} value={id} options={[id, ...free]} onChange={(next) => onChange(value.map((v, j) => (j === i ? next ?? v : v)))} />
+                    <RefSelect label={`${label}: among ${i + 1}`} value={id} options={[id, ...free]} names={names} onChange={(next) => onChange(value.map((v, j) => (j === i ? next ?? v : v)))} />
                     <button type="button" aria-label={`Move ${id} earlier`} disabled={i === 0} onClick={() => swap(i, i - 1)} className="p-0.5 disabled:opacity-30">
                         <ArrowUp className="h-3 w-3 -rotate-90" />
                     </button>
@@ -450,7 +524,7 @@ function StatBar({ value, refs, label, onChange }: { value: Extract<Condition, {
                 <NumberInput label={`${label}: at least`} value={atLeast} onChange={(n) => onChange({ stat, atLeast: n })} />
             ) : (
                 <>
-                    <RefSelect label={`${label}: other stat`} value={atLeast.stat} options={others} open="stat" onChange={(id) => onChange({ stat, atLeast: { ...atLeast, stat: id ?? "" } })} />
+                    <RefSelect label={`${label}: other stat`} value={atLeast.stat} options={others} names={namesOf(refs, "stats")} open="stat" onChange={(id) => onChange({ stat, atLeast: { ...atLeast, stat: id ?? "" } })} />
                     plus
                     <NumberInput
                         label={`${label}: plus`}
@@ -524,14 +598,14 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
             ) : name === "bandSize" ? (
                 <BandSizeFields label={label} value={(value as { bandSize: BandSize }).bandSize} onChange={(bandSize) => onChange({ bandSize })} />
             ) : (
-                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref!]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref!, refs)} onChange={(id) => onChange(withRef(value, name, id ?? ""))} />
+                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref!]} names={namesOf(refs, ref!)} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref!, refs)} onChange={(id) => onChange(withRef(value, name, id ?? ""))} />
             )}
             {name === "rank" && (() => {
                 const c = value as { rank: string; entry: string; atMost: number };
                 return (
                     <>
                         <span className="text-xs text-text-muted">entry</span>
-                        <RefSelect label={`${label}: entry`} value={c.entry} options={refs.rankingEntries?.[c.rank] ?? []} onChange={(entry) => onChange({ ...c, entry: entry ?? "" })} />
+                        <RefSelect label={`${label}: entry`} value={c.entry} options={refs.rankingEntries?.[c.rank] ?? []} names={refs.rankingEntryNames?.[c.rank]} onChange={(entry) => onChange({ ...c, entry: entry ?? "" })} />
                         <span className="inline-flex items-center gap-1 text-xs text-text-muted">
                             top <NumberInput label={`${label}: top`} min={1} value={c.atMost} onChange={(atMost) => onChange({ ...c, atMost })} />
                         </span>
@@ -557,6 +631,7 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
                     label={label}
                     value={(value as { among: string[] }).among}
                     options={refs.stats}
+                    names={namesOf(refs, "stats")}
                     onChange={(among) => onChange({ highest: (value as { highest: string }).highest, among })}
                 />
             )}
@@ -594,7 +669,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
             </select>
             {name === "say" && (
                 <>
-                    <RefSelect label={`${label}: speaker`} value={v.by as string | undefined} options={refs.characters} allowNone="(protagonist)" open="character" onChange={(by) => {
+                    <RefSelect label={`${label}: speaker`} value={v.by as string | undefined} options={refs.characters} names={namesOf(refs, "characters")} allowNone="(protagonist)" open="character" onChange={(by) => {
                         const say = String(v.say ?? "");
                         onChange(by === undefined ? { say } : { say, by });
                     }} />
@@ -608,7 +683,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
             )}
             {name === "gather" && <TextInput label={`${label}: what`} value={String(v.gather ?? "")} onChange={(gather) => onChange({ gather })} />}
             {(name === "hold" || name === "putAway") && (
-                <RefSelect label={`${label}: who`} value={v.by as string | undefined} options={refs.characters} allowNone="(protagonist)" open="character" onChange={(by) => {
+                <RefSelect label={`${label}: who`} value={v.by as string | undefined} options={refs.characters} names={namesOf(refs, "characters")} allowNone="(protagonist)" open="character" onChange={(by) => {
                     const { by: _, ...rest } = value as { by?: string };
                     onChange((by === undefined ? rest : { ...rest, by }) as Effect);
                 }} />
@@ -648,7 +723,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 <LineInput label={`${label}: line without a song`} value={String(v.sing ?? "")} onChange={(sing) => onChange({ sing })} />
             )}
             {(name === "zoom" || name === "dollyZoom") && (
-                <RefSelect label={`${label}: hotspot`} value={v[name] === "player" ? undefined : String(v[name] ?? "")} options={refs.hotspots ?? []} allowNone="(protagonist)" onChange={(on) => {
+                <RefSelect label={`${label}: hotspot`} value={v[name] === "player" ? undefined : String(v[name] ?? "")} options={refs.hotspots ?? []} names={namesOf(refs, "hotspots")} allowNone="(protagonist)" onChange={(on) => {
                     const target = on ?? "player";
                     onChange(name === "zoom" ? { zoom: target } : { ...(value as { ms?: number }), dollyZoom: target });
                 }} />
@@ -714,7 +789,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
             )}
             {name === "expression" && (
                 <>
-                    <RefSelect label={`${label}: who`} value={v.by as string | undefined} options={refs.characters} allowNone="(protagonist)" open="character" onChange={(by) => {
+                    <RefSelect label={`${label}: who`} value={v.by as string | undefined} options={refs.characters} names={namesOf(refs, "characters")} allowNone="(protagonist)" open="character" onChange={(by) => {
                         const expression = v.expression as (typeof EXPRESSIONS)[number];
                         onChange(by === undefined ? { expression } : { expression, by });
                     }} />
@@ -735,7 +810,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 }} />
             )}
             {ref && (
-                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref, refs)} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Effect)} />
+                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} names={namesOf(refs, ref)} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref, refs)} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Effect)} />
             )}
             {name === "join" && (() => {
                 const j = value as { join: string; as: string };
@@ -743,7 +818,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 return (
                     <>
                         <span className="text-xs text-text-muted">as</span>
-                        <RefSelect label={`${label}: as`} value={j.as} options={plays && plays.length > 0 ? plays : refs.instruments} open={refTarget("instruments", refs)} onChange={(as) => onChange({ ...j, as: as ?? "" })} />
+                        <RefSelect label={`${label}: as`} value={j.as} options={plays && plays.length > 0 ? plays : refs.instruments} names={namesOf(refs, "instruments")} open={refTarget("instruments", refs)} onChange={(as) => onChange({ ...j, as: as ?? "" })} />
                     </>
                 );
             })()}
@@ -760,7 +835,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
             )}
             {name === "move" && (
                 <>
-                    <RefSelect label={`${label}: who moves`} value={v.move === "player" ? undefined : (v.move as string)} options={refs.movers} allowNone="(protagonist)" onChange={(id) => {
+                    <RefSelect label={`${label}: who moves`} value={v.move === "player" ? undefined : (v.move as string)} options={refs.movers} names={namesOf(refs, "movers")} allowNone="(protagonist)" onChange={(id) => {
                         const { to, from } = value as { to: FloorPoint; from?: FloorPoint };
                         onChange({ move: id ?? "player", to, ...(from && { from }) });
                     }} />

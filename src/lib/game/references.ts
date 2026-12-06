@@ -10,6 +10,18 @@ export interface Reference {
     path: Path;
     /** A goTo's floor point in the room it names. */
     arrival?: { point: FloorPoint; path: Path };
+    /** Another kind the id may name instead: a knowledge item answers a question or a goal (Punland schema 1.31). */
+    orKind?: ReferenceKind;
+}
+
+/** Whether a reference names something `has` finds: of its kind, or of its other kind. */
+export function referenceFound(ref: Reference, has: (kind: ReferenceKind, id: string) => boolean): boolean {
+    return has(ref.kind, ref.id) || (ref.orKind !== undefined && has(ref.orKind, ref.id));
+}
+
+/** What a reference must name, for a message: "question or goal". */
+export function referenceKindText(ref: Reference): string {
+    return ref.orKind === undefined ? ref.kind : `${ref.kind} or ${ref.orKind}`;
 }
 
 /** A model an object uses, with the kind its use needs. */
@@ -146,6 +158,9 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
         case "act":
             return [
                 ...conditionsRefs(object.startWith, ["startWith"]),
+                ...(object.start
+                    ? [{ kind: "room" as const, id: object.start.room, path: ["start", "room"], ...(object.start.at && { arrival: { point: object.start.at, path: ["start", "at"] } }) }]
+                    : []),
                 ...(object.next ?? []).flatMap((next, i) => [
                     { kind: "act" as const, id: next.act, path: ["next", i, "act"] },
                     ...conditionsRefs(next.when, ["next", i, "when"]),
@@ -190,7 +205,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
             return [...conditionsRefs(object.opensWhen, ["opensWhen"]), ...conditionsRefs(object.closesWhen, ["closesWhen"])];
         case "knowledge":
             return [
-                ...object.answers.map((id, i) => ({ kind: "question" as const, id, path: ["answers", i] })),
+                ...object.answers.map((id, i) => ({ kind: "question" as const, orKind: "goal" as const, id, path: ["answers", i] })),
                 ...effectsRefs(object.effects ?? [], ["effects"]),
                 ...(object.useItems ?? []).map((id, i) => ({ kind: "item" as const, id, path: ["useItems", i] })),
             ];
