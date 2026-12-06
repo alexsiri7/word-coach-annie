@@ -6,7 +6,7 @@ import { isOnFloor, pointLabel } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 import { entityNames, hotspotName } from "@/lib/game/hotspot-names";
 import { canGive } from "@/lib/game/knowledge";
-import { linksOf, nodeConditionsOf, nodeEffectsOf, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
+import { linksOf, nodeConditionsOf, nodeEffectsOf, referenceFound, referenceKindText, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
 import {
     formatPath,
     isEntityHotspot,
@@ -268,7 +268,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
                 error(entry, ref.path, `no character or prop "${ref.id}" exists`);
                 continue;
             }
-            if (!has(ref.kind, ref.id)) error(entry, ref.path, `no ${ref.kind} "${ref.id}" exists`);
+            if (!referenceFound(ref, has)) error(entry, ref.path, `no ${referenceKindText(ref)} "${ref.id}" exists`);
         }
     }
 
@@ -715,6 +715,21 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             warn(entry, [], `question "${id}" never opens: it has no opensWhen, and no ask effect opens it`);
         }
     }
+    // Askable goals (Punland schema 1.31): an answer naming an id that is both a question and a goal is ambiguous.
+    for (const entry of entries) {
+        if (entry.kind === "question" && goals.has(entry.object.id)) {
+            warn(entry, ["id"], `question "${entry.object.id}" has a goal's id: a knowledge item answering "${entry.object.id}" can't say which it answers, and the game refuses it`);
+        }
+    }
+    // A goal the player is to ask about, in their own words, that nothing answers: everyone shrugs.
+    for (const entry of entries) {
+        if (entry.kind !== "act") continue;
+        for (const { goal, path } of goalTree(entry.object.goals)) {
+            if (typeof goal.ask === "string" && !knowledge.some((k) => k.object.answers.includes(goal.id))) {
+                warn(entry, [...path, "ask"], `goal "${goal.id}" is asked about ("${goal.ask}"), but no knowledge item answers it: every character can only shrug`);
+            }
+        }
+    }
     // A unique item is asked of its holders in a conversation: one placed in a room the player can reach.
     const talkers = new Set(entries.flatMap((e) => (e.kind === "conversation" && e.object.nodes.some((n) => n.type === "improv") ? [e.object.character] : [])));
     const placedIn = (character: string) =>
@@ -729,7 +744,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         }
     }
     for (const entry of knowledge) {
-        if (entry.object.answers.length === 0) warn(entry, ["answers"], `knowledge item "${entry.object.id}" answers no question`);
+        if (entry.object.answers.length === 0) warn(entry, ["answers"], `knowledge item "${entry.object.id}" answers no question or goal`);
         if (!entry.object.fact.trim()) warn(entry, ["fact"], `knowledge item "${entry.object.id}" has no fact for the AI to tell`);
         if (!entry.object.line.trim()) warn(entry, ["line"], `knowledge item "${entry.object.id}" has no line to say without the AI`);
     }

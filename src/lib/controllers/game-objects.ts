@@ -10,7 +10,7 @@ import { entityNames, withName, type NamedRoom } from "@/lib/game/hotspot-names"
 import { objectVersion } from "@/lib/game/object-version";
 import { lintGame, type LintResult } from "@/lib/game/lint";
 import { fetchModelIndex } from "@/lib/game/model-index";
-import { modelLinksOf, puzzleDependencies, referencesOf } from "@/lib/game/references";
+import { modelLinksOf, puzzleDependencies, referenceFound, referenceKindText, referencesOf } from "@/lib/game/references";
 import { usesOf } from "@/lib/game/used-by";
 import {
     formatPath,
@@ -214,9 +214,9 @@ function checkGoalsAreUnique(act: Act, others: GameObjectEntry[]) {
 /** A rule may name only objects the game has, the object being saved included. */
 function checkReferences(entry: GameObjectEntry, game: GameObjectEntry[]) {
     const ids = existingIds(game);
-    const missing = referencesOf(entry).find((ref) => !ids.get(ref.kind)?.has(ref.id));
+    const missing = referencesOf(entry).find((ref) => !referenceFound(ref, (kind, id) => ids.get(kind)?.has(id) ?? false));
     if (missing) {
-        throw new UserFacingError(`${formatPath(missing.path, entry.object)}: there is no ${missing.kind} "${missing.id}" in this game`);
+        throw new UserFacingError(`${formatPath(missing.path, entry.object)}: there is no ${referenceKindText(missing)} "${missing.id}" in this game`);
     }
 }
 
