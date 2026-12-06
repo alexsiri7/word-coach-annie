@@ -234,11 +234,21 @@ function GameForm({ value, refs, models, onChange }: FormProps<GameSettings>) {
     );
 }
 
-function ItemForm({ value, refs, onChange }: FormProps<Item>) {
+function ItemForm({ value, refs, models, onChange }: FormProps<Item>) {
     const uses = value.uses ?? [];
     return (
         <>
             <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
+            <Field label="Model">
+                <RefSelect
+                    label="Model"
+                    value={value.model}
+                    options={modelIds(models, "object")}
+                    allowNone={`object/${value.id}, if there is one, else its icon`}
+                    open="model"
+                    onChange={(model) => onChange(optional(value, "model", model))}
+                />
+            </Field>
             <TextField label="Said when it doesn't fit" value={value.noUse} onChange={(noUse) => onChange({ ...value, noUse })} hint="The line when the player uses it on something it has no use for." />
             <Group label="Used with another item">
                 {uses.length === 0 && <p className="text-xs italic text-text-muted">No combinations</p>}

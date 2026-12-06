@@ -306,6 +306,27 @@ describe("exportGame", () => {
         expect(crow.interactions[0].effects[0]).toEqual({ face: "player", by: "crow" });
     });
 
+    // Punland #456: the bag shows an item by its object model.
+    it("names schema 1.33 and writes an item's model", () => {
+        const result = exportGame(
+            [
+                settings,
+                e("world", { id: "street", name: "Street", start: "street" }),
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                    start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }], hotspots: [],
+                }),
+                e("item", { id: "lesson-flyer", name: "Lesson flyer", noUse: "No.", model: "object/flyer" }),
+                e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+            ],
+            clean,
+        );
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.33");
+        expect(read("content/items.json").items["lesson-flyer"]).toMatchObject({ model: "object/flyer" });
+    });
+
     // Punland #474: a game started in an act begins where the act says.
     it("names schema 1.34 and writes where an act starts", () => {
         const result = exportGame(

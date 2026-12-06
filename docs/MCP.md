@@ -627,7 +627,7 @@ A `GAME` project's world model: the objects an adventure game for the Punland en
 | Kind | Shape |
 |------|-------|
 | `game` | `{ id: "game", name, start: { room, items }, protagonist: { name, model } }` |
-| `item` | `{ id, name, noUse, uses?: [{ item, when?, effects }], onUse?: [{ when?, effects }] }` |
+| `item` | `{ id, name, noUse, model?, uses?: [{ item, when?, effects }], onUse?: [{ when?, effects }] }`; `model` is the object model the bag shows it by (left out, `object/<id>` if there is one, else its icon; schema 1.33) |
 | `flag` | `{ id, description? }` |
 | `stat` | `{ id, name, start, hidden? }`, or `{ id, name, sumOf: [stat ids], hidden? }` for a stat that is the sum of others |
 | `act` | `{ id, name, goals: [{ id, name, hidden?, goals?, ask? }], next?: [{ act, when? }], startWith?, start? }`; `start` is `{ room, at? }`, where a game started in the act begins (the room's own start when `at` is left out; schema 1.34); `startWith` is the conditions a game started in the act begins with, as if earlier acts were played (`has`, `pickedUp`, `gathered`, `flag`, `stat`, `highest`, `visited`, `known`, under `not` too; schema 1.30); a goal's `ask` is how the player asks characters about it while it is open (their words, or `false` for never; left out, by its name; schema 1.31); a goal's `goals` are its child goals, to any depth, and a `hidden` goal shows only once an `addGoal` or `reachGoal` names it or a goal below it |
