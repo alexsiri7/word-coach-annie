@@ -17,6 +17,7 @@ import {
 import { logger } from "@/lib/logger";
 import { claimToken, isTokenFamilyRevoked, revokeFamilyOnReuse } from "@/lib/token-blocklist";
 import { getActiveUser } from "@/lib/auth-server";
+import { createMcpGrant, touchMcpGrant } from "@/lib/mcp-grants";
 
 /**
  * Parse the request body. Supports both application/x-www-form-urlencoded
@@ -135,8 +136,14 @@ async function handleAuthorizationCode(body: Record<string, string>) {
     return errorResponse("invalid_grant", "Authorization code has already been used");
   }
 
-  // Issue tokens; a fresh authorization starts a new token family
+  // Issue tokens; a fresh authorization starts a new token family, recorded as the user's grant
   const familyId = crypto.randomUUID();
+  try {
+    await createMcpGrant(familyId, authCode.userId, client_id);
+  } catch (err) {
+    logger.error("handleAuthorizationCode: failed to record MCP grant", err);
+    return errorResponse("server_error", "Internal server error", 500);
+  }
   const accessToken = await createMcpToken(
     { userId: authCode.userId, email: authCode.email, type: "mcp_access", clientId: client_id, familyId },
     ACCESS_TOKEN_TTL
@@ -254,8 +261,23 @@ async function handleRefreshToken(body: Record<string, string>) {
     }
   }
 
-  // Issue new tokens in the presented token's family (legacy tokens without one start a family)
+  // Issue new tokens in the presented token's family (legacy tokens without one start a family),
+  // whose grant records the use; a family minted before grants existed gets its grant here.
   const familyId = tokenData.familyId ?? crypto.randomUUID();
+  let granted;
+  try {
+    granted = await touchMcpGrant(familyId, user.userId, tokenData.clientId);
+  } catch (err) {
+    logger.error("OAuth refresh: failed to record MCP grant", err);
+    return errorResponse("server_error", "Internal server error", 500);
+  }
+  if (!granted) {
+    logger.warn("OAuth refresh rejected — grant revoked during the refresh", {
+      userId: tokenData.userId,
+      clientId: tokenData.clientId,
+    });
+    return errorResponse("invalid_grant", "Refresh token has been revoked");
+  }
   const accessToken = await createMcpToken(
     { userId: user.userId, email: user.email, type: "mcp_access", clientId: tokenData.clientId, familyId },
     ACCESS_TOKEN_TTL

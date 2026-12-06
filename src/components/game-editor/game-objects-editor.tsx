@@ -284,6 +284,10 @@ function StatForm({ value, refs, onChange }: FormProps<Stat>) {
             ) : (
                 <NumberField label="Starts at" value={value.start ?? 0} onChange={(start) => onChange({ ...value, start: start ?? 0 })} />
             )}
+            <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={value.hidden === true} onChange={(e) => onChange(optional(value, "hidden", e.target.checked || undefined))} />
+                Hidden from the player: the rules use it, the player never sees the number
+            </label>
         </>
     );
 }

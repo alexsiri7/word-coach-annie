@@ -934,6 +934,9 @@ async function mockSettingsApi(page: Page) {
   await json('**/api/account/consent', [{ feature: 'sentry_replay', consentGiven: true }])
   await json('**/api/account/calendar-feed', { feedPath: '/api/calendar/opportunities/mock-token.ics' })
   await json('**/api/account/api-tokens', { tokens: [] })
+  await json('**/api/account/mcp-grants', {
+    grants: [{ id: 'grant-1', clientName: 'Claude', createdAt: '2026-11-02T10:00:00.000Z', lastUsedAt: '2026-12-04T12:00:00.000Z' }],
+  })
 }
 
 const AMBER = { id: 'proj-1', title: 'The Amber Throne' }
@@ -1659,6 +1662,7 @@ test.describe('Visual regression – Annie', () => {
     await page.getByLabel('Calendar subscription URL').waitFor({ state: 'visible', timeout: 5_000 })
     await page.getByText('Session recording (Sentry replay)').waitFor({ state: 'visible', timeout: 5_000 })
     await page.getByText('No tokens yet.').waitFor({ state: 'visible', timeout: 5_000 })
+    await page.getByText('Connected Nov 2, 2026').waitFor({ state: 'visible', timeout: 5_000 })
 
     await expect(page).toHaveScreenshot('settings.png', {
       animations: 'disabled',
