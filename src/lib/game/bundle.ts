@@ -49,9 +49,12 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * `ambience`, `sound` and `music`), minor 29 patrol stops (a point of a character's rounds with
  * its own `clip`, `hold` or `putAway`), minor 30 an act's starting conditions (`startWith`), minor 31
  * askable goals (a goal's `ask`, knowledge answering a goal), minor 32 facing (a placement's `faces`,
- * the `face` effect), minor 33 an item's model (`model`), minor 34 an act's start room (`start`).
+ * the `face` effect), minor 33 an item's model (`model`), minor 34 an act's start room (`start`),
+ * minor 35 what plays when an act begins (an act's `onStart`), and goals of finished acts that still count
+ * (a `goal` or `shown` condition naming a goal of an act that leads on).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "act" && e.object.onStart !== undefined) || readsPastGoals(entries)) return 35;
     if (entries.some((e) => e.kind === "act" && e.object.start !== undefined)) return 34;
     if (entries.some((e) => e.kind === "item" && e.object.model !== undefined)) return 33;
     if (usesFacing(entries)) return 32;
@@ -105,6 +108,24 @@ const usesStatComparison = (entries: GameObjectEntry[]) => {
             : typeof value === "object" && value !== null && (("stat" in value && typeof (value as { atLeast?: unknown }).atLeast === "object") || Object.values(value).some(has));
     return entries.some((e) => has(e.object));
 };
+
+/**
+ * Whether a goal or shown condition names a goal of an act that leads on, so it may be read once
+ * that act is over: only from schema 1.35 do the goals of finished acts still count (Punland #479).
+ */
+function readsPastGoals(entries: GameObjectEntry[]): boolean {
+    const past = new Set(entries.flatMap((e) => (e.kind === "act" && (e.object.next ?? []).length > 0 ? goalTree(e.object.goals).map(({ goal }) => goal.id) : [])));
+    if (past.size === 0) return false;
+    const reads = (value: unknown): boolean => {
+        if (Array.isArray(value)) return value.some(reads);
+        if (typeof value !== "object" || value === null) return false;
+        const keys = Object.keys(value);
+        const condition = value as { goal?: unknown; shown?: unknown };
+        if (keys.length === 1 && (past.has(condition.goal as string) || past.has(condition.shown as string))) return true;
+        return Object.values(value).some(reads);
+    };
+    return entries.some((e) => reads(e.object));
+}
 
 /** Whether a goal says what reaching it does (Punland's goal `onReach`, schema 1.13). */
 const usesOnReach = (entries: GameObjectEntry[]) =>

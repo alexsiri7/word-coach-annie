@@ -93,7 +93,7 @@ const contradicts = (a: Condition, b: Condition): boolean =>
 const neverBoth = (a: Condition[], b: Condition[]) => a.some((x) => b.some((y) => contradicts(x, y)));
 
 /** The path of a trigger's `i`th effect: a puzzle's effects are its grants themselves, and a character's onQuit is its effects. */
-const effectPath = (t: Trigger, i: number): Path => (t.entry.kind === "puzzle" || t.path.at(-1) === "onQuit" ? [...t.path, i] : [...t.path, "effects", i]);
+const effectPath = (t: Trigger, i: number): Path => (t.entry.kind === "puzzle" || t.path.at(-1) === "onQuit" || t.path.at(-1) === "onStart" ? [...t.path, i] : [...t.path, "effects", i]);
 
 /** What holds when a band member quits: their one stay condition fails; with several, which one fails is unknown, so nothing is assumed. */
 const quitWhen = (stays: Condition[] | undefined): Condition[] => (stays?.length === 1 ? ["not" in stays[0] ? stays[0].not : { not: stays[0] }] : []);
@@ -157,10 +157,14 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
         case "puzzle":
             return [{ object, entry, path: ["grants"], when: entry.object.requires, effects: entry.object.grants, label: entry.object.id }];
         case "act":
-            // What reaching a goal does runs once the goal is reached, wherever that happens.
-            return goalTree(entry.object.goals).flatMap(({ goal, path }) =>
-                reactions(goal.onReach, [...path, "onReach"], `reaching goal ${goal.id}`),
-            );
+            // What reaching a goal does runs once the goal is reached, wherever that happens; what
+            // starting the act does, once the act begins.
+            return [
+                ...(entry.object.onStart ? [{ object, entry, path: ["onStart"], when: [], effects: entry.object.onStart, label: `act ${entry.object.id} starting` }] : []),
+                ...goalTree(entry.object.goals).flatMap(({ goal, path }) =>
+                    reactions(goal.onReach, [...path, "onReach"], `reaching goal ${goal.id}`),
+                ),
+            ];
         case "conversation":
             return entry.object.nodes.flatMap((node, n) =>
                 nodeEffectsOf(node).map(({ effects, path }): Trigger => ({ object, entry, path: ["nodes", n, ...path], when: [], effects, label: `${entry.object.id} ${node.id}` })),
@@ -764,7 +768,8 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     for (const entry of entries) {
         // A rank condition's entry is one of its ranking's.
         for (const ref of referencesOf(entry)) {
-            if (ref.kind !== "ranking") continue;
+            // A board hotspot's board and a showRanking name only the ranking, with no entry.
+            if (ref.kind !== "ranking" || ref.path.at(-1) !== "rank") continue;
             const ranking = rankings.get(ref.id);
             const condition = valueAt(entry.object, ref.path.slice(0, -1)) as { entry: string } | undefined;
             if (ranking && condition && !ranking.entries.some((e) => e.id === condition.entry)) {

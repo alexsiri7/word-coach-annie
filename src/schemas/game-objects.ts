@@ -556,6 +556,12 @@ const Act = z
      * start when left out). Ignored when the act is reached in play (Punland #474).
      */
     start: z.strictObject({ room: Id, at: FloorPoint.optional() }).optional(),
+    /**
+     * What plays when the act begins (Punland #481, schema 1.35): after the effects that reached the
+     * previous act's last goal, and first in a game started in this act. Like a goal's onReach, it
+     * may goTo but not pickUp, talk or compose.
+     */
+    onStart: Effects.optional(),
   })
   .superRefine((act, ctx) => {
     act.startWith?.forEach((condition, i) => {
