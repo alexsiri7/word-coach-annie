@@ -158,6 +158,14 @@ An act MAY have starting conditions: what a game started in that act begins with
 - WHEN the author gives act 2 the starting conditions flag arrived and has guitar, and plays from act 2
 - THEN the new game is in act 2 with the arrived flag set and the guitar carried
 
+#### Scenario: Act 2 starts in the pub
+- WHEN the author has act 2 start in the pub, and plays from act 2
+- THEN the new game begins in the pub at its start point, the act saves its start room, and the export writes it and names schema 1.34
+
+#### Scenario: A start point off the room's floor
+- WHEN the author saves an act that starts at a point off its room's floor
+- THEN Annie refuses it, naming the point and the room
+
 #### Scenario: A goal as a starting condition
 - WHEN the author saves a starting condition naming a goal
 - THEN Annie refuses it, naming the conditions a game can start with

@@ -254,7 +254,7 @@ describe("GameObjectsEditor", () => {
         expect(container.querySelector<HTMLButtonElement>('button[aria-label="Indent goal 1"]')!.disabled).toBe(true);
     });
 
-    it("plays a new game in an act, in the room picked or the game's start room, saving the act first", async () => {
+    it("plays a new game in an act, where the act starts or in the game's start room, saving the act first", async () => {
         OBJECTS.game = [{ id: "game", name: "G", start: { room: "coach-station", items: [] }, protagonist: { name: "P", model: "character/crow" } }];
         const tab = fakeTab();
         vi.stubGlobal("open", vi.fn(() => tab));
@@ -268,19 +268,19 @@ describe("GameObjectsEditor", () => {
             expect(puts.map((p) => p.body.name)).toEqual(["The second act"]);
             expect(tab.location.href).toBe("https://punland-dev.pages.dev/#annie=p1&room=coach-station&act=1");
 
-            // The start room's opening would play: the author picks a room the act happens in, kept for the act.
-            const room = container.querySelector<HTMLSelectElement>('select[aria-label="Start this act in room"]')!;
+            // The start room's opening would play: the act says where it starts (Punland #474), saved with it.
+            const room = container.querySelector<HTMLSelectElement>('select[aria-label="Starts in room"]')!;
             act(() => {
                 room.value = "pub";
                 room.dispatchEvent(new Event("change", { bubbles: true }));
             });
-            expect(window.localStorage.getItem("annie:act-play-room:p1:1")).toBe("pub");
             const again = fakeTab();
             vi.stubGlobal("open", vi.fn(() => again));
             await act(async () => { button("Play from this act").click(); });
             await act(async () => { await vi.runOnlyPendingTimersAsync(); });
             expect(again.location.href).toBe("https://punland-dev.pages.dev/#annie=p1&room=pub&act=1");
             expect(startOf(again.location.href)).toMatchObject({ room: "pub" });
+            expect(puts.at(-1)!.body.start).toEqual({ room: "pub" });
         } finally {
             delete OBJECTS.game;
             window.localStorage.clear();
