@@ -528,13 +528,23 @@ export async function getVoiceContext(projectId: string, sceneId: string) {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-/** Strip HTML comments and tags (repeating until stable for CodeQL), collapse whitespace, and truncate. */
+/** Strip HTML comments and tags (linear comment scan + repeat-until-stable tag strip), collapse whitespace, and truncate. */
 function htmlToText(html: string, limit: number): string {
   let text = html;
-  let previous;
+  while (true) {
+    const start = text.indexOf("<!--");
+    if (start === -1) break;
+    const end = text.indexOf("-->", start + 4);
+    if (end === -1) {
+      text = text.slice(0, start);
+      break;
+    }
+    text = text.slice(0, start) + text.slice(end + 3);
+  }
+  let previous: string;
   do {
     previous = text;
-    text = text.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]*>/g, " ");
+    text = text.replace(/<[^>]+>/g, " ");
   } while (text !== previous);
   return text.replace(/\s+/g, " ").trim().slice(0, limit);
 }
