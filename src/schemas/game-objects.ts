@@ -488,6 +488,8 @@ export interface Goal {
    * is reached, the first reaction whose conditions hold runs. It may go to another room.
    */
   onReach?: Reaction[];
+  /** How the player asks about it while open (Punland schema 1.31): their words, or false for never. */
+  ask?: string | false;
 }
 
 const GoalSchema: z.ZodType<Goal> = z.lazy(() =>
@@ -498,6 +500,11 @@ const GoalSchema: z.ZodType<Goal> = z.lazy(() =>
     goals: z.array(GoalSchema).optional(),
     opens: z.array(Id).optional(),
     onReach: z.array(Reaction).optional(),
+    /**
+     * How the player asks characters about the goal while it is open (Punland schema 1.31): their
+     * words, or false to keep it out of chats. Left out, the player asks about it by its name.
+     */
+    ask: z.union([z.string().min(1, "the words to ask with can't be empty: leave ask out to ask by the goal's name"), z.literal(false)]).optional(),
   }),
 );
 

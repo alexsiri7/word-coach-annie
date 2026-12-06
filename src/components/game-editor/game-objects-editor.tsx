@@ -47,7 +47,7 @@ const KIND_HINTS: Record<EditableKind, string> = {
     world: "The worlds rooms belong to, and when a locked one opens.",
     character: "Who the player meets: how they talk, what they want, what they know, and what happens when their goal is reached.",
     question: "What the player asks around about, and when each question opens and closes.",
-    knowledge: "What characters can tell the player: the questions it answers, and who knows it.",
+    knowledge: "What characters can tell the player: the questions and goals it answers, and who knows it.",
     ranking: "Charts that order several scores, such as the bands in the charts, and say where each stands.",
     watch: "What happens by itself the moment its conditions come to hold, such as a band member walking out.",
     instrument: "What band members play: each character says which they play, and how well.",
@@ -427,6 +427,7 @@ function GoalRow({ placed, goals, refs, fresh, onChange, onRearrange }: {
                 <TreeButton label={`Add a goal under ${noun}`} icon={CornerDownRight} text="Sub-goal" onClick={() => onChange(addChildGoal(goals, index, fresh()))} />
                 <TreeButton label={`Add a goal ${noun} opens`} icon={Plus} text="Opens" disabled={others.length === 0} onClick={() => set({ ...goal, opens: [...opens, others.find((id) => !opens.includes(id)) ?? others[0]] })} />
                 <TreeButton label={`Add what reaching ${noun} does`} icon={Plus} text="When reached" disabled={goal.onReach !== undefined} onClick={() => set({ ...goal, onReach: [{ effects: [] }] })} />
+                <AskField label={label} goal={goal} onChange={set} />
             </div>
             {opens.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted" aria-label={`Goals ${noun} opens`}>
@@ -446,6 +447,37 @@ function GoalRow({ placed, goals, refs, fresh, onChange, onRearrange }: {
                 </div>
             )}
         </li>
+    );
+}
+
+/**
+ * How the player asks characters about an open goal (Punland schema 1.31): by its name, in words
+ * of the author's, or never.
+ */
+function AskField({ label, goal, onChange }: { label: string; goal: Goal; onChange: (goal: Goal) => void }) {
+    const mode = goal.ask === false ? "never" : typeof goal.ask === "string" ? "words" : "name";
+    return (
+        <span className="ml-2 inline-flex items-center gap-1">
+            <span>Asked about</span>
+            <select
+                aria-label={`${label} asked about`}
+                className="h-6 rounded border border-border bg-surface-raised px-1 text-xs text-text-primary"
+                value={mode}
+                onChange={(e) => {
+                    const { ask: _a, ...rest } = goal;
+                    if (e.target.value === "never") onChange({ ...rest, ask: false });
+                    else if (e.target.value === "words") onChange({ ...rest, ask: `Ask about ${goal.name.charAt(0).toLowerCase()}${goal.name.slice(1)}` });
+                    else onChange(rest);
+                }}
+            >
+                <option value="name">by its name</option>
+                <option value="words">in these words</option>
+                <option value="never">never</option>
+            </select>
+            {typeof goal.ask === "string" && (
+                <Input aria-label={`${label} asked with`} className="h-6 w-56 text-xs" value={goal.ask} onChange={(e) => onChange({ ...goal, ask: e.target.value })} />
+            )}
+        </span>
     );
 }
 
@@ -708,7 +740,7 @@ function QuestionForm({ value, refs, onChange }: FormProps<Question>) {
 function KnowledgeForm({ value, refs, onChange }: FormProps<Knowledge>) {
     return (
         <>
-            <IdList label="Answers" noun="question" value={value.answers} options={refs.questions} onChange={(answers) => onChange({ ...value, answers })} />
+            <IdList label="Answers" noun="question or goal" value={value.answers} options={[...refs.questions, ...refs.goals.filter((g) => !refs.questions.includes(g))]} onChange={(answers) => onChange({ ...value, answers })} />
             <Field label="What the AI may say (the fact)">
                 <Textarea rows={2} value={value.fact} placeholder="The Mayor's office is off the High Street." onChange={(e) => onChange({ ...value, fact: e.target.value })} />
             </Field>

@@ -75,7 +75,7 @@ Annie SHALL let the author give a character a personality, goals of its own (eac
 - THEN the character knows it; for common knowledge, unticking makes the character a stranger to it
 
 #### Scenario: A knowledge item names a question that does not exist
-- WHEN a knowledge item answers a question id the game does not have
+- WHEN a knowledge item answers an id that is neither a question nor a goal of the game
 - THEN the linter reports it as an error
 
 ### Requirement: Effects
@@ -110,6 +110,21 @@ Each interaction on a hotspot SHALL have a verb (look, use, talk, pickup or go),
 #### Scenario: A condition gates an interaction
 - WHEN a hotspot has several interactions with the same verb and the first one's condition does not hold
 - THEN the first interaction whose conditions all hold is the one that runs
+
+### Requirement: Objectives the player can ask about
+A goal MAY say how the player asks characters about it while it is open: in the author's words, or never; left unsaid, the player asks by its name. A knowledge item MAY answer goals as well as questions. The linter SHALL warn of a goal asked in the author's words that no knowledge item answers, and of a question whose id is a goal's.
+
+#### Scenario: A knowledge item answers an objective
+- WHEN the author makes a knowledge item answer the goal "Go to The Three Crows" and a character knows it
+- THEN the game saves and exports, and the export names schema 1.31
+
+#### Scenario: Nobody can help
+- WHEN a goal is asked about in the author's words and no knowledge item answers it
+- THEN the linter warns that every character can only shrug
+
+#### Scenario: A question with a goal's id
+- WHEN a question has the same id as a goal
+- THEN the linter warns that a knowledge item answering it is ambiguous
 
 ### Requirement: Puzzles
 A puzzle SHALL have a name and three parts: requires (conditions that make it available), solved_when (the condition that marks it done) and grants (the effects when it is solved). A puzzle MUST NOT hold logic of its own: it only names and orders conditions, flags and effects the game already has. Puzzles depend on each other through the flags they grant.
