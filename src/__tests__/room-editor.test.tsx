@@ -331,7 +331,7 @@ describe("HotspotFields' character or prop picker", () => {
     };
 
     it("offers a loaded character even before the game's other references load", () => {
-        expect(options(cop, { state: "loaded", byId: new Map([["cop", { kind: "character", name: "Beet cop" }]]) })).toEqual(["cop"]);
+        expect(options(cop, { state: "loaded", byId: new Map([["cop", { kind: "character", name: "Beet cop" }]]) })).toEqual(["Beet cop \u2014 cop"]);
     });
 
     it("marks a character or prop the loaded game lacks as missing", () => {
