@@ -331,8 +331,39 @@ export const PATROL_CLIPS = ["use", "pickup"] as const;
  * floor's dents, standing `pauseMs` at each (2500 when left out), playing `clip` there now and
  * then if given. It stops for the player and walks on after.
  */
+/**
+ * A stop of a character's rounds (Punland #412, schema 1.29): its point `at`, a clip of its own
+ * played there instead of the rounds' `clip`, and a prop it picks up there (`hold`, an object's
+ * id) or puts down there (`putAway`), never both.
+ */
+const PatrolStop = z
+  .strictObject({
+    at: FloorPoint,
+    clip: z.enum(PATROL_CLIPS).optional(),
+    hold: Id.optional(),
+    putAway: z.literal(true).optional(),
+  })
+  .superRefine((stop, ctx) => {
+    if (stop.hold !== undefined && stop.putAway) {
+      ctx.addIssue({ code: "custom", message: "a stop puts away what the character holds, so it can't also hold something", path: ["putAway"] });
+    }
+  });
+export type PatrolStop = z.infer<typeof PatrolStop>;
+/** A point of a character's rounds: a bare point on the floor, or a stop with more to it. */
+export type PatrolPoint = FloorPoint | PatrolStop;
+
+/** Whether a point of a character's rounds is a stop (has `at`) rather than a bare point. */
+export function isPatrolStop(point: PatrolPoint): point is PatrolStop {
+  return "at" in point;
+}
+
+/** Where on the floor a point of a character's rounds is. */
+export function patrolPointAt(point: PatrolPoint): FloorPoint {
+  return isPatrolStop(point) ? point.at : point;
+}
+
 const Patrol = z.strictObject({
-  path: z.array(FloorPoint).min(1, "a patrol needs at least one point to walk to"),
+  path: z.array(z.union([FloorPoint, PatrolStop])).min(1, "a patrol needs at least one point to walk to"),
   pauseMs: z.number().min(0).optional(),
   clip: z.enum(PATROL_CLIPS).optional(),
 });
@@ -691,7 +722,9 @@ const Room = z
       written(hotspot.walkTo, ["hotspots", i, "walkTo"]);
       if ("entity" in hotspot.target) {
         written(hotspot.target.at, ["hotspots", i, "target", "at"]);
-        hotspot.target.patrol?.path.forEach((p, k) => written(p, ["hotspots", i, "target", "patrol", "path", k]));
+        hotspot.target.patrol?.path.forEach((p, k) =>
+          isPatrolStop(p) ? written(p.at, ["hotspots", i, "target", "patrol", "path", k, "at"]) : written(p, ["hotspots", i, "target", "patrol", "path", k]),
+        );
         if (hotspot.target.visit) written(hotspot.target.visit.from, ["hotspots", i, "target", "visit", "from"]);
       }
       hotspot.interactions.forEach((interaction, j) => roomPoints(interaction.effects, ["hotspots", i, "interactions", j, "effects"]));

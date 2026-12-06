@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { NameLink } from "@/components/game-editor/editor-link";
 import { ConditionList, EffectList, ReactionList, RefSelect, type GameRefs } from "@/components/game-editor/rule-editor";
 import { planeOf, pointIn, roomUnits } from "@/lib/game/floor";
-import { idProblem, isEntityHotspot, PATROL_CLIPS, POSES, VERBS, type EntityHotspot, type FloorPoint, type Hotspot, type Interaction, type Room } from "@/schemas/game-objects";
+import { idProblem, isEntityHotspot, isPatrolStop, PATROL_CLIPS, patrolPointAt, POSES, VERBS, type EntityHotspot, type FloorPoint, type Hotspot, type Interaction, type PatrolPoint, type Room } from "@/schemas/game-objects";
 import type { EntityRef } from "@/lib/game/hotspot-names";
 import { centroid, exitOf, replaceAt } from "./geometry";
 
@@ -50,12 +50,66 @@ function PointFields({ label, value, onChange }: { label: string; value: FloorPo
     );
 }
 
+/** What a character does with a prop at a stop of its rounds. */
+type Carry = "" | "hold" | "putAway";
+
+/**
+ * A point of a character's rounds, kept a bare point until it has more to it: then a stop
+ * (Punland #412) with its own clip, and a prop picked up (`hold`) or put down (`putAway`) there.
+ */
+function withStop(point: PatrolPoint, stop: { clip?: (typeof PATROL_CLIPS)[number]; carry: Carry; hold?: string }): PatrolPoint {
+    const at = patrolPointAt(point);
+    const extra = {
+        ...(stop.clip !== undefined && { clip: stop.clip }),
+        ...(stop.carry === "hold" && { hold: stop.hold ?? "" }),
+        ...(stop.carry === "putAway" && { putAway: true as const }),
+    };
+    return Object.keys(extra).length ? { at, ...extra } : at;
+}
+
+function StopFields({ index, point, objects, onChange }: { index: number; point: PatrolPoint; objects: string[]; onChange: (p: PatrolPoint) => void }) {
+    const stop = isPatrolStop(point) ? point : undefined;
+    const carry: Carry = stop?.hold !== undefined ? "hold" : stop?.putAway ? "putAway" : "";
+    const current = { clip: stop?.clip, carry, hold: stop?.hold };
+    return (
+        <div className="flex flex-wrap items-end gap-1 pl-2">
+            <select
+                aria-label={`Point ${index + 1}: busy with`}
+                className={inputClass + " w-auto"}
+                value={stop?.clip ?? ""}
+                onChange={(e) => onChange(withStop(point, { ...current, clip: PATROL_CLIPS.find((c) => c === e.target.value) }))}
+            >
+                <option value="">as at every point</option>
+                <option value="use">use here</option>
+                <option value="pickup">pickup here</option>
+            </select>
+            <select
+                aria-label={`Point ${index + 1}: carries`}
+                className={inputClass + " w-auto"}
+                value={carry}
+                onChange={(e) => {
+                    const next = e.target.value === "hold" ? "hold" : e.target.value === "putAway" ? "putAway" : "";
+                    onChange(withStop(point, { ...current, carry: next, hold: next === "hold" ? (stop?.hold ?? objects[0] ?? "") : undefined }));
+                }}
+            >
+                <option value="">carries nothing new</option>
+                <option value="hold">picks up a prop</option>
+                <option value="putAway">puts down what it holds</option>
+            </select>
+            {carry === "hold" && (
+                <RefSelect label={`Point ${index + 1}: prop`} value={stop?.hold} options={objects} open="object" onChange={(hold) => onChange(withStop(point, { ...current, hold: hold ?? "" }))} />
+            )}
+        </div>
+    );
+}
+
 /**
  * A character's rounds of the room (Punland's `patrol`, "Characters walk their rounds"): the
  * points it walks through from where it stands and back, how long it stands at each, and what it
- * busies itself with there. Left with no points, the character stands still.
+ * busies itself with there. Left with no points, the character stands still. Each point can be a
+ * stop with its own clip and a prop picked up or put down there (Punland #412).
  */
-function PatrolFields({ hotspot, onChange }: { hotspot: EntityHotspot; onChange: (h: EntityHotspot) => void }) {
+function PatrolFields({ hotspot, objects, onChange }: { hotspot: EntityHotspot; objects: string[]; onChange: (h: EntityHotspot) => void }) {
     const patrol = hotspot.target.patrol;
     const set = (next: EntityHotspot["target"]["patrol"]) => {
         const { patrol: _p, ...target } = hotspot.target;
@@ -70,14 +124,26 @@ function PatrolFields({ hotspot, onChange }: { hotspot: EntityHotspot; onChange:
                     : "Stands still. Add a point to have it walk rounds of the room."}
             </p>
             {path.map((point, i) => (
-                <div key={i} className="flex items-end gap-1">
-                    <PointFields label={`Point ${i + 1}`} value={point} onChange={(p) => set({ ...patrol!, path: replaceAt(path, i, p) })} />
-                    <Button variant="ghost" size="sm" className="h-8 text-danger" aria-label={`Remove point ${i + 1}`} onClick={() => set({ ...patrol!, path: path.filter((_, j) => j !== i) })}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                <div key={i} className="space-y-1">
+                    <div className="flex items-end gap-1">
+                        <PointFields
+                            label={`Point ${i + 1}`}
+                            value={patrolPointAt(point)}
+                            onChange={(p) => set({ ...patrol!, path: replaceAt(path, i, isPatrolStop(point) ? { ...point, at: p } : p) })}
+                        />
+                        <Button variant="ghost" size="sm" className="h-8 text-danger" aria-label={`Remove point ${i + 1}`} onClick={() => set({ ...patrol!, path: path.filter((_, j) => j !== i) })}>
+                            <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                    </div>
+                    <StopFields index={i} point={point} objects={objects} onChange={(p) => set({ ...patrol!, path: replaceAt(path, i, p) })} />
                 </div>
             ))}
-            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => set({ ...(patrol ?? {}), path: [...path, path.at(-1) ?? hotspot.target.at] })}>
+            <Button
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => set({ ...(patrol ?? {}), path: [...path, path.length ? patrolPointAt(path.at(-1)!) : hotspot.target.at] })}
+            >
                 <Plus className="h-3.5 w-3.5 mr-1" /> Add a point to its rounds
             </Button>
             {path.length > 0 && (
@@ -467,7 +533,7 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                                         <option value="sit">sitting (stands at the seat's front edge)</option>
                                     </select>
                                 </Field>
-                                <PatrolFields hotspot={hotspot} onChange={onChange} />
+                                <PatrolFields hotspot={hotspot} objects={refs.objects} onChange={onChange} />
                             </>
                         )}
                     </>

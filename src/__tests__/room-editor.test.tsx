@@ -365,6 +365,33 @@ describe("HotspotFields' rounds", () => {
         expect(still.at(-1)!.target).toEqual({ entity: "cop", at: { x: 2.6, z: -1.3 } });
     });
 
+    // Punland #412: each point of the rounds can be a stop with its own clip and a prop carried.
+    it("makes a point a stop that picks up a prop with its own clip, and a bare point again", () => {
+        const walking: Hotspot = { ...cop, target: { entity: "cop", at: { x: 2.6, z: -1.3 }, patrol: { path: [{ x: 0, z: -1 }] } } };
+        const pick = (label: string, value: string) => (c: HTMLDivElement) => {
+            const select = c.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+            select.value = value;
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        const container = document.createElement("div");
+        const root = createRoot(container);
+        const changes: Hotspot[] = [];
+        act(() => root.render(
+            <EditorLinkProvider projectId="proj-1">
+                <HotspotFields hotspot={walking} room={{ ...pub, hotspots: [walking] }} refs={{ ...EMPTY_REFS, objects: ["plate"] }} entities={copRef} onChange={(h) => changes.push(h)} onRename={() => {}} onDelete={() => {}} />
+            </EditorLinkProvider>,
+        ));
+        act(() => pick("Point 1: carries", "hold")(container));
+        act(() => root.unmount());
+        expect(changes.at(-1)!.target).toMatchObject({ patrol: { path: [{ at: { x: 0, z: -1 }, hold: "plate" }] } });
+
+        const stop: Hotspot = { ...cop, target: { entity: "cop", at: { x: 2.6, z: -1.3 }, patrol: { path: [{ at: { x: 0, z: -1 }, clip: "pickup" }] } } };
+        const away = fields(stop, pick("Point 1: carries", "putAway"));
+        expect(away.at(-1)!.target).toMatchObject({ patrol: { path: [{ at: { x: 0, z: -1 }, clip: "pickup", putAway: true }] } });
+        const bare = fields(stop, pick("Point 1: busy with", ""));
+        expect(bare.at(-1)!.target).toMatchObject({ patrol: { path: [{ x: 0, z: -1 }] } });
+    });
+
     it("seats a character, and stands it again", () => {
         const seated = fields(cop, (c) => {
             const select = c.querySelector<HTMLSelectElement>('select[aria-label="Rests"]')!;

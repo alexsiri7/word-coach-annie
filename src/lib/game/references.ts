@@ -213,6 +213,14 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                     }),
                     ...conditionsRefs(hotspot.presentWhen, ["hotspots", h, "presentWhen"]),
                     ...(hotspot.board === undefined ? [] : [{ kind: "ranking" as const, id: hotspot.board, path: ["hotspots", h, "board"] }]),
+                    // A prop a character picks up at a stop of its rounds (Punland #412).
+                    ...("entity" in hotspot.target
+                        ? (hotspot.target.patrol?.path ?? []).flatMap((point, k) =>
+                              "hold" in point && point.hold !== undefined
+                                  ? [{ kind: "object" as const, id: point.hold, path: ["hotspots", h, "target", "patrol", "path", k, "hold"] }]
+                                  : [],
+                          )
+                        : []),
                 ]),
                 ...reactionsRefs(object.onStart, ["onStart"]),
             ];
