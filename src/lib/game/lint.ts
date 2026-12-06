@@ -93,6 +93,9 @@ const neverBoth = (a: Condition[], b: Condition[]) => a.some((x) => b.some((y) =
 /** The path of a trigger's `i`th effect: a puzzle's effects are its grants themselves, and a character's onQuit is its effects. */
 const effectPath = (t: Trigger, i: number): Path => (t.entry.kind === "puzzle" || t.path.at(-1) === "onQuit" ? [...t.path, i] : [...t.path, "effects", i]);
 
+/** What holds when a band member quits: their one stay condition fails; with several, which one fails is unknown, so nothing is assumed. */
+const quitWhen = (stays: Condition[] | undefined): Condition[] => (stays?.length === 1 ? ["not" in stays[0] ? stays[0].not : { not: stays[0] }] : []);
+
 const refOf = (entry: GameObjectEntry): ObjectRef => ({ kind: entry.kind, id: entry.object.id });
 
 function triggersOf(entry: GameObjectEntry): Trigger[] {
@@ -135,7 +138,8 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
             return [{ object, entry, path: [], when: entry.object.when, effects: entry.object.effects, label: `watch ${entry.object.id}` }];
         case "character":
             return [
-                ...(entry.object.onQuit ? [{ object, entry, path: ["onQuit"], when: entry.object.stays ?? [], effects: entry.object.onQuit, label: `${entry.object.id} quitting` }] : []),
+                // onQuit runs once stays stops holding: with one condition that is its negation; with several, any of them failing, which no list says.
+                ...(entry.object.onQuit ? [{ object, entry, path: ["onQuit"], when: quitWhen(entry.object.stays), effects: entry.object.onQuit, label: `${entry.object.id} quitting` }] : []),
                 ...reactions(entry.object.onGoal, ["onGoal"], `${entry.object.id} reaching the goal`),
                 ...(entry.object.triggers ?? []).flatMap((trigger, t) =>
                     trigger.onFire.map((r, i): Trigger => ({

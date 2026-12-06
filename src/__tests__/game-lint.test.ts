@@ -292,6 +292,16 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("reads a character's quitting as running once its stay condition fails, not while it holds", () => {
+        // The drummer quits once the band is not booked: that is not after the rule that books it, so it can take the sticks first.
+        const drummer = e("character", { id: "drummer", name: "Drummer", model: "character/c", stays: [{ flag: "booked" }], onQuit: [{ take: "sticks" }] });
+        const street = e("room", { ...roomObject("street", []), onStart: [{ when: [{ has: "sticks" }], effects: [{ set: "booked", to: true }] }] });
+        const { errors } = lintGame([...base, e("flag", { id: "booked" }), e("item", { id: "sticks", name: "Sticks", noUse: "No." }), drummer, street]);
+        expect(errors.filter((f) => f.message.includes("takes sticks")).map((f) => `${f.field}: ${f.message}`)).toEqual([
+            'onQuit[0].take: "drummer quitting" takes sticks, and can run before "street on entering" needs it',
+        ]);
+    });
+
     it("errs on a join on an instrument the character does not play, and warns about an instrument nobody plays", () => {
         const kurt = e("character", { id: "kurt", name: "Kurt", model: "character/c", plays: [{ instrument: "guitar", skill: 4 }] });
         const street = e("room", { ...roomObject("street", []), onStart: [
