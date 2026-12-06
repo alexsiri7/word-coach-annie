@@ -39,6 +39,6 @@ export function registerSkillTools(ctx: RegisterContext): void {
     registerTool(ctx, getPeerReviewsSpec, async ({ projectId, limit }) =>
         mcpRun("get_peer_reviews", "Error fetching peer reviews", async () => {
             await verifyProjectOwnership(projectId, userId);
-            return PeerReviewController.list(projectId, limit);
+            return PeerReviewController.list(projectId, Math.min(Math.max(limit, 1), 20));
         }));
 }

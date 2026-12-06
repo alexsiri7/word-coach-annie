@@ -261,11 +261,7 @@ export async function getManuscriptContext(projectId: string) {
         .filter((s) => s.parentId === ch.id)
         .map((s) => {
           const content = contentByNode.get(s.id) || "";
-          const preview = content
-            .replace(/<[^>]+>/g, " ")
-            .replace(/\s+/g, " ")
-            .trim()
-            .slice(0, 300);
+          const preview = htmlToText(content, 300);
           return `    Scene: ${s.title} [${s.status}]${s.synopsis ? ` — ${s.synopsis}` : ""}${preview ? `\n      Content preview: ${preview}...` : ""}`;
         })
         .join("\n");
@@ -532,14 +528,15 @@ export async function getVoiceContext(projectId: string, sceneId: string) {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-/** Strip HTML comments and tags, collapse whitespace, and truncate. */
+/** Strip HTML comments and tags (repeating until stable for CodeQL), collapse whitespace, and truncate. */
 function htmlToText(html: string, limit: number): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<[^>]*>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, limit);
+  let text = html;
+  let previous;
+  do {
+    previous = text;
+    text = text.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]*>/g, " ");
+  } while (text !== previous);
+  return text.replace(/\s+/g, " ").trim().slice(0, limit);
 }
 
 interface NodeInfo {

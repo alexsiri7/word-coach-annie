@@ -25,8 +25,15 @@ export interface ProjectSearchResult {
   totalResults: number;
 }
 
+// Repeats until stable so nested/partial tags cannot survive (CodeQL multi-character sanitization).
 function stripHtml(html: string): string {
-  return html.replace(/<[^>]+>/g, "").replace(/&[a-zA-Z]+;/g, " ");
+  let text = html;
+  let previous;
+  do {
+    previous = text;
+    text = text.replace(/<[^>]+>/g, "");
+  } while (text !== previous);
+  return text.replace(/&[a-zA-Z]+;/g, " ");
 }
 
 function getSnippet(text: string, query: string, contextChars: number = 80): string {
