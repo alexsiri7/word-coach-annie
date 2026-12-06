@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { getAiConfig } from "@/lib/ai/settings";
 import { runSimpleCompletion } from "@/lib/ai/adk-agent";
-import { exportManuscript } from "@/mcp/tools/export";
+import { exportManuscript } from "@/lib/export/markdown";
 import { wrapUserContent } from "@/lib/sanitize-server";
 import { UserFacingError } from "@/lib/controllers/errors";
 import { REVIEW_PERSONAS } from "@/lib/review-personas";

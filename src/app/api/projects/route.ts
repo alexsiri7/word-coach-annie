@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/db";
-import { getLatestWordCounts } from "@/lib/latest-content";
 import { getCurrentUserId } from "@/lib/api-auth";
 import { logger } from "@/lib/logger";
 import { isGoogleAuthMode } from "@/lib/auth";
-import { sanitizeInput } from "@/lib/sanitize-server";
 import { ProjectCreateSchema } from "@/schemas/projects";
 import type { ProjectListItem } from "@/lib/types";
 import { isSerializationConflict } from "@/lib/controllers/serializable";
-import { ActiveProjectLimitError, assertActiveProjectLimit } from "@/lib/project-limit";
+import { ActiveProjectLimitError } from "@/lib/project-limit";
+import { ProjectsController } from "@/lib/controllers/projects";
+import { UserFacingError } from "@/lib/controllers/errors";
 
 // GET /api/projects - List projects (scoped by userId when authenticated via Google)
 export async function GET(request: NextRequest) {
@@ -24,48 +22,11 @@ export async function GET(request: NextRequest) {
     const showArchived = searchParams.get("archived") === "true";
     const userId = getCurrentUserId(request);
 
-    // Scope by userId when authenticated; show all in API_TOKEN/dev mode
-    // Filter by archive status: by default show non-archived, ?archived=true shows archived
-    const where = {
-      ...(userId ? { userId } : {}),
-      archivedAt: showArchived ? { not: null } : null,
-    };
-
-    const [projects, total] = await Promise.all([
-      prisma.project.findMany({
-        where,
-        orderBy: { updatedAt: "desc" },
-        skip: offset,
-        take: limit,
-        include: {
-          _count: {
-            select: { structureNodes: true, storyObjects: true },
-          },
-        },
-      }),
-      prisma.project.count({ where }),
-    ]);
-
-    // Batch: get all scenes for all projects in one query
-    const projectIds = projects.map((p) => p.id);
-    const allScenes = await prisma.structureNode.findMany({
-      where: { projectId: { in: projectIds }, type: "SCENE" },
-      select: { id: true, projectId: true },
+    const { projects, total } = await ProjectsController.listProjects(limit, offset, userId, {
+      archived: showArchived,
     });
 
-    // Batch: get latest content version word counts for all scenes in one query
-    const latestWordCounts = await getLatestWordCounts(allScenes.map((s) => s.id));
-
-    // Calculate word counts and scene counts per project
-    const projectWordCounts = new Map<string, number>();
-    const projectSceneCounts = new Map<string, number>();
-    for (const scene of allScenes) {
-      const current = projectWordCounts.get(scene.projectId) || 0;
-      projectWordCounts.set(scene.projectId, current + (latestWordCounts.get(scene.id) || 0));
-      projectSceneCounts.set(scene.projectId, (projectSceneCounts.get(scene.projectId) || 0) + 1);
-    }
-
-    const projectsWithWordCount = projects.map((project) => ({
+    const items = projects.map((project) => ({
       id: project.id,
       title: project.title,
       author: project.author,
@@ -76,13 +37,13 @@ export async function GET(request: NextRequest) {
       archivedAt: project.archivedAt,
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
-      wordCount: projectWordCounts.get(project.id) || 0,
-      nodeCount: project._count.structureNodes,
-      sceneCount: projectSceneCounts.get(project.id) || 0,
-      characterCount: project._count.storyObjects,
+      wordCount: project.wordCount,
+      nodeCount: project.nodeCount,
+      sceneCount: project.sceneCount,
+      characterCount: project.characterCount,
     }) satisfies Record<keyof ProjectListItem, unknown>);
 
-    return NextResponse.json({ projects: projectsWithWordCount, total });
+    return NextResponse.json({ projects: items, total });
   } catch (error) {
     logger.error("GET /api/projects error", error);
     return NextResponse.json(
@@ -97,7 +58,6 @@ export async function POST(request: NextRequest) {
   // Declared outside the try block so it's accessible in the catch handler for logging
   const userId = getCurrentUserId(request);
   try {
-
     if (isGoogleAuthMode() && !userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -111,29 +71,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { title, author, synopsis, genre, projectType } = parsed.data;
-
-    const project = await prisma.$transaction(
-      async (tx) => {
-        await assertActiveProjectLimit(tx, userId);
-        return tx.project.create({
-          data: {
-            title: sanitizeInput(title.trim()),
-            author: author ? sanitizeInput(author.trim()) : "",
-            synopsis: synopsis ? sanitizeInput(synopsis.trim()) : "",
-            genre: genre ? sanitizeInput(genre.trim()) : "",
-            projectType: projectType || "FICTION",
-            ...(userId && { userId }),
-          },
-        });
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-    );
+    const project = await ProjectsController.createProject({
+      ...parsed.data,
+      userId,
+    });
 
     return NextResponse.json(project, { status: 201 });
   } catch (error) {
     if (error instanceof ActiveProjectLimitError) {
       return NextResponse.json({ error: error.message }, { status: 403 });
+    }
+    if (error instanceof UserFacingError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
     }
     // P2034 = transaction serialization failure (two concurrent requests raced)
     if (isSerializationConflict(error)) {

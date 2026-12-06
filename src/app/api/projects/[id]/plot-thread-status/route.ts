@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { getCurrentUserId, verifyProjectReadAccess } from "@/lib/api-auth";
-import { getPlotThreadStatus } from "@/mcp/tools/coaching";
+import { getPlotThreadStatus } from "@/lib/controllers/coaching";
 
 // Re-export types for consumers
-export type { PlotlineStatus, PlotlineIndicator, ScenePlotThreadStatus } from "@/mcp/tools/coaching";
+export type { PlotlineStatus, PlotlineIndicator, ScenePlotThreadStatus } from "@/lib/controllers/coaching";
 
 /**
  * GET /api/projects/[id]/plot-thread-status

@@ -129,7 +129,14 @@ Business logic is separated into controller classes under `src/lib/controllers/`
 | Controller | Responsibility |
 |-----------|---------------|
 | `StructureController` | Outline tree, scene content, versions, annotations, beats parsing |
-| `ProjectsController` | Project CRUD, export (Markdown/Medium/StoryBible) |
+| `ProjectsController` | Project CRUD, archive/unarchive, deletion, project summary |
+| `RelationshipsController` | Relationship CRUD, linked-universe resolution, ownership lookup, project graph |
+| `ExportController` | Manuscript, chapters, story bible, Hashnode, universe, JSON, DOCX, EPUB, PDF, and structured manuscript exports |
+| `SearchController` | Full-text search across project scenes and story objects |
+| `ShareController` | Project share listing, invitations, role updates, and removal |
+| `ReportController` | Content report validation and GitHub issue submission |
+| `CoachingController` | Plot thread status, scene focus, manuscript/consistency/voice context, story bible cross-reference |
+| `PeerReviewController` | Multi-persona peer review execution and history listing |
 | `StoryObjectsController` | Character/location/plotline CRUD |
 | `UniversesController` | Universe and world object management |
 | `TimelineController` | Timeline data: ordered scenes, story objects, and the relationships linking them |

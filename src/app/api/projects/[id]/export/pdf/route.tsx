@@ -1,72 +1,8 @@
-import React from "react";
 import { NextRequest, NextResponse } from "next/server";
-import {
-  renderToBuffer,
-  Document,
-  Page,
-  Text,
-  View,
-  StyleSheet,
-} from "@react-pdf/renderer";
-import { prisma } from "@/lib/db";
-import { buildOutlineTree, type OutlineNode } from "@/lib/outline-tree";
 import { getCurrentUserId, verifyProjectReadAccess } from "@/lib/api-auth";
 import { logger } from "@/lib/logger";
-import { sceneHtmlToPlainText } from "@/lib/scene-text";
-
-const styles = StyleSheet.create({
-  page: { padding: 50, fontFamily: "Helvetica", fontSize: 12 },
-  titlePage: {
-    padding: 50,
-    fontFamily: "Helvetica",
-    display: "flex",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  title: { fontSize: 28, marginBottom: 20, textAlign: "center" },
-  author: {
-    fontSize: 16,
-    color: "#666",
-    textAlign: "center",
-  },
-  partTitle: { fontSize: 20, marginTop: 30, marginBottom: 15 },
-  chapterTitle: { fontSize: 16, marginTop: 20, marginBottom: 10 },
-  body: { fontSize: 12, lineHeight: 1.6, marginBottom: 8 },
-});
-
-function renderOutlineNodes(nodes: OutlineNode[]): React.JSX.Element[] {
-  const elements: React.JSX.Element[] = [];
-
-  function walk(node: OutlineNode) {
-    if (node.type === "PART") {
-      elements.push(
-        <Text key={`part-${node.id}`} style={styles.partTitle}>
-          {node.title}
-        </Text>
-      );
-      for (const child of node.children) walk(child);
-    } else if (node.type === "CHAPTER") {
-      elements.push(
-        <Text key={`ch-${node.id}`} style={styles.chapterTitle}>
-          {node.title}
-        </Text>
-      );
-      for (const child of node.children) walk(child);
-    } else if (node.type === "SCENE" && node.content) {
-      const text = sceneHtmlToPlainText(node.content);
-      if (text) {
-        elements.push(
-          <Text key={`scene-${node.id}`} style={styles.body}>
-            {text}
-          </Text>
-        );
-      }
-    }
-  }
-
-  for (const node of nodes) walk(node);
-  return elements;
-}
+import { NotFoundError } from "@/lib/controllers/errors";
+import { ExportController } from "@/lib/controllers/export";
 
 export async function GET(
   request: NextRequest,
@@ -79,34 +15,10 @@ export async function GET(
     const access = await verifyProjectReadAccess(id, userId, userEmail);
     if (!access.authorized) return access.response;
 
-    const project = await prisma.project.findUnique({ where: { id } });
-    if (!project) {
-      return NextResponse.json(
-        { error: "Project not found" },
-        { status: 404 }
-      );
-    }
+    const { buffer, filename } = await ExportController.exportPdf(id, {
+      excludeOutlineScenes: access.role === "READER",
+    });
 
-    const outline = await buildOutlineTree(id, { excludeOutlineScenes: access.role === "READER" });
-    const contentElements = renderOutlineNodes(outline);
-
-    const buffer = await renderToBuffer(
-      <Document>
-        <Page size="A4" style={styles.titlePage}>
-          <View>
-            <Text style={styles.title}>{project.title}</Text>
-            {project.author && (
-              <Text style={styles.author}>{project.author}</Text>
-            )}
-          </View>
-        </Page>
-        <Page size="A4" style={styles.page}>
-          {contentElements}
-        </Page>
-      </Document>
-    );
-
-    const filename = `${project.title.replace(/[^a-zA-Z0-9]/g, "_")}.pdf`;
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": "application/pdf",
@@ -114,6 +26,9 @@ export async function GET(
       },
     });
   } catch (error) {
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
     logger.error("GET /api/projects/[id]/export/pdf error", error);
     return NextResponse.json(
       { error: "Internal server error" },

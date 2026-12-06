@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { getCurrentUserId, verifyProjectWriteAccess } from "@/lib/api-auth";
 import { getAiConfig } from "@/lib/ai/settings";
-import { getConsistencyContext } from "@/mcp/tools/coaching";
+import { getConsistencyContext } from "@/lib/controllers/coaching";
 import { runSimpleCompletion } from "@/lib/ai/adk-agent";
 
 export interface ConsistencyAlert {

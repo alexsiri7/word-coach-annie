@@ -2,8 +2,7 @@ import { listSkills } from "@/mcp/skills";
 import { mcpRun } from "@/mcp/tool-errors";
 import { CLAUDE_COLLABORATION_INSTRUCTIONS } from "@/lib/ai/annie-voice";
 import { REVIEW_PERSONAS } from "@/lib/review-personas";
-import { prisma } from "@/lib/db";
-import { runPeerReview } from "@/lib/ai/peer-review-service";
+import { PeerReviewController } from "@/lib/controllers/peer-review";
 import { assertProjectOwner as verifyProjectOwnership } from "@/lib/ownership";
 import { listSkillsSpec, getInitialInstructionsSpec } from "@/lib/ai/tool-catalog/skills";
 import { getPeerReviewPromptsSpec, runPeerReviewSpec, getPeerReviewsSpec } from "@/lib/ai/tool-catalog/peer-review";
@@ -34,16 +33,12 @@ export function registerSkillTools(ctx: RegisterContext): void {
     registerTool(ctx, runPeerReviewSpec, async ({ projectId }) =>
         mcpRun("run_peer_review", "Error running peer review", async () => {
             await verifyProjectOwnership(projectId, userId);
-            return runPeerReview(projectId);
+            return PeerReviewController.run(projectId);
         }));
 
     registerTool(ctx, getPeerReviewsSpec, async ({ projectId, limit }) =>
         mcpRun("get_peer_reviews", "Error fetching peer reviews", async () => {
             await verifyProjectOwnership(projectId, userId);
-            return prisma.peerReview.findMany({
-                where: { projectId },
-                orderBy: { createdAt: "desc" },
-                take: Math.min(Math.max(limit, 1), 20),
-            });
+            return PeerReviewController.list(projectId, limit);
         }));
 }

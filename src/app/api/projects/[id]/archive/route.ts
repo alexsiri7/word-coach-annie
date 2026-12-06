@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { getCurrentUserId, verifyProjectAccess } from "@/lib/api-auth";
 import { isSerializationConflict } from "@/lib/controllers/serializable";
-import { ActiveProjectLimitError, assertActiveProjectLimit } from "@/lib/project-limit";
+import { ActiveProjectLimitError } from "@/lib/project-limit";
+import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
+import { ProjectsController } from "@/lib/controllers/projects";
 
 // POST /api/projects/[id]/archive - Archive a project
 export async function POST(
@@ -17,21 +17,15 @@ export async function POST(
     const access = await verifyProjectAccess(id, userId);
     if (!access.authorized) return access.response;
 
-    const project = await prisma.project.findUnique({ where: { id } });
-    if (!project) {
-      return NextResponse.json({ error: "Project not found" }, { status: 404 });
-    }
-    if (project.archivedAt) {
-      return NextResponse.json({ error: "Project is already archived" }, { status: 400 });
-    }
-
-    const updated = await prisma.project.update({
-      where: { id },
-      data: { archivedAt: new Date() },
-    });
-
-    return NextResponse.json({ status: "archived", archivedAt: updated.archivedAt });
+    const result = await ProjectsController.archiveProject(id);
+    return NextResponse.json(result);
   } catch (error) {
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
+    if (error instanceof UserFacingError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     logger.error("POST /api/projects/[id]/archive error", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -48,29 +42,17 @@ export async function DELETE(
     const access = await verifyProjectAccess(id, userId);
     if (!access.authorized) return access.response;
 
-    const project = await prisma.project.findUnique({ where: { id } });
-    if (!project) {
-      return NextResponse.json({ error: "Project not found" }, { status: 404 });
-    }
-    if (!project.archivedAt) {
-      return NextResponse.json({ error: "Project is not archived" }, { status: 400 });
-    }
-
-    await prisma.$transaction(
-      async (tx) => {
-        await assertActiveProjectLimit(tx, userId);
-        await tx.project.update({
-          where: { id },
-          data: { archivedAt: null },
-        });
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-    );
-
-    return NextResponse.json({ status: "unarchived" });
+    const result = await ProjectsController.unarchiveProject(id, userId);
+    return NextResponse.json(result);
   } catch (error) {
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
     if (error instanceof ActiveProjectLimitError) {
       return NextResponse.json({ error: error.message }, { status: 403 });
+    }
+    if (error instanceof UserFacingError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
     }
     // P2034 = transaction serialization failure (two concurrent requests raced)
     if (isSerializationConflict(error)) {

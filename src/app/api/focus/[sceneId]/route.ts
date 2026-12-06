@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUserId, verifyProjectReadAccessByNode } from "@/lib/api-auth";
 import { logger } from "@/lib/logger";
 import { ForbiddenError } from "@/lib/controllers/errors";
-import { getSceneFocus } from "@/mcp/tools/coaching";
+import { getSceneFocus } from "@/lib/controllers/coaching";
 
 /**
  * GET /api/focus/[sceneId]

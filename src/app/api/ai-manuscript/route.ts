@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAiConfig, getAiPreferences, buildPreferenceInstructions } from "@/lib/ai/settings";
 import { getCurrentUserId, verifyProjectAccess } from "@/lib/api-auth";
 import { logger } from "@/lib/logger";
-import { getManuscriptContext } from "@/mcp/tools/coaching";
+import { getManuscriptContext } from "@/lib/controllers/coaching";
 import { runSimpleCompletion } from "@/lib/ai/adk-agent";
 import { ANNIE_HARD_RULE } from "@/lib/ai/annie-voice";
 import { MAX_PROMPT_LENGTH } from "./limits";

@@ -17,7 +17,7 @@ import {
   selectHistoryWindow,
 } from "@/lib/ai/chat-context";
 import { reviewSkillForStatus } from "@/lib/review-routing";
-import { getSceneFocus } from "@/mcp/tools/coaching";
+import { getSceneFocus } from "@/lib/controllers/coaching";
 import { loadSkill } from "@/mcp/skills";
 
 const AGENT_TIMEOUT_MS = 60_000;

@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { GoogleDocsApi } from "../google-api";
-import { exportManuscript, exportStoryBible, exportUniverse } from "../../mcp/tools/export";
+import { exportManuscript, exportStoryBible, exportUniverse } from "./markdown";
 import { logger } from "@/lib/logger";
 import { UserFacingError } from "@/lib/controllers/errors";
 

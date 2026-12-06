@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { getCurrentUserId, verifyProjectReadAccess } from "@/lib/api-auth";
-import { prisma } from "@/lib/db";
+import { NotFoundError } from "@/lib/controllers/errors";
+import { PeerReviewController } from "@/lib/controllers/peer-review";
 
 export async function GET(
   request: NextRequest,
@@ -14,14 +15,12 @@ export async function GET(
   if (access.role === "READER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   try {
-    const review = await prisma.peerReview.findFirst({
-      where: { id: reviewId, projectId },
-    });
-    if (!review) {
-      return NextResponse.json({ error: "Review not found" }, { status: 404 });
-    }
+    const review = await PeerReviewController.getById(projectId, reviewId);
     return NextResponse.json(review);
   } catch (error) {
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
     logger.error("GET /api/projects/[id]/peer-review/[reviewId] error", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
