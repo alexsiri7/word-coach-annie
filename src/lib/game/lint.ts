@@ -1,6 +1,7 @@
 import { gameIdOf } from "@/lib/game/bundle";
 import { engineFindings } from "@/lib/game/engine";
 import { modelFileProblem } from "@/lib/game/punland/domain";
+import { checkedAt, type ModelIndex } from "@/lib/game/model-index";
 import { isOnFloor, pointLabel } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 import { entityNames, hotspotName } from "@/lib/game/hotspot-names";
@@ -228,7 +229,12 @@ function sumCycle(start: string, sums: ReadonlyMap<string, readonly string[]>): 
     return walk(start, [start]);
 }
 
-export function lintGame(entries: GameObjectEntry[]): LintResult {
+export interface LintOptions {
+    /** The model files the game ships, when fetched: a model whose file is not among them is an error. */
+    modelIndex?: ModelIndex | null;
+}
+
+export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}): LintResult {
     const errors: Finding[] = [];
     const warnings: Finding[] = [];
     const error = (entry: GameObjectEntry, path: Path, message: string, related?: Finding["related"]) =>
@@ -652,6 +658,10 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
             const { id, kind, file, status } = entry.object;
             const problem = modelFileProblem({ id, kind, file, placeholder: status !== "final" });
             if (problem) error(entry, ["file"], `model "${id}": the file ${problem}`);
+            // Files the game does not have yet: the game refuses the content until it ships them.
+            else if (options.modelIndex && "files" in options.modelIndex && !options.modelIndex.files.has(file)) {
+                error(entry, ["file"], `${file} is not in the game yet (checked ${options.modelIndex.site} at ${checkedAt(options.modelIndex.at)})`);
+            }
             if (status !== "final") warn(entry, ["status"], `model "${id}" is still ${status}`);
         }
         if (entry.kind === "conversation") {
@@ -666,6 +676,11 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
                 });
             });
         }
+    }
+
+    if (options.modelIndex && "unavailable" in options.modelIndex) {
+        const first = entries.find((e) => e.kind === "model") ?? game;
+        if (first) warnings.push({ severity: "warning", message: `model files were not checked: the game's list at ${options.modelIndex.site} could not be read (${options.modelIndex.unavailable})`, object: refOf(first), field: "" });
     }
 
     // ── Questions and knowledge (Punland docs/CONVERSATIONS.md) ───────────────
