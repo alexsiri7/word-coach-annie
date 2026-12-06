@@ -305,7 +305,7 @@ describe("save_game_object", () => {
         const { game, projectId } = await seededGame();
         const stored = (await game.get(projectId, "act", "1")) as Record<string, unknown>;
         const { final: _final, ...one } = stored;
-        const act = (start: object) => ({ ...one, start });
+        const act = (start: object) => ({ ...one, start }) as never;
         expect(await game.save(projectId, "act", act({ room: "shop" }))).toMatchObject({ start: { room: "shop" } });
         expect(await game.saveRefusal(projectId, "act", act({ room: "attic" }))).toBe('start.room: there is no room "attic" in this game');
         expect(await game.saveRefusal(projectId, "act", act({ room: "shop", at: { x: 5000, y: 5000 } }))).toMatch(/^start\.at: .* is off the floor of room "shop"$/);
