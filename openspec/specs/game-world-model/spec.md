@@ -17,6 +17,10 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - WHEN the author marks a stat hidden from the player
 - THEN rules change and test it like any other stat, and the game never shows its number
 
+#### Scenario: A total of other scores
+- WHEN the author makes a stat the sum of other stats
+- THEN it has no start of its own, it is always the sum of their values, and Annie refuses a sum that names an unknown stat or the stat itself
+
 #### Scenario: Deleting an object that is in use
 - WHEN the author deletes an item or flag that a rule or interaction names
 - THEN Annie lists where it is used and does not delete it until the author confirms
