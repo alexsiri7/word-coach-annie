@@ -1,5 +1,5 @@
 import { DISMISSED_KEY } from "@/components/setup-wizard";
-import { SENTRY_REPLAY_CONSENT_KEY } from "@/lib/constants";
+import { ACT_FILTER_KEY_PREFIX, SENTRY_REPLAY_CONSENT_KEY } from "@/lib/constants";
 import { logger } from "@/lib/logger";
 import { clearOfflineData, getPendingOps } from "./idb";
 import { replayPendingOps } from "./sync-queue";
@@ -50,6 +50,9 @@ export async function clearClientData(keepOpsSince?: number): Promise<boolean> {
 
     try {
         for (const key of APP_LOCAL_STORAGE_KEYS) localStorage.removeItem(key);
+        // Each game project's picked act (act-filter.tsx).
+        const actFilters = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter((key) => key?.startsWith(ACT_FILTER_KEY_PREFIX));
+        for (const key of actFilters) if (key) localStorage.removeItem(key);
     } catch (err) {
         cleared = false;
         logger.error("[logout] Failed to clear localStorage", err);

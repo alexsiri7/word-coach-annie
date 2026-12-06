@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { defaultFloor, exitsOf } from "@/components/room-editor/geometry";
+import { ActPicker, ActTagsEditor, useActFilter } from "@/components/game-editor/act-filter";
 import { editorHref } from "@/lib/game/editor-href";
 import { errorMessage } from "@/lib/response-error";
 import { idProblem, type Model, type Room, type World } from "@/schemas/game-objects";
@@ -22,6 +23,7 @@ export default function RoomsPage({ params }: { params: Promise<{ id: string }> 
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const actFilter = useActFilter(projectId);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,11 +45,12 @@ export default function RoomsPage({ params }: { params: Promise<{ id: string }> 
     };
   }, [projectId]);
 
+  const shown = loaded?.rooms.filter((r) => actFilter.shows("room", r.id)) ?? [];
   const groups = loaded
     ? [
-        ...loaded.worlds.map((w) => ({ id: w.id, name: w.name, start: w.start, rooms: loaded.rooms.filter((r) => r.world === w.id) })),
+        ...loaded.worlds.map((w) => ({ id: w.id, name: w.name, start: w.start, rooms: shown.filter((r) => r.world === w.id) })).filter((g) => g.rooms.length > 0),
         ...(() => {
-          const orphans = loaded.rooms.filter((r) => !loaded.worlds.some((w) => w.id === r.world));
+          const orphans = shown.filter((r) => !loaded.worlds.some((w) => w.id === r.world));
           return orphans.length ? [{ id: "", name: "No world", start: "", rooms: orphans }] : [];
         })(),
       ]
@@ -63,7 +66,8 @@ export default function RoomsPage({ params }: { params: Promise<{ id: string }> 
           <DoorOpen className="h-4 w-4 text-text-muted" />
           <h1 className="text-sm font-medium">Rooms</h1>
         </div>
-        <Button size="sm" className="ml-auto gap-1" onClick={() => setCreating(true)} disabled={!loaded}>
+        <ActPicker filter={actFilter} className="ml-auto" />
+        <Button size="sm" className={actFilter.acts.length ? "gap-1" : "ml-auto gap-1"} onClick={() => setCreating(true)} disabled={!loaded}>
           <Plus className="h-4 w-4" />
           New room
         </Button>
@@ -77,6 +81,8 @@ export default function RoomsPage({ params }: { params: Promise<{ id: string }> 
           </div>
         ) : loaded.rooms.length === 0 ? (
           <p className="text-sm text-text-muted">This game has no rooms yet.</p>
+        ) : groups.length === 0 ? (
+          <p className="text-sm text-text-muted">No rooms belong to this act.</p>
         ) : (
           <div className="max-w-2xl space-y-6">
             {groups.map((group) => (
@@ -86,8 +92,8 @@ export default function RoomsPage({ params }: { params: Promise<{ id: string }> 
                   {group.rooms.map((room) => {
                     const exits = exitsOf(room);
                     return (
-                      <li key={room.id}>
-                        <Link href={editorHref(projectId, { kind: "room", id: room.id })} className="flex items-center gap-3 py-2.5 px-2 rounded-md hover:bg-surface-raised">
+                      <li key={room.id} className="flex items-center gap-2">
+                        <Link href={editorHref(projectId, { kind: "room", id: room.id })} className="flex flex-1 min-w-0 items-center gap-3 py-2.5 px-2 rounded-md hover:bg-surface-raised">
                           <span className="flex-1 min-w-0">
                             <span className="block text-sm text-text-primary truncate">
                               {room.place.verb} {room.place.name}
@@ -98,6 +104,7 @@ export default function RoomsPage({ params }: { params: Promise<{ id: string }> 
                             </span>
                           </span>
                         </Link>
+                        <ActTagsEditor filter={actFilter} kind="room" id={room.id} className="flex-shrink-0 max-w-[40%]" />
                       </li>
                     );
                   })}

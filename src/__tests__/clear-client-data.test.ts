@@ -23,6 +23,10 @@ const localStorageStub = {
   getItem: (k: string) => store.get(k) ?? null,
   setItem: (k: string, v: string) => void store.set(k, v),
   removeItem: (k: string) => void store.delete(k),
+  get length() {
+    return store.size;
+  },
+  key: (i: number) => [...store.keys()][i] ?? null,
 };
 
 const cacheNames = new Set<string>();
@@ -61,6 +65,15 @@ describe("clearClientData", () => {
     expect(store.has("setup-wizard-dismissed")).toBe(false);
     expect(store.has("offline-cache-owner")).toBe(false);
     expect(store.get("theme")).toBe("dark");
+  });
+
+  it("clears every game project's picked act", async () => {
+    store.set("game-act-filter:p1", "2");
+    store.set("game-act-filter:p2", "1");
+
+    await clearClientData();
+
+    expect([...store.keys()]).toEqual(["theme"]);
   });
 
   it("deletes runtime caches and keeps the workbox precache", async () => {

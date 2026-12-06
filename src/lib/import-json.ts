@@ -73,6 +73,8 @@ interface ExportData {
   gameObjects?: Array<{
     kind: string;
     object: unknown;
+    /** The acts the author filed it under (openspec/specs/game-act-filter); absent when untagged. */
+    acts?: unknown;
     createdAt?: string;
   }>;
 }
@@ -129,7 +131,7 @@ function assertImportable(data: ExportData) {
 }
 
 /** Validates game objects as the app reads stored ones; they keep their ids, which rules name. */
-function importableGameObjects(data: ExportData): { entry: GameObjectEntry; createdAt?: Date }[] {
+function importableGameObjects(data: ExportData): { entry: GameObjectEntry; acts: string[]; createdAt?: Date }[] {
   const gameObjects = data.gameObjects ?? [];
   if (!Array.isArray(gameObjects)) throw new ImportValidationError("gameObjects must be an array");
   if (gameObjects.length > MAX_IMPORT_GAME_OBJECTS) {
@@ -141,12 +143,13 @@ function importableGameObjects(data: ExportData): { entry: GameObjectEntry; crea
   if (gameObjects.length > 0 && data.project.projectType !== "GAME") {
     throw new ImportValidationError("Only a GAME project has game objects");
   }
-  const imported = gameObjects.map(({ kind, object, createdAt }) => {
+  const imported = gameObjects.map(({ kind, object, acts, createdAt }) => {
     if (!isGameObjectKind(kind)) throw new ImportValidationError(unknownKindMessage(String(kind)));
     const parsed = parseStoredGameObject(kind, object);
     if (!parsed.success) throw new ImportValidationError(`Invalid ${kind}: ${parsed.error}`);
     const time = Date.parse(createdAt ?? "");
-    return { entry: parsed.entry, ...(!Number.isNaN(time) && { createdAt: new Date(time) }) };
+    const tags = Array.isArray(acts) ? acts.filter((a): a is string => typeof a === "string") : [];
+    return { entry: parsed.entry, acts: tags, ...(!Number.isNaN(time) && { createdAt: new Date(time) }) };
   });
   try {
     checkGame(imported.map(({ entry }) => entry));
@@ -302,10 +305,10 @@ export async function importProjectJson(
     }
 
     // 7. Create game objects; their created times keep the order the game lists them in
-    for (const { entry, createdAt } of gameObjects) {
+    for (const { entry, acts, createdAt } of gameObjects) {
       const { id: key, ...object } = entry.object;
       await tx.gameObject.create({
-        data: { projectId, kind: entry.kind, key, data: object as Prisma.InputJsonObject, ...(createdAt && { createdAt }) },
+        data: { projectId, kind: entry.kind, key, data: object as Prisma.InputJsonObject, acts, ...(createdAt && { createdAt }) },
       });
     }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });

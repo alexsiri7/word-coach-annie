@@ -119,6 +119,8 @@ model GameObject {
   kind      String // game | item | flag | stat | act | world | puzzle | character | object | model | room | conversation
   key       String // the author's id, which rules name; unique per project and kind
   data      Json
+  /// Annie-only: the acts the author files the object under, to filter the game's lists by act; never exported to the engine.
+  acts      String[] @default([])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
