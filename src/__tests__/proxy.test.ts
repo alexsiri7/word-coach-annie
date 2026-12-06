@@ -28,6 +28,13 @@ vi.mock("@/lib/oauth-tokens", () => ({
 
 import { verifyMcpToken } from "@/lib/oauth-tokens";
 
+// The grant lookup is a DB read: mocked, standing unless a test says otherwise.
+vi.mock("@/lib/mcp-grants", () => ({
+    isMcpGrantActive: vi.fn(async () => true),
+}));
+
+import { isMcpGrantActive } from "@/lib/mcp-grants";
+
 // Only the DB lookup is mocked; the prefix and the path/scope rules stay real.
 vi.mock("@/lib/personal-tokens", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/personal-tokens")>()),
@@ -160,6 +167,7 @@ describe("proxy", () => {
                 userId: "mcp-user",
                 email: "mcp@example.com",
                 clientId: "test-client",
+                familyId: "fam-1",
                 jti: "mcp-jti-1",
                 exp: Math.floor(Date.now() / 1000) + 3600,
             });
@@ -417,6 +425,7 @@ describe("proxy", () => {
             userId: "mcp-user",
             email: "mcp@example.com",
             clientId: "test-client",
+            familyId: "fam-1",
             jti: "mcp-jti-1",
             exp: Math.floor(Date.now() / 1000) + 3600,
         });
@@ -437,6 +446,7 @@ describe("proxy", () => {
                 userId: "mcp-user",
                 email: "mcp@example.com",
                 clientId: "test-client",
+                familyId: "fam-1",
                 jti: "mcp-jti-3",
                 exp: Math.floor(Date.now() / 1000) + 3600,
             });
@@ -449,6 +459,33 @@ describe("proxy", () => {
             }));
             expect(res.status).toBe(200);
             expect(res.headers.get("x-middleware-request-x-user-id")).toBe("mcp-user");
+            expect(isMcpGrantActive).toHaveBeenCalledWith("fam-1", "mcp-user");
+        });
+
+        it("refuses a token whose grant was revoked with 401 (#1573)", async () => {
+            vi.mocked(isMcpGrantActive).mockResolvedValueOnce(false);
+            const res = await proxy(createRequest("/api/mcp", {
+                method: "POST",
+                headers: { authorization: "Bearer mcp-token" },
+            }));
+            expect(res.status).toBe(401);
+            expect(res.headers.get("x-middleware-request-x-user-id")).toBeNull();
+        });
+
+        it("refuses a token with no family, so its client refreshes into one (#1573)", async () => {
+            vi.mocked(verifyMcpToken).mockResolvedValueOnce({
+                userId: "mcp-user",
+                email: "mcp@example.com",
+                clientId: "test-client",
+                jti: "mcp-jti-4",
+                exp: Math.floor(Date.now() / 1000) + 3600,
+            });
+            const res = await proxy(createRequest("/api/mcp", {
+                method: "POST",
+                headers: { authorization: "Bearer mcp-token" },
+            }));
+            expect(res.status).toBe(401);
+            expect(isMcpGrantActive).not.toHaveBeenCalled();
         });
 
         it.each([
@@ -548,6 +585,7 @@ describe("proxy", () => {
                 userId: "mcp-user",
                 email: "mcp@example.com",
                 clientId: "test-client",
+                familyId: "fam-1",
                 jti: "mcp-jti-2",
                 exp: Math.floor(Date.now() / 1000) + 3600,
             });
@@ -1427,7 +1465,7 @@ describe("proxy", () => {
         });
 
         it("does not apply to bearer requests: MCP", async () => {
-            vi.mocked(verifyMcpToken).mockResolvedValue({ userId: "u1", email: "u1@example.com" } as never);
+            vi.mocked(verifyMcpToken).mockResolvedValue({ userId: "u1", email: "u1@example.com", familyId: "fam-1" } as never);
             const res = await proxy(createRequest("/api/mcp", {
                 method: "POST",
                 headers: { authorization: "Bearer mcp-token", "sec-fetch-site": "cross-site", origin: "https://claude.ai" },

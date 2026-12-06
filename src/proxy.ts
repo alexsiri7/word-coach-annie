@@ -9,6 +9,7 @@ import {
     safeEqual,
 } from "@/lib/auth";
 import { verifyMcpToken } from "@/lib/oauth-tokens";
+import { isMcpGrantActive } from "@/lib/mcp-grants";
 import {
     PERSONAL_TOKEN_PREFIX,
     isPersonalTokenRequestAllowed,
@@ -330,6 +331,13 @@ async function route(request: NextRequest, nonce: string): Promise<NextResponse>
                         { error: "MCP access tokens can only access the MCP endpoint" },
                         { status: 403 }
                     );
+                }
+
+                // The approval the token comes from must still stand (#1573): the user can revoke it
+                // in Settings, and signing out revokes them all. A token from before grants were
+                // recorded (or with no family) is refused too; the client refreshes, which records one.
+                if (!mcpSession.familyId || !(await isMcpGrantActive(mcpSession.familyId, mcpSession.userId))) {
+                    return badToken(clientIp);
                 }
 
                 const rateLimited = await applyRateLimit(request, mcpSession.userId);
