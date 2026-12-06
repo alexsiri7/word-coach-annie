@@ -15,7 +15,7 @@ import type { Act, Character, GameSettings, Item, Stat } from "@/schemas/game-ob
 import { CharacterPages, useConversationsByCharacter } from "./character-pages";
 import { EditorLinkContext, NameLink } from "./editor-link";
 import { PlayInGameButton } from "./play-in-game";
-import { ReactionList } from "./rule-editor";
+import { ReactionList, conditionRefName, refName } from "./rule-editor";
 import { useGameRefs } from "./use-game-refs";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 
@@ -288,8 +288,13 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
             stat: (id) => names.stats.find((s) => s.id === id)?.name ?? id,
             goal: (id) => names.goals.get(id) ?? id,
             mover: (id) => movers.get(id) ?? id,
+            object: (id) => refName(refs, "objects", id),
+            ranking: (id) => refName(refs, "rankings", id),
+            instrument: (id) => refName(refs, "instruments", id),
+            hotspot: (id) => refName(refs, "hotspots", id),
+            question: (id) => refName(refs, "questions", id),
         });
-    }, [reactions, shownIndex, owners, names, movers]);
+    }, [reactions, shownIndex, owners, names, movers, refs]);
 
     if (loadError) return <p className="p-4 text-sm text-danger">{loadError}</p>;
     if (!owners) {
@@ -383,7 +388,7 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
                                     className="h-8 w-full rounded-md border border-border bg-surface-raised px-2 text-xs"
                                 >
                                     {reactions.map((r, i) => (
-                                        <option key={i} value={i}>{`Scene ${i + 1}: when ${whenSummary(r.when, (id) => names.goals.get(id) ?? id)}`}</option>
+                                        <option key={i} value={i}>{`Scene ${i + 1}: when ${whenSummary(r.when, (id) => names.goals.get(id) ?? id, (condition, id) => conditionRefName(refs, condition, id))}`}</option>
                                     ))}
                                 </select>
                             )}

@@ -26,7 +26,7 @@ import { LocationSnapshots } from "@/components/location-snapshots/location-snap
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterPages } from "./character-pages";
 import { UsedBy, gameEntriesOf } from "./used-by";
-import { ConditionList, EffectList, ReactionList, RefSelect, SkillSelect, refsFrom, type GameRefs } from "./rule-editor";
+import { ConditionList, EffectList, ReactionList, RefSelect, SkillSelect, namesOf, refsFrom, type GameRefs } from "./rule-editor";
 import { PlayInGameButton, type PreparePlay } from "./play-in-game";
 
 const AUTOSAVE_MS = 800;
@@ -160,10 +160,10 @@ function SelectField<T extends string>({ label, value, options, onChange }: { la
     );
 }
 
-function RefField({ label, value, options, open, onChange }: { label: string; value: string; options: string[]; open?: "room" | "model"; onChange: (v: string) => void }) {
+function RefField({ label, value, options, names, open, onChange }: { label: string; value: string; options: string[]; names?: Record<string, string>; open?: "room" | "model"; onChange: (v: string) => void }) {
     return (
         <Field label={label}>
-            <RefSelect label={label} value={value} options={options} open={open} onChange={(v) => onChange(v ?? "")} />
+            <RefSelect label={label} value={value} options={options} names={names} open={open} onChange={(v) => onChange(v ?? "")} />
         </Field>
     );
 }
@@ -209,13 +209,13 @@ function GameForm({ value, refs, models, onChange }: FormProps<GameSettings>) {
         <>
             <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
             <Group label="Start">
-                <RefField label="Start room" value={value.start.room} options={refs.rooms} open="room" onChange={(room) => onChange({ ...value, start: { ...value.start, room } })} />
+                <RefField label="Start room" value={value.start.room} options={refs.rooms} names={namesOf(refs, "rooms")} open="room" onChange={(room) => onChange({ ...value, start: { ...value.start, room } })} />
                 <Field label="Start items">
                     <div className="space-y-1">
                         {value.start.items.length === 0 && <p className="text-xs italic text-text-muted">The player starts empty-handed</p>}
                         {value.start.items.map((item, i) => (
                             <div key={i} className="flex items-center gap-1">
-                                <RefSelect label={`Start item ${i + 1}`} value={item} options={refs.items} open="item" onChange={(v) => onChange({ ...value, start: { ...value.start, items: replaceAt(value.start.items, i, v ?? "") } })} />
+                                <RefSelect label={`Start item ${i + 1}`} value={item} options={refs.items} names={namesOf(refs, "items")} open="item" onChange={(v) => onChange({ ...value, start: { ...value.start, items: replaceAt(value.start.items, i, v ?? "") } })} />
                                 <RemoveRow label={`Remove start item ${i + 1}`} onClick={() => onChange({ ...value, start: { ...value.start, items: removeAt(value.start.items, i) } })} />
                             </div>
                         ))}
@@ -245,7 +245,7 @@ function ItemForm({ value, refs, onChange }: FormProps<Item>) {
                         <section key={i} aria-label={`Use ${i + 1}`} className="space-y-2 rounded-md border border-border p-2">
                             <div className="flex items-center gap-2 text-xs">
                                 <span className="text-text-muted">With</span>
-                                <RefSelect label={`Use ${i + 1}: item`} value={use.item} options={refs.items} open="item" onChange={(item) => set({ ...use, item: item ?? "" })} />
+                                <RefSelect label={`Use ${i + 1}: item`} value={use.item} options={refs.items} names={namesOf(refs, "items")} open="item" onChange={(item) => set({ ...use, item: item ?? "" })} />
                                 <span className="ml-auto"><RemoveRow label={`Remove use ${i + 1}`} onClick={() => onChange(optional(value, "uses", removeAt(uses, i), (l) => l.length === 0))} /></span>
                             </div>
                             <div className="text-[11px] uppercase tracking-wide text-text-muted">When</div>
@@ -292,6 +292,7 @@ function StatForm({ value, refs, onChange }: FormProps<Stat>) {
                     noun="stat"
                     value={value.sumOf ?? []}
                     options={refs.stats.filter((id) => id !== value.id)}
+                    names={namesOf(refs, "stats")}
                     onChange={(sumOf) => onChange({ ...value, sumOf })}
                 />
             ) : (
@@ -364,7 +365,7 @@ function ActForm({ value, refs, onChange }: FormProps<Act>) {
                     <section key={i} aria-label={`Next ${i + 1}`} className="space-y-2 rounded-md border border-border p-2">
                         <div className="flex items-center gap-2 text-xs">
                             <span className="text-text-muted">Go to</span>
-                            <RefSelect label={`Next ${i + 1}: act`} value={entry.act} options={refs.acts.filter((a) => a !== value.id)} open="act" onChange={(act) => onChange({ ...value, next: replaceAt(next, i, { ...entry, act: act ?? "" }) })} />
+                            <RefSelect label={`Next ${i + 1}: act`} value={entry.act} options={refs.acts.filter((a) => a !== value.id)} names={namesOf(refs, "acts")} open="act" onChange={(act) => onChange({ ...value, next: replaceAt(next, i, { ...entry, act: act ?? "" }) })} />
                             <span className="ml-auto"><RemoveRow label={`Remove next ${i + 1}`} onClick={() => onChange(optional(value, "next", removeAt(next, i), (l) => l.length === 0))} /></span>
                         </div>
                         <ConditionList value={entry.when ?? []} refs={refs} emptyText="Otherwise" onChange={(when) => onChange({ ...value, next: replaceAt(next, i, optional(entry, "when", when, (l) => l.length === 0)) })} />
@@ -421,6 +422,7 @@ function GoalRow({ placed, goals, refs, fresh, onChange, onRearrange }: {
     /** What it opens once reached, and the act's other goals it could open. */
     const opens = goal.opens ?? [];
     const others = goalTree(goals).map((g) => g.goal.id).filter((id) => id !== goal.id);
+    const goalNames = Object.fromEntries(goalTree(goals).map((g) => [g.goal.id, g.goal.name]));
     const remove = () => {
         if (below && !window.confirm(`Remove "${goal.name}" and the ${below} ${below === 1 ? "goal" : "goals"} under it?`)) return;
         onChange(removeGoal(goals, index));
@@ -451,7 +453,7 @@ function GoalRow({ placed, goals, refs, fresh, onChange, onRearrange }: {
                     <span>Once reached, opens</span>
                     {opens.map((id, i) => (
                         <span key={i} className="inline-flex items-center gap-1">
-                            <RefSelect label={`${label} opens ${i + 1}`} value={id} options={others} onChange={(next) => set({ ...goal, opens: replaceAt(opens, i, next ?? "") })} />
+                            <RefSelect label={`${label} opens ${i + 1}`} value={id} options={others} names={goalNames} onChange={(next) => set({ ...goal, opens: replaceAt(opens, i, next ?? "") })} />
                             <RemoveRow label={`Remove ${label} opens ${i + 1}`} onClick={() => set(optional(goal, "opens", removeAt(opens, i), (l) => l.length === 0))} />
                         </span>
                     ))}
@@ -503,7 +505,7 @@ function WorldForm({ value, refs, onChange }: FormProps<World>) {
     return (
         <>
             <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
-            <RefField label="Start room" value={value.start} options={refs.rooms} open="room" onChange={(start) => onChange({ ...value, start })} />
+            <RefField label="Start room" value={value.start} options={refs.rooms} names={namesOf(refs, "rooms")} open="room" onChange={(start) => onChange({ ...value, start })} />
             <label className="flex items-center gap-2 text-sm">
                 <input
                     type="checkbox"
@@ -697,7 +699,7 @@ function TriggerList({ value, refs, onChange }: { value: CharacterTrigger[]; ref
                             <Input className="h-8" value={trigger.line ?? ""} onChange={(e) => set(optional(trigger, "line", e.target.value, (t) => t === ""))} />
                         </Field>
                         <Field label="Without the AI, using this item on the character sets it off" hint="The character says the line above.">
-                            <RefSelect label={`${label} item`} value={trigger.useItem} options={refs.items} allowNone="(no item)" onChange={(item) => set(optional(trigger, "useItem", item))} />
+                            <RefSelect label={`${label} item`} value={trigger.useItem} options={refs.items} names={namesOf(refs, "items")} allowNone="(no item)" onChange={(item) => set(optional(trigger, "useItem", item))} />
                         </Field>
                         <div>
                             <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Then</span>
@@ -712,7 +714,7 @@ function TriggerList({ value, refs, onChange }: { value: CharacterTrigger[]; ref
 }
 
 /** A list of ids picked from `options`, each removable; a new one is the first not yet listed. */
-function IdList({ label, noun, value, options, onChange }: { label: string; noun: string; value: string[]; options: string[]; onChange: (value: string[]) => void }) {
+function IdList({ label, noun, value, options, names, onChange }: { label: string; noun: string; value: string[]; options: string[]; names?: Record<string, string>; onChange: (value: string[]) => void }) {
     const free = options.filter((id) => !value.includes(id));
     return (
         <div className="space-y-1" aria-label={label}>
@@ -721,7 +723,7 @@ function IdList({ label, noun, value, options, onChange }: { label: string; noun
             <div className="flex flex-wrap items-center gap-2">
                 {value.map((id, i) => (
                     <span key={i} className="inline-flex items-center gap-1">
-                        <RefSelect label={`${label} ${i + 1}`} value={id} options={options} onChange={(next) => onChange(replaceAt(value, i, next ?? ""))} />
+                        <RefSelect label={`${label} ${i + 1}`} value={id} options={options} names={names} onChange={(next) => onChange(replaceAt(value, i, next ?? ""))} />
                         <RemoveRow label={`Remove ${noun} ${i + 1}`} onClick={() => onChange(removeAt(value, i))} />
                     </span>
                 ))}
@@ -757,7 +759,7 @@ function QuestionForm({ value, refs, onChange }: FormProps<Question>) {
 function KnowledgeForm({ value, refs, onChange }: FormProps<Knowledge>) {
     return (
         <>
-            <IdList label="Answers" noun="question or goal" value={value.answers} options={[...refs.questions, ...refs.goals.filter((g) => !refs.questions.includes(g))]} onChange={(answers) => onChange({ ...value, answers })} />
+            <IdList label="Answers" noun="question or goal" value={value.answers} options={[...refs.questions, ...refs.goals.filter((g) => !refs.questions.includes(g))]} names={{ ...namesOf(refs, "goals"), ...namesOf(refs, "questions") }} onChange={(answers) => onChange({ ...value, answers })} />
             <Field label="What the AI may say (the fact)">
                 <Textarea rows={2} value={value.fact} placeholder="The Mayor's office is off the High Street." onChange={(e) => onChange({ ...value, fact: e.target.value })} />
             </Field>
@@ -771,6 +773,7 @@ function KnowledgeForm({ value, refs, onChange }: FormProps<Knowledge>) {
                 noun="item"
                 value={value.useItems ?? []}
                 options={refs.items}
+                names={namesOf(refs, "items")}
                 onChange={(useItems) => onChange(optional(value, "useItems", useItems, (l) => l.length === 0))}
             />
             <Field label="Once learned">
@@ -804,7 +807,7 @@ function ScoreValueField({ label, value, refs, onChange }: { label: string; valu
             </select>
             {fromStat ? (
                 <>
-                    <RefSelect label={`${label}: stat`} value={value.stat} options={refs.stats} open="stat" onChange={(stat) => onChange({ ...value, stat: stat ?? "" })} />
+                    <RefSelect label={`${label}: stat`} value={value.stat} options={refs.stats} names={namesOf(refs, "stats")} open="stat" onChange={(stat) => onChange({ ...value, stat: stat ?? "" })} />
                     plus
                     <input aria-label={`${label}: plus`} type="number" className={input} value={value.plus ?? 0} onChange={(e) => {
                         const plus = Number(e.target.value);
@@ -853,7 +856,7 @@ function RankingForm({ value, refs, onChange }: FormProps<Ranking>) {
                                     <option value="character">a character</option>
                                 </select>
                                 {entry.character !== undefined && (
-                                    <RefSelect label={`Entry ${i + 1}: character`} value={entry.character} options={refs.characters} open="character" onChange={(character) => setEntry(i, { ...entry, character: character ?? "" })} />
+                                    <RefSelect label={`Entry ${i + 1}: character`} value={entry.character} options={refs.characters} names={namesOf(refs, "characters")} open="character" onChange={(character) => setEntry(i, { ...entry, character: character ?? "" })} />
                                 )}
                                 <span className="ml-auto inline-flex items-center">
                                     <button type="button" aria-label={`Move entry ${i + 1} up`} disabled={i === 0} className="p-1 text-text-muted disabled:opacity-30" onClick={() => {
@@ -970,14 +973,14 @@ function PlaysList({ value, refs, onChange }: { value: Plays; refs: GameRefs; on
                 return (
                     <div key={i} className="flex flex-col gap-1 rounded-md border border-border p-2">
                         <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
-                            <RefSelect label={`${label}: instrument`} value={play.instrument} options={refs.instruments} open="instrument" onChange={(instrument) => set({ ...play, instrument: instrument ?? "" })} />
+                            <RefSelect label={`${label}: instrument`} value={play.instrument} options={refs.instruments} names={namesOf(refs, "instruments")} open="instrument" onChange={(instrument) => set({ ...play, instrument: instrument ?? "" })} />
                             <SkillSelect label={`${label}: skill`} value={play.skill} onChange={(skill) => set({ ...play, skill: skill ?? 1 })} />
                             <span className="ml-auto"><RemoveRow label={`Remove ${label.toLowerCase()}`} onClick={() => onChange(removeAt(value, i))} /></span>
                         </div>
                         {raises.map((raise, j) => (
                             <div key={j} className="flex flex-wrap items-center gap-2 pl-4 text-xs text-text-muted">
                                 raises
-                                <RefSelect label={`${label}: raises ${j + 1} stat`} value={raise.stat} options={refs.stats} open="stat" onChange={(stat) => setRaises(replaceAt(raises, j, { ...raise, stat: stat ?? "" }))} />
+                                <RefSelect label={`${label}: raises ${j + 1} stat`} value={raise.stat} options={refs.stats} names={namesOf(refs, "stats")} open="stat" onChange={(stat) => setRaises(replaceAt(raises, j, { ...raise, stat: stat ?? "" }))} />
                                 by
                                 <input aria-label={`${label}: raises ${j + 1} by`} type="number" className={input} value={raise.by} onChange={(e) => setRaises(replaceAt(raises, j, { ...raise, by: Number(e.target.value) }))} />
                                 <RemoveRow label={`Remove ${label.toLowerCase()} raise ${j + 1}`} onClick={() => setRaises(removeAt(raises, j))} />
@@ -1067,10 +1070,11 @@ function KindForm({ kind, ...props }: { kind: EditableKind } & FormProps<AnyObje
  * game begins, so its opening cutscene would play there, as at the start of the game. The pick is
  * remembered per act in this browser.
  */
-function ActPlay({ projectId, act, rooms, startRoom, prepare }: {
+function ActPlay({ projectId, act, rooms, roomNames, startRoom, prepare }: {
     projectId: string;
     act: string;
     rooms: string[];
+    roomNames?: Record<string, string>;
     startRoom: string | undefined;
     prepare: (act: string, room: string | undefined) => ReturnType<PreparePlay>;
 }) {
@@ -1095,7 +1099,7 @@ function ActPlay({ projectId, act, rooms, startRoom, prepare }: {
     return (
         <div className="flex flex-wrap items-end gap-2">
             <Field label="Start in room" hint="A new game begins in the game's start room, whose opening may play there: pick a room this act happens in.">
-                <RefSelect label="Start this act in room" value={chosen} options={rooms} allowNone={startRoom ? `the start room (${startRoom})` : "the start room"} open="room" onChange={pick} />
+                <RefSelect label="Start this act in room" value={chosen} options={rooms} names={roomNames} allowNone={startRoom ? `the start room (${roomNames?.[startRoom] || startRoom})` : "the start room"} open="room" onChange={pick} />
             </Field>
             <PlayInGameButton
                 projectId={projectId}
@@ -1418,6 +1422,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                                                     projectId={projectId}
                                                     act={selected.id}
                                                     rooms={refs.rooms}
+                                                    roomNames={namesOf(refs, "rooms")}
                                                     startRoom={(objects?.game[0] as GameSettings | undefined)?.start.room}
                                                     prepare={playFromAct}
                                                 />

@@ -255,6 +255,18 @@ Annie SHALL give a GAME project a game objects page where the author edits every
 - WHEN the author changes an item's line for when it does not fit
 - THEN the item is saved with the new line
 
+### Requirement: Pickers show names
+A picker of another game object SHALL list each object by its name with its id beside it, so the author finds it by name, and SHALL store the id. A kind without names (flags, knowledge, conversations, models) SHALL be listed by id. A cutscene's preview and its scene list SHALL write the objects they name by their names.
+
+#### Scenario: A picker shows names
+- WHEN the author picks the item a rule names, in a game whose item "mane-string" is called "Mane string"
+- THEN the picker lists it as "Mane string — mane-string", goals are listed by name indented under their parents, and picking it stores "mane-string"
+- AND an id the game lacks is still listed as missing
+
+#### Scenario: A cutscene names what it uses
+- WHEN a scene's conditions name an item and a room
+- THEN the preview's scene list reads them by their names
+
 ### Requirement: Saves from an older copy
 An editor's save SHALL name the version of the object it was made from. When the stored object has changed since, Annie SHALL refuse the save instead of overwriting the change, and the editor SHALL show the stored object and say the edit was not saved. A save that names no version, as an agent's does, SHALL replace the object as before.
 
