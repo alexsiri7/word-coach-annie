@@ -24,6 +24,7 @@ import { watchText } from "@/lib/game/watch-text";
 import { idProblem, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type World, type Instrument } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
+import { CharacterOverview } from "./character-overview";
 import { CharacterPages } from "./character-pages";
 import { ConditionList, EffectList, ReactionList, RefSelect, SkillSelect, refsFrom, type GameRefs } from "./rule-editor";
 import { PlayInGameButton, type PreparePlay } from "./play-in-game";
@@ -1359,6 +1360,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                                 {selected ? (
                                     <>
                                     {actFilter && isTaggableKind(kind) && <ActTagsEditor filter={actFilter} kind={kind} id={selected.id} className="mb-2" />}
+                                    {kind === "character" && <CharacterOverview character={selected as unknown as Character} objects={objects} />}
                                     <ObjectPanel
                                         kind={kind}
                                         object={selected}
