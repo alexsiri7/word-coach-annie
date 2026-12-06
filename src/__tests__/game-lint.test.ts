@@ -58,6 +58,24 @@ describe("lintGame", () => {
         expect(errors.map((f) => f.field)).toEqual(expect.arrayContaining(["startWith[0].flag", "startWith[1].has"]));
     });
 
+    // Punland #452: only a character turns to face a point; a face effect names a character.
+    it("errs on a prop that faces a point, and on a face effect by no character", () => {
+        const lamp = { id: "lamp", verb: "Look at", target: { entity: "lamp", at: { x: 640, y: 600 }, faces: { x: 600, y: 560 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
+        const cop = { id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 640, y: 600 }, faces: "camera" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ face: "player", by: "ghost" }] }] };
+        const objects = [e("object", { id: "lamp", name: "Lamp", model: "character/c" }), e("character", { id: "cop", name: "Cop", model: "character/c" })];
+        const { errors } = lintGame([...base, ...objects, room("street", [lamp, cop])]);
+        expect(errors).toContainEqual(expect.objectContaining({ field: "hotspots[lamp].target.faces", message: "Room street: Lamp is a prop, so it can't face a point: only a character turns to look" }));
+        expect(errors).toContainEqual(expect.objectContaining({ message: 'no character "ghost" exists' }));
+        expect(errors.filter((f) => f.field.startsWith("hotspots[cop].target"))).toEqual([]);
+    });
+
+    it("refuses a facing point written in other units than the room's floor", () => {
+        const cop = { id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 640, y: 600 }, faces: { x: 0, z: -1 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
+        const parsed = GameObjectEntrySchema.safeParse({ kind: "room", object: roomObject("street", [cop]) });
+        expect(parsed.success).toBe(false);
+        expect(parsed.error?.issues[0].path).toEqual(["object", "hotspots", 0, "target", "faces"]);
+    });
+
     // Punland #443 (schema 1.31): knowledge answers a question or a goal; a goal asked in the author's words wants an answer.
     it("takes a goal as what knowledge answers, and warns of an unanswered asked goal and a question with a goal's id", () => {
         const act = e("act", { id: "1", name: "Act 1", goals: [{ id: "go-crows", name: "Go to The Three Crows", ask: "Where are the musicians?" }, { id: "fix", name: "Fix it", ask: "Who fixes guitars?" }, { id: "quiet", name: "Q", ask: false }] });

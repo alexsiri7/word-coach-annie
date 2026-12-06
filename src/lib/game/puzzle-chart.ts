@@ -5,6 +5,7 @@ import { highestText } from "@/lib/game/highest-text";
 import { statConditionText } from "@/lib/game/stat-condition";
 import { puzzleDependencies } from "@/lib/game/references";
 import { fadeText } from "@/lib/game/fade-text";
+import { pointLabel } from "@/lib/game/floor";
 
 export const PUZZLE_W = 220;
 export const PUZZLE_H = 84;
@@ -144,6 +145,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("showRanking" in e) return `show ranking ${e.showRanking}`;
     if ("fade" in e) return fadeText(e).toLowerCase();
     if ("dollyZoom" in e) return `dolly zoom on ${e.dollyZoom}`;
+    if ("face" in e) return `${e.by} turns to ${typeof e.face === "string" ? e.face : pointLabel(e.face)}`;
     if ("expression" in e) return `${e.by ?? "protagonist"} looks ${e.expression}`;
     if ("announce" in e) return `call out "${e.announce}" on ${e.at}`;
     if ("show" in e) return "show player";

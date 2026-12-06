@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "rank", "inBand", "bandHas", "bandSize", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave",
+  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
@@ -131,6 +131,11 @@ export type Effect =
   | { fade: "out" | "in"; ms?: number; colour?: "black" | "white" }
   /** Opens a ranking's chart, as a ranking board does, from a cutscene or an online room. */
   | { showRanking: string }
+  /**
+   * A character turns to look at a floor point of the room, at the protagonist ("player"), or at
+   * the camera, as in a cutscene where a crowd turns to the stage (schema 1.32).
+   */
+  | { face: FloorPoint | "player" | "camera"; by: string }
   /** A cutscene's lines from here on go between the protagonist and the character, in the conversation bar, close up, until the cutscene ends. */
   | { chat: string }
   /**
@@ -288,6 +293,7 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   showRanking: z.strictObject({ showRanking: Id }),
   fade: z.strictObject({ fade: z.enum(["out", "in"]), ms: z.number().positive("A fade takes more than 0 ms").optional(), colour: z.enum(["black", "white"]).optional() }),
   chat: z.strictObject({ chat: Id }),
+  face: z.strictObject({ face: z.union([FloorPoint, z.literal("player"), z.literal("camera")]), by: Id }),
   hold: z.strictObject({ hold: Id, by: Id.optional() }),
   putAway: z.strictObject({ putAway: z.literal(true), by: Id.optional() }),
   compose: z
@@ -390,7 +396,18 @@ const EntityHotspot = z.strictObject({
   /** Its own name, which overrides its character's or object's; left out, it is called by theirs. */
   name: Name.optional(),
   verb: z.string(),
-  target: z.strictObject({ entity: Id, at: FloorPoint, patrol: Patrol.optional(), pose: z.enum(POSES).optional(), visit: Visit.optional() }),
+  target: z.strictObject({
+    entity: Id,
+    at: FloorPoint,
+    /**
+     * Where a character looks while idle: a floor point of the room, or the camera (as when left
+     * out). It turns to the player to talk, then back (schema 1.32). Not for an object.
+     */
+    faces: z.union([FloorPoint, z.literal("camera")]).optional(),
+    patrol: Patrol.optional(),
+    pose: z.enum(POSES).optional(),
+    visit: Visit.optional(),
+  }),
   walkTo: FloorPoint,
   interactions: z.array(Interaction),
   presentWhen: Conditions.optional(),
@@ -762,6 +779,7 @@ const Room = z
       written(hotspot.walkTo, ["hotspots", i, "walkTo"]);
       if ("entity" in hotspot.target) {
         written(hotspot.target.at, ["hotspots", i, "target", "at"]);
+        if (hotspot.target.faces !== "camera") written(hotspot.target.faces, ["hotspots", i, "target", "faces"]);
         hotspot.target.patrol?.path.forEach((p, k) =>
           isPatrolStop(p) ? written(p.at, ["hotspots", i, "target", "patrol", "path", k, "at"]) : written(p, ["hotspots", i, "target", "patrol", "path", k]),
         );
@@ -777,6 +795,7 @@ const Room = z
           written(effect.to, [...path, k, "to"]);
           written(effect.from, [...path, k, "from"]);
         } else if ("show" in effect) written(effect.at, [...path, k, "at"]);
+        else if ("face" in effect && typeof effect.face === "object") written(effect.face, [...path, k, "face"]);
         else if ("compose" in effect) effect.spots.forEach((spot, s) => written(spot, [...path, k, "spots", s]));
       });
     }
