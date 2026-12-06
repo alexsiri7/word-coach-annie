@@ -987,11 +987,17 @@ const MOCK_TASK_DASHBOARD = {
   ],
 }
 
+/** Intercept a GAME project's act tags (game-act-filter): its acts, and the acts each tagged object is filed under. */
+async function mockActTags(page: Page, acts: { id: string; name: string }[], tags: Record<string, string[]> = {}) {
+  await page.route('**/api/projects/proj-1/game/acts', route => route.fulfill({ json: { acts, tags }, status: 200 }))
+}
+
 /**
  * Intercept a GAME project's objects: the bartender's conversation (one node naming a
  * node it lacks, so a problem shows), its character and the game. Saves echo the body.
  */
 async function mockGameConversationsApi(page: Page) {
+  await mockActTags(page, [{ id: '1', name: 'Act 1' }], { 'conversation:bartender': ['1'] })
   const conversation = {
     id: 'bartender',
     character: 'barb',
@@ -1067,6 +1073,8 @@ Object.assign(TUNE_STORY_OBJECTS.character.find((c) => (c as { id: string }).id 
 })
 
 async function mockGameObjectsApi(page: Page) {
+  const acts = (TUNE_STORY_OBJECTS.act as { id: string; name: string }[]).map(({ id, name }) => ({ id, name }))
+  await mockActTags(page, acts, { 'item:broken-guitar': ['1'], 'character:bartender': ['1', '2', '3'] })
   await page.route('**/api/projects/proj-1/game/objects?*', route => {
     const kind = new URL(route.request().url()).searchParams.get('kind') ?? ''
     return route.fulfill({ json: { objects: TUNE_STORY_OBJECTS[kind] ?? [] }, status: 200 })
@@ -1078,6 +1086,7 @@ async function mockGameObjectsApi(page: Page) {
 
 /** Intercept a GAME project's rooms and characters for the cutscenes page: Tune Story's pub and bartender. */
 async function mockGameCutscenesApi(page: Page) {
+  await mockActTags(page, [{ id: '1', name: 'Act 1: The first show' }])
   const objects: Record<string, unknown[]> = {
     room: [
       { id: 'coach-station', world: 'street', model: 'scene/coach-station', label: 'PUNLAND · COACH STATION', place: { verb: 'At', name: 'the coach station' }, hint: '', start: { x: 640, y: 600 }, walkable: [], hotspots: [],
@@ -1109,6 +1118,7 @@ async function mockGameCutscenesApi(page: Page) {
 
 /** A GAME project's Act 1 puzzle chart, Tune Story style, for the puzzle editor. */
 async function mockGamePuzzlesApi(page: Page) {
+  await mockActTags(page, [{ id: '1', name: 'Act 1: The first show' }], { 'puzzle:fix-guitar': ['1'] })
   const p = (id: string, name: string, requires: unknown[], solvedWhen: unknown, grants: unknown[]) => ({ id, name, requires, solvedWhen, grants })
   const objects: Record<string, unknown[]> = {
     puzzle: [

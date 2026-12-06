@@ -1,5 +1,6 @@
 "use client";
 
+import { ActTagsEditor, type ActFilter } from "@/components/game-editor/act-filter";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -46,7 +47,7 @@ async function listOf<T>(projectId: string, kind: string): Promise<T[]> {
  * `puzzleId` is the page's address (`editorHref`): the chart opens on that puzzle, follows the address
  * when it changes, and keeps it showing what is selected.
  */
-export function PuzzleEditor({ projectId, puzzleId = null }: { projectId: string; puzzleId?: string | null }) {
+export function PuzzleEditor({ projectId, puzzleId = null, actFilter }: { projectId: string; puzzleId?: string | null; actFilter?: ActFilter }) {
     const [load, setLoad] = useState<Load>({ state: "loading" });
     const [puzzles, setPuzzles] = useState<Puzzle[]>([]);
     const [acts, setActs] = useState<Act[]>([]);
@@ -135,7 +136,12 @@ export function PuzzleEditor({ projectId, puzzleId = null }: { projectId: string
         () => acts.flatMap((a) => goalTree(a.goals).map(({ goal, parents }) => ({ id: goal.id, name: goal.name, act: a.id, depth: parents.length, parent: (goal.goals?.length ?? 0) > 0 }))),
         [acts],
     );
-    const chart = useMemo(() => layoutPuzzleChart(puzzles, goals), [puzzles, goals]);
+    // The act picked charts its goals and the puzzles filed under it, and keeps the one open.
+    const picked = actFilter?.picked ?? null;
+    const shows = actFilter?.shows;
+    const chartPuzzles = useMemo(() => puzzles.filter((p) => p.id === selectedId || (shows?.("puzzle", p.id) ?? true)), [puzzles, selectedId, shows]);
+    const chartGoals = useMemo(() => (picked === null ? goals : goals.filter((g) => g.act === picked)), [goals, picked]);
+    const chart = useMemo(() => layoutPuzzleChart(chartPuzzles, chartGoals), [chartPuzzles, chartGoals]);
     const selected = puzzles.find((p) => p.id === selectedId) ?? null;
 
     useEffect(() => {
@@ -193,13 +199,13 @@ export function PuzzleEditor({ projectId, puzzleId = null }: { projectId: string
                 {puzzles.length === 0 && goals.length === 0 ? (
                     <p className="p-6 text-sm text-text-muted">No puzzles yet. Add the first one to start the chart.</p>
                 ) : (
-                    <PuzzleCanvas puzzles={puzzles} goals={goals} movers={movers} chart={chart} selectedId={selectedId} onSelect={setSelectedId} />
+                    <PuzzleCanvas puzzles={chartPuzzles} goals={chartGoals} movers={movers} chart={chart} selectedId={selectedId} onSelect={setSelectedId} />
                 )}
             </div>
             <aside className="flex-1 md:flex-none md:w-96 w-full min-h-0 border-t md:border-t-0 md:border-l border-border bg-surface-raised overflow-y-auto p-4 space-y-4 text-sm">
                 <div className="flex items-center justify-between gap-2">
                     <span className={cn("text-xs", saveError ? "text-danger" : "text-text-muted")} role="status">{SAVE_LABELS[saveState]}</span>
-                    <span className="text-xs text-text-muted">{puzzles.length} puzzles</span>
+                    <span className="text-xs text-text-muted">{chartPuzzles.length === puzzles.length ? `${puzzles.length} puzzles` : `${chartPuzzles.length} of ${puzzles.length} puzzles`}</span>
                 </div>
                 {saveError && <p role="alert" className="text-xs text-danger">{saveError}</p>}
                 <form
@@ -225,13 +231,16 @@ export function PuzzleEditor({ projectId, puzzleId = null }: { projectId: string
                     </Button>
                 </form>
                 {selected ? (
-                    <PuzzleFields
-                        key={selected.id}
-                        puzzle={selected}
-                        refs={refs}
-                        onChange={update}
-                        onDelete={() => void remove(selected.id, false)}
-                    />
+                    <>
+                        {actFilter && <ActTagsEditor filter={actFilter} kind="puzzle" id={selected.id} />}
+                        <PuzzleFields
+                            key={selected.id}
+                            puzzle={selected}
+                            refs={refs}
+                            onChange={update}
+                            onDelete={() => void remove(selected.id, false)}
+                        />
+                    </>
                 ) : (
                     <p className="text-xs text-text-muted">Pick a puzzle in the chart to edit it. An arrow runs from a puzzle that grants a flag to each puzzle that needs it.</p>
                 )}

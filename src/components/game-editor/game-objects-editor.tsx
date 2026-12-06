@@ -7,6 +7,8 @@
  * Ids are fixed once an object exists: rules name objects by id, and the API has no rename.
  */
 
+import { ActTagsEditor, type ActFilter } from "@/components/game-editor/act-filter";
+import { isTaggableKind } from "@/lib/game/act-tags";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, CornerDownRight, IndentDecrease, IndentIncrease, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -798,7 +800,7 @@ const objectUrl = (projectId: string, kind: string, id: string) => `/api/project
  * `initialKind` and `initialId` are the page's address (`editorHref`): the editor opens on that
  * object, follows the address when it changes, and keeps it showing what is selected.
  */
-export function GameObjectsEditor({ projectId, initialKind = "item", initialId = null }: { projectId: string; initialKind?: EditableKind; initialId?: string | null }) {
+export function GameObjectsEditor({ projectId, initialKind = "item", initialId = null, actFilter }: { projectId: string; initialKind?: EditableKind; initialId?: string | null; actFilter?: ActFilter }) {
     const [objects, setObjects] = useState<Objects | null>(null);
     // Model id → the story object the game's renders of it, and the notes on them, are kept on.
     const [modelObjects, setModelObjects] = useState<Map<string, string>>(new Map());
@@ -913,7 +915,10 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
 
     const refs = useMemo(() => (objects ? refsFrom(objects as never) : refsFrom({})), [objects]);
     const models = (objects?.model ?? []) as unknown as Model[];
-    const list = objects?.[kind] ?? [];
+    // The act picked lists what is filed under it, and keeps the object open (game-act-filter).
+    const shown = (k: EditableKind, o: AnyObject) => !actFilter || !isTaggableKind(k) || o.id === selectedId || actFilter.shows(k, o.id);
+    const listOf = (k: EditableKind) => (objects?.[k] ?? []).filter((o) => shown(k, o));
+    const list = listOf(kind);
     const selected = kind === "game" ? list[0] : list.find((o) => o.id === selectedId) ?? null;
 
     const chooseKind = (k: EditableKind) => {
@@ -976,7 +981,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                         onChange={(e) => chooseKind(e.target.value as EditableKind)}
                         className="h-9 w-full rounded-md border border-border bg-surface px-2 text-sm"
                     >
-                        {KINDS.map((k) => <option key={k} value={k}>{`${KIND_LABELS[k]} (${k === "game" ? (objects.game.length ? "set" : "not set") : objects[k].length})`}</option>)}
+                        {KINDS.map((k) => <option key={k} value={k}>{`${KIND_LABELS[k]} (${k === "game" ? (objects.game.length ? "set" : "not set") : listOf(k).length})`}</option>)}
                     </select>
                 </div>
                 <ul className="hidden md:block p-2 space-y-0.5">
@@ -992,7 +997,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                                 )}
                             >
                                 {KIND_LABELS[k]}
-                                <span className="text-xs tabular-nums text-text-muted">{k === "game" ? (objects.game.length ? "" : "not set") : objects[k].length}</span>
+                                <span className="text-xs tabular-nums text-text-muted">{k === "game" ? (objects.game.length ? "" : "not set") : listOf(k).length}</span>
                             </button>
                         </li>
                     ))}
@@ -1020,7 +1025,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                     {kind !== "game" && (
                         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
                             <div className="min-w-0 space-y-2">
-                                {list.length === 0 && <p className="text-sm text-text-muted">None yet.</p>}
+                                {list.length === 0 && <p className="text-sm text-text-muted">{objects[kind].length === 0 ? "None yet." : "None in this act."}</p>}
                                 <ul aria-label={KIND_LABELS[kind]} className="flex gap-1 overflow-x-auto lg:block lg:space-y-0.5 lg:overflow-visible pb-1">
                                     {list.map((o) => (
                                         <li key={o.id} className="flex-shrink-0">
@@ -1060,6 +1065,8 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                             </div>
                             <div className="min-w-0">
                                 {selected ? (
+                                    <>
+                                    {actFilter && isTaggableKind(kind) && <ActTagsEditor filter={actFilter} kind={kind} id={selected.id} className="mb-2" />}
                                     <ObjectPanel
                                         kind={kind}
                                         object={selected}
@@ -1072,6 +1079,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                                         deleteError={deleteError}
                                         extra={kind === "model" ? <ModelRenders projectId={projectId} storyObjectId={modelObjects.get(selected.id) ?? null} /> : undefined}
                                     />
+                                    </>
                                 ) : (
                                     list.length > 0 && <p className="text-sm text-text-muted">Pick one to edit it.</p>
                                 )}
