@@ -5,11 +5,15 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PlayInGameButton, type PreparePlay } from "@/components/game-editor/play-in-game";
 import { useGameRefs } from "@/components/game-editor/use-game-refs";
+import { useFieldFocus } from "@/components/game-editor/field-focus";
+import { duplicateHotspot } from "@/lib/game/duplicate";
+import { fieldListId } from "@/lib/game/field-path";
 import { errorMessage } from "@/lib/response-error";
 import { floorProblem, isOnFloor, pointLabel, roomUnits } from "@/lib/game/floor";
 import { entityRefs, hotspotName } from "@/lib/game/hotspot-names";
 import { locationSlugs } from "@/lib/location-snapshots/slug";
 import { isEntityHotspot, parseGameObject, type Character, type FloorPoint, type Hotspot, type Model, type Prop, type Room } from "@/schemas/game-objects";
+import { RoomOverview } from "./room-overview";
 import { RoomCanvas, type Background, type Handle } from "./room-canvas";
 import { EntitiesStatus, HotspotFields, RoomFields, type Entities } from "./room-panel";
 import { exitsOf, insertCorner, locationGuesses, newHotspot, removeCorner, replaceAt } from "./geometry";
@@ -65,6 +69,8 @@ export function roomProblem(room: Room): { message: string; corner?: number } | 
 interface RoomEditorProps {
     projectId: string;
     roomId: string;
+    /** A lint finding's field in the room (issue 1822): its hotspot opens and the field shows. */
+    field?: string | null;
     onFailedSaveChange?: (failed: boolean) => void;
 }
 
@@ -73,16 +79,19 @@ interface RoomEditorProps {
  * points, and edit the room's and the selected hotspot's fields beside it. Edits save shortly
  * after they are made, once the room is valid; a refusal from the server stays on show.
  */
-export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditorProps) {
+export function RoomEditor({ projectId, roomId, field = null, onFailedSaveChange }: RoomEditorProps) {
     const [load, setLoad] = useState<Load>({ state: "loading" });
     const [room, setRoom] = useState<Room | null>(null);
     const [sceneModels, setSceneModels] = useState<string[]>([]);
+    const [rooms, setRooms] = useState<Room[]>([]);
     const [entities, setEntities] = useState<Entities>({ state: "loading" });
     const [entitiesTry, setEntitiesTry] = useState(0);
     const [locations, setLocations] = useState<Location[]>([]);
     const [locationId, setLocationId] = useState<string | null>(null);
     const [background, setBackground] = useState<Background | null>(null);
     const [selected, setSelected] = useState<string | null>(null);
+    /** The linked field whose hotspot (or the room's own fields) has been opened. */
+    const [openedField, setOpenedField] = useState<string | null>(null);
     const [saveState, setSaveState] = useState<SaveState>("saved");
     const [saveError, setSaveError] = useState<string | null>(null);
     const { refs } = useGameRefs(projectId);
@@ -110,6 +119,7 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                 if (cancelled) return;
                 const read = rooms.find((r) => r.id === roomId);
                 setSceneModels(models.filter((m) => m.kind === "scene").map((m) => m.id));
+                setRooms(rooms);
                 if (!read) return setLoad({ state: "missing" });
                 // storyObjectId is derived on read (the location that holds the room); a save ignores it.
                 const { storyObjectId, ...found } = read;
@@ -252,6 +262,18 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
     );
 
     useEffect(() => () => clearTimeout(autosave.current), []);
+
+    // A linked field in a hotspot opens that hotspot; any other, the room's own fields.
+    useEffect(() => {
+        const r = latest.current;
+        if (load.state !== "loaded" || !r || !field || openedField === field) return;
+        const id = fieldListId(field, "hotspots");
+        // The linter names a hotspot without an id by its place.
+        const hotspot = id === null ? undefined : r.hotspots.find((h) => h.id === id) ?? (/^\d+$/.test(id) ? r.hotspots[Number(id)] : undefined);
+        setSelected(hotspot?.id ?? null);
+        setOpenedField(field);
+    }, [load.state, field, openedField]);
+    useFieldFocus(field, field !== null && openedField === field);
 
     /** Before a play: the room as it stands saved, then a new game in it. */
     const preparePlay = useCallback<PreparePlay>(async () => {
@@ -429,9 +451,18 @@ export function RoomEditor({ projectId, roomId, onFailedSaveChange }: RoomEditor
                             update({ ...room, hotspots: room.hotspots.filter((old) => old.id !== hotspot.id) });
                             setSelected(null);
                         }}
+                        onDuplicate={() => {
+                            const copied = duplicateHotspot(room, hotspot.id);
+                            if (!copied) return;
+                            update(copied.room);
+                            setSelected(copied.hotspot.id);
+                        }}
                     />
                 ) : (
-                    <RoomFields room={room} refs={refs} sceneModels={sceneModels} onChange={update} />
+                    <>
+                        <RoomOverview room={room} rooms={rooms} />
+                        <RoomFields room={room} refs={refs} sceneModels={sceneModels} onChange={update} />
+                    </>
                 )}
             </aside>
         </div>

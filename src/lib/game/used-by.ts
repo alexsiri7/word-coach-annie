@@ -79,7 +79,10 @@ function namesOf(entry: GameObjectEntry): Reference[] {
 export function usesOf(target: GameObjectEntry, game: readonly GameObjectEntry[]): Use[] {
     const targetId = target.object.id;
     const goals = new Set(target.kind === "act" ? goalTree(target.object.goals ?? []).map((p) => p.goal.id) : []);
-    const names = (ref: Reference) => (ref.kind === target.kind && ref.id === targetId) || (ref.kind === "goal" && goals.has(ref.id));
+    // Knowledge answers a question or a goal (orKind): an answer names whichever the game has.
+    const names = (ref: Reference) =>
+        ((ref.kind === target.kind || ref.orKind === target.kind) && ref.id === targetId) ||
+        ((ref.kind === "goal" || ref.orKind === "goal") && goals.has(ref.id));
     return game
         .filter((other) => !(other.kind === target.kind && other.object.id === targetId))
         .flatMap((other) =>
@@ -92,7 +95,7 @@ export function usesOf(target: GameObjectEntry, game: readonly GameObjectEntry[]
                     field: formatPath(ref.path, other.object),
                     where: readablePath(ref.path, other.object),
                     role: target.kind !== "flag" ? "names" : ref.path.at(-1) === "set" ? "set" : "read",
-                    ...(ref.kind === "goal" && { goal: ref.id }),
+                    ...((ref.kind === "goal" || ref.orKind === "goal") && goals.has(ref.id) && { goal: ref.id }),
                     target: targetOf(other, ref.path),
                 })),
         );

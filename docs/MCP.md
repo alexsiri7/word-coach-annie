@@ -1,6 +1,6 @@
 # MCP Server Reference
 
-Annie exposes a Model Context Protocol (MCP) server with **118 tools** and **17 prompts** for full read/write access to all project data.
+Annie exposes a Model Context Protocol (MCP) server with **119 tools** and **17 prompts** for full read/write access to all project data.
 
 ## Connection
 
@@ -627,15 +627,15 @@ A `GAME` project's world model: the objects an adventure game for the Punland en
 | Kind | Shape |
 |------|-------|
 | `game` | `{ id: "game", name, start: { room, items }, protagonist: { name, model } }` |
-| `item` | `{ id, name, noUse, uses?: [{ item, when?, effects }], onUse?: [{ when?, effects }] }` |
+| `item` | `{ id, name, noUse, model?, uses?: [{ item, when?, effects }], onUse?: [{ when?, effects }] }`; `model` is the object model the bag shows it by (left out, `object/<id>` if there is one, else its icon; schema 1.33) |
 | `flag` | `{ id, description? }` |
 | `stat` | `{ id, name, start, hidden? }`, or `{ id, name, sumOf: [stat ids], hidden? }` for a stat that is the sum of others |
-| `act` | `{ id, name, goals: [{ id, name, hidden?, goals? }], next?: [{ act, when? }], startWith? }`; `startWith` is the conditions a game started in the act begins with, as if earlier acts were played (`has`, `pickedUp`, `gathered`, `flag`, `stat`, `highest`, `visited`, `known`, under `not` too; schema 1.30); a goal's `goals` are its child goals, to any depth, and a `hidden` goal shows only once an `addGoal` or `reachGoal` names it or a goal below it |
+| `act` | `{ id, name, goals: [{ id, name, hidden?, goals?, ask? }], next?: [{ act, when? }], startWith?, start? }`; `start` is `{ room, at? }`, where a game started in the act begins (the room's own start when `at` is left out; schema 1.34); `startWith` is the conditions a game started in the act begins with, as if earlier acts were played (`has`, `pickedUp`, `gathered`, `flag`, `stat`, `highest`, `visited`, `known`, under `not` too; schema 1.30); a goal's `ask` is how the player asks characters about it while it is open (their words, or `false` for never; left out, by its name; schema 1.31); a goal's `goals` are its child goals, to any depth, and a `hidden` goal shows only once an `addGoal` or `reachGoal` names it or a goal below it |
 | `world` | `{ id, name, start, locked?, unlockWhen? }` |
 | `puzzle` | `{ id, name, requires, solvedWhen, grants }` |
 | `character` | `{ id, name, model, onGoal?, personality?, goals?, knows?, doesNotKnow?, playerObjective?, briefs?, triggers?, stays?, onQuit?, plays? }`; `stays` and `onQuit` are a band member's terms (once `stays` stops holding they leave and `onQuit` runs), `plays: [{ instrument, skill: 1-5, raises?: [{ stat, by }] }]` what they can play in the band |
 | `question` | `{ id, text, opensWhen?, closesWhen? }`: something the player asks around about |
-| `knowledge` | `{ id, answers, fact, line, common?, effects?, useItems? }`: what a character can tell the player, closing the questions it answers |
+| `knowledge` | `{ id, answers, fact, line, common?, effects?, useItems? }`: what a character can tell the player, closing the questions it answers; `answers` may name goals too (schema 1.31) |
 | `ranking` | `{ id, name, entries: [{ id, name, player?, character?, score: [{ when?, value }] }] }`: a chart ordered by score, highest first |
 | `watch` | `{ id, when, effects, repeat? }`: runs its effects by itself the moment `when` comes to hold, once unless `repeat` |
 | `instrument` | `{ id, name }`: something a band member plays |
@@ -647,7 +647,7 @@ A `GAME` project's world model: the objects an adventure game for the Punland en
 Rules use only the engine's vocabulary, each condition or effect an object keyed by its name:
 
 - **Conditions**: `has`, `pickedUp`, `gathered`, `flag` (with optional `is`), `stat` (with `atLeast`), `act`, `goal`, `shown` (a goal shows: it is not hidden, or was added or reached), `visited`, `world`, `known` (a knowledge item), `highest` (with `among`), `rank` (a ranking's `entry` placed `atMost` or better), `inBand` (a character), `bandHas` (an instrument, optional `skill`), `bandSize` (`atLeast` and/or `atMost`), `not`. A `stat` condition's `atLeast` can be `{ stat, plus? }` to compare with another stat.
-- **Effects**: `say` (optional `by`), `goTo` (optional `at` floor point), `goBack`, `wait`, `pickUp`, `give`, `take`, `gather`, `set` (with `to`), `talk`, `changeStat` (with `by`), `reachGoal`, `addGoal` (shows a hidden goal and the hidden goals above it), `move`, `hide`, `show`, `zoom`, `zoomOut`, `dollyZoom`, `expression`, `chat`, `hold`, `putAway`, `compose`, `sing`, `announce`, `converse`, `ask`, `learn`, `fade`, `showRanking`, `join` (with `as`, an instrument the character plays), `leave`. A room hotspot can also show a ranking when looked at: `board` (a ranking) and `size` (places shown, 10 unless given). A character's rounds (`target.patrol.path`) are floor points, or stops `{ at, clip?, hold?, putAway? }`: a stop plays its own `clip` (`use` or `pickup`) and picks up a prop (`hold`, an object id) or puts down what it holds (`putAway: true`), never both (schema 1.29).
+- **Effects**: `say` (optional `by`), `goTo` (optional `at` floor point), `goBack`, `wait`, `pickUp`, `give`, `take`, `gather`, `set` (with `to`), `talk`, `changeStat` (with `by`), `reachGoal`, `addGoal` (shows a hidden goal and the hidden goals above it), `move`, `hide`, `show`, `zoom`, `zoomOut`, `dollyZoom`, `expression`, `chat`, `hold`, `putAway`, `compose`, `sing`, `announce`, `converse`, `ask`, `learn`, `fade`, `showRanking`, `join` (with `as`, an instrument the character plays), `leave`, `face` (`{ face: { x, z } | "player" | "camera", by: "<character>" }` turns a character, schema 1.32). A room hotspot can also show a ranking when looked at: `board` (a ranking) and `size` (places shown, 10 unless given). A character's rounds (`target.patrol.path`) are floor points, or stops `{ at, clip?, hold?, putAway? }`: a stop plays its own `clip` (`use` or `pickup`) and picks up a prop (`hold`, an object id) or puts down what it holds (`putAway: true`), never both (schema 1.29). A character's placement may say where it looks while idle, `target.faces`: a floor point of the room or `"camera"` (the default); it turns to the player to talk and back afterwards. A prop can't face a point (schema 1.32).
 
 A save is refused, with the field and the problem, when an object has an unknown or misspelt field, a condition or effect outside the vocabulary, or a rule naming an item, flag, stat, act, goal, room, world or character the game does not have. Also refused: an interaction whose verb is not `look`, `use`, `talk`, `pickup` or `go`; an item on any verb but `use`, or none on `use`; a goal id another act already has, or one listed twice in the act, nested goals included; an act saved without a goal that a rule still names; an act whose last `next` entry has a condition (it could get stuck); `unlockWhen` on a world that is not `locked`; any object in a project that is not a `GAME`. In a conversation: two nodes with the same id, an improv node without a `turnLimit`, an improv outcome with the id `fallback` (a preview step uses it to take the node's fallback), and two outcomes of one improv node with the same id. A path names a hotspot or a dialogue node by its id, e.g. `nodes[pitch].turnLimit`.
 
@@ -698,6 +698,22 @@ Delete an object. When other objects name it (in a rule, or as a world's start r
 | `kind` | string | The object's kind |
 | `id` | string | The object's id |
 | `confirm` | boolean? | Delete even though other objects use it |
+
+---
+
+#### `rename_game_object`
+Change the id of an object, or of a goal (kind `goal`), and every place the game names it, in one transaction: conditions and effects in rooms, items, characters, cutscenes, conversations, acts, worlds, watches and puzzles; exits (`goTo`) and the game's and worlds' start rooms; a character's `knows`, a knowledge item's `answers`, a ranking entry's `character`, a hotspot's entity (only where it resolves to that kind: a character wins over a prop with the same id), models, and act tags. The object keeps its place in the game's order and its act tags; a room's `LOCATION` and a model's renders follow it to the new id. Room hotspot ids are local to their room and are renamed in the room editor. Not destructive: renaming back undoes it.
+
+Refused, changing nothing: the game's settings (always `game`), an object or goal the game lacks, an invalid id, an id its kind already has (for a goal, one any act has; for a character or prop, one either kind has, or `player`, which names the protagonist).
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `projectId` | string | The GAME project ID |
+| `kind` | string | The object's kind (not `game`), or `goal` |
+| `id` | string | The current id |
+| `newId` | string | The id it is to have |
+
+Returns `{ kind, id, object, changed: [{ kind, id }] }`: the renamed object (for a goal, its act) and every object changed.
 
 ---
 

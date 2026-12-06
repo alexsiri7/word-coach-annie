@@ -283,6 +283,27 @@ describe("RoomEditor", () => {
         expect(container.querySelector('[data-testid="room-problem"]')?.textContent).toContain("cross");
         expect(container.querySelector('[data-testid="room-save-state"]')?.textContent).toContain("fix");
     });
+
+    it("shows the room's opening cutscene and the exits of other rooms that lead into it, linked (issue 1819)", async () => {
+        const street: Room = {
+            ...pub, id: "street", label: "STREET", hotspots: [
+                { id: "pub-door", name: "Pub door", verb: "Go in", target: { node: "pub-door" }, walkTo: { x: 600, y: 590 }, interactions: [{ verb: "go", effects: [{ goTo: "pub" }] }] },
+                { id: "bin", name: "Bin", verb: "Look at", target: { node: "bin" }, walkTo: { x: 300, y: 590 }, interactions: [{ verb: "look", effects: [{ say: "A bin." }] }] },
+            ],
+        };
+        rooms = [{ ...pub, onStart: [{ when: [{ flag: "met" }], effects: [{ say: "Back again." }] }, { effects: [{ say: "Hello." }] }] }, street];
+        await open();
+        const overview = container.querySelector('[data-testid="room-overview"]')!;
+        const links = [...overview.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
+        expect(links).toEqual([
+            ["Edit in Cutscenes", "/project/proj-1/cutscenes?owner=room%3Apub"],
+            ["Reaction 1: when flag met", "/project/proj-1/cutscenes?owner=room%3Apub&scene=0"],
+            ["Reaction 2: when always", "/project/proj-1/cutscenes?owner=room%3Apub&scene=1"],
+            ["STREET", "/project/proj-1/rooms/street"],
+        ]);
+        expect(overview.textContent).toContain("hotspot pub-door");
+        expect(overview.textContent).not.toContain("bin");
+    });
 });
 
 describe("HotspotFields' character or prop picker", () => {
@@ -310,7 +331,7 @@ describe("HotspotFields' character or prop picker", () => {
     };
 
     it("offers a loaded character even before the game's other references load", () => {
-        expect(options(cop, { state: "loaded", byId: new Map([["cop", { kind: "character", name: "Beet cop" }]]) })).toEqual(["cop"]);
+        expect(options(cop, { state: "loaded", byId: new Map([["cop", { kind: "character", name: "Beet cop" }]]) })).toEqual(["Beet cop \u2014 cop"]);
     });
 
     it("marks a character or prop the loaded game lacks as missing", () => {
@@ -390,6 +411,25 @@ describe("HotspotFields' rounds", () => {
         expect(away.at(-1)!.target).toMatchObject({ patrol: { path: [{ at: { x: 0, z: -1 }, clip: "pickup", putAway: true }] } });
         const bare = fields(stop, pick("Point 1: busy with", ""));
         expect(bare.at(-1)!.target).toMatchObject({ patrol: { path: [{ x: 0, z: -1 }] } });
+    });
+
+    // Punland #452: a character faces a point while idle, such as a crowd watching a stage.
+    it("faces a character towards a point, and back to the camera", () => {
+        const choose = (value: string) => (c: HTMLDivElement) => {
+            const select = c.querySelector<HTMLSelectElement>('select[aria-label="Faces"]')!;
+            select.value = value;
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        const turned = fields(cop, choose("point"));
+        expect(turned.at(-1)!.target).toMatchObject({ entity: "cop", faces: { x: expect.any(Number) } });
+        const watching: Hotspot = { ...cop, target: { entity: "cop", at: { x: 2.6, z: -1.3 }, faces: { x: -0.1, z: -2.8 } } };
+        const moved = fields(watching, (c) => {
+            const input = c.querySelector<HTMLInputElement>('input[aria-label="Looks at x"]')!;
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "0.5");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(moved.at(-1)!.target).toEqual({ entity: "cop", at: { x: 2.6, z: -1.3 }, faces: { x: 0.5, z: -2.8 } });
+        expect(fields(watching, choose("camera")).at(-1)!.target).toEqual({ entity: "cop", at: { x: 2.6, z: -1.3 } });
     });
 
     it("seats a character, and stands it again", () => {

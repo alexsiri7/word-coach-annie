@@ -10,12 +10,13 @@ import { errorMessage } from "@/lib/response-error";
 import { screenplay, whenSummary, type CutsceneReaction, type ScreenplayStep } from "@/lib/game/cutscene";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { goalTree } from "@/lib/game/goal-tree";
+import { duplicateAt } from "@/lib/game/duplicate";
 import { moverNames, type NamedRoom } from "@/lib/game/hotspot-names";
 import type { Act, Character, GameSettings, Item, Stat } from "@/schemas/game-objects";
 import { CharacterPages, useConversationsByCharacter } from "./character-pages";
 import { EditorLinkContext, NameLink } from "./editor-link";
 import { PlayInGameButton } from "./play-in-game";
-import { ReactionList } from "./rule-editor";
+import { ReactionList, conditionRefName, refName } from "./rule-editor";
 import { useGameRefs } from "./use-game-refs";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 
@@ -288,8 +289,13 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
             stat: (id) => names.stats.find((s) => s.id === id)?.name ?? id,
             goal: (id) => names.goals.get(id) ?? id,
             mover: (id) => movers.get(id) ?? id,
+            object: (id) => refName(refs, "objects", id),
+            ranking: (id) => refName(refs, "rankings", id),
+            instrument: (id) => refName(refs, "instruments", id),
+            hotspot: (id) => refName(refs, "hotspots", id),
+            question: (id) => refName(refs, "questions", id),
         });
-    }, [reactions, shownIndex, owners, names, movers]);
+    }, [reactions, shownIndex, owners, names, movers, refs]);
 
     if (loadError) return <p className="p-4 text-sm text-danger">{loadError}</p>;
     if (!owners) {
@@ -369,7 +375,17 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
                                     ? "Plays once, the first time the room is shown in a play. The first scene whose conditions hold runs."
                                     : "Plays when a conversation with this character reaches its goal. The first scene whose conditions hold runs."}
                             </p>
-                            <ReactionList label="Scene" value={reactions} refs={refs} onChange={(next) => update(current, next)} />
+                            <ReactionList
+                                label="Scene"
+                                value={reactions}
+                                refs={refs}
+                                onChange={(next) => update(current, next)}
+                                onDuplicate={(i) => {
+                                    // The copy goes right after its scene, and the preview shows it.
+                                    update(current, duplicateAt(reactions, i));
+                                    setPreviewIndex(i + 1);
+                                }}
+                            />
                         </div>
                         <aside className="space-y-2 min-w-0" aria-label="Preview">
                             <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-text-muted">
@@ -383,7 +399,7 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
                                     className="h-8 w-full rounded-md border border-border bg-surface-raised px-2 text-xs"
                                 >
                                     {reactions.map((r, i) => (
-                                        <option key={i} value={i}>{`Scene ${i + 1}: when ${whenSummary(r.when, (id) => names.goals.get(id) ?? id)}`}</option>
+                                        <option key={i} value={i}>{`Scene ${i + 1}: when ${whenSummary(r.when, (id) => names.goals.get(id) ?? id, (condition, id) => conditionRefName(refs, condition, id))}`}</option>
                                     ))}
                                 </select>
                             )}

@@ -75,7 +75,7 @@ Annie SHALL let the author give a character a personality, goals of its own (eac
 - THEN the character knows it; for common knowledge, unticking makes the character a stranger to it
 
 #### Scenario: A knowledge item names a question that does not exist
-- WHEN a knowledge item answers a question id the game does not have
+- WHEN a knowledge item answers an id that is neither a question nor a goal of the game
 - THEN the linter reports it as an error
 
 ### Requirement: Effects
@@ -110,6 +110,21 @@ Each interaction on a hotspot SHALL have a verb (look, use, talk, pickup or go),
 #### Scenario: A condition gates an interaction
 - WHEN a hotspot has several interactions with the same verb and the first one's condition does not hold
 - THEN the first interaction whose conditions all hold is the one that runs
+
+### Requirement: Objectives the player can ask about
+A goal MAY say how the player asks characters about it while it is open: in the author's words, or never; left unsaid, the player asks by its name. A knowledge item MAY answer goals as well as questions. The linter SHALL warn of a goal asked in the author's words that no knowledge item answers, and of a question whose id is a goal's.
+
+#### Scenario: A knowledge item answers an objective
+- WHEN the author makes a knowledge item answer the goal "Go to The Three Crows" and a character knows it
+- THEN the game saves and exports, and the export names schema 1.31
+
+#### Scenario: Nobody can help
+- WHEN a goal is asked about in the author's words and no knowledge item answers it
+- THEN the linter warns that every character can only shrug
+
+#### Scenario: A question with a goal's id
+- WHEN a question has the same id as a goal
+- THEN the linter warns that a knowledge item answering it is ambiguous
 
 ### Requirement: Puzzles
 A puzzle SHALL have a name and three parts: requires (conditions that make it available), solved_when (the condition that marks it done) and grants (the effects when it is solved). A puzzle MUST NOT hold logic of its own: it only names and orders conditions, flags and effects the game already has. Puzzles depend on each other through the flags they grant.
@@ -158,9 +173,28 @@ An act MAY have starting conditions: what a game started in that act begins with
 - WHEN the author gives act 2 the starting conditions flag arrived and has guitar, and plays from act 2
 - THEN the new game is in act 2 with the arrived flag set and the guitar carried
 
+#### Scenario: Act 2 starts in the pub
+- WHEN the author has act 2 start in the pub, and plays from act 2
+- THEN the new game begins in the pub at its start point, the act saves its start room, and the export writes it and names schema 1.34
+
+#### Scenario: A start point off the room's floor
+- WHEN the author saves an act that starts at a point off its room's floor
+- THEN Annie refuses it, naming the point and the room
+
 #### Scenario: A goal as a starting condition
 - WHEN the author saves a starting condition naming a goal
 - THEN Annie refuses it, naming the conditions a game can start with
+
+### Requirement: An item's model
+An item MAY name the object model the bag shows it by. Annie SHALL refuse a save that names a model the game lacks or one that is not an object model, and the linter MUST flag an item whose model is not an object model. Left out, the engine shows the object model with the item's id if there is one, else the item's icon.
+
+#### Scenario: A flyer shown by its prop
+- WHEN the author gives the item lesson-flyer the model object/flyer
+- THEN the item saves, and the export writes its model and names schema 1.33
+
+#### Scenario: A character model for an item
+- WHEN the author saves an item whose model is a character model
+- THEN Annie refuses it, saying the model is a character model, not an object model
 
 ### Requirement: Objectives tree
 An act's goals SHALL form a tree of objectives, as the engine plays them (punland issue 188): a goal MAY hold child goals, to any depth, and is reached once all of them are; a goal MAY be hidden, so it does not show until an addGoal effect, or a reachGoal, names it or a goal below it. The shown condition holds once a goal shows. A goal id MUST be unique across the whole game, nested goals included.
@@ -240,6 +274,63 @@ Annie SHALL give a GAME project a game objects page where the author edits every
 - WHEN the author changes an item's line for when it does not fit
 - THEN the item is saved with the new line
 
+### Requirement: Duplicating an object
+The author SHALL be able to duplicate an object on the game objects page: the copy SHALL be saved under a fresh id (`<id>-copy`, else `<id>-copy-2` and on) and opened. A copied act's goals SHALL get ids no act uses, since a goal id names one goal in the whole game.
+
+#### Scenario: Duplicating an object
+- WHEN the author duplicates the item "guitar"
+- THEN an item "guitar-copy" like it is saved and opened, and duplicating "guitar" again saves "guitar-copy-2"
+
+#### Scenario: Duplicating an act
+- WHEN the author duplicates an act
+- THEN the copy's goals get ids no act uses, and the copy's own rules that named the act's goals name the copies
+
+### Requirement: A finding opens its field
+A finding's link on the game landing SHALL carry the field it names, and the room editor and the game objects page SHALL scroll to the input for that field, or the nearest part of the form above it, and highlight it for a moment. A field the editor cannot find SHALL just open the object.
+
+#### Scenario: A finding opens its field
+- WHEN the author follows a finding on a room hotspot's interaction, or on an item's use
+- THEN the room editor opens with that hotspot selected, or the game objects page with that item, scrolled to the interaction's or the use's row and highlighting it for a moment
+
+#### Scenario: A field the editor does not show
+- WHEN the author follows a finding whose field no part of the form is marked for
+- THEN the editor opens on the finding's object
+
+### Requirement: Renaming an id
+Annie SHALL let the author (in the game objects page) and an agent (through an MCP tool) change the id of a game object or a goal. One rename SHALL change, whole or not at all, the object and every place the game names it: rules, exits, start rooms, knows and answers, rankings, hotspot entities, models and act tags. Annie MUST refuse an id the kind already has (for a goal, any act), an invalid id, a missing object and the game's settings, and then change nothing.
+
+#### Scenario: Renaming a flag
+- WHEN the author renames a flag that rooms, items, characters, cutscenes and conversations read and set
+- THEN each of those rules names the new id, the flag is listed under it, and the linter finds nothing new
+
+#### Scenario: Renaming a room
+- WHEN the author renames a room that an exit leads to and the game starts in
+- THEN the exit and the game's start name the new id, and the room keeps its location and act tags
+
+#### Scenario: Renaming a goal
+- WHEN the author renames a goal that a hotspot reaches and another goal opens
+- THEN the act holds the goal under its new id and the hotspot and the goal that opens it name it
+
+#### Scenario: A taken id
+- WHEN the author renames an object to an id another object of its kind has
+- THEN the page shows Annie's reason and nothing in the game changes
+
+#### Scenario: Reselecting the renamed object
+- WHEN a rename in the game objects page succeeds
+- THEN the page shows the game as renamed with the object selected under its new id
+
+### Requirement: Pickers show names
+A picker of another game object SHALL list each object by its name with its id beside it, so the author finds it by name, and SHALL store the id. A kind without names (flags, knowledge, conversations, models) SHALL be listed by id. A cutscene's preview and its scene list SHALL write the objects they name by their names.
+
+#### Scenario: A picker shows names
+- WHEN the author picks the item a rule names, in a game whose item "mane-string" is called "Mane string"
+- THEN the picker lists it as "Mane string — mane-string", goals are listed by name indented under their parents, and picking it stores "mane-string"
+- AND an id the game lacks is still listed as missing
+
+#### Scenario: A cutscene names what it uses
+- WHEN a scene's conditions name an item and a room
+- THEN the preview's scene list reads them by their names
+
 ### Requirement: Saves from an older copy
 An editor's save SHALL name the version of the object it was made from. When the stored object has changed since, Annie SHALL refuse the save instead of overwriting the change, and the editor SHALL show the stored object and say the edit was not saved. A save that names no version, as an agent's does, SHALL replace the object as before.
 
@@ -287,3 +378,36 @@ Wherever a game editor shows a reference to another game object, the author SHAL
 #### Scenario: No address by hand
 - WHEN any page links to a game editor
 - THEN its address comes from the shared helper, which a test checks
+
+### Requirement: Moving between game screens
+Every game screen (game objects, the rooms list and a room, cutscenes, the puzzle chart, the conversations list and a conversation, and the story) SHALL show one bar of the game's screens, from the same list as the landing's tiles, with the current screen marked.
+
+#### Scenario: The screens' bar
+- WHEN the author is on the rooms list or a room
+- THEN a bar links Game objects, Rooms, Cutscenes, Puzzle chart, Conversations and Story to the same places as the landing's tiles, with Rooms marked as the current screen
+
+### Requirement: Jumping to anything in a game
+Cmd/Ctrl+K, or the Jump button of the screens' bar or the landing, SHALL open a keyboard-driven jump box that searches every game object of every kind, room hotspot, cutscene and act goal by name and id, and opens the chosen one's editor at its address. A room found there SHALL also offer to play the game from that room. On the story, where Cmd/Ctrl+K is the manuscript's search, the box SHALL open from its button only.
+
+#### Scenario: Jumping to a goal
+- WHEN the author presses Cmd/Ctrl+K on a game screen, types part of a goal's name and presses Enter
+- THEN the game objects page opens on the goal's act
+
+#### Scenario: Jumping to a cutscene
+- WHEN the author finds a room's second opening scene in the jump box and chooses it
+- THEN the cutscenes page opens on that room's second scene
+
+#### Scenario: Playing from a room
+- WHEN the author highlights a room in the jump box and presses Shift+Enter, or its Play button
+- THEN the game opens on the dev site in that room, or the box says why it can't play
+
+### Requirement: Everything about a character or a room in one place
+A character's editor SHALL show one compact overview of what of it is made elsewhere: its conversations, goal reactions, the rooms and hotspots that place it, the knowledge it can tell and the rules that talk or chat to it. A room's editor SHALL show its opening cutscene and the hotspots of other rooms that lead into it. Each entry SHALL link to where it is edited, and SHALL be found with the same reference walk the linter uses.
+
+#### Scenario: A character's overview
+- WHEN the author opens the cop, whom a conversation belongs to, who has a goal reaction, whom a pub hotspot places, who knows the alibi and is a stranger to some common gossip, and whom a puzzle and the pub's opening talk to
+- THEN the overview links to the conversation, to the goal reaction in Cutscenes, to the pub, to the alibi and the common knowledge but not the gossip, and to the puzzle and the pub's opening cutscene
+
+#### Scenario: A room's overview
+- WHEN the author opens the pub, which has an opening cutscene and which a street door leads into
+- THEN the room editor links to each reaction of its opening in Cutscenes and to the street, naming its door

@@ -1,9 +1,10 @@
 "use client";
 
 import { use, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, DoorOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { GameNav } from "@/components/game-editor/game-nav";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { RoomEditor } from "@/components/room-editor/room-editor";
 import { editorHref } from "@/lib/game/editor-href";
@@ -52,6 +53,8 @@ export default function RoomPage({ params }: { params: Promise<{ id: string; roo
   const { id: projectId, roomId: rawRoomId } = use(params);
   const roomId = decodeURIComponent(rawRoomId);
   const router = useRouter();
+  // ?field=<path>, a lint finding's field: the editor shows it.
+  const field = useSearchParams().get("field");
   const [saveFailed, setSaveFailed] = useState(false);
   const guarding = useConfirmBrowserBack(saveFailed);
 
@@ -80,9 +83,10 @@ export default function RoomPage({ params }: { params: Promise<{ id: string; roo
           <h1 className="text-sm font-medium">{roomId}</h1>
         </div>
       </header>
+      <GameNav projectId={projectId} current="rooms" />
       <div className="flex-1 overflow-hidden">
         <EditorLinkProvider projectId={projectId}>
-          <RoomEditor projectId={projectId} roomId={roomId} onFailedSaveChange={setSaveFailed} />
+          <RoomEditor projectId={projectId} roomId={roomId} field={field} onFailedSaveChange={setSaveFailed} />
         </EditorLinkProvider>
       </div>
     </div>
