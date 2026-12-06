@@ -283,6 +283,27 @@ describe("RoomEditor", () => {
         expect(container.querySelector('[data-testid="room-problem"]')?.textContent).toContain("cross");
         expect(container.querySelector('[data-testid="room-save-state"]')?.textContent).toContain("fix");
     });
+
+    it("shows the room's opening cutscene and the exits of other rooms that lead into it, linked (issue 1819)", async () => {
+        const street: Room = {
+            ...pub, id: "street", label: "STREET", hotspots: [
+                { id: "pub-door", name: "Pub door", verb: "Go in", target: { node: "pub-door" }, walkTo: { x: 600, y: 590 }, interactions: [{ verb: "go", effects: [{ goTo: "pub" }] }] },
+                { id: "bin", name: "Bin", verb: "Look at", target: { node: "bin" }, walkTo: { x: 300, y: 590 }, interactions: [{ verb: "look", effects: [{ say: "A bin." }] }] },
+            ],
+        };
+        rooms = [{ ...pub, onStart: [{ when: [{ flag: "met" }], effects: [{ say: "Back again." }] }, { effects: [{ say: "Hello." }] }] }, street];
+        await open();
+        const overview = container.querySelector('[data-testid="room-overview"]')!;
+        const links = [...overview.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
+        expect(links).toEqual([
+            ["Edit in Cutscenes", "/project/proj-1/cutscenes?owner=room%3Apub"],
+            ["Reaction 1: when flag met", "/project/proj-1/cutscenes?owner=room%3Apub&scene=0"],
+            ["Reaction 2: when always", "/project/proj-1/cutscenes?owner=room%3Apub&scene=1"],
+            ["STREET", "/project/proj-1/rooms/street"],
+        ]);
+        expect(overview.textContent).toContain("hotspot pub-door");
+        expect(overview.textContent).not.toContain("bin");
+    });
 });
 
 describe("HotspotFields' character or prop picker", () => {
