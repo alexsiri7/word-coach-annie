@@ -10,18 +10,17 @@ import { DEV_SITE_ORIGIN, devSiteStart } from "@/lib/dev-site";
 /**
  * Where the game starts: a new game in `room`, beginning with its `onStart` reaction number
  * `cutscene`, or talking to `talk`; in act `act` rather than the first, when given (only the act:
- * the flags, items and stats are a new game's).
+ * the flags, items and stats are a new game's). An act with no room starts where the act says, or
+ * else in the game's start room: a room given wins over the act's own start.
  */
-export interface PlayStart {
-    room: string;
-    cutscene?: number;
-    talk?: string;
-    act?: string;
-}
+export type PlayStart =
+    | { room: string; cutscene?: number; talk?: string; act?: string }
+    | { room?: undefined; cutscene?: undefined; talk?: undefined; act: string };
 
 /** The dev site's link that plays the project from `start`, with no token: the dev site keeps its own. */
 export function playLink(projectId: string, start: PlayStart): string {
-    const params = new URLSearchParams({ room: start.room });
+    const params = new URLSearchParams();
+    if (start.room !== undefined) params.set("room", start.room);
     if (start.cutscene !== undefined) params.set("cutscene", String(start.cutscene));
     else if (start.talk !== undefined) params.set("talk", start.talk);
     if (start.act !== undefined) params.set("act", start.act);

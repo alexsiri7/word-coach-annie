@@ -369,7 +369,7 @@ function FlagValueInput({ value, onChange, label }: { value: FlagValue | undefin
 export const newPoint = (units: FloorUnits = "scene"): FloorPoint => (units === "metres" ? { x: 0, z: -0.5 } : { x: 640, y: 600 });
 
 /** A floor point's numbers, as it is written: x and y in scene pixels, or x and z in metres; a new one in `units`. */
-function PointInputs({ value, onChange, label, checkboxText = "at", units }: { value: FloorPoint | undefined; onChange: (p: FloorPoint | undefined) => void; label: string; checkboxText?: string; units?: FloorUnits }) {
+export function PointInputs({ value, onChange, label, checkboxText = "at", units }: { value: FloorPoint | undefined; onChange: (p: FloorPoint | undefined) => void; label: string; checkboxText?: string; units?: FloorUnits }) {
     const written = value ? unitsOf(value) : (units ?? "scene");
     const plane = value ? planeOf(value) : null;
     return (
