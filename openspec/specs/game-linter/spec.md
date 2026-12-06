@@ -127,6 +127,13 @@ The linter SHALL report, as errors, a rank condition naming an entry its ranking
 - WHEN every score row of a ranking entry has conditions
 - THEN the linter reports an error on its last row
 
+### Requirement: Watches
+The linter SHALL check a watch's and a character's quitting effects as it checks any rule's, and SHALL warn about a repeating watch whose effects change a flag or a stat its own conditions read, since it may fire again and again.
+
+#### Scenario: A watch that feeds itself
+- WHEN a repeating watch waits for a stat to reach a level and its effects change that stat
+- THEN the linter reports a warning on that effect
+
 ### Requirement: Errors and warnings
 Each finding SHALL be an error or a warning. Errors MUST block an export and warnings MUST NOT.
 

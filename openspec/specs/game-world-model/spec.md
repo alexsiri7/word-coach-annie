@@ -7,7 +7,7 @@ An author building an adventure game in Annie describes how the game works as da
 ## Requirements
 
 ### Requirement: Game objects
-Annie SHALL let the author create, edit and delete the objects a game is made of: items, flags, stats, acts with their goals, worlds, puzzles and rankings. They live in the story bible of a game project, next to its characters and locations.
+Annie SHALL let the author create, edit and delete the objects a game is made of: items, flags, stats, acts with their goals, worlds, puzzles, rankings and watches. They live in the story bible of a game project, next to its characters and locations.
 
 #### Scenario: Adding an item
 - WHEN the author adds an item with a name and the line said when it is used on something it does not fit
@@ -24,6 +24,14 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 #### Scenario: A ranking
 - WHEN the author makes a ranking of the protagonist, a character and named entries, each scoring a number or a stat plus an offset under conditions
 - THEN its entries are ordered by score, highest first, a tie going to the entry listed first, and Annie refuses two entries with one id or two that are the protagonist
+
+#### Scenario: Something that happens by itself
+- WHEN the author makes a watch with conditions and effects
+- THEN the game runs its effects the moment its conditions come to hold, once unless it repeats, and Annie refuses a watch with no condition
+
+#### Scenario: A band member's terms
+- WHEN the author gives a character conditions to stay and effects for quitting
+- THEN while the character is in the band, the moment those conditions stop holding the character leaves and the quitting effects run
 
 #### Scenario: Deleting an object that is in use
 - WHEN the author deletes an item or flag that a rule or interaction names

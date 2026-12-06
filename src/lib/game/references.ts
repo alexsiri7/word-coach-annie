@@ -2,7 +2,7 @@ import { isAnnounceButton, type Condition, type DialogueNode, type Effect, type 
 import { goalTree } from "@/lib/game/goal-tree";
 
 /** What an object can name: an object of one of these kinds, or a goal of any act. */
-export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model" | "conversation" | "question" | "knowledge" | "ranking";
+export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model" | "conversation" | "question" | "knowledge" | "ranking" | "watch";
 
 export interface Reference {
     kind: ReferenceKind;
@@ -168,7 +168,11 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                 ...(object.goals ?? []).flatMap((goal, i) => conditionsRefs(goal.when, ["goals", i, "when"])),
                 ...(object.knows ?? []).map((id, i) => ({ kind: "knowledge" as const, id, path: ["knows", i] })),
                 ...(object.doesNotKnow ?? []).map((id, i) => ({ kind: "knowledge" as const, id, path: ["doesNotKnow", i] })),
+                ...conditionsRefs(object.stays, ["stays"]),
+                ...effectsRefs(object.onQuit ?? [], ["onQuit"]),
             ];
+        case "watch":
+            return [...conditionsRefs(object.when, ["when"]), ...effectsRefs(object.effects, ["effects"])];
         case "question":
             return [...conditionsRefs(object.opensWhen, ["opensWhen"]), ...conditionsRefs(object.closesWhen, ["closesWhen"])];
         case "knowledge":
@@ -291,6 +295,7 @@ export function linksOf(entry: GameObjectEntry): Reference[] {
         case "question":
         case "knowledge":
         case "ranking":
+        case "watch":
             return [];
     }
 }

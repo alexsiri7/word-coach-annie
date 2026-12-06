@@ -91,8 +91,8 @@ const contradicts = (a: Condition, b: Condition): boolean =>
 /** Whether two lists of conditions, each true when all of its conditions are, can never both be true. */
 const neverBoth = (a: Condition[], b: Condition[]) => a.some((x) => b.some((y) => contradicts(x, y)));
 
-/** The path of a trigger's `i`th effect: a puzzle's effects are its grants themselves. */
-const effectPath = (t: Trigger, i: number): Path => (t.entry.kind === "puzzle" ? [...t.path, i] : [...t.path, "effects", i]);
+/** The path of a trigger's `i`th effect: a puzzle's effects are its grants themselves, and a character's onQuit is its effects. */
+const effectPath = (t: Trigger, i: number): Path => (t.entry.kind === "puzzle" || t.path.at(-1) === "onQuit" ? [...t.path, i] : [...t.path, "effects", i]);
 
 const refOf = (entry: GameObjectEntry): ObjectRef => ({ kind: entry.kind, id: entry.object.id });
 
@@ -132,8 +132,11 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
                 })),
                 ...reactions(entry.object.onUse, ["onUse"], `using ${entry.object.id}`),
             ];
+        case "watch":
+            return [{ object, entry, path: [], when: entry.object.when, effects: entry.object.effects, label: `watch ${entry.object.id}` }];
         case "character":
             return [
+                ...(entry.object.onQuit ? [{ object, entry, path: ["onQuit"], when: entry.object.stays ?? [], effects: entry.object.onQuit, label: `${entry.object.id} quitting` }] : []),
                 ...reactions(entry.object.onGoal, ["onGoal"], `${entry.object.id} reaching the goal`),
                 ...(entry.object.triggers ?? []).flatMap((trigger, t) =>
                     trigger.onFire.map((r, i): Trigger => ({
@@ -182,7 +185,7 @@ function conditionsOf(entries: GameObjectEntry[]): Condition[] {
         if (entry.kind === "act") (entry.object.next ?? []).forEach((n) => (n.when ?? []).forEach(walk));
         if (entry.kind === "world") (entry.object.unlockWhen ?? []).forEach(walk);
         if (entry.kind === "question") [...(entry.object.opensWhen ?? []), ...(entry.object.closesWhen ?? [])].forEach(walk);
-        if (entry.kind === "character") (entry.object.goals ?? []).forEach((g) => (g.when ?? []).forEach(walk));
+        if (entry.kind === "character") [...(entry.object.goals ?? []).flatMap((g) => g.when ?? []), ...(entry.object.stays ?? [])].forEach(walk);
         if (entry.kind === "room") entry.object.hotspots.forEach((h) => (h.presentWhen ?? []).forEach(walk));
         if (entry.kind === "puzzle") walk(entry.object.solvedWhen);
         if (entry.kind === "conversation") entry.object.nodes.flatMap(nodeConditionsOf).forEach(({ when }) => (when ?? []).forEach(walk));
@@ -718,6 +721,25 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
             const last = e.score.length - 1;
             if ((e.score[last].when ?? []).length > 0) {
                 error(entry, ["entries", i, "score", last, "when"], `entry "${e.id}" of ranking "${entry.object.id}" has no score when none of its rows' conditions hold: give its last row no condition`);
+            }
+        });
+    }
+
+    // ── Watches ───────────────────────────────────────────────────────────────
+    // A repeating watch whose effects change what its own condition reads may fire again and again.
+    for (const entry of entries) {
+        if (entry.kind !== "watch" || !entry.object.repeat) continue;
+        const reads = new Set(entry.object.when.flatMap(function read(c: Condition): string[] {
+            if ("not" in c) return read(c.not);
+            if ("flag" in c) return [`flag ${c.flag}`];
+            if ("stat" in c) return [`stat ${c.stat}`, ...(typeof c.atLeast === "object" ? [`stat ${c.atLeast.stat}`] : [])];
+            if ("highest" in c) return c.among.map((id) => `stat ${id}`);
+            return [];
+        }));
+        entry.object.effects.forEach((eff, i) => {
+            const changes = "set" in eff ? `flag ${eff.set}` : "changeStat" in eff ? `stat ${eff.changeStat}` : null;
+            if (changes && reads.has(changes)) {
+                warn(entry, ["effects", i], `watch ${entry.object.id} repeats and changes ${changes}, which its own condition reads, so it may fire again and again`);
             }
         });
     }
