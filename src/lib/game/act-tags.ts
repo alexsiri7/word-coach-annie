@@ -8,7 +8,7 @@ import { linksOf, referencesOf } from "@/lib/game/references";
  */
 
 /** The kinds an author can tag: every kind but the game's settings and the acts themselves. */
-export const TAGGABLE_KINDS = ["item", "flag", "stat", "world", "puzzle", "character", "object", "model", "room", "conversation", "question", "knowledge"] as const;
+export const TAGGABLE_KINDS = ["item", "flag", "stat", "world", "puzzle", "character", "object", "model", "room", "conversation", "question", "knowledge", "watch"] as const;
 export type TaggableKind = (typeof TAGGABLE_KINDS)[number];
 
 export function isTaggableKind(kind: string): kind is TaggableKind {

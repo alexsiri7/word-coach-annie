@@ -39,6 +39,19 @@ describe("save_game_object", () => {
         expect(await game.saveRefusal(projectId, "stat", { id: "looks", name: "Looks", start: 0, hidden: "yes" } as never)).toMatch(/^hidden: /);
     });
 
+    it("saves a watch and a band member's terms, and refuses a watch without a condition or naming an unknown flag", async () => {
+        const { game, projectId } = await seededGame();
+        const walkOut = { id: "walk-out", when: [{ not: { stat: "followers", atLeast: 5 } }], effects: [{ say: "I'm off.", by: "bartender" }, { set: "door-open", to: true }], repeat: true };
+
+        await game.save(projectId, "watch", walkOut);
+        await game.save(projectId, "character", { id: "bartender", name: "Bartender", model: "character/bartender", stays: [{ stat: "followers", atLeast: 5 }], onQuit: [{ set: "door-open", to: true }] });
+
+        expect(await game.get(projectId, "watch", "walk-out")).toEqual(walkOut);
+        expect(await game.get(projectId, "character", "bartender")).toMatchObject({ stays: [{ stat: "followers", atLeast: 5 }], onQuit: [{ set: "door-open", to: true }] });
+        expect(await game.saveRefusal(projectId, "watch", { ...walkOut, when: [] })).toMatch(/needs a condition/);
+        expect(await game.saveRefusal(projectId, "watch", { ...walkOut, when: [{ flag: "nope" }] })).toBe('when[0].flag: there is no flag "nope" in this game');
+    });
+
     it("refuses a condition that names a flag the game does not have", async () => {
         const { game, projectId } = await seededGame();
 

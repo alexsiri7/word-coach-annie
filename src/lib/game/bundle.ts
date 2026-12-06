@@ -35,9 +35,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * from their own files (`converse`, lines, choices, actions and branches), minor 16 the player's
  * questions and characters' knowledge (content/knowledge.json, `knows`, `ask`, `learn`, `known`),
  * minor 17 conversations played in the room or as a cutscene (`play`), minor 18 townsfolk who come
- * and go (`visit`), minor 19 stats the player never sees (`hidden`), minor 20 a stat that is the sum of others (`sumOf`).
+ * and go (`visit`), minor 19 stats the player never sees (`hidden`), minor 20 a stat that is the sum of others (`sumOf`),
+ * minor 25 watches (content/watches.json, a character's `stays` and `onQuit`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "watch" || (e.kind === "character" && (e.object.stays !== undefined || e.object.onQuit !== undefined)))) return 25;
     if (entries.some((e) => e.kind === "stat" && e.object.sumOf !== undefined)) return 20;
     if (entries.some((e) => e.kind === "stat" && e.object.hidden !== undefined)) return 19;
     if (usesVisit(entries)) return 18;
@@ -199,6 +201,7 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
         ...(objectsOf(entries, "question").length > 0 || objectsOf(entries, "knowledge").length > 0
             ? [bundleFile(`${CONTENT}/knowledge.json`, { questions: objectsOf(entries, "question"), knowledge: objectsOf(entries, "knowledge") })]
             : []),
+        ...(objectsOf(entries, "watch").length > 0 ? [bundleFile(`${CONTENT}/watches.json`, { watches: objectsOf(entries, "watch") })] : []),
         bundleFile(`${CONTENT}/objects.json`, { objects: objectsOf(entries, "object") }),
         bundleFile(`${CONTENT}/stats.json`, { stats: objectsOf(entries, "stat") }),
         bundleFile(`${CONTENT}/acts.json`, { acts: inStoryOrder(objectsOf(entries, "act")) }),

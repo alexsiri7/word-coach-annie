@@ -20,7 +20,8 @@ import {
     addChildGoal, freshGoalId, goalTree, indentGoal, moveGoal, outdentGoal, removeGoal, replaceGoal, type GoalIndex, type PlacedGoal,
 } from "@/lib/game/goal-tree";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
-import { idProblem, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Stat, type World } from "@/schemas/game-objects";
+import { watchText } from "@/lib/game/watch-text";
+import { idProblem, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Stat, type Watch, type World } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterPages } from "./character-pages";
@@ -28,12 +29,12 @@ import { ConditionList, EffectList, ReactionList, RefSelect, refsFrom, type Game
 
 const AUTOSAVE_MS = 800;
 
-export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "object", "model"] as const;
+export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "watch", "object", "model"] as const;
 export type EditableKind = (typeof KINDS)[number];
 
 export const KIND_LABELS: Record<EditableKind, string> = {
     game: "Game", item: "Items", flag: "Flags", stat: "Stats", act: "Acts", world: "Worlds",
-    character: "Characters", question: "Questions", knowledge: "Knowledge", object: "Props", model: "Models",
+    character: "Characters", question: "Questions", knowledge: "Knowledge", watch: "Watches", object: "Props", model: "Models",
 };
 
 const KIND_HINTS: Record<EditableKind, string> = {
@@ -46,6 +47,7 @@ const KIND_HINTS: Record<EditableKind, string> = {
     character: "Who the player meets: how they talk, what they want, what they know, and what happens when their goal is reached.",
     question: "What the player asks around about, and when each question opens and closes.",
     knowledge: "What characters can tell the player: the questions it answers, and who knows it.",
+    watch: "What happens by itself the moment its conditions come to hold, such as a band member walking out.",
     object: "Things placed in rooms that are not characters.",
     model: "The 3D model files the engine draws, by their path.",
 };
@@ -53,7 +55,7 @@ const KIND_HINTS: Record<EditableKind, string> = {
 type AnyObject = { id: string } & Record<string, unknown>;
 type Objects = Record<EditableKind | "room", AnyObject[]>;
 
-const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], object: [], model: [], room: [] };
+const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], watch: [], object: [], model: [], room: [] };
 
 /** Fields a read adds that a write ignores; kept out of the editor's copy so saves send only the object. */
 const DERIVED: Partial<Record<EditableKind, string[]>> = { act: ["final"], model: ["placeholder", "storyObjectId"] };
@@ -79,6 +81,7 @@ export function newObject(kind: EditableKind, id: string, objects: Objects): Any
         case "character": return { id, name: id, model: firstModel("character") };
         case "question": return { id, text: `${id}?`, opensWhen: [] };
         case "knowledge": return { id, answers: [], fact: "", line: "" };
+        case "watch": return { id, when: [{ flag: objects.flag[0]?.id ?? "" }], effects: [] };
         case "object": return { id, name: id, model: firstModel("object") };
         case "model": return { id, kind: "object", file: `models/objects/${id}.glb`, artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "placeholder" };
     }
@@ -87,6 +90,7 @@ export function newObject(kind: EditableKind, id: string, objects: Objects): Any
 function objectLabel(kind: EditableKind, object: AnyObject): string {
     if (kind === "game") return String(object.name ?? "Game");
     if (kind === "question") return String(object.text ?? object.id);
+    if (kind === "watch") return watchText(object as unknown as Watch);
     if (kind === "flag" || kind === "model") return object.id;
     return typeof object.name === "string" && object.name !== object.id ? `${object.name}` : object.id;
 }
@@ -520,6 +524,33 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
             <Group label="When their conversation's goal is reached">
                 <ReactionList value={value.onGoal ?? []} refs={refs} label="Reaction" onChange={(onGoal) => onChange(optional(value, "onGoal", onGoal, (l) => l.length === 0))} />
             </Group>
+            <Group label="In a band: their terms">
+                <p className="text-[11px] text-text-muted">While they are in the band, the moment these stop holding they leave, and what follows runs.</p>
+                <Field label="Stays while">
+                    <ConditionList value={value.stays ?? []} refs={refs} emptyText="Always stays" onChange={(stays) => onChange(optional(value, "stays", stays, (l) => l.length === 0))} />
+                </Field>
+                <Field label="On quitting">
+                    <EffectList value={value.onQuit ?? []} refs={refs} onChange={(onQuit) => onChange(optional(value, "onQuit", onQuit, (l) => l.length === 0))} />
+                </Field>
+            </Group>
+        </>
+    );
+}
+
+/** Something that happens by itself (Punland watches): the moment its conditions come to hold, its effects run. */
+function WatchForm({ value, refs, onChange }: FormProps<Watch>) {
+    return (
+        <>
+            <Field label="The moment all of these hold">
+                <ConditionList value={value.when} refs={refs} onChange={(when) => onChange({ ...value, when })} />
+            </Field>
+            <Field label="Then">
+                <EffectList value={value.effects} refs={refs} onChange={(effects) => onChange({ ...value, effects })} />
+            </Field>
+            <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={value.repeat === true} onChange={(e) => onChange(optional(value, "repeat", e.target.checked || undefined))} />
+                Every time they come to hold again, not only the first time
+            </label>
         </>
     );
 }
@@ -806,6 +837,7 @@ function KindForm({ kind, ...props }: { kind: EditableKind } & FormProps<AnyObje
         case "character": return <CharacterForm {...p} />;
         case "question": return <QuestionForm {...p} />;
         case "knowledge": return <KnowledgeForm {...p} />;
+        case "watch": return <WatchForm {...p} />;
         case "object": return <PropForm {...p} />;
         case "model": return <ModelForm {...p} />;
     }
