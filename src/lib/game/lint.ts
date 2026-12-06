@@ -443,6 +443,8 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     /** Why a condition can never hold, or null when it might. */
     const never = (c: Condition): string | null => {
         if ("stat" in c) {
+            // Against another stat, which may rise or fall, there is no fixed bar to check.
+            if (typeof c.atLeast === "object") return null;
             const best = (statStart.get(c.stat) ?? 0) + (statGain.get(c.stat) ?? 0);
             return best >= c.atLeast ? null : `${c.stat} can reach at most ${best}, not ${c.atLeast}`;
         }

@@ -378,3 +378,23 @@ describe("lintGame", () => {
         expect(idErrors([named("G"), e("character", { id: "Bartender", name: "B", model: "character/c" })])).toEqual([]);
     });
 });
+
+describe("a stat compared with another stat", () => {
+    const sign = (when: Condition[]) => ({
+        id: "sign", name: "Sign", verb: "Look at", target: { node: "sign" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", when, effects: [] }],
+    });
+
+    it("accepts a number or another stat with an optional offset, and nothing else", () => {
+        const parse = (atLeast: unknown) => GameObjectEntrySchema.safeParse({ kind: "puzzle", object: { id: "p", name: "P", requires: [], solvedWhen: { stat: "paws", atLeast }, grants: [] } }).success;
+        expect(parse(10)).toBe(true);
+        expect(parse({ stat: "dog" })).toBe(true);
+        expect(parse({ stat: "dog", plus: 1 })).toBe(true);
+        expect(parse({ stat: "dog", minus: 1 })).toBe(false);
+        expect(parse("dog")).toBe(false);
+    });
+
+    it("errs on a comparison with a stat that does not exist", () => {
+        const { errors } = lintGame([...base, e("stat", { id: "paws", name: "Paws", start: 0 }), room("street", [sign([{ stat: "paws", atLeast: { stat: "dog", plus: 1 } }])])]);
+        expect(errors.map((f) => `${f.field}: ${f.message}`)).toContainEqual(expect.stringMatching(/when\[0\]\.atLeast\.stat: no stat "dog" exists$/));
+    });
+});

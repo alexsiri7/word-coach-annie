@@ -38,12 +38,16 @@ const FlagValue = z.union([z.boolean(), z.number(), z.string()]);
 export type FloorPoint = z.infer<typeof FloorPoint>;
 export type FlagValue = z.infer<typeof FlagValue>;
 
+/** Another stat's value plus an offset: { stat: "dog", plus: 1 } is one more than the dog's score. */
+export type StatOffset = { stat: string; plus?: number };
+
 export type Condition =
   | { has: string }
   | { pickedUp: string }
   | { gathered: string }
   | { flag: string; is?: FlagValue }
-  | { stat: string; atLeast: number }
+  /** True when the stat is at least a number, or at least another stat plus an offset (Punland schema 1.21). */
+  | { stat: string; atLeast: number | StatOffset }
   | { act: string }
   | { goal: string }
   /** True once the goal shows: it is not hidden, or an effect has added or reached it. */
@@ -188,7 +192,7 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
     pickedUp: z.strictObject({ pickedUp: Id }),
     gathered: z.strictObject({ gathered: Name }),
     flag: z.strictObject({ flag: Id, is: FlagValue.optional() }),
-    stat: z.strictObject({ stat: Id, atLeast: z.number() }),
+    stat: z.strictObject({ stat: Id, atLeast: z.union([z.number(), z.strictObject({ stat: Id, plus: z.number().optional() })]) }),
     act: z.strictObject({ act: Id }),
     goal: z.strictObject({ goal: Id }),
     shown: z.strictObject({ shown: Id }),

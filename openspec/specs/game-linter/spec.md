@@ -13,6 +13,10 @@ The linter SHALL report every object that breaks the game's schema, and every re
 - WHEN an exit leads to a room that has been deleted
 - THEN the linter reports an error naming the room and the exit's field
 
+#### Scenario: A comparison with a missing stat
+- WHEN a condition compares a stat with a stat that does not exist
+- THEN the linter reports an error naming the condition's other stat
+
 #### Scenario: A missing item
 - WHEN a condition names an item that does not exist
 - THEN the linter reports an error naming the interaction and the condition

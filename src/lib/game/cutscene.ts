@@ -1,4 +1,5 @@
 import { pointLabel } from "@/lib/game/floor";
+import { statConditionText } from "@/lib/game/stat-condition";
 import { isAnnounceButton, type Condition, type Effect, type FloorPoint } from "@/schemas/game-objects";
 
 /**
@@ -123,7 +124,7 @@ export function whenSummary(when: Condition[] | undefined, goalName: (id: string
     const one = (c: Condition): string => {
         const [name, value] = Object.entries(c)[0] as [string, unknown];
         if (name === "not") return `not ${one(value as Condition)}`;
-        if (name === "stat") return `${String(value)} ≥ ${(c as { atLeast: number }).atLeast}`;
+        if ("stat" in c) return statConditionText(c.stat, c.atLeast);
         if (name === "flag" && "is" in c) return `${String(value)} = ${String((c as { is: unknown }).is)}`;
         if (name === "shown") return `${goalName(String(value))} is shown`;
         return `${name} ${String(value)}`;
