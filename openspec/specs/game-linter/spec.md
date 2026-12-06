@@ -17,6 +17,17 @@ The linter SHALL report every object that breaks the game's schema, and every re
 - WHEN a condition names an item that does not exist
 - THEN the linter reports an error naming the interaction and the condition
 
+### Requirement: Computed stats
+A stat that is the sum of other stats changes only with them. The linter SHALL report as an error an effect that changes it, and a sum that leads back to itself through other sums. Working out what a condition on it can reach, it SHALL add up the most each part can reach.
+
+#### Scenario: Changing a total
+- WHEN an effect changes a stat that is the sum of other stats
+- THEN the linter reports an error naming the effect and the stats it is the sum of
+
+#### Scenario: Two totals that add each other up
+- WHEN stat a is the sum of b and c, and b is the sum of a
+- THEN the linter reports an error on each, naming the stats the sum runs through
+
 ### Requirement: Reachability
 The linter SHALL report rooms the player can never reach, puzzles that can never be solved and endings that can never be reached, working from the starting state and following exits, interactions and unlock conditions.
 

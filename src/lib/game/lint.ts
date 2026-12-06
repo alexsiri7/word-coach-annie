@@ -200,6 +200,20 @@ function existing(entries: GameObjectEntry[]): Map<ReferenceKind, Set<string>> {
 const sortFindings = (list: Finding[]) =>
     list.sort((a, b) => `${a.object.kind}/${a.object.id}/${a.field}/${a.message}`.localeCompare(`${b.object.kind}/${b.object.id}/${b.field}/${b.message}`));
 
+/** The stats a computed stat runs through back to itself, or null when its sum ends. */
+function sumCycle(start: string, sums: ReadonlyMap<string, readonly string[]>): string[] | null {
+    const walk = (id: string, path: string[]): string[] | null => {
+        for (const part of sums.get(id) ?? []) {
+            if (part === start) return [...path, part];
+            if (path.includes(part)) continue;
+            const found = walk(part, [...path, part]);
+            if (found) return found;
+        }
+        return null;
+    };
+    return walk(start, [start]);
+}
+
 export function lintGame(entries: GameObjectEntry[]): LintResult {
     const errors: Finding[] = [];
     const warnings: Finding[] = [];
@@ -380,6 +394,22 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         });
     }
 
+    // ── Computed stats ────────────────────────────────────────────────────────
+    // A stat that is the sum of others (sumOf) changes only with them, and can't add itself up.
+    const sums = new Map(entries.flatMap((e) => (e.kind === "stat" && e.object.sumOf ? [[e.object.id, e.object.sumOf] as const] : [])));
+    for (const t of triggers) {
+        t.effects.forEach((eff, i) => {
+            if ("changeStat" in eff && sums.has(eff.changeStat)) {
+                error(t.entry, [...effectPath(t, i), "changeStat"], `${t.label}: stat ${eff.changeStat} is the sum of ${sums.get(eff.changeStat)!.join(", ")}, so only they can change it`);
+            }
+        });
+    }
+    for (const stat of entries) {
+        if (stat.kind !== "stat" || !stat.object.sumOf) continue;
+        const cycle = sumCycle(stat.object.id, sums);
+        if (cycle) error(stat, ["sumOf"], `stat ${stat.object.id} adds itself up: ${cycle.join(" → ")}`);
+    }
+
     // ── Reachability ──────────────────────────────────────────────────────────
     const rooms = entries.filter((e) => e.kind === "room");
     const reached = new Set<string>();
@@ -404,6 +434,12 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
 
     // What the game can ever make true, as an upper bound: each effect counted once.
     const statStart = new Map(entries.filter((e) => e.kind === "stat").map((e) => [e.object.id, e.kind === "stat" ? e.object.start : 0]));
+    /** The most a stat can reach: its start and every gain, or for a computed stat its parts' most. */
+    const mostOf = (id: string, seen: ReadonlySet<string> = new Set()): number => {
+        const parts = sums.get(id);
+        if (!parts) return (statStart.get(id) ?? 0) + (statGain.get(id) ?? 0);
+        return seen.has(id) ? 0 : parts.reduce((total, part) => total + mostOf(part, new Set([...seen, id])), 0);
+    };
     const statGain = new Map<string, number>();
     const flagValues = new Map<string, unknown[]>();
     const obtainable = new Set<string>(game?.kind === "game" ? game.object.start.items : []);
@@ -443,7 +479,7 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
     /** Why a condition can never hold, or null when it might. */
     const never = (c: Condition): string | null => {
         if ("stat" in c) {
-            const best = (statStart.get(c.stat) ?? 0) + (statGain.get(c.stat) ?? 0);
+            const best = mostOf(c.stat);
             return best >= c.atLeast ? null : `${c.stat} can reach at most ${best}, not ${c.atLeast}`;
         }
         if ("flag" in c) {

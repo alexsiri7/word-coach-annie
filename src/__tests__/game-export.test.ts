@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { bundleFilesOf } from "@/lib/game/bundle";
 import { exportGame } from "@/lib/game/export";
 import { lintGame } from "@/lib/game/lint";
 import { GameObjectEntrySchema, type GameObjectEntry } from "@/schemas/game-objects";
@@ -222,6 +223,21 @@ describe("exportGame", () => {
             { id: "looks", name: "Looks", start: 0, hidden: true },
             { id: "followers", name: "Followers", start: 0 },
         ]);
+    });
+
+    it("names schema 1.20 and writes a computed stat with its sum and no start", () => {
+        // The engine at the pinned commit can't play a computed stat yet (punland#400), so this reads the files Annie writes.
+        const files = bundleFilesOf([
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("stat", { id: "looks", name: "Looks", start: 0 }),
+            e("stat", { id: "lyrics", name: "Lyrics", start: 0 }),
+            e("stat", { id: "total", name: "Total", sumOf: ["looks", "lyrics"] }),
+            e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+        ]);
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.20");
+        expect(read("content/stats.json").stats[2]).toEqual({ id: "total", name: "Total", sumOf: ["looks", "lyrics"] });
     });
 
     it("names schema 1.18 and writes the visit when a character comes and goes", () => {

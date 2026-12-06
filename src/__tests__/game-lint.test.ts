@@ -378,3 +378,50 @@ describe("lintGame", () => {
         expect(idErrors([named("G"), e("character", { id: "Bartender", name: "B", model: "character/c" })])).toEqual([]);
     });
 });
+
+describe("computed stats", () => {
+    const stat = (id: string, rest: object) => e("stat", { id, name: id, ...rest });
+    const sign = (effects: object[], when?: object[]) => ({
+        id: "sign", name: "Sign", verb: "Look at", target: { node: "sign" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", ...(when && { when }), effects }],
+    });
+
+    it("refuses a computed stat with a start, a plain stat without one, and a sum that names the stat itself", () => {
+        const parse = (object: object) => GameObjectEntrySchema.safeParse({ kind: "stat", object });
+        expect(parse({ id: "total", name: "Total", sumOf: ["looks"] }).success).toBe(true);
+        expect(parse({ id: "total", name: "Total", start: 0, sumOf: ["looks"] }).success).toBe(false);
+        expect(parse({ id: "looks", name: "Looks" }).success).toBe(false);
+        expect(parse({ id: "total", name: "Total", sumOf: ["total"] }).success).toBe(false);
+    });
+
+    it("errs on an effect that changes a computed stat, on a sum that adds itself up, and on an unknown part", () => {
+        const { errors } = lintGame([
+            ...base,
+            stat("looks", { start: 0 }),
+            stat("total", { sumOf: ["looks", "bonus"] }),
+            stat("bonus", { sumOf: ["total"] }),
+            stat("odd", { sumOf: ["nope"] }),
+            room("street", [sign([{ changeStat: "total", by: 5 }, { changeStat: "looks", by: 5 }])]),
+        ]);
+        const messages = errors.filter((f) => f.object.kind === "stat" || f.message.includes("total")).map((f) => `${f.object.id} ${f.field}: ${f.message}`);
+        expect(messages).toEqual(expect.arrayContaining([
+            expect.stringMatching(/^street hotspots\[sign\].*changeStat: .*stat total is the sum of looks, bonus, so only they can change it$/),
+            "total sumOf: stat total adds itself up: total → bonus → total",
+            "bonus sumOf: stat bonus adds itself up: bonus → total → bonus",
+            'odd sumOf[0]: no stat "nope" exists',
+        ]));
+    });
+
+    it("works out what a condition on a total can reach from its parts", () => {
+        const game = (need: number) => lintGame([
+            ...base,
+            stat("looks", { start: 2 }),
+            stat("lyrics", { start: 0 }),
+            stat("total", { sumOf: ["looks", "lyrics"] }),
+            room("street", [sign([{ changeStat: "looks", by: 3 }, { changeStat: "lyrics", by: 4 }])]),
+            e("puzzle", { id: "chart", name: "Top the chart", requires: [], solvedWhen: { stat: "total", atLeast: need }, grants: [] }),
+        ]);
+        const about = (r: ReturnType<typeof lintGame>) => [...r.errors, ...r.warnings].filter((f) => f.message.includes("total can reach"));
+        expect(about(game(9))).toEqual([]);
+        expect(about(game(10)).map((f) => f.message)).toEqual([expect.stringContaining("total can reach at most 9, not 10")]);
+    });
+});

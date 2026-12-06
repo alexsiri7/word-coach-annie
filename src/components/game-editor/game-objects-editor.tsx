@@ -259,11 +259,31 @@ function FlagForm({ value, onChange }: FormProps<Flag>) {
     );
 }
 
-function StatForm({ value, onChange }: FormProps<Stat>) {
+function StatForm({ value, refs, onChange }: FormProps<Stat>) {
+    const computed = value.sumOf !== undefined;
+    // A computed stat is always the sum of its parts, so it has no start of its own.
+    const setComputed = (on: boolean) => {
+        const { start: _start, sumOf: _sumOf, ...rest } = value;
+        onChange(on ? { ...rest, sumOf: [] } : { ...rest, start: 0 });
+    };
     return (
         <>
             <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
-            <NumberField label="Starts at" value={value.start} onChange={(start) => onChange({ ...value, start: start ?? 0 })} />
+            <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={computed} onChange={(e) => setComputed(e.target.checked)} />
+                The sum of other stats
+            </label>
+            {computed ? (
+                <IdList
+                    label="Adds up"
+                    noun="stat"
+                    value={value.sumOf ?? []}
+                    options={refs.stats.filter((id) => id !== value.id)}
+                    onChange={(sumOf) => onChange({ ...value, sumOf })}
+                />
+            ) : (
+                <NumberField label="Starts at" value={value.start ?? 0} onChange={(start) => onChange({ ...value, start: start ?? 0 })} />
+            )}
             <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={value.hidden === true} onChange={(e) => onChange(optional(value, "hidden", e.target.checked || undefined))} />
                 Hidden from the player: the rules use it, the player never sees the number
