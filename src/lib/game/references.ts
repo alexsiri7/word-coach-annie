@@ -61,6 +61,7 @@ function effectRefs(effect: Effect, path: Path): Reference[] {
     if ("converse" in effect) return ref("conversation", effect.converse, "converse");
     if ("ask" in effect) return ref("question", effect.ask, "ask");
     if ("learn" in effect) return ref("knowledge", effect.learn, "learn");
+    if ("showRanking" in effect) return ref("ranking", effect.showRanking, "showRanking");
     if ("hold" in effect) return [...ref("object", effect.hold, "hold"), ...(effect.by === undefined ? [] : ref("character", effect.by, "by"))];
     if ("putAway" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
     if ("expression" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
@@ -200,6 +201,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                         ];
                     }),
                     ...conditionsRefs(hotspot.presentWhen, ["hotspots", h, "presentWhen"]),
+                    ...(hotspot.board === undefined ? [] : [{ kind: "ranking" as const, id: hotspot.board, path: ["hotspots", h, "board"] }]),
                 ]),
                 ...reactionsRefs(object.onStart, ["onStart"]),
             ];
