@@ -101,6 +101,15 @@ describe("game-world-model", () => {
 
             expect(reason).toContain("sky");
         });
+
+        it("Sound (Requirement: Sound)", async () => {
+            const { game, projectId } = await seededGame();
+            const jukebox = hotspot("jukebox", [{ verb: "look", effects: [{ sound: "sfx/coins" }, { music: "music/stolen-song", ms: 500 }, { music: null }] }]);
+            await game.save(projectId, "room", { ...streetWith(jukebox), music: "music/pub-jukebox", ambience: "ambience/coach-station" });
+
+            expect(await game.saveRefusal(projectId, "room", streetWith(hotspot("jukebox", [{ verb: "look", effects: [{ sound: "music/pub-jukebox" }] }])))).toContain("sfx/");
+            expect(await game.saveRefusal(projectId, "room", { ...streetWith(), music: "Pub Jukebox" })).toContain("music/");
+        });
     });
 
     describe("Requirement: Interactions", () => {

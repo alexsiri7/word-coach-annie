@@ -360,6 +360,26 @@ describe("exportGame", () => {
         expect(read("content/rankings.json")).toEqual({ rankings: [charts] });
     });
 
+    it("names schema 1.28 and writes a room's sound and the sound effects as authored", () => {
+        const sounds = [{ sound: "sfx/crowd-cheer" }, { music: "music/stolen-song", ms: 500 }, { music: null }];
+        const files = bundleFilesOf([
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("room", {
+                id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                music: "music/pub-jukebox", ambience: "ambience/coach-station",
+                start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }],
+                hotspots: [], onStart: [{ effects: sounds }],
+            }),
+            e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+        ]);
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.28");
+        const street = read("content/rooms/street.json");
+        expect([street.music, street.ambience]).toEqual(["music/pub-jukebox", "ambience/coach-station"]);
+        expect(street.onStart[0].effects).toEqual(sounds);
+    });
+
     it("names schema 1.23 and writes a fade as authored", () => {
         const fade = [{ fade: "out", ms: 800 }, { goTo: "street" }, { fade: "in", colour: "white" }];
         const files = bundleFilesOf([

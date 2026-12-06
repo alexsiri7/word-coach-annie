@@ -117,7 +117,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     zoom: "zoom in on", zoomOut: "zoom out", chat: "chat with", hold: "hold", putAway: "put away",
     compose: "write a song", sing: "sing the song",
     dollyZoom: "dolly zoom on", expression: "face", announce: "call out", converse: "play conversation",
-    ask: "open question", learn: "learn", fade: "fade", showRanking: "show ranking",
+    ask: "open question", learn: "learn", fade: "fade", sound: "play sound", music: "change music", showRanking: "show ranking",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -165,6 +165,8 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "zoom": return { zoom: refs.hotspots?.[0] ?? "" };
         case "zoomOut": return { zoomOut: true };
         case "fade": return { fade: "out" };
+        case "sound": return { sound: "sfx/" };
+        case "music": return { music: "music/" };
         case "hold": return { hold: first("objects") };
         case "putAway": return { putAway: true };
         case "compose": return { compose: 4, essentials: [], spots: [] };
@@ -614,6 +616,24 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                         </select>
                         <span className="inline-flex items-center gap-1 text-xs text-text-muted">
                             over <NumberInput label={`${label}: milliseconds`} min={1} value={Number(f.ms ?? 600)} onChange={(ms) => onChange({ ...f, ms })} /> ms
+                        </span>
+                    </>
+                );
+            })()}
+            {name === "sound" && (
+                <LineInput label={`${label}: sound id`} value={String(v.sound ?? "")} onChange={(sound) => onChange({ sound })} />
+            )}
+            {name === "music" && (() => {
+                const m = value as { music: string | null; ms?: number };
+                return (
+                    <>
+                        <label className="inline-flex items-center gap-1 text-xs text-text-muted">
+                            <input type="checkbox" aria-label={`${label}: stop the music`} checked={m.music === null} onChange={(e) => onChange({ ...m, music: e.target.checked ? null : "music/" })} />
+                            stop
+                        </label>
+                        {m.music !== null && <LineInput label={`${label}: music id`} value={m.music} onChange={(music) => onChange({ ...m, music })} />}
+                        <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                            over <NumberInput label={`${label}: milliseconds`} min={0} value={Number(m.ms ?? 1000)} onChange={(ms) => onChange({ ...m, ms })} /> ms
                         </span>
                     </>
                 );
