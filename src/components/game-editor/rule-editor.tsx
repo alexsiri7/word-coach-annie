@@ -112,7 +112,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     zoom: "zoom in on", zoomOut: "zoom out", chat: "chat with", hold: "hold", putAway: "put away",
     compose: "write a song", sing: "sing the song",
     dollyZoom: "dolly zoom on", expression: "face", announce: "call out", converse: "play conversation",
-    ask: "open question", learn: "learn",
+    ask: "open question", learn: "learn", fade: "fade",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -155,6 +155,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "hide": return { hide: "player" };
         case "zoom": return { zoom: refs.hotspots?.[0] ?? "" };
         case "zoomOut": return { zoomOut: true };
+        case "fade": return { fade: "out" };
         case "hold": return { hold: first("objects") };
         case "putAway": return { putAway: true };
         case "compose": return { compose: 4, essentials: [], spots: [] };
@@ -575,6 +576,27 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                     over <NumberInput label={`${label}: milliseconds`} min={1} value={Number(v.ms ?? 3000)} onChange={(ms) => onChange({ dollyZoom: String(v.dollyZoom ?? "player"), ms })} /> ms
                 </span>
             )}
+            {name === "fade" && (() => {
+                const f = value as { fade: "out" | "in"; ms?: number; colour?: "black" | "white" };
+                return (
+                    <>
+                        <select aria-label={`${label}: direction`} value={f.fade} onChange={(e) => onChange({ ...f, fade: e.target.value as "out" | "in" })} className={inputClass}>
+                            <option value="out">out to</option>
+                            <option value="in">in from</option>
+                        </select>
+                        <select aria-label={`${label}: colour`} value={f.colour ?? "black"} onChange={(e) => {
+                            const { colour: _, ...rest } = f;
+                            onChange(e.target.value === "white" ? { ...rest, colour: "white" } : rest);
+                        }} className={inputClass}>
+                            <option value="black">black</option>
+                            <option value="white">white</option>
+                        </select>
+                        <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                            over <NumberInput label={`${label}: milliseconds`} min={1} value={Number(f.ms ?? 600)} onChange={(ms) => onChange({ ...f, ms })} /> ms
+                        </span>
+                    </>
+                );
+            })()}
             {name === "announce" && (
                 <>
                     <LineInput label={`${label}: call-out`} value={String(v.announce ?? "")} onChange={(announce) => onChange({ announce, at: String(v.at ?? ANNOUNCE_BUTTONS[0]) })} />

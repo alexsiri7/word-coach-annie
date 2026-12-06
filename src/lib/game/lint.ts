@@ -357,6 +357,17 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         }
     }
 
+    // ── Fading the screen ─────────────────────────────────────────────────────
+    for (const t of triggers) {
+        let fadedAt: number | null = null;
+        t.effects.forEach((eff, i) => {
+            if ("fade" in eff) fadedAt = eff.fade === "out" ? i : null;
+        });
+        if (fadedAt !== null) {
+            warn(t.entry, effectPath(t, fadedAt), `${t.label}: fades out with no "fade in" after it, so the screen would stay dark`);
+        }
+    }
+
     // ── Goals ─────────────────────────────────────────────────────────────────
     for (const t of triggers) {
         t.effects.forEach((eff, i) => {

@@ -304,6 +304,23 @@ describe("exportGame", () => {
         expect(read("content/rooms/street.json").hotspots[0].target).toEqual({ entity: "cop", at: { x: 1, z: -1 }, visit: { from: { x: -3, z: -0.5 }, stayMs: 40000, awayMs: 20000 } });
     });
 
+    it("names schema 1.23 and writes a fade as authored", () => {
+        const fade = [{ fade: "out", ms: 800 }, { goTo: "street" }, { fade: "in", colour: "white" }];
+        const files = bundleFilesOf([
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("room", {
+                id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }],
+                hotspots: [], onStart: [{ effects: fade }],
+            }),
+            e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+        ]);
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.23");
+        expect(read("content/rooms/street.json").onStart[0].effects).toEqual(fade);
+    });
+
     it("names schema 1.12 and writes the pose when a character sits", () => {
         const result = exportGame(
             [
