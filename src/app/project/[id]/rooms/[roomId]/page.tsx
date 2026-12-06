@@ -4,6 +4,7 @@ import { use, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, DoorOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { GameNav } from "@/components/game-editor/game-nav";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { RoomEditor } from "@/components/room-editor/room-editor";
 import { editorHref } from "@/lib/game/editor-href";
@@ -80,6 +81,7 @@ export default function RoomPage({ params }: { params: Promise<{ id: string; roo
           <h1 className="text-sm font-medium">{roomId}</h1>
         </div>
       </header>
+      <GameNav projectId={projectId} current="rooms" />
       <div className="flex-1 overflow-hidden">
         <EditorLinkProvider projectId={projectId}>
           <RoomEditor projectId={projectId} roomId={roomId} onFailedSaveChange={setSaveFailed} />

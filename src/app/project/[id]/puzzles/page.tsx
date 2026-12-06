@@ -4,6 +4,7 @@ import { use } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Puzzle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { GameNav } from "@/components/game-editor/game-nav";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { ActPicker, useActFilter } from "@/components/game-editor/act-filter";
 import { PuzzleEditor } from "@/components/puzzle-editor/puzzle-editor";
@@ -26,6 +27,7 @@ export default function PuzzlesPage({ params }: { params: Promise<{ id: string }
         </div>
         <ActPicker filter={actFilter} className="ml-auto" />
       </header>
+      <GameNav projectId={projectId} current="puzzles" />
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         <EditorLinkProvider projectId={projectId}>
           <PuzzleEditor projectId={projectId} puzzleId={puzzleId} actFilter={actFilter} />
