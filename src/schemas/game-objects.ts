@@ -8,7 +8,7 @@ import { goalTree } from "@/lib/game/goal-tree";
  * are limited to the engine's vocabulary, listed here in the engine's order.
  */
 
-export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "act", "goal", "shown", "visited", "world", "known", "not"] as const;
+export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "not"] as const;
 export const EFFECT_NAMES = [
   "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn",
 ] as const;
@@ -48,6 +48,11 @@ export type Condition =
   | { flag: string; is?: FlagValue }
   /** True when the stat is at least a number, or at least another stat plus an offset (Punland schema 1.21). */
   | { stat: string; atLeast: number | StatOffset }
+  /**
+   * The stat is at least every other stat of `among` (Punland schema 1.22). On a tie the one listed
+   * first in `among` counts as highest, so exactly one of them is highest at any time.
+   */
+  | { highest: string; among: string[] }
   | { act: string }
   | { goal: string }
   /** True once the goal shows: it is not hidden, or an effect has added or reached it. */
@@ -193,6 +198,14 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
     gathered: z.strictObject({ gathered: Name }),
     flag: z.strictObject({ flag: Id, is: FlagValue.optional() }),
     stat: z.strictObject({ stat: Id, atLeast: z.union([z.number(), z.strictObject({ stat: Id, plus: z.number().optional() })]) }),
+    highest: z
+      .strictObject({ highest: Id, among: z.array(Id).min(2, "among needs at least two stats to compare") })
+      .superRefine(({ highest, among }, ctx) => {
+        if (!among.includes(highest)) ctx.addIssue({ code: "custom", message: `stat "${highest}" must be one of the stats in among`, path: ["among"] });
+        among.forEach((id, i) => {
+          if (among.indexOf(id) !== i) ctx.addIssue({ code: "custom", message: `stat "${id}" is listed twice`, path: ["among", i] });
+        });
+      }),
     act: z.strictObject({ act: Id }),
     goal: z.strictObject({ goal: Id }),
     shown: z.strictObject({ shown: Id }),

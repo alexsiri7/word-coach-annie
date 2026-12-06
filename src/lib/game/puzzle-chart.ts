@@ -1,4 +1,5 @@
 import type { Condition, Effect, Puzzle } from "@/schemas/game-objects";
+import { highestText } from "@/lib/game/highest-text";
 import { statConditionText } from "@/lib/game/stat-condition";
 import { puzzleDependencies } from "@/lib/game/references";
 
@@ -100,6 +101,7 @@ export function conditionText(c: Condition, goalName: (id: string) => string = b
     if ("gathered" in c) return `gathered ${c.gathered}`;
     if ("flag" in c) return c.is === undefined || c.is === true ? c.flag : `${c.flag} = ${String(c.is)}`;
     if ("stat" in c) return statConditionText(c.stat, c.atLeast);
+    if ("highest" in c) return highestText(c);
     if ("act" in c) return `act ${c.act}`;
     if ("goal" in c) return `goal ${c.goal}`;
     if ("shown" in c) return `${goalName(c.shown)} is shown`;

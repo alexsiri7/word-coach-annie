@@ -263,6 +263,23 @@ describe("exportGame", () => {
         expect(JSON.stringify(read("content/acts.json"))).toContain(JSON.stringify(ahead));
     });
 
+    it("names schema 1.22 and writes which stat is highest", () => {
+        const highest = { highest: "looks", among: ["music", "looks"] };
+        // The engine at the pinned commit doesn't know this condition yet (punland#402), so this reads the files Annie writes.
+        const files = bundleFilesOf([
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("stat", { id: "music", name: "Music", start: 0 }),
+            e("stat", { id: "looks", name: "Looks", start: 0 }),
+            e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }], next: [{ act: "b", when: [highest] }, { act: "c" }] }),
+            e("act", { id: "b", name: "B", goals: [] }),
+            e("act", { id: "c", name: "C", goals: [] }),
+        ]);
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.22");
+        expect(JSON.stringify(read("content/acts.json"))).toContain(JSON.stringify(highest));
+    });
+
     it("names schema 1.18 and writes the visit when a character comes and goes", () => {
         const result = exportGame(
             [

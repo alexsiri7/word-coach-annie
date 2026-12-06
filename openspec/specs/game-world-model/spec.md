@@ -26,7 +26,7 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - THEN Annie lists where it is used and does not delete it until the author confirms
 
 ### Requirement: Conditions
-Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least a number, or at least another stat plus an offset), act, goal, shown, visited, world, known (a knowledge item) and not. Annie MUST refuse a condition outside that vocabulary, and one that names an object that does not exist.
+Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least a number, or at least another stat plus an offset), highest (a stat at least every other of a list, a tie going to the one listed first), act, goal, shown, visited, world, known (a knowledge item) and not. Annie MUST refuse a condition outside that vocabulary, and one that names an object that does not exist.
 
 #### Scenario: Building a rule
 - WHEN the author gives an interaction the condition 'has the map' and the effect 'say a line'
@@ -35,6 +35,10 @@ Rules SHALL be written only from the engine's vocabulary. Conditions are has, pi
 #### Scenario: One score ahead of another
 - WHEN a condition says stat paws is at least stat dog plus 1
 - THEN it holds while Paws's score is ahead of the dog's, and Annie refuses it when either stat does not exist
+
+#### Scenario: The highest of four scores
+- WHEN an act's next entry needs looks to be the highest of music, looks, online and lyrics
+- THEN it holds while no other of them is above looks, a tie going to the one listed first, and Annie refuses it when looks is not among them or among names fewer than two stats
 
 ### Requirement: The NPC model and the player's questions
 Annie SHALL let the author give a character a personality, goals of its own (each with conditions), the knowledge items it knows and the common ones it does not; and write the player's questions (words, when each opens and closes) and knowledge items (the questions each answers, the fact the AI may say, the line without it, whether it is common, its effects and items that give it).
