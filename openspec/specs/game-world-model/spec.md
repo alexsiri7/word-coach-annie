@@ -274,6 +274,12 @@ Wherever a game editor shows a reference to another game object, the author SHAL
 - WHEN a rule names an item, flag, stat, act, goal, room, world or character, or a room hotspot names a character or leads to a room
 - THEN an open link beside it opens that object's editor; a goal opens its act
 
+#### Scenario: What uses an object
+- WHEN the author looks at an object in the game objects page
+- THEN a "Used by" section lists every object and field in the game that names it (rules, conditions, hotspots, cutscenes, conversations, knowledge, act goals, models and the other links a delete lists), each with a readable field path and a link to the editor that shows it (a room's opening or a character's goal reaction opens its cutscene); an act's list includes what names its goals, with the goal named; it is worked out from the objects the page has loaded, so it follows unsaved edits
+- AND for a flag the section is split into "Set by" (effects that set it) and "Read by" (conditions that read it)
+- AND when nothing names the object it says "Nothing uses it yet"
+
 #### Scenario: Opening at an address
 - WHEN the game objects page, a room, a conversation, the cutscenes page or the puzzle chart is opened at an address
 - THEN it shows the addressed object selected

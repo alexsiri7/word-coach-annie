@@ -10,7 +10,8 @@ import { entityNames, withName, type NamedRoom } from "@/lib/game/hotspot-names"
 import { objectVersion } from "@/lib/game/object-version";
 import { lintGame, type LintResult } from "@/lib/game/lint";
 import { fetchModelIndex } from "@/lib/game/model-index";
-import { linksOf, modelLinksOf, puzzleDependencies, referencesOf, type ReferenceKind } from "@/lib/game/references";
+import { modelLinksOf, puzzleDependencies, referencesOf } from "@/lib/game/references";
+import { usesOf } from "@/lib/game/used-by";
 import {
     formatPath,
     GameObjectEntrySchema,
@@ -290,14 +291,8 @@ function sameUnits(point: FloorPoint, floor: FloorPoint[]): boolean {
 }
 
 /** Where other objects name an object, in their rules or links, for a deletion to show the author. */
-function usesOf(target: GameObjectEntry, others: GameObjectEntry[]): UsedBy[] {
-    const goals = new Set(target.kind === "act" ? goalTree(target.object.goals).map((p) => p.goal.id) : []);
-    const names = (kind: ReferenceKind, id: string) => (kind === target.kind && id === target.object.id) || (kind === "goal" && goals.has(id));
-    return others.flatMap((other) =>
-        [...referencesOf(other), ...linksOf(other)]
-            .filter((ref) => names(ref.kind, ref.id))
-            .map((ref) => ({ kind: other.kind, id: other.object.id, field: formatPath(ref.path, other.object) })),
-    );
+function usedByOf(target: GameObjectEntry, others: GameObjectEntry[]): UsedBy[] {
+    return usesOf(target, others).map(({ kind, id, field }) => ({ kind, id, field }));
 }
 
 /** An act saved without a goal it had would leave the rules that name that goal pointing at nothing. */
@@ -506,7 +501,7 @@ export class GameObjectsController {
             const entries = await projectEntries(tx, projectId);
             const target = entries.find((e) => isSame(e, checked, id));
             if (!target) throw new NotFoundError(`There is no ${checked} "${id}" in this game`);
-            const usedBy = usesOf(target, entries.filter((e) => e !== target));
+            const usedBy = usedByOf(target, entries.filter((e) => e !== target));
             if (usedBy.length > 0 && !confirm) return { deleted: false, usedBy };
 
             await tx.gameObject.delete({ where: { projectId_kind_key: { projectId, kind: checked, key: id } } });
