@@ -4,7 +4,8 @@
  * The game objects page: every simple kind of a GAME project's objects (the game's settings, items,
  * flags, stats, acts, worlds, characters, props and models) as forms, never JSON. Edits save shortly
  * after they are made; a refusal stays on show with the server's reason until a later save succeeds.
- * Ids are fixed once an object exists: rules name objects by id, and the API has no rename.
+ * Rules name objects by id, so an id is not edited in the form: "Rename id" renames it with every
+ * rule and link that names it, on the server, and reloads the game.
  */
 
 import { ActTagsEditor, type ActFilter } from "@/components/game-editor/act-filter";
@@ -27,6 +28,7 @@ import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterPages } from "./character-pages";
 import { ConditionList, EffectList, ReactionList, RefSelect, SkillSelect, refsFrom, type GameRefs } from "./rule-editor";
 import { PlayInGameButton, type PreparePlay } from "./play-in-game";
+import { RenameId } from "./rename-id";
 
 const AUTOSAVE_MS = 800;
 
@@ -1106,6 +1108,8 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
     // from an older copy than the stored one is refused instead of overwriting it.
     const bases = useRef(new Map<string, string>());
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // Bumped to load the game again, after a rename changed objects across it.
+    const [loads, setLoads] = useState(0);
 
     useEffect(() => {
         let live = true;
@@ -1133,7 +1137,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
         return () => {
             live = false;
         };
-    }, [projectId]);
+    }, [projectId, loads]);
 
     const flush = useCallback(async () => {
         timer.current = null;
@@ -1238,6 +1242,24 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
         setSelectedId(object.id);
         setNewId("");
         setCreateError(null);
+    };
+
+    /** Renames an object's id across the game, once every edit is saved; answers why not, or null. */
+    const rename = async (k: EditableKind, id: string, newId: string): Promise<string | null> => {
+        if (timer.current) clearTimeout(timer.current);
+        await flush();
+        if (pending.current.size) return "Save the edits first: they are not saved yet";
+        const base = bases.current.get(keyOf(k, id));
+        const res = await fetch(`${objectUrl(projectId, k, id)}/rename`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-csrf-protection": "1", ...(base ? { "If-Match": `"${base}"` } : {}) },
+            body: JSON.stringify({ id: newId }),
+        }).catch(() => null);
+        if (!res?.ok) return res ? await errorMessage(res, "Could not rename it") : "Could not reach the server";
+        setSelectedId(newId);
+        setLoads((n) => n + 1);
+        actFilter?.reload?.();
+        return null;
     };
 
     const remove = async (k: EditableKind, id: string, confirm: boolean) => {
@@ -1365,6 +1387,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                                         refs={refs}
                                         models={models}
                                         onChange={(o) => edit(kind, o)}
+                                        onRename={(newId) => rename(kind, selected.id, newId)}
                                         onDelete={() => void remove(kind, selected.id, false)}
                                         blocked={blocked?.kind === kind && blocked.id === selected.id ? blocked.usedBy : null}
                                         onDeleteAnyway={() => void remove(kind, selected.id, true)}
@@ -1420,7 +1443,7 @@ function SaveIndicator({ save }: { save: SaveState }) {
     );
 }
 
-function ObjectPanel({ kind, object, refs, models, onChange, onDelete, blocked, onDeleteAnyway, deleteError, extra }: {
+function ObjectPanel({ kind, object, refs, models, onChange, onRename, onDelete, blocked, onDeleteAnyway, deleteError, extra }: {
     /** Shown below the form: a model's renders and the notes on them. */
     extra?: ReactNode;
     kind: EditableKind;
@@ -1428,6 +1451,7 @@ function ObjectPanel({ kind, object, refs, models, onChange, onDelete, blocked, 
     refs: GameRefs;
     models: Model[];
     onChange: (o: AnyObject) => void;
+    onRename: (newId: string) => Promise<string | null>;
     onDelete: () => void;
     blocked: UsedBy[] | null;
     onDeleteAnyway: () => void;
@@ -1435,9 +1459,9 @@ function ObjectPanel({ kind, object, refs, models, onChange, onDelete, blocked, 
 }) {
     return (
         <section aria-label={`${kind} ${object.id}`} className="space-y-3" data-testid="game-object-panel">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
                 <span className="tag-pill text-accent">{KIND_LABELS[kind].replace(/s$/, "")}</span>
-                <code className="text-sm">{object.id}</code>
+                <RenameId key={object.id} id={object.id} noun={kind} onRename={onRename} />
                 <Button variant="ghost" size="sm" className="ml-auto h-7 text-danger hover:text-danger-hover hover:bg-danger/10" onClick={onDelete}>
                     <Trash2 className="h-4 w-4 mr-1" /> Delete
                 </Button>

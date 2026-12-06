@@ -376,6 +376,15 @@ Delete an object. Owner only. When other objects name it (in a rule, or as a wor
 
 ---
 
+### `POST /api/projects/:id/game/objects/:kind/:objectId/rename`
+Change an object's id, or a goal's (`:kind` is `goal`), and every place the game names it, in one change: as `rename_game_object` does (see [MCP.md](MCP.md#rename_game_object)). Owner only; needs the `x-csrf-protection: 1` header. `If-Match` (the version the editor loaded, of the act for a goal) refuses a rename asked from an older copy, as a save does.
+
+**Body**: `{ "id": "<new id>" }`
+
+**Response**: `{ "kind", "id", "object": {...}, "changed": [{ "kind", "id" }] }`: the renamed object (for a goal, its act) and every object changed; 400 `{ error }` for an id that is taken or invalid, or the game's settings; 404 when the game has no such object or goal; 409 `{ error, object }` with the stored object when it changed since `If-Match`'s version.
+
+---
+
 ### `GET /api/projects/:id/relationships`
 List all relationships in a project, including edges touching a world object of the project's linked universe.
 
