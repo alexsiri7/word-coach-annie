@@ -7,7 +7,7 @@ An author building an adventure game in Annie describes how the game works as da
 ## Requirements
 
 ### Requirement: Game objects
-Annie SHALL let the author create, edit and delete the objects a game is made of: items, flags, stats, acts with their goals, worlds and puzzles. They live in the story bible of a game project, next to its characters and locations.
+Annie SHALL let the author create, edit and delete the objects a game is made of: items, flags, stats, acts with their goals, worlds, puzzles and rankings. They live in the story bible of a game project, next to its characters and locations.
 
 #### Scenario: Adding an item
 - WHEN the author adds an item with a name and the line said when it is used on something it does not fit
@@ -17,12 +17,16 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - WHEN the author marks a stat hidden from the player
 - THEN rules change and test it like any other stat, and the game never shows its number
 
+#### Scenario: A ranking
+- WHEN the author makes a ranking of the protagonist, a character and named entries, each scoring a number or a stat plus an offset under conditions
+- THEN its entries are ordered by score, highest first, a tie going to the entry listed first, and Annie refuses two entries with one id or two that are the protagonist
+
 #### Scenario: Deleting an object that is in use
 - WHEN the author deletes an item or flag that a rule or interaction names
 - THEN Annie lists where it is used and does not delete it until the author confirms
 
 ### Requirement: Conditions
-Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least), act, goal, shown, visited, world, known (a knowledge item) and not. Annie MUST refuse a condition outside that vocabulary, and one that names an object that does not exist.
+Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least), act, goal, shown, visited, world, known (a knowledge item), rank (an entry of a ranking placed at a place or better) and not. Annie MUST refuse a condition outside that vocabulary, and one that names an object that does not exist.
 
 #### Scenario: Building a rule
 - WHEN the author gives an interaction the condition 'has the map' and the effect 'say a line'

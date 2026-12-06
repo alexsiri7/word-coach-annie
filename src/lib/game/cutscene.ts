@@ -1,4 +1,5 @@
 import { pointLabel } from "@/lib/game/floor";
+import { rankText } from "@/lib/game/rank-text";
 import { isAnnounceButton, type Condition, type Effect, type FloorPoint } from "@/schemas/game-objects";
 
 /**
@@ -126,6 +127,7 @@ export function whenSummary(when: Condition[] | undefined, goalName: (id: string
         if (name === "stat") return `${String(value)} ≥ ${(c as { atLeast: number }).atLeast}`;
         if (name === "flag" && "is" in c) return `${String(value)} = ${String((c as { is: unknown }).is)}`;
         if (name === "shown") return `${goalName(String(value))} is shown`;
+        if (name === "rank") return rankText(c as Extract<Condition, { rank: string }>);
         return `${name} ${String(value)}`;
     };
     return when.map(one).join(", ");

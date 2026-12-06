@@ -86,6 +86,17 @@ The linter SHALL run the game engine's content validator (game-export, "The engi
 - WHEN a world starts in a room of another world
 - THEN the linter reports an error at the world's start field, quoting the engine's problem with that file and field
 
+### Requirement: Rankings
+The linter SHALL report, as errors, a rank condition naming an entry its ranking does not have, and a ranking entry whose last score row has conditions, which would leave it with no score when none holds.
+
+#### Scenario: An entry the ranking lacks
+- WHEN a rule's rank condition names an entry its ranking does not have
+- THEN the linter reports an error on the condition's entry
+
+#### Scenario: An entry that can be left with no score
+- WHEN every score row of a ranking entry has conditions
+- THEN the linter reports an error on its last row
+
 ### Requirement: Errors and warnings
 Each finding SHALL be an error or a warning. Errors MUST block an export and warnings MUST NOT.
 

@@ -2,7 +2,7 @@ import { isAnnounceButton, type Condition, type DialogueNode, type Effect, type 
 import { goalTree } from "@/lib/game/goal-tree";
 
 /** What an object can name: an object of one of these kinds, or a goal of any act. */
-export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model" | "conversation" | "question" | "knowledge";
+export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model" | "conversation" | "question" | "knowledge" | "ranking";
 
 export interface Reference {
     kind: ReferenceKind;
@@ -32,6 +32,8 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
     if ("visited" in condition) return ref("room", condition.visited, "visited");
     if ("world" in condition) return ref("world", condition.world, "world");
     if ("known" in condition) return ref("knowledge", condition.known, "known");
+    // The entry is checked against the ranking by the linter.
+    if ("rank" in condition) return ref("ranking", condition.rank, "rank");
     if ("not" in condition) return conditionRefs(condition.not, [...path, "not"]);
     // `gathered` names free-text material, not an object.
     return [];
@@ -169,6 +171,14 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                 ...effectsRefs(object.effects ?? [], ["effects"]),
                 ...(object.useItems ?? []).map((id, i) => ({ kind: "item" as const, id, path: ["useItems", i] })),
             ];
+        case "ranking":
+            return object.entries.flatMap((entry, i) => [
+                ...(entry.character === undefined ? [] : [{ kind: "character" as const, id: entry.character, path: ["entries", i, "character"] }]),
+                ...entry.score.flatMap((row, j) => [
+                    ...conditionsRefs(row.when, ["entries", i, "score", j, "when"]),
+                    ...(typeof row.value === "number" ? [] : [{ kind: "stat" as const, id: row.value.stat, path: ["entries", i, "score", j, "value", "stat"] }]),
+                ]),
+            ]);
         case "room":
             return [
                 ...object.hotspots.flatMap((hotspot, h) => [
@@ -273,6 +283,7 @@ export function linksOf(entry: GameObjectEntry): Reference[] {
         case "model":
         case "question":
         case "knowledge":
+        case "ranking":
             return [];
     }
 }

@@ -39,6 +39,7 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
     if (entries.some((e) => e.kind === "stat" && e.object.hidden !== undefined)) return 19;
+    if (entries.some((e) => e.kind === "ranking") || usesRule(entries, "rank")) return 24;
     if (usesVisit(entries)) return 18;
     if (usesRule(entries, "play")) return 17;
     if (usesKnowledge(entries)) return 16;
@@ -198,6 +199,7 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
         ...(objectsOf(entries, "question").length > 0 || objectsOf(entries, "knowledge").length > 0
             ? [bundleFile(`${CONTENT}/knowledge.json`, { questions: objectsOf(entries, "question"), knowledge: objectsOf(entries, "knowledge") })]
             : []),
+        ...(objectsOf(entries, "ranking").length > 0 ? [bundleFile(`${CONTENT}/rankings.json`, { rankings: objectsOf(entries, "ranking") })] : []),
         bundleFile(`${CONTENT}/objects.json`, { objects: objectsOf(entries, "object") }),
         bundleFile(`${CONTENT}/stats.json`, { stats: objectsOf(entries, "stat") }),
         bundleFile(`${CONTENT}/acts.json`, { acts: inStoryOrder(objectsOf(entries, "act")) }),

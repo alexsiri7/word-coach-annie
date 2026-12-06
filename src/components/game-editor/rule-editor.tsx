@@ -42,6 +42,9 @@ export interface GameRefs {
     /** The player's questions (an `ask` opens one) and the knowledge that answers them (a `learn` gives one, `known` checks it). */
     questions: string[];
     knowledge: string[];
+    /** The game's rankings (a `rank` names one), and each one's entries. */
+    rankings: string[];
+    rankingEntries?: Record<string, string[]>;
     /** Hotspots that place an entity (a character or an object) in a room: what a `move` can move. */
     movers: string[];
     /** Every room's hotspots: what a `zoom` or `dollyZoom` can move the camera in on, besides the protagonist. */
@@ -54,10 +57,10 @@ export interface GameRefs {
     units?: FloorUnits;
 }
 
-export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], goalDepths: {}, rooms: [], worlds: [], characters: [], objects: [], conversations: [], questions: [], knowledge: [], movers: [] };
+export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], goalDepths: {}, rooms: [], worlds: [], characters: [], objects: [], conversations: [], questions: [], knowledge: [], rankings: [], movers: [] };
 
 /** The kinds whose ids rules name (goals come from acts). */
-export const REF_KINDS = ["item", "flag", "stat", "act", "room", "world", "character", "object", "conversation", "question", "knowledge"] as const;
+export const REF_KINDS = ["item", "flag", "stat", "act", "room", "world", "character", "object", "conversation", "question", "knowledge", "ranking"] as const;
 
 /** A goal as the game objects API returns it, as far as a rule names it. */
 export interface GoalRef {
@@ -67,7 +70,7 @@ export interface GoalRef {
 
 /** The refs of a game's objects, given each kind's list as the game objects API returns it. */
 export function refsFrom(
-    byKind: Partial<Record<(typeof REF_KINDS)[number], { id: string; goals?: GoalRef[]; hotspots?: { id: string; target?: object }[]; walkable?: FloorPoint[]; start?: FloorPoint }[]>>,
+    byKind: Partial<Record<(typeof REF_KINDS)[number], { id: string; goals?: GoalRef[]; entries?: { id: string }[]; hotspots?: { id: string; target?: object }[]; walkable?: FloorPoint[]; start?: FloorPoint }[]>>,
 ): GameRefs {
     const ids = (kind: (typeof REF_KINDS)[number]) => (byKind[kind] ?? []).map((o) => o.id);
     const goals = (byKind.act ?? []).flatMap((a) => goalTree(a.goals ?? []).map((p) => ({ ...p, act: a.id })));
@@ -78,6 +81,8 @@ export function refsFrom(
         goalActs: Object.fromEntries(goals.map((p) => [p.goal.id, p.act])),
         rooms: ids("room"), worlds: ids("world"), characters: ids("character"), objects: ids("object"), conversations: ids("conversation"),
         questions: ids("question"), knowledge: ids("knowledge"),
+        rankings: ids("ranking"),
+        rankingEntries: Object.fromEntries((byKind.ranking ?? []).map((r) => [r.id, (r.entries ?? []).map((e) => e.id)])),
         movers: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).filter((h) => h.target && "entity" in h.target).map((h) => h.id)))],
         hotspots: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).map((h) => h.id)))],
         roomUnits: Object.fromEntries(
@@ -86,11 +91,11 @@ export function refsFrom(
     };
 }
 
-type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots" | "goalActs" | "roomUnits" | "units">;
+type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots" | "goalActs" | "roomUnits" | "units" | "rankingEntries">;
 
 const REF_OBJECT_KIND: Partial<Record<RefKind, GameObjectKind>> = {
     items: "item", flags: "flag", stats: "stat", acts: "act", rooms: "room", worlds: "world", characters: "character", objects: "object", conversations: "conversation",
-    questions: "question", knowledge: "knowledge",
+    questions: "question", knowledge: "knowledge", rankings: "ranking",
 };
 
 /** Where a picked id of a kind is edited: its own editor, or for a goal its act's. */
@@ -102,7 +107,7 @@ export function refTarget(kind: RefKind, refs: GameRefs): (id: string) => Editor
 
 export const CONDITION_LABELS: Record<(typeof CONDITION_NAMES)[number], string> = {
     has: "carries item", pickedUp: "has picked up", gathered: "has gathered", flag: "flag is set",
-    stat: "stat at least", act: "in act", goal: "goal reached", shown: "goal is shown", visited: "has visited room", world: "is in world", known: "knows", not: "NOT",
+    stat: "stat at least", act: "in act", goal: "goal reached", shown: "goal is shown", visited: "has visited room", world: "is in world", known: "knows", rank: "placed in the top", not: "NOT",
 };
 
 export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
@@ -116,7 +121,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
-    has: "items", pickedUp: "items", flag: "flags", stat: "stats", act: "acts", goal: "goals", shown: "goals", visited: "rooms", world: "worlds", known: "knowledge",
+    has: "items", pickedUp: "items", flag: "flags", stat: "stats", act: "acts", goal: "goals", shown: "goals", visited: "rooms", world: "worlds", known: "knowledge", rank: "rankings",
 };
 
 const EFFECT_REF: Partial<Record<(typeof EFFECT_NAMES)[number], RefKind>> = {
@@ -136,6 +141,10 @@ export function defaultCondition(name: (typeof CONDITION_NAMES)[number], refs: G
         case "flag": return { flag: first("flags") };
         case "stat": return { stat: first("stats"), atLeast: 1 };
         case "gathered": return { gathered: "" };
+        case "rank": {
+            const rank = first("rankings");
+            return { rank, entry: refs.rankingEntries?.[rank]?.[0] ?? "", atMost: 1 };
+        }
         case "not": return { not: { has: first("items") } };
         default: return { [name]: first(CONDITION_REF[name]!) } as Condition;
     }
@@ -390,6 +399,18 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
             ) : (
                 <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref!]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref!, refs)} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Condition)} />
             )}
+            {name === "rank" && (() => {
+                const c = value as { rank: string; entry: string; atMost: number };
+                return (
+                    <>
+                        <span className="text-xs text-text-muted">entry</span>
+                        <RefSelect label={`${label}: entry`} value={c.entry} options={refs.rankingEntries?.[c.rank] ?? []} onChange={(entry) => onChange({ ...c, entry: entry ?? "" })} />
+                        <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                            top <NumberInput label={`${label}: top`} min={1} value={c.atMost} onChange={(atMost) => onChange({ ...c, atMost })} />
+                        </span>
+                    </>
+                );
+            })()}
             {name === "flag" && (
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">
                     is <FlagValueInput label={`${label}: value`} value={(value as { is?: FlagValue }).is} onChange={(is) => {
