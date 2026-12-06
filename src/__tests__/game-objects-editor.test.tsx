@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { GameObjectsEditor, newObject } from "@/components/game-editor/game-objects-editor";
+import { fakeTab, startOf } from "./play-link";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -251,6 +252,25 @@ describe("GameObjectsEditor", () => {
         ]);
         expect(container.querySelector<HTMLButtonElement>('button[aria-label="Outdent goal 1"]')!.disabled).toBe(true);
         expect(container.querySelector<HTMLButtonElement>('button[aria-label="Indent goal 1"]')!.disabled).toBe(true);
+    });
+
+    it("plays a new game in an act, from the game's start room, saving the act first", async () => {
+        OBJECTS.game = [{ id: "game", name: "G", start: { room: "pub", items: [] }, protagonist: { name: "P", model: "character/crow" } }];
+        const tab = fakeTab();
+        vi.stubGlobal("open", vi.fn(() => tab));
+        try {
+            await mount();
+            act(() => button("Acts").click());
+            act(() => button("Act 1").click());
+            typeInto(labelled("Name"), "The second act");
+            await act(async () => { button("Play from this act").click(); });
+            await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+            expect(puts.map((p) => p.body.name)).toEqual(["The second act"]);
+            expect(tab.location.href).toBe("https://punland-dev.pages.dev/#annie=p1&room=pub&act=1");
+            expect(startOf(tab.location.href)).toMatchObject({ room: "pub" });
+        } finally {
+            delete OBJECTS.game;
+        }
     });
 
     it("sets the goals a goal opens once reached, from the act's other goals, and removes them", async () => {

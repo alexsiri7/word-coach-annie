@@ -26,6 +26,7 @@ import { LocationSnapshots } from "@/components/location-snapshots/location-snap
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterPages } from "./character-pages";
 import { ConditionList, EffectList, ReactionList, RefSelect, SkillSelect, refsFrom, type GameRefs } from "./rule-editor";
+import { PlayInGameButton, type PreparePlay } from "./play-in-game";
 
 const AUTOSAVE_MS = 800;
 
@@ -1124,6 +1125,16 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
         void flush();
     }, [flush]);
 
+    /** A new game in act `act`, from the game's start room, once every pending edit is saved. */
+    const playFromAct = async (act: string): ReturnType<PreparePlay> => {
+        if (timer.current) clearTimeout(timer.current);
+        await flush();
+        if (pending.current.size) return { problem: "the game is not saved yet" };
+        const room = (objects?.game[0] as GameSettings | undefined)?.start.room;
+        if (!room) return { problem: "the game has no start room" };
+        return { start: { room, act } };
+    };
+
     const edit = (k: EditableKind, object: AnyObject) => {
         setObjects((all) => (all ? { ...all, [k]: all[k].map((o) => (o.id === object.id ? object : o)) } : all));
         pending.current.set(keyOf(k, object.id), { kind: k, object });
@@ -1300,7 +1311,18 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                                         blocked={blocked?.kind === kind && blocked.id === selected.id ? blocked.usedBy : null}
                                         onDeleteAnyway={() => void remove(kind, selected.id, true)}
                                         deleteError={deleteError}
-                                        extra={kind === "model" ? <ModelRenders projectId={projectId} storyObjectId={modelObjects.get(selected.id) ?? null} /> : undefined}
+                                        extra={
+                                            kind === "model" ? (
+                                                <ModelRenders projectId={projectId} storyObjectId={modelObjects.get(selected.id) ?? null} />
+                                            ) : kind === "act" ? (
+                                                <PlayInGameButton
+                                                    projectId={projectId}
+                                                    label="Play from this act"
+                                                    prepare={() => playFromAct(selected.id)}
+                                                    hint="Opens a new game in the game's start room, in this act, as saved. Earlier acts' flags and items are not set."
+                                                />
+                                            ) : undefined
+                                        }
                                     />
                                     </>
                                 ) : (
