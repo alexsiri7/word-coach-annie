@@ -234,6 +234,24 @@ describe("MCP Export Tools", () => {
             expect(md).toBe("");
         });
 
+        it("does not run extra structureNode queries per chapter", async () => {
+            const { vi } = await import("vitest");
+            const { prisma } = await import("@/lib/db");
+            const ch = await StructureController.createNode({ projectId, type: "CHAPTER", title: "Article" });
+            const scene = await StructureController.createNode({ projectId, type: "SCENE", title: "Section 1", parentId: ch.id });
+            await StructureController.writeSceneContent(scene.id, "<p>Body</p>");
+
+            const spy = vi.spyOn(prisma.structureNode, "findMany");
+            try {
+                const md = await exportHashnode(projectId, ch.id);
+                expect(md).toContain("Body");
+                // Only buildOutlineTree's single structureNode.findMany call
+                expect(spy).toHaveBeenCalledTimes(1);
+            } finally {
+                spy.mockRestore();
+            }
+        });
+
         it("throws for non-existent project", async () => {
             await expect(exportHashnode("bad")).rejects.toThrow("Project not found");
         });
