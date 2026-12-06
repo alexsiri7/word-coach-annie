@@ -9,6 +9,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 import { entityNames, withName, type NamedRoom } from "@/lib/game/hotspot-names";
 import { objectVersion } from "@/lib/game/object-version";
 import { lintGame, type LintResult } from "@/lib/game/lint";
+import { fetchModelIndex } from "@/lib/game/model-index";
 import { linksOf, modelLinksOf, puzzleDependencies, referencesOf, type ReferenceKind } from "@/lib/game/references";
 import {
     formatPath,
@@ -418,13 +419,14 @@ export class GameObjectsController {
 
     /** The linter's errors and warnings for the whole game (openspec/specs/game-linter). */
     static async lint(projectId: string): Promise<LintResult> {
-        return lintGame(await gameEntries(projectId, "linted"));
+        const [entries, modelIndex] = await Promise.all([gameEntries(projectId, "linted"), fetchModelIndex()]);
+        return lintGame(entries, { modelIndex });
     }
 
     /** The game as the engine's files (openspec/specs/game-export); refused while it has lint errors or uses what the engine cannot play. */
     static async exportGame(projectId: string): Promise<Bundle> {
-        const entries = await gameEntries(projectId, "exported");
-        const result = exportGame(entries, lintGame(entries));
+        const [entries, modelIndex] = await Promise.all([gameEntries(projectId, "exported"), fetchModelIndex()]);
+        const result = exportGame(entries, lintGame(entries, { modelIndex }));
         if ("refused" in result) throw new UserFacingError(`The game cannot be exported:\n${result.refused.join("\n")}`);
         return result.bundle;
     }

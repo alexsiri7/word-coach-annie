@@ -29,6 +29,8 @@ if (TEST_DATABASE_URL.includes("supabase.com") || TEST_DATABASE_URL.includes("po
 }
 
 process.env.DATABASE_URL = TEST_DATABASE_URL;
+// The game's list of model files is fetched from the dev site; tests never reach it (model-index.test.ts stubs it).
+process.env.PUNLAND_MODEL_INDEX_URL = "off";
 
 const adapter = new PrismaPg({ connectionString: TEST_DATABASE_URL });
 export const testPrisma = new PrismaClient({ adapter });

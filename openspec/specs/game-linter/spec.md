@@ -105,6 +105,17 @@ The linter SHALL run the game engine's content validator (game-export, "The engi
 - WHEN a world starts in a room of another world
 - THEN the linter reports an error at the world's start field, quoting the engine's problem with that file and field
 
+### Requirement: Model files the game has
+The linter SHALL report as an error a model whose file is not in the list of model files the game ships (the engine's `models/index.json` on its dev site), saying where and when the list was read. It SHALL read that list at most every few minutes. When the list cannot be read, it SHALL give one warning that model files were not checked, and no error. An export SHALL run the same check.
+
+#### Scenario: A file the game does not ship yet
+- WHEN a placeholder room's scene model points at models/scenes/placeholder.glb and the game's list does not have it
+- THEN the linter reports an error on the model's file, saying it is not in the game yet, and the export is refused
+
+#### Scenario: The list cannot be read
+- WHEN the game's list of model files cannot be fetched
+- THEN the linter gives one warning that model files were not checked, and reports no error for them
+
 ### Requirement: Fades
 The linter SHALL warn about a rule's effects that fade the screen out with no fade in after it, since the screen would stay dark.
 
