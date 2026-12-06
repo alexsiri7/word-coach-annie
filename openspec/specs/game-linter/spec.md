@@ -26,11 +26,15 @@ The linter SHALL report every object that breaks the game's schema, and every re
 - THEN the linter reports an error naming the interaction and the condition
 
 ### Requirement: Computed stats
-A stat that is the sum of other stats changes only with them. The linter SHALL report as an error an effect that changes it, and a sum that leads back to itself through other sums. Working out what a condition on it can reach, it SHALL add up the most each part can reach.
+A stat that is the sum of other stats changes only with them. The linter SHALL report as an error an effect that changes it, a band member's instrument that raises it, and a sum that leads back to itself through other sums. Working out what a condition on it can reach, it SHALL add up the most each part can reach.
 
 #### Scenario: Changing a total
 - WHEN an effect changes a stat that is the sum of other stats
 - THEN the linter reports an error naming the effect and the stats it is the sum of
+
+#### Scenario: Raising a total
+- WHEN a character's instrument raises a stat that is the sum of other stats
+- THEN the linter reports an error naming the character and the stats it is the sum of
 
 #### Scenario: Two totals that add each other up
 - WHEN stat a is the sum of b and c, and b is the sum of a
