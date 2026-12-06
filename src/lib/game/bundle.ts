@@ -48,10 +48,12 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * `join`, `leave`, `inBand`, `bandHas`, `bandSize`), minor 28 sound (a room's `music` and
  * `ambience`, `sound` and `music`), minor 29 patrol stops (a point of a character's rounds with
  * its own `clip`, `hold` or `putAway`), minor 30 an act's starting conditions (`startWith`), minor 31
- * askable goals (a goal's `ask`, knowledge answering a goal), minor 34 an act's start room (`start`).
+ * askable goals (a goal's `ask`, knowledge answering a goal), minor 32 facing (a placement's `faces`,
+ * the `face` effect), minor 34 an act's start room (`start`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
     if (entries.some((e) => e.kind === "act" && e.object.start !== undefined)) return 34;
+    if (usesFacing(entries)) return 32;
     if (usesAskableGoals(entries)) return 31;
     if (entries.some((e) => e.kind === "act" && e.object.startWith !== undefined)) return 30;
     if (usesPatrolStops(entries)) return 29;
@@ -110,6 +112,10 @@ const usesOnReach = (entries: GameObjectEntry[]) =>
 /** Whether a room places a character in a pose, such as sitting (Punland's `pose`, schema 1.12). */
 const usesPose = (entries: GameObjectEntry[]) =>
     entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.pose !== undefined));
+
+/** Whether a character faces a point when idle, or a cutscene turns one (Punland #452, schema 1.32). */
+const usesFacing = (entries: GameObjectEntry[]) =>
+    usesRule(entries, "face") || entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.faces !== undefined));
 
 /** Whether a room has a character that comes and goes (Punland's `visit`, schema 1.18). */
 const usesVisit = (entries: GameObjectEntry[]) =>

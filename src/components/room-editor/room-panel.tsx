@@ -543,6 +543,23 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                                         <option value="sit">sitting (stands at the seat's front edge)</option>
                                     </select>
                                 </Field>
+                                <Field label="Faces" field={`${at}.target.faces`}>
+                                    <select
+                                        aria-label="Faces"
+                                        className={inputClass}
+                                        value={typeof hotspot.target.faces === "object" ? "point" : "camera"}
+                                        onChange={(e) => {
+                                            const { faces: _f, ...target } = hotspot.target;
+                                            onChange({ ...hotspot, target: e.target.value === "point" ? { ...target, faces: centroid(room.walkable) } : target });
+                                        }}
+                                    >
+                                        <option value="camera">the camera</option>
+                                        <option value="point">a point (turns to the player to talk, then back)</option>
+                                    </select>
+                                </Field>
+                                {typeof hotspot.target.faces === "object" && (
+                                    <PointFields label="Looks at" field={`${at}.target.faces`} value={hotspot.target.faces} onChange={(faces) => onChange({ ...hotspot, target: { ...hotspot.target, faces } })} />
+                                )}
                                 <div {...fieldProps(`${at}.target.patrol`)}><PatrolFields hotspot={hotspot} objects={refs.objects} objectNames={namesOf(refs, "objects")} onChange={onChange} /></div>
                             </>
                         )}
