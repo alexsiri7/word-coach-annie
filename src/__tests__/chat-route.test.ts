@@ -35,7 +35,7 @@ vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }));
 
-vi.mock("@/mcp/tools/coaching", () => ({
+vi.mock("@/lib/controllers/coaching", () => ({
   getSceneFocus: vi.fn(),
 }));
 
@@ -48,7 +48,7 @@ import { getCurrentUserId, verifyProjectWriteAccess } from "@/lib/api-auth";
 import { runChatAgent, runSimpleCompletion } from "@/lib/ai/adk-agent";
 import { compressConversation } from "@/lib/ai/chat-compression";
 import { logger } from "@/lib/logger";
-import { getSceneFocus } from "@/mcp/tools/coaching";
+import { getSceneFocus } from "@/lib/controllers/coaching";
 import { loadSkill } from "@/mcp/skills";
 import { NextRequest } from "next/server";
 import type { ChatMessage } from "@prisma/client";

@@ -15,6 +15,22 @@ export async function getLatestContent(nodeIds: string[]): Promise<Map<string, s
     SELECT DISTINCT ON ("nodeId") "nodeId", "content"
     FROM ${rawTable("ContentVersion")}
     WHERE "nodeId" IN (${Prisma.join(nodeIds)})
-    ORDER BY "nodeId", "createdAt" DESC`;
+    ORDER BY "nodeId", "createdAt" DESC, "id" DESC`;
   return new Map(rows.map((r) => [r.nodeId, r.content]));
+}
+
+/**
+ * Latest ContentVersion.wordCount for each node, fetched one row per node.
+ *
+ * Uses DISTINCT ON over the (nodeId, createdAt DESC) index so Postgres returns
+ * only the newest row per scene instead of loading every saved version.
+ */
+export async function getLatestWordCounts(nodeIds: string[]): Promise<Map<string, number>> {
+  if (nodeIds.length === 0) return new Map();
+  const rows = await prisma.$queryRaw<Pick<ContentVersion, "nodeId" | "wordCount">[]>`
+    SELECT DISTINCT ON ("nodeId") "nodeId", "wordCount"
+    FROM ${rawTable("ContentVersion")}
+    WHERE "nodeId" IN (${Prisma.join(nodeIds)})
+    ORDER BY "nodeId", "createdAt" DESC, "id" DESC`;
+  return new Map(rows.map((r) => [r.nodeId, r.wordCount ?? 0]));
 }

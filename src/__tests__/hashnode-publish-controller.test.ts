@@ -5,7 +5,7 @@ import { encrypt } from "@/lib/crypto";
 import { logger } from "@/lib/logger";
 
 // Mock exportHashnode to return predictable content
-vi.mock("@/mcp/tools/export", () => ({
+vi.mock("@/lib/export/hashnode", () => ({
     exportHashnode: vi.fn().mockResolvedValue("# Test Article\n\nSome content here."),
 }));
 

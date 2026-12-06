@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { getCurrentUserId, verifyProjectReadAccess, verifyProjectWriteAccess } from "@/lib/api-auth";
-import { prisma } from "@/lib/db";
-import { runPeerReview, MANUSCRIPT_EMPTY, AI_NOT_CONFIGURED } from "@/lib/ai/peer-review-service";
+import { MANUSCRIPT_EMPTY, AI_NOT_CONFIGURED } from "@/lib/ai/peer-review-service";
+import { PeerReviewController } from "@/lib/controllers/peer-review";
 
 export type { ReviewFeedback, ConsensusFeedback } from "@/lib/ai/peer-review-service";
 
@@ -16,7 +16,7 @@ export async function POST(
   if (!access.authorized) return access.response;
 
   try {
-    const result = await runPeerReview(projectId, userId);
+    const result = await PeerReviewController.run(projectId, userId);
     return NextResponse.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -44,28 +44,10 @@ export async function GET(
   try {
     const { searchParams } = request.nextUrl;
     const rawLimit = parseInt(searchParams.get("limit") || "20", 10) || 20;
-    const limit = Math.min(Math.max(rawLimit, 1), 100);
-    const offset = Math.max(parseInt(searchParams.get("offset") || "0", 10) || 0, 0);
+    const offset = parseInt(searchParams.get("offset") || "0", 10) || 0;
 
-    const [rows, total] = await Promise.all([
-      prisma.peerReview.findMany({
-        where: { projectId },
-        orderBy: { createdAt: "desc" },
-        select: { id: true, createdAt: true, consensus: true },
-        take: limit,
-        skip: offset,
-      }),
-      prisma.peerReview.count({ where: { projectId } }),
-    ]);
-
-    const data = rows.map((r) => ({
-      id: r.id,
-      createdAt: r.createdAt,
-      synthesizedRecommendation:
-        (r.consensus as { synthesizedRecommendation?: string } | null)?.synthesizedRecommendation ?? "",
-    }));
-
-    return NextResponse.json({ data, total, limit, offset });
+    const result = await PeerReviewController.listSummaries(projectId, rawLimit, offset);
+    return NextResponse.json(result);
   } catch (error) {
     logger.error("GET /api/projects/[id]/peer-review error", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

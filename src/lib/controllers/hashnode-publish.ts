@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/db';
 import { HashnodeNotConnectedError, postHashnodeGql, readHashnodeToken } from '@/lib/controllers/hashnode-auth';
 import { UpstreamServiceError } from '@/lib/controllers/errors';
-import { exportHashnode } from '@/mcp/tools/export';
+import { exportHashnode } from '@/lib/export/hashnode';
 
 export interface PublishToHashnodeOptions {
     nodeId?: string;

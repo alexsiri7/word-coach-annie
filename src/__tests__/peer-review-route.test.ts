@@ -11,7 +11,7 @@ vi.mock("@/lib/ai/settings", () => ({
   getAiConfig: vi.fn().mockResolvedValue({ apiKey: "test-key", model: "test-model" }),
 }));
 
-vi.mock("@/mcp/tools/export", () => ({
+vi.mock("@/lib/export/markdown", () => ({
   exportManuscript: vi.fn().mockResolvedValue("Once upon a time in a land far away..."),
 }));
 
@@ -48,7 +48,7 @@ vi.mock("@/lib/db", () => ({
 import { POST, GET as GET_LIST } from "@/app/api/projects/[id]/peer-review/route";
 import { GET as GET_DETAIL } from "@/app/api/projects/[id]/peer-review/[reviewId]/route";
 import { getAiConfig } from "@/lib/ai/settings";
-import { exportManuscript } from "@/mcp/tools/export";
+import { exportManuscript } from "@/lib/export/markdown";
 import { runSimpleCompletion } from "@/lib/ai/adk-agent";
 import { logger } from "@/lib/logger";
 import { verifyProjectReadAccess } from "@/lib/api-auth";

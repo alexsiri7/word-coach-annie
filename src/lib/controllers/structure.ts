@@ -14,6 +14,7 @@ import { countSceneWords } from "@/lib/scene-text";
 import { assertValidParent, lockProject } from "@/lib/node-tree";
 import { NodeOrderIndex, NodeType, SceneStatus } from "@/schemas/nodes";
 import { UserFacingError } from "@/lib/controllers/errors";
+import { getLatestWordCounts } from "@/lib/latest-content";
 import { isHiddenOutlineScene } from "@/lib/outline-tree";
 
 export class ConflictError extends UserFacingError {
@@ -58,14 +59,15 @@ export const MAX_SCENE_VERSIONS = 50;
 const latestVersionFirst = [{ createdAt: "desc" }, { id: "desc" }] satisfies Prisma.ContentVersionOrderByWithRelationInput[];
 
 async function pruneSceneVersions(tx: DbClient, nodeId: string) {
-    const allVersions = await tx.contentVersion.findMany({
+    const staleVersions = await tx.contentVersion.findMany({
         where: { nodeId },
         orderBy: latestVersionFirst,
+        skip: MAX_SCENE_VERSIONS,
         select: { id: true },
     });
 
-    if (allVersions.length > MAX_SCENE_VERSIONS) {
-        const idsToDelete = allVersions.slice(MAX_SCENE_VERSIONS).map((v: { id: string }) => v.id);
+    if (staleVersions.length > 0) {
+        const idsToDelete = staleVersions.map((v: { id: string }) => v.id);
         await tx.contentVersion.deleteMany({
             where: { id: { in: idsToDelete } },
         });
@@ -190,24 +192,22 @@ export class StructureController {
         const nodes = await prisma.structureNode.findMany({
             where: { projectId },
             orderBy: { orderIndex: "asc" },
-            include: {
-                contentVersions: {
-                    orderBy: { createdAt: "desc" },
-                    take: 1,
-                    select: { wordCount: true },
-                },
-            },
         });
 
-        // Find scene IDs with unresolved Google Docs annotations
-        const newFeedbackAnnotations = await prisma.annotation.findMany({
-            where: {
-                node: { projectId },
-                resolved: false,
-                NOT: { externalId: null },
-            },
-            select: { nodeId: true },
-        });
+        const sceneIds = nodes.filter((n) => n.type === "SCENE").map((n) => n.id);
+
+        // Fetch latest scene word counts and unresolved Google Docs annotations in parallel
+        const [latestWordCounts, newFeedbackAnnotations] = await Promise.all([
+            getLatestWordCounts(sceneIds),
+            prisma.annotation.findMany({
+                where: {
+                    node: { projectId },
+                    resolved: false,
+                    NOT: { externalId: null },
+                },
+                select: { nodeId: true },
+            }),
+        ]);
         const newFeedbackNodeIds = new Set(newFeedbackAnnotations.map((a: { nodeId: string }) => a.nodeId));
 
         const nodeMap = new Map<string, OutlineNode>();
@@ -222,7 +222,7 @@ export class StructureController {
                 status: node.status,
                 orderIndex: node.orderIndex,
                 parentId: node.parentId,
-                wordCount: node.type === "SCENE" ? (node.contentVersions[0]?.wordCount ?? 0) : undefined,
+                wordCount: node.type === "SCENE" ? (latestWordCounts.get(node.id) ?? 0) : undefined,
                 children: [],
                 hasNewFeedback: newFeedbackNodeIds.has(node.id),
             });

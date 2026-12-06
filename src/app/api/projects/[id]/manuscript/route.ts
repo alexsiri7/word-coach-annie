@@ -1,33 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { getLatestContent } from "@/lib/latest-content";
-import { isHiddenOutlineScene } from "@/lib/outline-tree";
 import { getCurrentUserId, verifyProjectReadAccess } from "@/lib/api-auth";
 import { logger } from "@/lib/logger";
+import { NotFoundError } from "@/lib/controllers/errors";
+import { ExportController } from "@/lib/controllers/export";
 
 type RouteContext = { params: Promise<{ id: string }> };
-
-interface ManuscriptScene {
-  title: string;
-  content: string;
-}
-
-interface ManuscriptChapter {
-  title: string;
-  scenes: ManuscriptScene[];
-}
-
-interface ManuscriptPart {
-  title: string;
-  chapters: ManuscriptChapter[];
-}
-
-interface ManuscriptResponse {
-  title: string;
-  author: string;
-  chapters?: ManuscriptChapter[];
-  parts?: ManuscriptPart[];
-}
 
 // GET /api/projects/[id]/manuscript - Full manuscript as structured JSON (owner + reader)
 export async function GET(request: NextRequest, { params }: RouteContext) {
@@ -37,102 +14,12 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
     const access = await verifyProjectReadAccess(id, userId, request.headers.get("x-user-email"));
     if (!access.authorized) return access.response;
 
-    const project = await prisma.project.findUnique({
-      where: { id },
-      select: { title: true, author: true },
-    });
-
-    if (!project) {
-      return NextResponse.json({ error: "Project not found" }, { status: 404 });
-    }
-
-    // Fetch all structure nodes for the project, ordered for hierarchy
-    const nodes = await prisma.structureNode.findMany({
-      where: { projectId: id },
-      select: {
-        id: true,
-        parentId: true,
-        type: true,
-        title: true,
-        status: true,
-        orderIndex: true,
-      },
-      orderBy: { orderIndex: "asc" },
-    });
-
-    // Only include scenes that are DRAFT or above (exclude OUTLINE)
-    const sceneIds = nodes.filter((n) => n.type === "SCENE" && !isHiddenOutlineScene(n)).map((n) => n.id);
-    const latestContent = await getLatestContent(sceneIds);
-
-    // Exclude OUTLINE scenes from the manuscript
-    const visibleNodes = nodes.filter((n) => !isHiddenOutlineScene(n));
-
-    // Build lookup maps
-    const childrenMap = new Map<string | null, typeof visibleNodes>();
-    for (const node of visibleNodes) {
-      const key = node.parentId;
-      if (!childrenMap.has(key)) childrenMap.set(key, []);
-      childrenMap.get(key)!.push(node);
-    }
-
-    const topLevel = childrenMap.get(null) ?? [];
-
-    function buildScene(node: (typeof visibleNodes)[0]): ManuscriptScene {
-      return {
-        title: node.title,
-        content: latestContent.get(node.id) ?? "",
-      };
-    }
-
-    function buildChapter(node: (typeof visibleNodes)[0]): ManuscriptChapter {
-      const children = childrenMap.get(node.id) ?? [];
-      return {
-        title: node.title,
-        scenes: children
-          .filter((c) => c.type === "SCENE")
-          .map(buildScene),
-      };
-    }
-
-    // Determine structure: has parts, or just chapters, or just scenes
-    const hasParts = topLevel.some((n) => n.type === "PART");
-    const hasChapters = topLevel.some((n) => n.type === "CHAPTER");
-
-    const result: ManuscriptResponse = {
-      title: project.title,
-      author: project.author,
-    };
-
-    if (hasParts) {
-      result.parts = topLevel
-        .filter((n) => n.type === "PART")
-        .map((part) => {
-          const partChildren = childrenMap.get(part.id) ?? [];
-          return {
-            title: part.title,
-            chapters: partChildren
-              .filter((c) => c.type === "CHAPTER")
-              .map(buildChapter),
-          };
-        });
-    } else if (hasChapters) {
-      result.chapters = topLevel
-        .filter((n) => n.type === "CHAPTER")
-        .map(buildChapter);
-    } else {
-      // Flat scenes at top level
-      result.chapters = [
-        {
-          title: project.title,
-          scenes: topLevel
-            .filter((n) => n.type === "SCENE")
-            .map(buildScene),
-        },
-      ];
-    }
-
+    const result = await ExportController.getStructuredManuscript(id);
     return NextResponse.json(result);
   } catch (error) {
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
     logger.error("GET /api/projects/[id]/manuscript error", error);
     return NextResponse.json(
       { error: "Internal server error" },

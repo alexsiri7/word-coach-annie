@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ProjectsController } from "@/lib/controllers/projects";
-import { UserFacingError } from "@/lib/controllers/errors";
-import { prisma } from "@/lib/db";
+import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
 import { logger } from "@/lib/logger";
 import { getCurrentUserId, verifyProjectAccess, verifyProjectReadAccess } from "@/lib/api-auth";
 import { ProjectUpdateSchema, ProjectDeleteSchema } from "@/schemas/projects";
-import { collectLocationFilePaths, purgeImageFiles } from "@/lib/location-images/files";
 
 // GET /api/projects/[id] - Get a project by ID
 export async function GET(
@@ -21,9 +19,8 @@ export async function GET(
     const project = await ProjectsController.getProject(id);
     return NextResponse.json(project);
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (message.includes("Project not found")) {
-      return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
     }
     logger.error("GET /api/projects/[id] error", error);
     return NextResponse.json(
@@ -55,12 +52,11 @@ export async function PATCH(
     const project = await ProjectsController.updateProject(id, parsed.data);
     return NextResponse.json(project);
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (message.includes("Project not found")) {
-      return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
     }
     if (error instanceof UserFacingError) {
-      return NextResponse.json({ error: message }, { status: 400 });
+      return NextResponse.json({ error: error.message }, { status: 400 });
     }
     logger.error("PATCH /api/projects/[id] error", error);
     return NextResponse.json(
@@ -82,33 +78,19 @@ export async function DELETE(
     const access = await verifyProjectAccess(id, userId);
     if (!access.authorized) return access.response;
 
-    const project = await prisma.project.findUnique({ where: { id } });
-    if (!project) {
-      return NextResponse.json({ error: "Project not found" }, { status: 404 });
-    }
-
-    if (!project.archivedAt) {
-      return NextResponse.json(
-        { error: "Project must be archived before it can be deleted" },
-        { status: 400 }
-      );
-    }
-
     const rawBody = await request.json().catch(() => ({}));
     const parsed = ProjectDeleteSchema.safeParse(rawBody);
-    if (!parsed.success || parsed.data.confirmTitle !== project.title) {
-      return NextResponse.json(
-        { error: "You must type the project title to confirm deletion" },
-        { status: 400 }
-      );
-    }
+    const confirmTitle = parsed.success ? parsed.data.confirmTitle : undefined;
 
-    const filePaths = await collectLocationFilePaths({ projectId: id });
-    await prisma.project.delete({ where: { id } });
-    await purgeImageFiles(filePaths);
-
-    return NextResponse.json({ status: "deleted" });
+    const result = await ProjectsController.deleteProject(id, confirmTitle);
+    return NextResponse.json(result);
   } catch (error) {
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
+    if (error instanceof UserFacingError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     logger.error("DELETE /api/projects/[id] error", error);
     return NextResponse.json(
       { error: "Internal server error" },

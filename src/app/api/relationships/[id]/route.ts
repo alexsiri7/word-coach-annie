@@ -1,61 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
 import { getCurrentUserId, verifyProjectAccess, verifyUniverseAccess } from "@/lib/api-auth";
 import { logger } from "@/lib/logger";
-import { sanitizeInput } from "@/lib/sanitize-server";
-import { relationshipInclude } from "@/mcp/tools/relationships";
-
-const VALID_RELATIONSHIP_TYPES = [
-  "APPEARS_IN",
-  "LOCATED_AT",
-  "PART_OF_PLOTLINE",
-  "RELATED_TO",
-  "INTERACTS_WITH",
-  "CONTAINS",
-  "PRECEDES",
-  "FOLLOWS",
-] as const;
+import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
+import { RelationshipsController } from "@/lib/controllers/relationships";
 
 async function verifyRelationshipAccess(
   relationshipId: string,
   userId: string | null
 ): Promise<{ authorized: true } | { authorized: false; response: NextResponse }> {
-  const rel = await prisma.relationship.findUnique({
-    where: { id: relationshipId },
-    select: {
-      fromNode: { select: { projectId: true } },
-      toNode: { select: { projectId: true } },
-      fromObject: { select: { projectId: true } },
-      toObject: { select: { projectId: true } },
-      fromWorldObject: { select: { universeId: true } },
-      toWorldObject: { select: { universeId: true } },
-    },
-  });
-
-  if (!rel) {
+  const owner = await RelationshipsController.getOwner(relationshipId);
+  if (!owner) {
     return {
       authorized: false,
       response: NextResponse.json({ error: "Relationship not found" }, { status: 404 }),
     };
   }
 
-  // Check ownership via whichever endpoint exists
-  const projectId =
-    rel.fromNode?.projectId ||
-    rel.toNode?.projectId ||
-    rel.fromObject?.projectId ||
-    rel.toObject?.projectId;
-  if (projectId) {
-    const access = await verifyProjectAccess(projectId, userId);
+  if (owner.projectId) {
+    const access = await verifyProjectAccess(owner.projectId, userId);
     if (!access.authorized) return access;
     return { authorized: true };
   }
 
-  const universeId =
-    rel.fromWorldObject?.universeId ||
-    rel.toWorldObject?.universeId;
-  if (universeId) {
-    const access = await verifyUniverseAccess(universeId, userId);
+  if (owner.universeId) {
+    const access = await verifyUniverseAccess(owner.universeId, userId);
     if (!access.authorized) return access;
     return { authorized: true };
   }
@@ -77,20 +45,12 @@ export async function GET(
     const access = await verifyRelationshipAccess(id, userId);
     if (!access.authorized) return access.response;
 
-    const relationship = await prisma.relationship.findUnique({
-      where: { id },
-      include: relationshipInclude,
-    });
-
-    if (!relationship) {
-      return NextResponse.json(
-        { error: "Relationship not found" },
-        { status: 404 }
-      );
-    }
-
+    const relationship = await RelationshipsController.getById(id);
     return NextResponse.json(relationship);
   } catch (error) {
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
     logger.error("GET /api/relationships/[id] error", error);
     return NextResponse.json(
       { error: "Internal server error" },
@@ -125,40 +85,15 @@ export async function PATCH(
       label?: string;
     };
 
-    // Validate type if provided
-    if (
-      type !== undefined &&
-      !VALID_RELATIONSHIP_TYPES.includes(
-        type as (typeof VALID_RELATIONSHIP_TYPES)[number]
-      )
-    ) {
-      return NextResponse.json(
-        {
-          error: `Invalid type. Must be one of: ${VALID_RELATIONSHIP_TYPES.join(", ")}`,
-        },
-        { status: 400 }
-      );
-    }
-
-    const data: Record<string, unknown> = {};
-    if (type !== undefined) data.type = type;
-    if (label !== undefined) data.label = sanitizeInput(label);
-
-    if (Object.keys(data).length === 0) {
-      return NextResponse.json(
-        { error: "No valid fields to update" },
-        { status: 400 }
-      );
-    }
-
-    const relationship = await prisma.relationship.update({
-      where: { id },
-      data,
-      include: relationshipInclude,
-    });
-
+    const relationship = await RelationshipsController.update(id, { type, label });
     return NextResponse.json(relationship);
   } catch (error) {
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
+    if (error instanceof UserFacingError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     logger.error("PATCH /api/relationships/[id] error", error);
     return NextResponse.json(
       { error: "Internal server error" },
@@ -177,10 +112,12 @@ export async function DELETE(
     const access = await verifyRelationshipAccess(id, userId);
     if (!access.authorized) return access.response;
 
-    await prisma.relationship.delete({ where: { id } });
-
+    await RelationshipsController.delete(id);
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error) {
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
     logger.error("DELETE /api/relationships/[id] error", error);
     return NextResponse.json(
       { error: "Internal server error" },

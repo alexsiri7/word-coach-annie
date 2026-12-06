@@ -9,7 +9,7 @@ vi.mock("@/lib/google-api", () => ({
 }));
 
 // Mock export tools
-vi.mock("../../src/mcp/tools/export", () => ({
+vi.mock("@/lib/export/markdown", () => ({
     exportManuscript: vi.fn(),
     exportStoryBible: vi.fn(),
     exportUniverse: vi.fn(),
@@ -17,7 +17,7 @@ vi.mock("../../src/mcp/tools/export", () => ({
 
 import { GoogleDocsExporter } from "@/lib/export/google-docs-exporter";
 import { GoogleDocsApi } from "@/lib/google-api";
-import { exportManuscript, exportStoryBible, exportUniverse } from "../mcp/tools/export";
+import { exportManuscript, exportStoryBible, exportUniverse } from "@/lib/export/markdown";
 import { ProjectsController } from "@/lib/controllers/projects";
 import { prisma } from "@/lib/db";
 

@@ -2,8 +2,7 @@ import type { ProjectType } from "@/lib/types";
 import { ProjectsController } from "@/lib/controllers/projects";
 import { mcpCache } from "@/lib/cache";
 import { computeContentHash, verifyContentHash } from "@/mcp/content-hash";
-import { prisma } from "@/lib/db";
-import { UserFacingError } from "@/lib/controllers/errors";
+import { assertProjectOwner } from "@/lib/ownership";
 
 function projectContentHash(p: {
     title: string;
@@ -22,13 +21,7 @@ export async function listProjects(userId: string | null, limit: number = 20, of
 }
 
 export async function getProject(userId: string | null, projectId: string) {
-    if (userId) {
-        const project = await prisma.project.findFirst({
-            where: { id: projectId, userId },
-            select: { id: true },
-        });
-        if (!project) throw new UserFacingError("Project not found or access denied");
-    }
+    await assertProjectOwner(projectId, userId);
     const raw = await mcpCache.getOrSet(
         `project:${userId}:${projectId}`,
         () => ProjectsController.getProject(projectId),
@@ -58,13 +51,7 @@ export async function updateProject(
     data: { title?: string; author?: string; synopsis?: string; genre?: string; projectType?: ProjectType },
     contentHash?: string
 ) {
-    if (userId) {
-        const project = await prisma.project.findFirst({
-            where: { id: projectId, userId },
-            select: { id: true },
-        });
-        if (!project) throw new UserFacingError("Project not found or access denied");
-    }
+    await assertProjectOwner(projectId, userId);
     if (contentHash !== undefined) {
         const current = await ProjectsController.getProject(projectId);
         verifyContentHash(contentHash, projectContentHash(current), "get_project");

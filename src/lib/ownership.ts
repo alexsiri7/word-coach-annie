@@ -97,25 +97,14 @@ export async function universeIdForTimelineEntry(entryId: string): Promise<strin
     return e.worldObject.universeId;
 }
 
-/** Mirrors verifyRelationshipAccess in src/app/api/relationships/[id]/route.ts. */
+/** Resolves which project or universe owns a relationship (shared with /api/relationships/[id]). */
 export async function relationshipOwner(relationshipId: string): Promise<{ projectId?: string; universeId?: string }> {
-    const rel = await prisma.relationship.findUnique({
-        where: { id: relationshipId },
-        select: {
-            fromNode: { select: { projectId: true } },
-            toNode: { select: { projectId: true } },
-            fromObject: { select: { projectId: true } },
-            toObject: { select: { projectId: true } },
-            fromWorldObject: { select: { universeId: true } },
-            toWorldObject: { select: { universeId: true } },
-        },
-    });
-    if (!rel) throw new AccessDeniedError("Relationship");
-    const projectId = rel.fromNode?.projectId ?? rel.toNode?.projectId ?? rel.fromObject?.projectId ?? rel.toObject?.projectId;
-    if (projectId) return { projectId };
-    const universeId = rel.fromWorldObject?.universeId ?? rel.toWorldObject?.universeId;
-    if (universeId) return { universeId };
-    throw new AccessDeniedError("Relationship"); // orphaned — deny by default
+    const { RelationshipsController } = await import("@/lib/controllers/relationships");
+    const owner = await RelationshipsController.getOwner(relationshipId);
+    if (!owner || (!owner.projectId && !owner.universeId)) {
+        throw new AccessDeniedError("Relationship");
+    }
+    return owner;
 }
 
 export async function assertRelationshipOwner(relationshipId: string, uid: string | null): Promise<void> {

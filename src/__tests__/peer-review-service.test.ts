@@ -4,7 +4,7 @@ vi.mock("@/lib/ai/settings", () => ({
   getAiConfig: vi.fn().mockResolvedValue({ apiKey: "test-key", model: "test-model" }),
 }));
 
-vi.mock("@/mcp/tools/export", () => ({
+vi.mock("@/lib/export/markdown", () => ({
   exportManuscript: vi.fn().mockResolvedValue("Once upon a time in a land far away..."),
 }));
 
@@ -37,7 +37,7 @@ vi.mock("@/lib/db", () => ({
 
 import { runPeerReview, MANUSCRIPT_EMPTY, AI_NOT_CONFIGURED } from "@/lib/ai/peer-review-service";
 import { getAiConfig } from "@/lib/ai/settings";
-import { exportManuscript } from "@/mcp/tools/export";
+import { exportManuscript } from "@/lib/export/markdown";
 import { runSimpleCompletion } from "@/lib/ai/adk-agent";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/db";

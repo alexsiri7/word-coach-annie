@@ -1,5 +1,5 @@
 import { logToolError, toolError } from "@/mcp/tool-errors";
-import { exportManuscript, exportStoryBible, getProjectSummary } from "@/mcp/tools/export";
+import { exportManuscript, exportStoryBible, exportHashnode, getProjectSummary } from "@/mcp/tools/export";
 import { GoogleDocsExporter } from "@/lib/export/google-docs-exporter";
 import {
     assertProjectOwner as verifyProjectOwnership,
@@ -31,7 +31,6 @@ export function registerExportTools(ctx: RegisterContext): void {
 
     registerTool(ctx, exportHashnodeSpec, async ({ projectId, nodeId }) => {
         await verifyProjectOwnership(projectId, userId);
-        const { exportHashnode } = await import("@/mcp/tools/export");
         const markdown = await exportHashnode(projectId, nodeId);
         return { content: [{ type: "text", text: markdown }] };
     });

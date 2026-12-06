@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import epub from "epub-gen-memory";
-import { prisma } from "@/lib/db";
-import { buildOutlineTree } from "@/lib/outline-tree";
 import { getCurrentUserId, verifyProjectReadAccess } from "@/lib/api-auth";
-import { buildEpubChapters } from "@/lib/epub-chapters";
 import { logger } from "@/lib/logger";
+import { NotFoundError } from "@/lib/controllers/errors";
+import { ExportController } from "@/lib/controllers/export";
 
 export async function GET(
   request: NextRequest,
@@ -17,26 +15,10 @@ export async function GET(
     const access = await verifyProjectReadAccess(id, userId, userEmail);
     if (!access.authorized) return access.response;
 
-    const project = await prisma.project.findUnique({ where: { id } });
-    if (!project) {
-      return NextResponse.json(
-        { error: "Project not found" },
-        { status: 404 }
-      );
-    }
+    const { buffer, filename } = await ExportController.exportEpub(id, {
+      excludeOutlineScenes: access.role === "READER",
+    });
 
-    const outline = await buildOutlineTree(id, { excludeOutlineScenes: access.role === "READER" });
-    const chapters = buildEpubChapters(outline);
-
-    const buffer = await epub(
-      {
-        title: project.title,
-        author: project.author || "Unknown",
-      },
-      chapters
-    );
-
-    const filename = `${project.title.replace(/[^a-zA-Z0-9]/g, "_")}.epub`;
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": "application/epub+zip",
@@ -44,6 +26,9 @@ export async function GET(
       },
     });
   } catch (error) {
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
     logger.error("GET /api/projects/[id]/export/epub error", error);
     return NextResponse.json(
       { error: "Internal server error" },

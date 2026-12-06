@@ -1,5 +1,4 @@
 import { mcpRun } from "@/mcp/tool-errors";
-import { prisma } from "@/lib/db";
 import {
     listWritingTasks,
     createWritingTask,
@@ -7,7 +6,11 @@ import {
     updateWritingTask,
     getTaskDashboard,
 } from "@/mcp/tools/writing-tasks";
-import { AccessDeniedError, assertProjectOwner as verifyProjectOwnership } from "@/lib/ownership";
+import {
+    AccessDeniedError,
+    assertProjectOwner as verifyProjectOwnership,
+    writingTaskOwner,
+} from "@/lib/ownership";
 import {
     listWritingTasksSpec,
     getTaskDashboardSpec,
@@ -19,11 +22,7 @@ import { registerTool, type RegisterContext } from "./register-tool";
 
 /** Verify userId may modify a writing task — via its project, or its own owner when it has none. No-op in single-user mode. */
 async function verifyWritingTaskAccess(taskId: string, uid: string | null): Promise<void> {
-    const task = await prisma.writingTask.findUnique({
-        where: { id: taskId },
-        select: { projectId: true, userId: true },
-    });
-    if (!task) throw new AccessDeniedError("Writing task");
+    const task = await writingTaskOwner(taskId);
     if (task.projectId) return verifyProjectOwnership(task.projectId, uid);
     if (uid && task.userId !== uid) throw new AccessDeniedError("Writing task");
 }
