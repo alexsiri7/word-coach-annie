@@ -267,6 +267,19 @@ const Patrol = z.strictObject({
 });
 export type Patrol = z.infer<typeof Patrol>;
 
+/**
+ * A character that comes and goes (Punland scenes spec, "Townsfolk come and go", schema 1.18): it
+ * walks in from `from` (a door, on the room's 3D floor) to where it stands, stays about `stayMs`
+ * (45000 when left out), walks back out to `from` and is away about `awayMs` (30000), and again.
+ * For townsfolk, never for a character the story needs.
+ */
+const Visit = z.strictObject({
+  from: FloorPoint,
+  stayMs: z.number().min(0).optional(),
+  awayMs: z.number().min(0).optional(),
+});
+export type Visit = z.infer<typeof Visit>;
+
 /** How a character may rest instead of standing idle (Punland's POSES, scenes spec "Sitting and poses", schema 1.12). */
 export const POSES = ["sit"] as const;
 
@@ -275,7 +288,7 @@ const EntityHotspot = z.strictObject({
   /** Its own name, which overrides its character's or object's; left out, it is called by theirs. */
   name: Name.optional(),
   verb: z.string(),
-  target: z.strictObject({ entity: Id, at: FloorPoint, patrol: Patrol.optional(), pose: z.enum(POSES).optional() }),
+  target: z.strictObject({ entity: Id, at: FloorPoint, patrol: Patrol.optional(), pose: z.enum(POSES).optional(), visit: Visit.optional() }),
   walkTo: FloorPoint,
   interactions: z.array(Interaction),
   presentWhen: Conditions.optional(),
@@ -518,7 +531,11 @@ const Room = z
     written(room.start, ["start"]);
     room.hotspots.forEach((hotspot, i) => {
       written(hotspot.walkTo, ["hotspots", i, "walkTo"]);
-      if ("entity" in hotspot.target) written(hotspot.target.at, ["hotspots", i, "target", "at"]);
+      if ("entity" in hotspot.target) {
+        written(hotspot.target.at, ["hotspots", i, "target", "at"]);
+        hotspot.target.patrol?.path.forEach((p, k) => written(p, ["hotspots", i, "target", "patrol", "path", k]));
+        if (hotspot.target.visit) written(hotspot.target.visit.from, ["hotspots", i, "target", "visit", "from"]);
+      }
       hotspot.interactions.forEach((interaction, j) => roomPoints(interaction.effects, ["hotspots", i, "interactions", j, "effects"]));
     });
     room.onStart?.forEach((reaction, i) => roomPoints(reaction.effects, ["onStart", i, "effects"]));
