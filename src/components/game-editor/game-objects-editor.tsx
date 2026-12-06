@@ -551,7 +551,7 @@ type Play = NonNullable<Character["plays"]>[number];
  * raise while in the band on it (Punland band roster).
  */
 function PlaysList({ value, refs, onChange }: { value: Play[]; refs: GameRefs; onChange: (plays: Play[]) => void }) {
-    const input = "h-7 w-16 rounded-md border border-border bg-surface-raised px-2 text-xs";
+    const input = "h-7 w-16 rounded-md border border-border bg-surface-raised px-2 text-xs text-text-primary";
     const set = (i: number, play: Play) => onChange(replaceAt(value, i, play));
     const unplayed = refs.instruments.find((id) => !value.some((p) => p.instrument === id));
     return (
