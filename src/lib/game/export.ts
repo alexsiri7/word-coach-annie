@@ -2,7 +2,8 @@ import { bundleFile, bundleFilesOf, conversationFiles, objectsOf, SCHEMA_VERSION
 import { describeEngineIssue, engineIssues } from "@/lib/game/engine";
 import { canGive } from "@/lib/game/knowledge";
 import type { Finding, LintResult } from "@/lib/game/lint";
-import type { Character, Condition, Conversation, GameObjectEntry, ImprovNode, Knowledge, Question } from "@/schemas/game-objects";
+import type { Character, Condition, Conversation, GameObjectEntry, ImprovNode, Instrument, Knowledge, Question } from "@/schemas/game-objects";
+import { skillWord } from "@/lib/game/band-text";
 
 export { SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
 
@@ -61,15 +62,19 @@ function improvOf(conversation: Conversation): { node: ImprovNode | undefined } 
     return problems.length > 0 ? { problems } : { node: improv[0] };
 }
 
-function sheetOf(
+/** A character's improv sheet: how it talks, what it plays and knows, its briefs and triggers. Exported for tests. */
+export function sheetOf(
     character: Character | undefined,
     name: string,
     node: ImprovNode,
-    world: { questions: Question[]; knowledge: Knowledge[] } = { questions: [], knowledge: [] },
+    world: { questions: Question[]; knowledge: Knowledge[]; instruments?: Instrument[] } = { questions: [], knowledge: [] },
 ): CharacterSheet {
     // The character's personality, once it has one, is how it talks wherever it improvises.
     const persona = character?.personality?.trim() ? character.personality : node.persona;
-    const sheet = [persona, node.knows && `What you know: ${node.knows}`, node.mustNotReveal && `What you must not reveal: ${node.mustNotReveal}`]
+    // What they play, so they can talk about it: "guitar (good), drums (can keep a beat)".
+    const instrumentName = (id: string) => world.instruments?.find((i) => i.id === id)?.name ?? id;
+    const plays = (character?.plays ?? []).map((p) => `${instrumentName(p.instrument)} (${skillWord(p.skill)})`).join(", ");
+    const sheet = [persona, plays && `What you play: ${plays}`, node.knows && `What you know: ${node.knows}`, node.mustNotReveal && `What you must not reveal: ${node.mustNotReveal}`]
         .filter(Boolean)
         .join("\n\n");
     const lineOf = ({ text, when }: { text: string; when?: Condition[] }) => ({ line: text, ...(when && when.length > 0 && { when }) });
@@ -132,7 +137,7 @@ export function exportGame(entries: GameObjectEntry[], lint: LintResult): Export
     }
 
     const byId = new Map(characters.map((c) => [c.id, c]));
-    const world = { questions: objectsOf(entries, "question"), knowledge: objectsOf(entries, "knowledge") };
+    const world = { questions: objectsOf(entries, "question"), knowledge: objectsOf(entries, "knowledge"), instruments: objectsOf(entries, "instrument") };
     const files = bundleFilesOf(entries, [
         ...[...sheets].map(([id, { node }]) => bundleFile(`${SHEETS}/${id}.json`, sheetOf(byId.get(id), byId.get(id)?.name ?? id, node, world))),
         ...conversationFiles(entries),

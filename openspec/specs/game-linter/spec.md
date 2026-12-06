@@ -134,6 +134,17 @@ The linter SHALL check a watch's and a character's quitting effects as it checks
 - WHEN a repeating watch waits for a stat to reach a level and its effects change that stat
 - THEN the linter reports a warning on that effect
 
+### Requirement: The band
+The linter SHALL report as an error a join on an instrument the character does not play, and SHALL warn about an instrument no character plays.
+
+#### Scenario: Joining on an instrument they do not play
+- WHEN a rule joins a character to the band as drums and the character plays only guitar
+- THEN the linter reports an error on the join's instrument
+
+#### Scenario: An instrument nobody plays
+- WHEN the game has an instrument that no character plays
+- THEN the linter reports a warning on the instrument
+
 ### Requirement: Errors and warnings
 Each finding SHALL be an error or a warning. Errors MUST block an export and warnings MUST NOT.
 

@@ -1,5 +1,6 @@
 import { pointLabel } from "@/lib/game/floor";
 import { rankText } from "@/lib/game/rank-text";
+import { bandHasText, bandSizeText } from "@/lib/game/band-text";
 import { highestText } from "@/lib/game/highest-text";
 import { statConditionText } from "@/lib/game/stat-condition";
 import { isAnnounceButton, type Condition, type Effect, type FloorPoint } from "@/schemas/game-objects";
@@ -118,6 +119,8 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("converse" in effect) return direction(`Conversation: ${effect.converse}${effect.at ? `, from ${effect.at}` : ""}.`);
         if ("ask" in effect) return direction(`Question opens: ${effect.ask}.`);
         if ("learn" in effect) return direction(`Learned: ${effect.learn}.`);
+        if ("join" in effect) return direction(`${names.character(effect.join)} joins the band on ${effect.as}.`, named("character", effect.join));
+        if ("leave" in effect) return direction(`${names.character(effect.leave)} leaves the band.`, named("character", effect.leave));
         return direction(`Goal reached: ${names.goal(effect.reachGoal)}.`);
     });
 }
@@ -133,6 +136,9 @@ export function whenSummary(when: Condition[] | undefined, goalName: (id: string
         if (name === "shown") return `${goalName(String(value))} is shown`;
         if (name === "rank") return rankText(c as Extract<Condition, { rank: string }>);
         if ("highest" in c) return highestText(c);
+        if ("inBand" in c) return `${c.inBand} is in the band`;
+        if ("bandHas" in c) return bandHasText(c);
+        if ("bandSize" in c) return bandSizeText(c.bandSize);
         return `${name} ${String(value)}`;
     };
     return when.map(one).join(", ");

@@ -736,6 +736,24 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         });
     }
 
+    // ── The band ──────────────────────────────────────────────────────────────
+    const plays = new Map(entries.flatMap((e) => (e.kind === "character" ? [[e.object.id, (e.object.plays ?? []).map((p) => p.instrument)] as const] : [])));
+    const played = new Set([...plays.values()].flat());
+    for (const entry of entries) {
+        // A character joins the band on an instrument they play.
+        for (const ref of referencesOf(entry)) {
+            if (ref.kind !== "instrument" || ref.path.at(-1) !== "as") continue;
+            const effect = valueAt(entry.object, ref.path.slice(0, -1)) as { join: string } | undefined;
+            const theirs = effect && plays.get(effect.join);
+            if (theirs && !theirs.includes(ref.id)) {
+                error(entry, ref.path, `character "${effect.join}" joins the band as "${ref.id}", which they do not play`);
+            }
+        }
+        if (entry.kind === "instrument" && !played.has(entry.object.id)) {
+            warn(entry, [], `instrument "${entry.object.id}": no character plays it`);
+        }
+    }
+
     // ── The engine's own validator ────────────────────────────────────────────
     // What Punland refuses on load is an error here too, whatever the checks above say.
     // One the linter already reports, at that field or under it, is said once, in the linter's words.

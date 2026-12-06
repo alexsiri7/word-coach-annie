@@ -292,6 +292,19 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("errs on a join on an instrument the character does not play, and warns about an instrument nobody plays", () => {
+        const kurt = e("character", { id: "kurt", name: "Kurt", model: "character/c", plays: [{ instrument: "guitar", skill: 4 }] });
+        const street = e("room", { ...roomObject("street", []), onStart: [
+            { effects: [{ join: "kurt", as: "guitar" }] },
+            { effects: [{ join: "kurt", as: "drums" }, { leave: "kurt" }] },
+        ] });
+        const { errors, warnings } = lintGame([...base, e("instrument", { id: "guitar", name: "Guitar" }), e("instrument", { id: "drums", name: "Drums" }), kurt, street]);
+        expect(errors.filter((f) => f.message.includes("band")).map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toEqual([
+            'street onStart[1].effects[0].as: character "kurt" joins the band as "drums", which they do not play',
+        ]);
+        expect(warnings.filter((f) => f.object.kind === "instrument").map((f) => f.message)).toEqual(['instrument "drums": no character plays it']);
+    });
+
     it("warns about a fade out with no fade in after it", () => {
         const street = e("room", { ...roomObject("street", []), onStart: [
             { effects: [{ fade: "out" }, { goTo: "street" }, { fade: "in", ms: 1200, colour: "white" }] },

@@ -13,7 +13,7 @@ import { HotspotFields } from "@/components/room-editor/room-panel";
 
 const refs: GameRefs = {
     items: ["map", "guitar"], flags: ["door-open"], stats: ["followers"], acts: ["1"], goals: ["star", "own-song"], goalDepths: { star: 0, "own-song": 1 },
-    rooms: ["pub", "street"], worlds: ["street"], characters: ["bartender"], objects: ["guitar", "electric-guitar"], conversations: ["bartender-talk"], questions: [], knowledge: [], rankings: ["charts"], rankingEntries: { charts: ["paws", "dog"] }, movers: ["coach"],
+    rooms: ["pub", "street"], worlds: ["street"], characters: ["bartender"], objects: ["guitar", "electric-guitar"], conversations: ["bartender-talk"], questions: [], knowledge: [], rankings: ["charts"], rankingEntries: { charts: ["paws", "dog"] }, instruments: ["guitar", "drums"], characterInstruments: { bartender: ["drums"] }, movers: ["coach"],
 };
 
 let root: Root | null = null;
@@ -133,6 +133,48 @@ describe("rule editor", () => {
         expect(onChange).toHaveBeenLastCalledWith([{ rank: "charts", entry: "dog", atMost: 1 }]);
         type(ranked, "Condition 1: top", "3");
         expect(onChange).toHaveBeenLastCalledWith([{ rank: "charts", entry: "paws", atMost: 3 }]);
+    });
+
+    it("authors the band's conditions: who is in it, what it has at what skill, and how big it is", () => {
+        const onChange = vi.fn();
+        const c = render(<ConditionList value={[{ has: "map" }]} refs={refs} onChange={onChange} />);
+        pick(c, "Condition 1: kind", "inBand");
+        expect(onChange).toHaveBeenLastCalledWith([{ inBand: "bartender" }]);
+        pick(c, "Condition 1: kind", "bandHas");
+        expect(onChange).toHaveBeenLastCalledWith([{ bandHas: "guitar" }]);
+        pick(c, "Condition 1: kind", "bandSize");
+        expect(onChange).toHaveBeenLastCalledWith([{ bandSize: { atLeast: 1 } }]);
+
+        const has = render(<ConditionList value={[{ bandHas: "guitar" }]} refs={refs} onChange={onChange} />);
+        pick(has, "Condition 1: bandHas", "drums");
+        expect(onChange).toHaveBeenLastCalledWith([{ bandHas: "drums" }]);
+        pick(has, "Condition 1: skill", "3");
+        expect(onChange).toHaveBeenLastCalledWith([{ bandHas: "guitar", skill: 3 }]);
+
+        const size = render(<ConditionList value={[{ bandSize: { atLeast: 2 } }]} refs={refs} onChange={onChange} />);
+        expect(size.querySelector<HTMLInputElement>('input[aria-label="Condition 1: at least on"]')!.disabled).toBe(true);
+        type(size, "Condition 1: at least", "3");
+        expect(onChange).toHaveBeenLastCalledWith([{ bandSize: { atLeast: 3 } }]);
+        act(() => size.querySelector<HTMLInputElement>('input[aria-label="Condition 1: at most on"]')!.click());
+        expect(onChange).toHaveBeenLastCalledWith([{ bandSize: { atLeast: 2, atMost: 2 } }]);
+    });
+
+    it("authors a join on an instrument the character plays, and a leave", () => {
+        let value: Effect[] = [{ wait: 100 }];
+        const onChange = vi.fn((v: Effect[]) => { value = v; });
+        const c = render(<EffectList value={value} refs={refs} onChange={onChange} />);
+        pick(c, "Effect 1: kind", "join");
+        expect(value).toEqual([{ join: "bartender", as: "drums" }]);
+        act(() => root!.render(<EffectList value={value} refs={refs} onChange={onChange} />));
+        expect([...c.querySelector<HTMLSelectElement>('select[aria-label="Effect 1: as"]')!.options].map((o) => o.value)).toEqual(["drums"]);
+        pick(c, "Effect 1: kind", "leave");
+        expect(value).toEqual([{ leave: "bartender" }]);
+    });
+
+    it("reads the instruments, and what each character plays", () => {
+        expect(refsFrom({ instrument: [{ id: "guitar" }], character: [{ id: "kurt", plays: [{ instrument: "guitar" }] }, { id: "cop" }] })).toMatchObject({
+            instruments: ["guitar"], characterInstruments: { kurt: ["guitar"], cop: [] },
+        });
     });
 
     it("reads each ranking's entries", () => {

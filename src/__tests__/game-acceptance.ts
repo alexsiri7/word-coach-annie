@@ -20,7 +20,7 @@ import { testPrisma } from "./setup";
 // ─── The engine's vocabulary ─────────────────────────────────────────────────
 
 import type {
-    Act, Character, Conversation, Effect, Flag, GameSettings, Item, Knowledge, Model, Prop, Puzzle, Question, Ranking, Room, Stat, Watch, World,
+    Act, Character, Conversation, Effect, Flag, GameSettings, Item, Knowledge, Model, Prop, Puzzle, Question, Ranking, Room, Stat, Watch, World, Instrument,
 } from "@/schemas/game-objects";
 import type { NamedRoom } from "@/lib/game/hotspot-names";
 
@@ -57,6 +57,7 @@ export interface GameObjectInput {
     knowledge: Knowledge;
     ranking: Ranking;
     watch: Watch;
+    instrument: Instrument;
 }
 
 export type Kind = keyof GameObjectInput;

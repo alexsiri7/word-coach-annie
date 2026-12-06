@@ -187,6 +187,36 @@ describe("GameObjectsEditor", () => {
         }
     });
 
+    it("edits what a character plays in the band, how well, and what it raises", async () => {
+        OBJECTS.character = [{ id: "kurt", name: "Kurt", model: "character/crow" }];
+        OBJECTS.instrument = [{ id: "guitar", name: "Guitar" }, { id: "drums", name: "Drums" }];
+        const choose = (label: string, value: string) => {
+            const select = container.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+            act(() => {
+                select.value = value;
+                select.dispatchEvent(new Event("change", { bubbles: true }));
+            });
+        };
+        try {
+            await mount();
+            act(() => button("Characters").click());
+            act(() => button("Kurt").click());
+            act(() => button("Add an instrument").click());
+            choose("Plays 1: skill", "4");
+            act(() => button("Add a stat it raises").click());
+            typeInto(container.querySelector<HTMLInputElement>('input[aria-label="Plays 1: raises 1 by"]')!, "10");
+            act(() => button("Add an instrument").click());
+            await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+            expect(puts.at(-1)?.body).toEqual({
+                id: "kurt", name: "Kurt", model: "character/crow",
+                plays: [{ instrument: "guitar", skill: 4, raises: [{ stat: "total", by: 10 }] }, { instrument: "drums", skill: 3 }],
+            });
+        } finally {
+            delete OBJECTS.character;
+            delete OBJECTS.instrument;
+        }
+    });
+
     it("never sends the fields a read derives", async () => {
         await mount();
         act(() => button("Acts").click());

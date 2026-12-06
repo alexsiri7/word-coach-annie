@@ -7,7 +7,7 @@ An author building an adventure game in Annie describes how the game works as da
 ## Requirements
 
 ### Requirement: Game objects
-Annie SHALL let the author create, edit and delete the objects a game is made of: items, flags, stats, acts with their goals, worlds, puzzles, rankings and watches. They live in the story bible of a game project, next to its characters and locations.
+Annie SHALL let the author create, edit and delete the objects a game is made of: items, flags, stats, acts with their goals, worlds, puzzles, rankings, watches and instruments. They live in the story bible of a game project, next to its characters and locations.
 
 #### Scenario: Adding an item
 - WHEN the author adds an item with a name and the line said when it is used on something it does not fit
@@ -51,6 +51,17 @@ Rules SHALL be written only from the engine's vocabulary. Conditions are has, pi
 #### Scenario: The highest of four scores
 - WHEN an act's next entry needs looks to be the highest of music, looks, online and lyrics
 - THEN it holds while no other of them is above looks, a tie going to the one listed first, and Annie refuses it when looks is not among them or among names fewer than two stats
+
+### Requirement: The band
+Annie SHALL let a character play instruments, each with a skill from 1 to 5 and the stats it raises while they are in the band. The effects join (a character, as an instrument) and leave, and the conditions inBand (a character), bandHas (an instrument, at a skill or better) and bandSize (at least, at most, or both) SHALL be part of the rule vocabulary. Annie MUST refuse an instrument the game does not have.
+
+#### Scenario: Recruiting a musician
+- WHEN the author makes a rule join a character to the band as an instrument they play
+- THEN while they are in the band what they play raises its stats, a leave takes it back, and inBand, bandHas and bandSize read the band
+
+#### Scenario: A musician on an unknown instrument
+- WHEN the author saves a character who plays an instrument the game does not have
+- THEN Annie refuses it and names the instrument
 
 ### Requirement: The NPC model and the player's questions
 Annie SHALL let the author give a character a personality, goals of its own (each with conditions), the knowledge items it knows and the common ones it does not; and write the player's questions (words, when each opens and closes) and knowledge items (the questions each answers, the fact the AI may say, the line without it, whether it is common, its effects and items that give it).

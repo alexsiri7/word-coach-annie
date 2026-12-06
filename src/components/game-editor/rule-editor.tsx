@@ -13,6 +13,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { ArrowDown, ArrowUp, GripVertical, ListPlus, Plus, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { goalTree } from "@/lib/game/goal-tree";
+import { skillWord } from "@/lib/game/band-text";
 import { planeOf, pointIn, roomUnits, unitsOf, type FloorUnits } from "@/lib/game/floor";
 import type { EditorTarget } from "@/lib/game/editor-href";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,9 @@ export interface GameRefs {
     /** The game's rankings (a `rank` names one), and each one's entries. */
     rankings: string[];
     rankingEntries?: Record<string, string[]>;
+    /** The game's instruments (a `bandHas` names one), and what each character plays: what a `join` can join as. */
+    instruments: string[];
+    characterInstruments?: Record<string, string[]>;
     /** Hotspots that place an entity (a character or an object) in a room: what a `move` can move. */
     movers: string[];
     /** Every room's hotspots: what a `zoom` or `dollyZoom` can move the camera in on, besides the protagonist. */
@@ -57,10 +61,10 @@ export interface GameRefs {
     units?: FloorUnits;
 }
 
-export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], goalDepths: {}, rooms: [], worlds: [], characters: [], objects: [], conversations: [], questions: [], knowledge: [], rankings: [], movers: [] };
+export const EMPTY_REFS: GameRefs = { items: [], flags: [], stats: [], acts: [], goals: [], goalDepths: {}, rooms: [], worlds: [], characters: [], objects: [], conversations: [], questions: [], knowledge: [], rankings: [], instruments: [], movers: [] };
 
 /** The kinds whose ids rules name (goals come from acts). */
-export const REF_KINDS = ["item", "flag", "stat", "act", "room", "world", "character", "object", "conversation", "question", "knowledge", "ranking"] as const;
+export const REF_KINDS = ["item", "flag", "stat", "act", "room", "world", "character", "object", "conversation", "question", "knowledge", "ranking", "instrument"] as const;
 
 /** A goal as the game objects API returns it, as far as a rule names it. */
 export interface GoalRef {
@@ -70,7 +74,7 @@ export interface GoalRef {
 
 /** The refs of a game's objects, given each kind's list as the game objects API returns it. */
 export function refsFrom(
-    byKind: Partial<Record<(typeof REF_KINDS)[number], { id: string; goals?: GoalRef[]; entries?: { id: string }[]; hotspots?: { id: string; target?: object }[]; walkable?: FloorPoint[]; start?: FloorPoint }[]>>,
+    byKind: Partial<Record<(typeof REF_KINDS)[number], { id: string; goals?: GoalRef[]; entries?: { id: string }[]; plays?: { instrument: string }[]; hotspots?: { id: string; target?: object }[]; walkable?: FloorPoint[]; start?: FloorPoint }[]>>,
 ): GameRefs {
     const ids = (kind: (typeof REF_KINDS)[number]) => (byKind[kind] ?? []).map((o) => o.id);
     const goals = (byKind.act ?? []).flatMap((a) => goalTree(a.goals ?? []).map((p) => ({ ...p, act: a.id })));
@@ -83,6 +87,8 @@ export function refsFrom(
         questions: ids("question"), knowledge: ids("knowledge"),
         rankings: ids("ranking"),
         rankingEntries: Object.fromEntries((byKind.ranking ?? []).map((r) => [r.id, (r.entries ?? []).map((e) => e.id)])),
+        instruments: ids("instrument"),
+        characterInstruments: Object.fromEntries((byKind.character ?? []).map((c) => [c.id, (c.plays ?? []).map((p) => p.instrument)])),
         movers: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).filter((h) => h.target && "entity" in h.target).map((h) => h.id)))],
         hotspots: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).map((h) => h.id)))],
         roomUnits: Object.fromEntries(
@@ -91,11 +97,11 @@ export function refsFrom(
     };
 }
 
-type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots" | "goalActs" | "roomUnits" | "units" | "rankingEntries">;
+type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots" | "goalActs" | "roomUnits" | "units" | "rankingEntries" | "characterInstruments">;
 
 const REF_OBJECT_KIND: Partial<Record<RefKind, GameObjectKind>> = {
     items: "item", flags: "flag", stats: "stat", acts: "act", rooms: "room", worlds: "world", characters: "character", objects: "object", conversations: "conversation",
-    questions: "question", knowledge: "knowledge", rankings: "ranking",
+    questions: "question", knowledge: "knowledge", rankings: "ranking", instruments: "instrument",
 };
 
 /** Where a picked id of a kind is edited: its own editor, or for a goal its act's. */
@@ -107,7 +113,8 @@ export function refTarget(kind: RefKind, refs: GameRefs): (id: string) => Editor
 
 export const CONDITION_LABELS: Record<(typeof CONDITION_NAMES)[number], string> = {
     has: "carries item", pickedUp: "has picked up", gathered: "has gathered", flag: "flag is set",
-    stat: "stat at least", highest: "stat is the highest", act: "in act", goal: "goal reached", shown: "goal is shown", visited: "has visited room", world: "is in world", known: "knows", rank: "placed in the top", not: "NOT",
+    stat: "stat at least", highest: "stat is the highest", act: "in act", goal: "goal reached", shown: "goal is shown", visited: "has visited room", world: "is in world", known: "knows", rank: "placed in the top",
+    inBand: "is in the band", bandHas: "band has a player of", bandSize: "band size", not: "NOT",
 };
 
 export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
@@ -117,15 +124,15 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     zoom: "zoom in on", zoomOut: "zoom out", chat: "chat with", hold: "hold", putAway: "put away",
     compose: "write a song", sing: "sing the song",
     dollyZoom: "dolly zoom on", expression: "face", announce: "call out", converse: "play conversation",
-    ask: "open question", learn: "learn", fade: "fade",
+    ask: "open question", learn: "learn", fade: "fade", join: "join the band", leave: "leave the band",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
-    has: "items", pickedUp: "items", flag: "flags", stat: "stats", highest: "stats", act: "acts", goal: "goals", shown: "goals", visited: "rooms", world: "worlds", known: "knowledge", rank: "rankings",
+    has: "items", pickedUp: "items", flag: "flags", stat: "stats", highest: "stats", act: "acts", goal: "goals", shown: "goals", visited: "rooms", world: "worlds", known: "knowledge", rank: "rankings", inBand: "characters", bandHas: "instruments",
 };
 
 const EFFECT_REF: Partial<Record<(typeof EFFECT_NAMES)[number], RefKind>> = {
-    goTo: "rooms", pickUp: "items", give: "items", take: "items", set: "flags", talk: "characters", chat: "characters", converse: "conversations", ask: "questions", learn: "knowledge", changeStat: "stats", reachGoal: "goals", addGoal: "goals", hold: "objects",
+    goTo: "rooms", pickUp: "items", give: "items", take: "items", set: "flags", talk: "characters", chat: "characters", converse: "conversations", ask: "questions", learn: "knowledge", join: "characters", leave: "characters", changeStat: "stats", reachGoal: "goals", addGoal: "goals", hold: "objects",
 };
 
 const inputClass =
@@ -146,6 +153,7 @@ export function defaultCondition(name: (typeof CONDITION_NAMES)[number], refs: G
             const rank = first("rankings");
             return { rank, entry: refs.rankingEntries?.[rank]?.[0] ?? "", atMost: 1 };
         }
+        case "bandSize": return { bandSize: { atLeast: 1 } };
         case "not": return { not: { has: first("items") } };
         default: return { [name]: first(CONDITION_REF[name]!) } as Condition;
     }
@@ -173,6 +181,10 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "expression": return { expression: "surprised" };
         case "announce": return { announce: "", at: ANNOUNCE_BUTTONS[0] };
         case "show": return { show: "player" };
+        case "join": {
+            const join = first("characters");
+            return { join, as: refs.characterInstruments?.[join]?.[0] ?? first("instruments") };
+        }
         default: return { [name]: first(EFFECT_REF[name]!) } as Effect;
     }
 }
@@ -449,6 +461,45 @@ function StatBar({ value, refs, label, onChange }: { value: Extract<Condition, {
     );
 }
 
+type BandSize = { atLeast?: number; atMost?: number };
+
+/** A skill from 1 to 5, in words, or none. */
+export function SkillSelect({ label, value, none, onChange }: { label: string; value: number | undefined; none?: string; onChange: (skill: number | undefined) => void }) {
+    return (
+        <select aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))} className={inputClass}>
+            {none !== undefined && <option value="">{none}</option>}
+            {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}: {skillWord(n)}{none !== undefined && n > 1 ? " or better" : ""}</option>)}
+        </select>
+    );
+}
+
+/** A band size: at least and at most, each optional, never both left out. */
+function BandSizeFields({ label, value, onChange }: { label: string; value: BandSize; onChange: (b: BandSize) => void }) {
+    const bound = (key: keyof BandSize, other: keyof BandSize) => (
+        <label className="inline-flex items-center gap-1 text-xs text-text-muted">
+            <input
+                type="checkbox"
+                aria-label={`${label}: ${key === "atLeast" ? "at least" : "at most"} on`}
+                checked={value[key] !== undefined}
+                disabled={value[key] !== undefined && value[other] === undefined}
+                onChange={(e) => {
+                    const { [key]: _, ...rest } = value;
+                    onChange(e.target.checked ? { ...rest, [key]: value[other] ?? 1 } : rest);
+                }}
+            />
+            {key === "atLeast" ? "at least" : "at most"}
+            {value[key] !== undefined && <NumberInput label={`${label}: ${key === "atLeast" ? "at least" : "at most"}`} min={0} value={value[key]!} onChange={(n) => onChange({ ...value, [key]: n })} />}
+        </label>
+    );
+    return (
+        <>
+            {bound("atLeast", "atMost")}
+            {bound("atMost", "atLeast")}
+            <span className="text-xs text-text-muted">members</span>
+        </>
+    );
+}
+
 /** The fields of one condition (its name picker included). */
 export function ConditionFields({ value, refs, onChange, label }: { value: Condition; refs: GameRefs; onChange: (c: Condition) => void; label: string }) {
     const name = nameOf(value) as (typeof CONDITION_NAMES)[number];
@@ -468,6 +519,8 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
                 <ConditionFields value={(value as { not: Condition }).not} refs={refs} label={`${label} (not)`} onChange={(inner) => onChange({ not: inner })} />
             ) : name === "gathered" ? (
                 <TextInput label={`${label}: what`} value={String(v.gathered ?? "")} onChange={(s) => onChange({ gathered: s })} />
+            ) : name === "bandSize" ? (
+                <BandSizeFields label={label} value={(value as { bandSize: BandSize }).bandSize} onChange={(bandSize) => onChange({ bandSize })} />
             ) : (
                 <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref!]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref!, refs)} onChange={(id) => onChange(withRef(value, name, id ?? ""))} />
             )}
@@ -483,6 +536,12 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
                     </>
                 );
             })()}
+            {name === "bandHas" && (
+                <SkillSelect label={`${label}: skill`} value={(value as { skill?: number }).skill} none="any skill" onChange={(skill) => {
+                    const { bandHas } = value as { bandHas: string };
+                    onChange(skill === undefined ? { bandHas } : { bandHas, skill });
+                }} />
+            )}
             {name === "flag" && (
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">
                     is <FlagValueInput label={`${label}: value`} value={(value as { is?: FlagValue }).is} onChange={(is) => {
@@ -658,6 +717,16 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
             {ref && (
                 <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref, refs)} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Effect)} />
             )}
+            {name === "join" && (() => {
+                const j = value as { join: string; as: string };
+                const plays = refs.characterInstruments?.[j.join];
+                return (
+                    <>
+                        <span className="text-xs text-text-muted">as</span>
+                        <RefSelect label={`${label}: as`} value={j.as} options={plays && plays.length > 0 ? plays : refs.instruments} open={refTarget("instruments", refs)} onChange={(as) => onChange({ ...j, as: as ?? "" })} />
+                    </>
+                );
+            })()}
             {name === "goTo" && (
                 <PointInputs label={`${label}: arrival`} value={v.at as FloorPoint | undefined} units={refs.roomUnits?.[String(v.goTo ?? "")]} onChange={(at) => {
                     const goTo = String(v.goTo ?? "");

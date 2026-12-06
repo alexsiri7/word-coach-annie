@@ -21,20 +21,20 @@ import {
 } from "@/lib/game/goal-tree";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 import { watchText } from "@/lib/game/watch-text";
-import { idProblem, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type World } from "@/schemas/game-objects";
+import { idProblem, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type World, type Instrument } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterPages } from "./character-pages";
-import { ConditionList, EffectList, ReactionList, RefSelect, refsFrom, type GameRefs } from "./rule-editor";
+import { ConditionList, EffectList, ReactionList, RefSelect, SkillSelect, refsFrom, type GameRefs } from "./rule-editor";
 
 const AUTOSAVE_MS = 800;
 
-export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "object", "model"] as const;
+export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "instrument", "object", "model"] as const;
 export type EditableKind = (typeof KINDS)[number];
 
 export const KIND_LABELS: Record<EditableKind, string> = {
     game: "Game", item: "Items", flag: "Flags", stat: "Stats", act: "Acts", world: "Worlds",
-    character: "Characters", question: "Questions", knowledge: "Knowledge", ranking: "Rankings", watch: "Watches", object: "Props", model: "Models",
+    character: "Characters", question: "Questions", knowledge: "Knowledge", ranking: "Rankings", watch: "Watches", instrument: "Instruments", object: "Props", model: "Models",
 };
 
 const KIND_HINTS: Record<EditableKind, string> = {
@@ -49,6 +49,7 @@ const KIND_HINTS: Record<EditableKind, string> = {
     knowledge: "What characters can tell the player: the questions it answers, and who knows it.",
     ranking: "Charts that order several scores, such as the bands in the charts, and say where each stands.",
     watch: "What happens by itself the moment its conditions come to hold, such as a band member walking out.",
+    instrument: "What band members play: each character says which they play, and how well.",
     object: "Things placed in rooms that are not characters.",
     model: "The 3D model files the engine draws, by their path.",
 };
@@ -56,7 +57,7 @@ const KIND_HINTS: Record<EditableKind, string> = {
 type AnyObject = { id: string } & Record<string, unknown>;
 type Objects = Record<EditableKind | "room", AnyObject[]>;
 
-const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], ranking: [], watch: [], object: [], model: [], room: [] };
+const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], ranking: [], watch: [], instrument: [], object: [], model: [], room: [] };
 
 /** Fields a read adds that a write ignores; kept out of the editor's copy so saves send only the object. */
 const DERIVED: Partial<Record<EditableKind, string[]>> = { act: ["final"], model: ["placeholder", "storyObjectId"] };
@@ -84,6 +85,7 @@ export function newObject(kind: EditableKind, id: string, objects: Objects): Any
         case "knowledge": return { id, answers: [], fact: "", line: "" };
         case "ranking": return { id, name: id, entries: [{ id: "player", name: "The hero", player: true, score: [{ value: 0 }] }] };
         case "watch": return { id, when: [{ flag: objects.flag[0]?.id ?? "" }], effects: [] };
+        case "instrument": return { id, name: id };
         case "object": return { id, name: id, model: firstModel("object") };
         case "model": return { id, kind: "object", file: `models/objects/${id}.glb`, artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "placeholder" };
     }
@@ -526,6 +528,10 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
             <Group label="When their conversation's goal is reached">
                 <ReactionList value={value.onGoal ?? []} refs={refs} label="Reaction" onChange={(onGoal) => onChange(optional(value, "onGoal", onGoal, (l) => l.length === 0))} />
             </Group>
+            <Group label="In a band: what they play">
+                <p className="text-[11px] text-text-muted">They can join the band on any of these. While they are in it, what they play raises these stats; leaving takes it back.</p>
+                <PlaysList value={value.plays ?? []} refs={refs} onChange={(plays) => onChange(optional(value, "plays", plays, (l) => l.length === 0))} />
+            </Group>
             <Group label="In a band: their terms">
                 <p className="text-[11px] text-text-muted">While they are in the band, the moment these stop holding they leave, and what follows runs.</p>
                 <Field label="Stays while">
@@ -893,6 +899,49 @@ export function KnowledgeMatrix({ characters, knowledge, onChange }: { character
     );
 }
 
+/** An instrument a band member can play (Punland band roster). */
+function InstrumentForm({ value, onChange }: FormProps<Instrument>) {
+    return <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />;
+}
+
+type Plays = NonNullable<Character["plays"]>;
+
+/** What a character plays in the band, how well, and what each raises while they play it. */
+function PlaysList({ value, refs, onChange }: { value: Plays; refs: GameRefs; onChange: (plays: Plays) => void }) {
+    const input = "h-7 w-16 rounded-md border border-border bg-surface-raised px-2 text-xs text-text-primary";
+    const free = refs.instruments.filter((id) => !value.some((p) => p.instrument === id));
+    return (
+        <div className="flex flex-col gap-2">
+            {value.map((play, i) => {
+                const label = `Plays ${i + 1}`;
+                const set = (p: Plays[number]) => onChange(replaceAt(value, i, p));
+                const raises = play.raises ?? [];
+                const setRaises = (r: typeof raises) => set(optional(play, "raises", r, (l) => l.length === 0));
+                return (
+                    <div key={i} className="flex flex-col gap-1 rounded-md border border-border p-2">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                            <RefSelect label={`${label}: instrument`} value={play.instrument} options={refs.instruments} open="instrument" onChange={(instrument) => set({ ...play, instrument: instrument ?? "" })} />
+                            <SkillSelect label={`${label}: skill`} value={play.skill} onChange={(skill) => set({ ...play, skill: skill ?? 1 })} />
+                            <span className="ml-auto"><RemoveRow label={`Remove ${label.toLowerCase()}`} onClick={() => onChange(removeAt(value, i))} /></span>
+                        </div>
+                        {raises.map((raise, j) => (
+                            <div key={j} className="flex flex-wrap items-center gap-2 pl-4 text-xs text-text-muted">
+                                raises
+                                <RefSelect label={`${label}: raises ${j + 1} stat`} value={raise.stat} options={refs.stats} open="stat" onChange={(stat) => setRaises(replaceAt(raises, j, { ...raise, stat: stat ?? "" }))} />
+                                by
+                                <input aria-label={`${label}: raises ${j + 1} by`} type="number" className={input} value={raise.by} onChange={(e) => setRaises(replaceAt(raises, j, { ...raise, by: Number(e.target.value) }))} />
+                                <RemoveRow label={`Remove ${label.toLowerCase()} raise ${j + 1}`} onClick={() => setRaises(removeAt(raises, j))} />
+                            </div>
+                        ))}
+                        <span className="pl-4"><AddRow label="Add a stat it raises" onClick={() => setRaises([...raises, { stat: refs.stats[0] ?? "", by: 1 }])} /></span>
+                    </div>
+                );
+            })}
+            <AddRow label="Add an instrument" onClick={() => onChange([...value, { instrument: free[0] ?? refs.instruments[0] ?? "", skill: 3 }])} />
+        </div>
+    );
+}
+
 function PropForm({ value, models, onChange }: FormProps<Prop>) {
     return (
         <>
@@ -955,6 +1004,7 @@ function KindForm({ kind, ...props }: { kind: EditableKind } & FormProps<AnyObje
         case "knowledge": return <KnowledgeForm {...p} />;
         case "ranking": return <RankingForm {...p} />;
         case "watch": return <WatchForm {...p} />;
+        case "instrument": return <InstrumentForm {...p} />;
         case "object": return <PropForm {...p} />;
         case "model": return <ModelForm {...p} />;
     }
