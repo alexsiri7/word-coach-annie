@@ -42,6 +42,16 @@ export function editorHref(projectId: string, target: EditorTarget): string {
     }
 }
 
+/**
+ * A linter finding's address: its object's editor, with `field` naming the finding's field (issue
+ * 1822) for the editors that open a field (a room, and the game objects page).
+ */
+export function findingHref(projectId: string, finding: { object: { kind: GameObjectKind; id: string }; field: string }): string {
+    const href = editorHref(projectId, finding.object);
+    if (!finding.field || !(finding.object.kind === "room" || isGamePageKind(finding.object.kind))) return href;
+    return `${href}${href.includes("?") ? "&" : "?"}${new URLSearchParams({ field: finding.field })}`;
+}
+
 /** The cutscene an address names: `owner=room:<id>` or `owner=character:<id>`, and `scene`. */
 export function cutsceneAddress(owner: string | null, scene: string | null): { owner: { kind: "room" | "character"; id: string } | null; scene: number } {
     const at = owner?.indexOf(":") ?? -1;

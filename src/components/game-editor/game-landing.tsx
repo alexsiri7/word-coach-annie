@@ -9,7 +9,7 @@ import { GameJump } from "./game-nav";
 import { KINDS } from "./game-objects-editor";
 import { ShareButton } from "@/components/share-dialog";
 import { Button } from "@/components/ui/button";
-import { editorHref } from "@/lib/game/editor-href";
+import { findingHref } from "@/lib/game/editor-href";
 import type { LintResult } from "@/lib/game/lint";
 import { errorMessage } from "@/lib/response-error";
 
@@ -172,7 +172,7 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
                                         ) : (
                                             <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500" aria-label="Warning" />
                                         )}
-                                        <Link href={editorHref(projectId, f.object)} className="hover:underline">
+                                        <Link href={findingHref(projectId, f)} className="hover:underline">
                                             {f.message}
                                         </Link>
                                     </li>
