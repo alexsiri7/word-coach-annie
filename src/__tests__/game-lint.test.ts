@@ -46,6 +46,18 @@ describe("lintGame", () => {
         expect(errors.map((f) => f.field)).toContain("hotspots[cop].target.patrol.path[0].hold");
     });
 
+    // Punland schema 1.30: an act's starting conditions give a game started there the state earlier acts leave.
+    it("refuses a starting condition that isn't state, and checks the ids of the ones that are", () => {
+        const act = (startWith: object[]) => ({ kind: "act", object: { id: "2", name: "Act 2", goals: [{ id: "g2", name: "G" }], startWith } });
+        for (const bad of [{ goal: "g2" }, { not: { act: "1" } }, { shown: "g2" }, { world: "street" }]) {
+            const parsed = GameObjectEntrySchema.safeParse(act([bad]));
+            expect(parsed.success).toBe(false);
+            expect(parsed.error?.issues[0].message).toMatch(/^a starting condition can't be "(goal|act|shown|world)"/);
+        }
+        const { errors } = lintGame([...base, room("street", []), e("act", act([{ flag: "arrived" }, { has: "guitar" }]).object)]);
+        expect(errors.map((f) => f.field)).toEqual(expect.arrayContaining(["startWith[0].flag", "startWith[1].has"]));
+    });
+
     // Punland #452: only a character turns to face a point; a face effect names a character.
     it("errs on a prop that faces a point, and on a face effect by no character", () => {
         const lamp = { id: "lamp", verb: "Look at", target: { entity: "lamp", at: { x: 640, y: 600 }, faces: { x: 600, y: 560 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
