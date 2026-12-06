@@ -58,6 +58,17 @@ describe("lintGame", () => {
         expect(errors.map((f) => f.field)).toEqual(expect.arrayContaining(["startWith[0].flag", "startWith[1].has"]));
     });
 
+    // Punland #456: an item's model is an object model, as a prop's is.
+    it("errs on an item whose model is not an object model, and on one the game lacks", () => {
+        const item = (model: string) => e("item", { id: "flyer", name: "Flyer", noUse: "No.", model });
+        expect(lintGame([...base, room("street", []), item("character/c")]).errors).toContainEqual(
+            expect.objectContaining({ object: { kind: "item", id: "flyer" }, field: "model", message: 'model "character/c" is a character model, not a object model' }),
+        );
+        expect(lintGame([...base, room("street", []), item("object/flyer")]).errors).toContainEqual(
+            expect.objectContaining({ object: { kind: "item", id: "flyer" }, field: "model", message: 'no model "object/flyer" exists' }),
+        );
+    });
+
     // Punland #452: only a character turns to face a point; a face effect names a character.
     it("errs on a prop that faces a point, and on a face effect by no character", () => {
         const lamp = { id: "lamp", verb: "Look at", target: { entity: "lamp", at: { x: 640, y: 600 }, faces: { x: 600, y: 560 } }, walkTo: { x: 640, y: 600 }, interactions: [] };

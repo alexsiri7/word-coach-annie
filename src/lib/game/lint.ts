@@ -6,7 +6,7 @@ import { isOnFloor, pointLabel } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 import { entityNames, hotspotName } from "@/lib/game/hotspot-names";
 import { canGive } from "@/lib/game/knowledge";
-import { linksOf, nodeConditionsOf, nodeEffectsOf, referenceFound, referenceKindText, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
+import { linksOf, modelLinksOf, nodeConditionsOf, nodeEffectsOf, referenceFound, referenceKindText, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
 import {
     formatPath,
     isEntityHotspot,
@@ -269,6 +269,16 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
                 continue;
             }
             if (!referenceFound(ref, has)) error(entry, ref.path, `no ${referenceKindText(ref)} "${ref.id}" exists`);
+        }
+    }
+
+    // ── Models of the wrong kind ──────────────────────────────────────────────
+    // A save refuses one, but a model can change kind after: an item's picture is an object model.
+    const modelKinds = new Map(entries.flatMap((e) => (e.kind === "model" ? [[e.object.id, e.object.kind] as const] : [])));
+    for (const entry of entries) {
+        for (const use of modelLinksOf(entry)) {
+            const kind = modelKinds.get(use.id);
+            if (kind !== undefined && kind !== use.modelKind) error(entry, use.path, `model "${use.id}" is a ${kind} model, not a ${use.modelKind} model`);
         }
     }
 

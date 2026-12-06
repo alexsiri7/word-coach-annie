@@ -331,6 +331,18 @@ describe("save_game_object", () => {
         expect(await game.saveRefusal(projectId, "model", model("scene/shop", { kind: "object" })))
             .toBe('kind: model "scene/shop" is used as a scene model by room "shop" at model');
     });
+
+    // Punland #456: the bag shows an item by its object model.
+    it("saves an item's object model, and refuses a model of another kind or none in the game", async () => {
+        const { game, projectId } = await seededGame();
+        expect(await game.save(projectId, "item", { id: "lesson-flyer", name: "Lesson flyer", noUse: "No.", model: "object/flyer" })).toMatchObject({ model: "object/flyer" });
+        expect(await game.saveRefusal(projectId, "item", { id: "map", name: "Map", noUse: "No.", model: "character/bartender" }))
+            .toBe('model: model "character/bartender" is a character model, not a object model');
+        expect(await game.saveRefusal(projectId, "item", { id: "map", name: "Map", noUse: "No.", model: "object/map" }))
+            .toBe('model: there is no model "object/map" in this game');
+        expect(await game.saveRefusal(projectId, "model", model("object/flyer", { kind: "scene" })))
+            .toBe('kind: model "object/flyer" is used as a object model by object "flyer" at model');
+    });
 });
 
 describe("a conversation's nodes", () => {

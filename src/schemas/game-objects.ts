@@ -467,6 +467,8 @@ const Item = z.strictObject({
   id: Id,
   name: Name,
   noUse: Name,
+  /** The object model the bag shows it by (Punland #456, schema 1.33): left out, object/<its id> if there is one, else its icon. */
+  model: Id.optional(),
   uses: z.array(z.strictObject({ item: Id, when: Conditions.optional(), effects: Effects })).optional(),
   onUse: z.array(Reaction).optional(),
 });

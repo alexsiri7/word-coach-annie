@@ -49,10 +49,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * `ambience`, `sound` and `music`), minor 29 patrol stops (a point of a character's rounds with
  * its own `clip`, `hold` or `putAway`), minor 30 an act's starting conditions (`startWith`), minor 31
  * askable goals (a goal's `ask`, knowledge answering a goal), minor 32 facing (a placement's `faces`,
- * the `face` effect), minor 34 an act's start room (`start`).
+ * the `face` effect), minor 33 an item's model (`model`), minor 34 an act's start room (`start`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
     if (entries.some((e) => e.kind === "act" && e.object.start !== undefined)) return 34;
+    if (entries.some((e) => e.kind === "item" && e.object.model !== undefined)) return 33;
     if (usesFacing(entries)) return 32;
     if (usesAskableGoals(entries)) return 31;
     if (entries.some((e) => e.kind === "act" && e.object.startWith !== undefined)) return 30;
