@@ -179,3 +179,18 @@ Rooms, hotspots, exits and the registry SHALL be readable and writable through A
 #### Scenario: An agent adds a hotspot
 - WHEN an agent adds a hotspot to a room through the MCP tools
 - THEN it appears in the app, and an invalid one is refused with the same message the app gives
+
+### Requirement: Stops on a character's rounds
+A point of a character's rounds MAY be a stop: its floor point, a clip of its own (use or pickup) played there in place of the rounds' clip, and a prop the character picks up there (an object of the game) or puts down there. Annie MUST refuse a stop that both picks up and puts down, and SHALL check that the prop picked up is an object of the game.
+
+#### Scenario: A waitress fetches a plate
+- WHEN the author makes one stop pick up the plate with the pickup clip and a later stop put it down with the use clip
+- THEN the room saves, and the export writes both stops as the author gave them
+
+#### Scenario: A stop that picks up and puts down
+- WHEN the author saves a stop that both picks up a prop and puts one down
+- THEN Annie refuses it, saying a stop puts away what the character holds
+
+#### Scenario: A prop that is not in the game
+- WHEN a stop picks up a prop that is not an object of the game
+- THEN the linter names the stop's prop as a missing object
