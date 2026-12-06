@@ -13,7 +13,7 @@ import { HotspotFields } from "@/components/room-editor/room-panel";
 
 const refs: GameRefs = {
     items: ["map", "guitar"], flags: ["door-open"], stats: ["followers"], acts: ["1"], goals: ["star", "own-song"], goalDepths: { star: 0, "own-song": 1 },
-    rooms: ["pub", "street"], worlds: ["street"], characters: ["bartender"], objects: ["guitar", "electric-guitar"], conversations: ["bartender-talk"], questions: [], knowledge: [], movers: ["coach"],
+    rooms: ["pub", "street"], worlds: ["street"], characters: ["bartender"], objects: ["guitar", "electric-guitar"], conversations: ["bartender-talk"], questions: [], knowledge: [], rankings: ["charts"], rankingEntries: { charts: ["paws", "dog"] }, movers: ["coach"],
 };
 
 let root: Root | null = null;
@@ -120,6 +120,23 @@ describe("rule editor", () => {
         const select = c.querySelector<HTMLSelectElement>('select[aria-label="Effect 1: give"]')!;
         expect(select.value).toBe("ghost");
         expect(select.textContent).toContain("ghost (missing)");
+    });
+
+    it("authors a rank: a ranking's first entry, then another entry and a place", () => {
+        const onChange = vi.fn();
+        const c = render(<ConditionList value={[{ has: "map" }]} refs={refs} onChange={onChange} />);
+        pick(c, "Condition 1: kind", "rank");
+        expect(onChange).toHaveBeenLastCalledWith([{ rank: "charts", entry: "paws", atMost: 1 }]);
+
+        const ranked = render(<ConditionList value={[{ rank: "charts", entry: "paws", atMost: 1 }]} refs={refs} onChange={onChange} />);
+        pick(ranked, "Condition 1: entry", "dog");
+        expect(onChange).toHaveBeenLastCalledWith([{ rank: "charts", entry: "dog", atMost: 1 }]);
+        type(ranked, "Condition 1: top", "3");
+        expect(onChange).toHaveBeenLastCalledWith([{ rank: "charts", entry: "paws", atMost: 3 }]);
+    });
+
+    it("reads each ranking's entries", () => {
+        expect(refsFrom({ ranking: [{ id: "charts", entries: [{ id: "paws" }, { id: "dog" }] }] })).toMatchObject({ rankings: ["charts"], rankingEntries: { charts: ["paws", "dog"] } });
     });
 
     it("nests a NOT condition", () => {

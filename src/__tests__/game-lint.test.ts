@@ -272,6 +272,25 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("errs on a rank naming an entry its ranking lacks, and on an entry that can be left with no score", () => {
+        const charts = e("ranking", {
+            id: "charts", name: "Charts",
+            entries: [
+                { id: "paws", name: "Paws", player: true, score: [{ value: 10 }] },
+                { id: "dog", name: "Dog", score: [{ when: [{ flag: "fed" }], value: 5 }] },
+            ],
+        });
+        const street = e("room", { ...roomObject("street", []), onStart: [
+            { when: [{ rank: "charts", entry: "paws", atMost: 1 }], effects: [{ say: "Top!" }] },
+            { when: [{ not: { rank: "charts", entry: "cat", atMost: 3 } }], effects: [{ say: "No cat." }] },
+        ] });
+        const { errors } = lintGame([...base, e("flag", { id: "fed" }), charts, street]);
+        expect(errors.filter((f) => f.message.includes("rank") || f.object.kind === "ranking").map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toEqual([
+            'charts entries[1].score[0].when: entry "dog" of ranking "charts" has no score when none of its rows\' conditions hold: give its last row no condition',
+            'street onStart[1].when[0].not.entry: ranking "charts" has no entry "cat"',
+        ]);
+    });
+
     it("warns about a fade out with no fade in after it", () => {
         const street = e("room", { ...roomObject("street", []), onStart: [
             { effects: [{ fade: "out" }, { goTo: "street" }, { fade: "in", ms: 1200, colour: "white" }] },

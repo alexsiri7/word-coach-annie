@@ -1,4 +1,5 @@
 import type { Condition, Effect, Puzzle } from "@/schemas/game-objects";
+import { rankText } from "@/lib/game/rank-text";
 import { highestText } from "@/lib/game/highest-text";
 import { statConditionText } from "@/lib/game/stat-condition";
 import { puzzleDependencies } from "@/lib/game/references";
@@ -108,6 +109,7 @@ export function conditionText(c: Condition, goalName: (id: string) => string = b
     if ("shown" in c) return `${goalName(c.shown)} is shown`;
     if ("visited" in c) return `visited ${c.visited}`;
     if ("known" in c) return `knows ${c.known}`;
+    if ("rank" in c) return rankText(c);
     return `in ${c.world}`;
 }
 
