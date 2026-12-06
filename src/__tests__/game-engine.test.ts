@@ -11,8 +11,8 @@ const room = (id: string, world: string, hotspots: object[] = []) =>
     e("room", { id, world, model: "scene/s", label: id, place: { verb: "In", name: id }, hint: "", start: { x: 640, y: 600 }, walkable: floor, hotspots });
 const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ reachGoal: "done" }] }] };
 const game = [
-    e("model", { id: "scene/s", kind: "scene", file: "s.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final" }),
-    e("model", { id: "character/c", kind: "character", file: "c.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final" }),
+    e("model", { id: "scene/s", kind: "scene", file: "models/scenes/s.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final" }),
+    e("model", { id: "character/c", kind: "character", file: "models/characters/c.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final" }),
     e("world", { id: "street", name: "Street", start: "street" }),
     e("game", { id: "game", name: "G", start: { room: "street", items: [] }, protagonist: { name: "P", model: "character/c" } }),
     e("act", { id: "1", name: "One", goals: [{ id: "done", name: "Done" }] }),

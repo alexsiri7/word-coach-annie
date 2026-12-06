@@ -10,13 +10,31 @@ const roomObject = (id: string, hotspots: object[] = []) => ({
 });
 const room = (id: string, hotspots: object[]) => e("room", roomObject(id, hotspots));
 const base = [
-    e("model", { id: "scene/s", kind: "scene", file: "s.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final" }),
-    e("model", { id: "character/c", kind: "character", file: "c.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final" }),
+    e("model", { id: "scene/s", kind: "scene", file: "models/scenes/s.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final" }),
+    e("model", { id: "character/c", kind: "character", file: "models/characters/c.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final" }),
     e("world", { id: "street", name: "Street", start: "street" }),
     e("game", { id: "game", name: "G", start: { room: "street", items: [] }, protagonist: { name: "P", model: "character/c" } }),
 ];
 
 describe("lintGame", () => {
+    // The asset contract's location rule, which the game runs on its registry (Punland domain/modelfile.ts):
+    // a model's file is the one its id gives it, or its kind's stand-in while it isn't final.
+    it("errs on a model whose file the game would refuse, such as another model's", () => {
+        const art = { prompt: "", notes: "", referenceImages: [] };
+        const borrowed = e("model", { id: "character/pidge", kind: "character", file: "models/characters/crow.glb", artSpec: art, status: "placeholder" });
+        const standIn = e("model", { id: "character/gull", kind: "character", file: "models/characters/placeholder.glb", artSpec: art, status: "placeholder" });
+        const own = e("model", { id: "object/amp", kind: "object", file: "models/objects/amp.glb", artSpec: art, status: "final" });
+        const { errors } = lintGame([...base, borrowed, standIn, own]);
+        const models = errors.filter((f) => f.object.kind === "model");
+        expect(models).toEqual([
+            expect.objectContaining({
+                object: { kind: "model", id: "character/pidge" },
+                field: "file",
+                message: 'model "character/pidge": the file must be "models/characters/pidge.glb", after the model id, or "models/characters/placeholder.glb" while a placeholder',
+            }),
+        ]);
+    });
+
     it("counts a hotspot's present-when as reading its flag", () => {
         const coach = { id: "coach", name: "Coach", verb: "Look at", target: { node: "coach" }, walkTo: { x: 640, y: 600 }, interactions: [], presentWhen: [{ flag: "coach", is: "in" }] };
         const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ set: "coach", to: "in" }] }] };

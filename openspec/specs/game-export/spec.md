@@ -66,6 +66,10 @@ Annie MUST refuse an export that the game engine's content validator refuses, li
 - WHEN a world starts in a room of another world, which only the engine's validator checks
 - THEN the export is refused with the validator's message for the world's start field
 
+#### Scenario: A model file the game refuses
+- WHEN a model points at a file other than the one its id gives it, such as another model's, or its kind's stand-in once final
+- THEN the linter reports an error on the model's file in the engine's words, and the export is refused
+
 ### Requirement: Fetching the engine's validator
 Every build, test run, typecheck and dev server of Annie SHALL first have Punland's validator at the Punland commit pinned in `scripts/punland-validator.lock`, whose files match the sha256 recorded there. It SHALL fail, naming what could not be reached, when GitHub can't be, rather than use another copy; only a developer's machine MAY keep the copy it has, with a warning, when offline. A change to the validator on Punland main SHALL open a pull request in Annie that pins the new commit.
 
