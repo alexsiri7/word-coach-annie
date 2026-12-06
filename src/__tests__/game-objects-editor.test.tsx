@@ -30,10 +30,14 @@ describe("GameObjectsEditor", () => {
     let deletes: string[];
     let refuse: string | null;
     let usedBy: unknown[];
+    let renames: { url: string; body: unknown; headers: Record<string, string> }[];
+    let renameRefusal: string | null;
 
     beforeEach(() => {
         vi.useFakeTimers();
         puts = [];
+        renames = [];
+        renameRefusal = null;
         deletes = [];
         refuse = null;
         usedBy = [];
@@ -42,6 +46,14 @@ describe("GameObjectsEditor", () => {
                 const body = JSON.parse(init.body as string);
                 puts.push({ url, body });
                 return refuse ? json({ error: refuse }, 400) : json({ object: body });
+            }
+            if (init?.method === "POST" && url.endsWith("/rename")) {
+                const body = JSON.parse(init.body as string) as { id: string };
+                renames.push({ url, body, headers: init.headers as Record<string, string> });
+                if (renameRefusal) return json({ error: renameRefusal }, 400);
+                const [, kind, id] = /objects\/(\w+)\/([^/]+)\/rename$/.exec(url)!;
+                OBJECTS[kind] = OBJECTS[kind].map((o) => ((o as { id: string }).id === id ? { ...(o as object), id: body.id } : o));
+                return json({ kind, id: body.id, object: {}, changed: [] });
             }
             if (init?.method === "DELETE") {
                 deletes.push(url);
@@ -301,6 +313,30 @@ describe("GameObjectsEditor", () => {
         expect(puts.at(-1)!.body).not.toHaveProperty("startWith");
     });
 
+    // Punland #443: how the player asks characters about an open goal.
+    it("sets how a goal is asked about: in the author's words, never, or by its name", async () => {
+        await mount();
+        act(() => button("Acts").click());
+        act(() => button("Act 1").click());
+        const mode = () => container.querySelector<HTMLSelectElement>('select[aria-label="Goal 1 asked about"]')!;
+        const choose = (value: string) => act(() => {
+            mode().value = value;
+            mode().dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        choose("words");
+        const words = container.querySelector<HTMLInputElement>('input[aria-label="Goal 1 asked with"]')!;
+        expect(words.value).toBe("Ask about a song of my own");
+        typeInto(words, "Who writes songs around here?");
+        await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+        expect((puts.at(-1)!.body.goals as { ask?: unknown }[])[0].ask).toBe("Who writes songs around here?");
+        choose("never");
+        await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+        expect((puts.at(-1)!.body.goals as { ask?: unknown }[])[0].ask).toBe(false);
+        choose("name");
+        await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+        expect((puts.at(-1)!.body.goals as object[])[0]).not.toHaveProperty("ask");
+    });
+
     it("sets the goals a goal opens once reached, from the act's other goals, and removes them", async () => {
         await mount();
         act(() => button("Acts").click());
@@ -380,6 +416,26 @@ describe("GameObjectsEditor", () => {
         }
     });
 
+    // Punland #456: the bag shows an item by an object model, picked from the game's object models.
+    it("picks an item's object model, and clears it", async () => {
+        const models = OBJECTS.model;
+        OBJECTS.model = [...models, { id: "object/guitar", kind: "object", file: "models/objects/guitar.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final", placeholder: false }];
+        try {
+            await mount();
+            act(() => button("Guitar").click());
+            const select = container.querySelector<HTMLSelectElement>('select[aria-label="Model"]')!;
+            expect([...select.options].map((o) => o.value)).not.toContain("character/crow");
+            act(() => { select.value = "object/guitar"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+            await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+            expect(puts.at(-1)!.body.model).toBe("object/guitar");
+            act(() => { select.value = ""; select.dispatchEvent(new Event("change", { bubbles: true })); });
+            await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+            expect(puts.at(-1)!.body).not.toHaveProperty("model");
+        } finally {
+            OBJECTS.model = models;
+        }
+    });
+
     it("lists where an object is used before deleting it", async () => {
         usedBy = [{ kind: "room", id: "pub", field: "hotspots[0].interactions[0].item" }];
         await mount();
@@ -390,6 +446,37 @@ describe("GameObjectsEditor", () => {
         await act(async () => { button("Delete anyway").click(); });
         expect(deletes).toEqual(["/api/projects/p1/game/objects/item/guitar", "/api/projects/p1/game/objects/item/guitar?confirm=true"]);
         expect([...container.querySelectorAll('ul[aria-label="Items"] li')].map((li) => li.querySelector("span")?.textContent)).toEqual(["Map"]);
+    });
+
+    it("renames an object's id on the server, shows a refusal, and reselects it under its new id", async () => {
+        const items = OBJECTS.item;
+        try {
+            await mount();
+            act(() => button("Guitar").click());
+            act(() => button("Rename id").click());
+            const field = container.querySelector<HTMLInputElement>('input[aria-label="New id for item guitar"]')!;
+            typeInto(field, "guitar ");
+            await act(async () => { button("Rename").click(); });
+            expect(renames).toEqual([]);
+            act(() => button("Rename id").click());
+
+            renameRefusal = 'There is already a item "map"';
+            const again = container.querySelector<HTMLInputElement>('input[aria-label="New id for item guitar"]')!;
+            typeInto(again, "map");
+            await act(async () => { button("Rename").click(); });
+            expect(container.querySelector('[role="alert"]')?.textContent).toBe('There is already a item "map"');
+
+            renameRefusal = null;
+            typeInto(again, "bass");
+            await act(async () => { button("Rename").click(); });
+            await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+            expect(renames.at(-1)).toMatchObject({ url: "/api/projects/p1/game/objects/item/guitar/rename", body: { id: "bass" }, headers: { "x-csrf-protection": "1", "If-Match": expect.stringMatching(/^".+"$/) } });
+            expect([...container.querySelectorAll('ul[aria-label="Items"] li')].map((li) => li.querySelector("span")?.textContent)).toEqual(["Map", "Guitar"]);
+            expect(container.querySelector('section[aria-label="item bass"]')).not.toBeNull();
+            expect(container.querySelector('button[aria-current="true"]')?.textContent).toContain("bass");
+        } finally {
+            OBJECTS.item = items;
+        }
     });
 
     it("lists a watch by what it does, and makes it repeat", async () => {

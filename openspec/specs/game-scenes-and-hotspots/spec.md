@@ -112,6 +112,17 @@ Annie SHALL list every cutscene of a game in one place: each room's opening (its
 - WHEN the author removes a room's only opening scene
 - THEN the room is saved with no onStart
 
+### Requirement: Duplicating hotspots and scenes
+The room editor SHALL duplicate the selected hotspot: the copy SHALL go right after it under an id no other hotspot of the room has (`<id>-copy`…) and be selected. The cutscenes page SHALL duplicate a scene: its copy SHALL go right after it, and the preview SHALL show the copy.
+
+#### Scenario: Duplicating a hotspot
+- WHEN the author duplicates the hotspot "door"
+- THEN the room holds a hotspot "door-copy" like it right after it, selected, and saves
+
+#### Scenario: Duplicating a scene
+- WHEN the author duplicates a room's first opening scene
+- THEN the room's onStart holds the scene twice, and the preview shows the copy
+
 ### Requirement: Moves in cutscenes
 A cutscene SHALL be able to move a character or an object placed in a room, or the player, to a scene point, optionally starting it at another point. The points of a character or an object MAY be off-screen, so it can enter or leave the frame. The player's points MUST be on the room's floor. The cutscene editor SHALL author a move as a row: who moves, an optional starting point, and where to.
 
@@ -194,3 +205,18 @@ A point of a character's rounds MAY be a stop: its floor point, a clip of its ow
 #### Scenario: A prop that is not in the game
 - WHEN a stop picks up a prop that is not an object of the game
 - THEN the linter names the stop's prop as a missing object
+
+### Requirement: Where a character faces
+A character placed in a room MAY face a floor point of the room, or the camera as it does when nothing is said, and a cutscene MAY turn a character to a floor point, to the protagonist or to the camera with a face effect. Annie SHALL check a facing point as it checks the character's own point, and the linter MUST flag a prop given a point to face.
+
+#### Scenario: The crowd watches the stage
+- WHEN the author has every character in the crowd face the spot the performer stands on
+- THEN the room saves, and the export writes each placement's facing point and names schema 1.32
+
+#### Scenario: A prop that faces
+- WHEN a prop's placement is given a point to face
+- THEN the linter flags it as an error: only a character turns to look
+
+#### Scenario: A face effect turns a character
+- WHEN a cutscene turns the bartender to the protagonist
+- THEN the cutscene saves, the face effect names a character of the game, and the export writes it as authored

@@ -1,23 +1,25 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Copy, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NameLink } from "@/components/game-editor/editor-link";
+import { fieldProps } from "@/components/game-editor/field-focus";
 import { ConditionList, EffectList, ReactionList, RefSelect, namesOf, type GameRefs } from "@/components/game-editor/rule-editor";
 import { planeOf, pointIn, roomUnits } from "@/lib/game/floor";
-import { idProblem, isEntityHotspot, isPatrolStop, PATROL_CLIPS, patrolPointAt, POSES, VERBS, type EntityHotspot, type FloorPoint, type Hotspot, type Interaction, type PatrolPoint, type Room } from "@/schemas/game-objects";
+import { formatPath, idProblem, isEntityHotspot, isPatrolStop, PATROL_CLIPS, patrolPointAt, POSES, VERBS, type EntityHotspot, type FloorPoint, type Hotspot, type Interaction, type PatrolPoint, type Room } from "@/schemas/game-objects";
 import type { EntityRef } from "@/lib/game/hotspot-names";
 import { centroid, exitOf, replaceAt } from "./geometry";
 
 const inputClass =
     "h-8 w-full rounded-md border border-border bg-surface-raised px-2 text-sm text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50";
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+/** `field`, on a field or a point, is the path the linter writes for what it edits (issue 1822). */
+function Field({ label, children, field }: { label: string; children: ReactNode; field?: string }) {
     return (
-        <label className="block">
+        <label className="block" {...fieldProps(field)}>
             <span className="block text-xs font-medium text-text-muted mb-1">{label}</span>
             {children}
         </label>
@@ -34,7 +36,7 @@ function Section({ title, children }: { title: ReactNode; children: ReactNode })
 }
 
 /** A floor point's numbers: x and y in scene pixels, or x and z in metres (to the centimetre), as the point is written. */
-function PointFields({ label, value, onChange }: { label: string; value: FloorPoint; onChange: (p: FloorPoint) => void }) {
+function PointFields({ label, value, onChange, field }: { label: string; value: FloorPoint; onChange: (p: FloorPoint) => void; field?: string }) {
     const metres = "z" in value;
     const across = metres ? "x (m)" : "x";
     const deep = metres ? "z (m)" : "y";
@@ -42,7 +44,7 @@ function PointFields({ label, value, onChange }: { label: string; value: FloorPo
     const plane = planeOf(value);
     const set = (x: number, y: number) => onChange(pointIn(metres ? "metres" : "scene", { x, y }));
     return (
-        <div className="flex items-end gap-2">
+        <div className="flex items-end gap-2" {...fieldProps(field)}>
             <span className="text-xs text-text-muted pb-2 w-24">{label}</span>
             <Field label={across}><Input type="number" step={step} className="h-8 w-20" aria-label={`${label} x`} value={plane.x} onChange={(e) => set(Number(e.target.value), plane.y)} /></Field>
             <Field label={deep}><Input type="number" step={step} className="h-8 w-20" aria-label={`${label} ${metres ? "z" : "y"}`} value={plane.y} onChange={(e) => set(plane.x, Number(e.target.value))} /></Field>
@@ -255,27 +257,27 @@ export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: Room
     return (
         <div className="space-y-4">
             <Section title="Room">
-                <Field label="Label (top of the screen)">
+                <Field label="Label (top of the screen)" field="label">
                     <Input className="h-8" value={room.label} onChange={(e) => onChange({ ...room, label: e.target.value })} />
                 </Field>
                 <div className="flex gap-2">
-                    <div className="w-28"><Field label="Place verb"><Input className="h-8" value={room.place.verb} onChange={(e) => onChange({ ...room, place: { ...room.place, verb: e.target.value } })} /></Field></div>
-                    <div className="flex-1"><Field label="Place name"><Input className="h-8" value={room.place.name} onChange={(e) => onChange({ ...room, place: { ...room.place, name: e.target.value } })} /></Field></div>
+                    <div className="w-28"><Field label="Place verb" field="place.verb"><Input className="h-8" value={room.place.verb} onChange={(e) => onChange({ ...room, place: { ...room.place, verb: e.target.value } })} /></Field></div>
+                    <div className="flex-1"><Field label="Place name" field="place.name"><Input className="h-8" value={room.place.name} onChange={(e) => onChange({ ...room, place: { ...room.place, name: e.target.value } })} /></Field></div>
                 </div>
-                <Field label="Hint">
+                <Field label="Hint" field="hint">
                     <Textarea rows={2} value={room.hint} onChange={(e) => onChange({ ...room, hint: e.target.value })} />
                 </Field>
                 <div className="flex flex-wrap gap-2">
-                    <Field label="World">
+                    <Field label="World" field="world">
                         <RefSelect label="World" value={room.world} options={refs.worlds} names={namesOf(refs, "worlds")} open="world" onChange={(world) => onChange({ ...room, world: world ?? "" })} />
                     </Field>
-                    <Field label="Scene model">
+                    <Field label="Scene model" field="model">
                         <RefSelect label="Scene model" value={room.model} options={sceneModels} open="model" onChange={(model) => onChange({ ...room, model: model ?? "" })} />
                     </Field>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {(["music", "ambience"] as const).map((kind) => (
-                        <Field key={kind} label={kind === "music" ? "Music" : "Ambience"}>
+                        <Field key={kind} label={kind === "music" ? "Music" : "Ambience"} field={kind}>
                             <Input
                                 className="h-8"
                                 placeholder={kind === "music" ? "music/pub-jukebox" : "ambience/coach-station"}
@@ -288,7 +290,7 @@ export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: Room
                         </Field>
                     ))}
                 </div>
-                <PointFields label="Start point" value={room.start} onChange={(start) => onChange({ ...room, start })} />
+                <PointFields label="Start point" field="start" value={room.start} onChange={(start) => onChange({ ...room, start })} />
                 <p className="text-xs text-text-muted">
                     Floor: {room.walkable.length} corners. Drag them on the picture; the + between two corners adds one.
                 </p>
@@ -297,6 +299,7 @@ export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: Room
             <Section title="On entering (cutscene)">
                 <ReactionList
                     label="Cutscene"
+                    field="onStart"
                     value={room.onStart ?? []}
                     refs={refs}
                     onChange={(onStart) => {
@@ -309,7 +312,7 @@ export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: Room
     );
 }
 
-function HotspotIdField({ id, taken, onRename }: { id: string; taken: string[]; onRename: (id: string) => void }) {
+function HotspotIdField({ id, taken, onRename, field }: { id: string; taken: string[]; onRename: (id: string) => void; field: string }) {
     const [text, setText] = useState(id);
     const [last, setLast] = useState(id);
     if (id !== last) {
@@ -318,7 +321,7 @@ function HotspotIdField({ id, taken, onRename }: { id: string; taken: string[]; 
     }
     const problem = text === id ? null : idProblem(text) ?? (taken.includes(text) ? `another hotspot in this room has the id "${text}"` : null);
     return (
-        <Field label="Id">
+        <Field label="Id" field={field}>
             <Input
                 className="h-8 font-mono"
                 value={text}
@@ -334,9 +337,9 @@ function HotspotIdField({ id, taken, onRename }: { id: string; taken: string[]; 
     );
 }
 
-function InteractionFields({ value, refs, index, onChange, onRemove }: { value: Interaction; refs: GameRefs; index: number; onChange: (i: Interaction) => void; onRemove: () => void }) {
+function InteractionFields({ value, refs, index, field, onChange, onRemove }: { value: Interaction; refs: GameRefs; index: number; field: string; onChange: (i: Interaction) => void; onRemove: () => void }) {
     return (
-        <fieldset className="space-y-2 rounded-md border border-border p-2" aria-label={`Interaction ${index + 1}`}>
+        <fieldset className="space-y-2 rounded-md border border-border p-2" aria-label={`Interaction ${index + 1}`} {...fieldProps(field)}>
             <div className="flex flex-wrap items-center gap-2">
                 <select
                     aria-label={`Interaction ${index + 1}: verb`}
@@ -361,13 +364,14 @@ function InteractionFields({ value, refs, index, onChange, onRemove }: { value: 
             <ConditionList
                 value={value.when ?? []}
                 refs={refs}
+                field={`${field}.when`}
                 onChange={(when) => {
                     const { when: _when, ...rest } = value;
                     onChange(when.length ? { ...rest, when } : rest);
                 }}
             />
             <div className="text-[11px] uppercase tracking-wide text-text-muted">Then</div>
-            <EffectList value={value.effects} refs={refs} onChange={(effects) => onChange({ ...value, effects })} />
+            <EffectList value={value.effects} refs={refs} field={`${field}.effects`} onChange={(effects) => onChange({ ...value, effects })} />
         </fieldset>
     );
 }
@@ -450,11 +454,15 @@ interface HotspotFieldsProps {
     onChange: (hotspot: Hotspot) => void;
     onRename: (id: string) => void;
     onDelete: () => void;
+    /** Adds a copy of the hotspot under a fresh id (issue 1822). */
+    onDuplicate?: () => void;
 }
 
 /** One hotspot: what it is called, what it targets, when it is there, and what each verb on it does. */
-export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChange, onRename, onDelete }: HotspotFieldsProps) {
+export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChange, onRename, onDelete, onDuplicate }: HotspotFieldsProps) {
     const refs = { ...gameRefs, units: roomUnits(room) };
+    // The hotspot's path in the room, as the linter writes it.
+    const at = formatPath(["hotspots", room.hotspots.indexOf(hotspot)], room);
     const exit = exitOf(hotspot);
     const byId = entities.state === "loaded" ? entities.byId : new Map<string, EntityRef>();
     const placeable = [...new Set([...refs.characters, ...byId.keys()])];
@@ -474,18 +482,18 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
     return (
         <div className="space-y-4">
             <Section title={exit ? <>Exit to <NameLink target={exit.to ? { kind: "room", id: exit.to } : null}>{exit.to}</NameLink></> : "Hotspot"}>
-                <HotspotIdField id={hotspot.id} taken={room.hotspots.filter((h) => h.id !== hotspot.id).map((h) => h.id)} onRename={rename} />
+                <HotspotIdField id={hotspot.id} field={`${at}.id`} taken={room.hotspots.filter((h) => h.id !== hotspot.id).map((h) => h.id)} onRename={rename} />
                 {isEntityHotspot(hotspot) ? (
                     <EntityName hotspot={hotspot} entities={entities} onChange={onChange} />
                 ) : (
-                    <Field label="Name">
+                    <Field label="Name" field={`${at}.name`}>
                         <Input className="h-8" value={hotspot.name} onChange={(e) => onChange({ ...hotspot, name: e.target.value })} />
                     </Field>
                 )}
-                <Field label="Verb shown (e.g. Talk to, Go out)">
+                <Field label="Verb shown (e.g. Talk to, Go out)" field={`${at}.verb`}>
                     <Input className="h-8" value={hotspot.verb} onChange={(e) => onChange({ ...hotspot, verb: e.target.value })} />
                 </Field>
-                <Field label="Targets">
+                <Field label="Targets" field={`${at}.target`}>
                     <select
                         aria-label="Target kind"
                         className={inputClass}
@@ -507,7 +515,7 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                 </Field>
                 {isEntityHotspot(hotspot) ? (
                     <>
-                        <Field label="Character or prop">
+                        <Field label="Character or prop" field={`${at}.target.entity`}>
                             <RefSelect
                                 label="Character or prop"
                                 value={hotspot.target.entity}
@@ -517,10 +525,10 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                                 onChange={(c) => onChange({ ...hotspot, target: { ...hotspot.target, entity: c ?? "" } })}
                             />
                         </Field>
-                        <PointFields label="Stands at" value={hotspot.target.at} onChange={(at) => onChange({ ...hotspot, target: { ...hotspot.target, at } })} />
+                        <PointFields label="Stands at" field={`${at}.target.at`} value={hotspot.target.at} onChange={(at) => onChange({ ...hotspot, target: { ...hotspot.target, at } })} />
                         {byId.get(hotspot.target.entity)?.kind !== "object" && (
                             <>
-                                <Field label="Rests">
+                                <Field label="Rests" field={`${at}.target.pose`}>
                                     <select
                                         aria-label="Rests"
                                         className={inputClass}
@@ -535,21 +543,39 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                                         <option value="sit">sitting (stands at the seat's front edge)</option>
                                     </select>
                                 </Field>
-                                <PatrolFields hotspot={hotspot} objects={refs.objects} objectNames={namesOf(refs, "objects")} onChange={onChange} />
+                                <Field label="Faces" field={`${at}.target.faces`}>
+                                    <select
+                                        aria-label="Faces"
+                                        className={inputClass}
+                                        value={typeof hotspot.target.faces === "object" ? "point" : "camera"}
+                                        onChange={(e) => {
+                                            const { faces: _f, ...target } = hotspot.target;
+                                            onChange({ ...hotspot, target: e.target.value === "point" ? { ...target, faces: centroid(room.walkable) } : target });
+                                        }}
+                                    >
+                                        <option value="camera">the camera</option>
+                                        <option value="point">a point (turns to the player to talk, then back)</option>
+                                    </select>
+                                </Field>
+                                {typeof hotspot.target.faces === "object" && (
+                                    <PointFields label="Looks at" field={`${at}.target.faces`} value={hotspot.target.faces} onChange={(faces) => onChange({ ...hotspot, target: { ...hotspot.target, faces } })} />
+                                )}
+                                <div {...fieldProps(`${at}.target.patrol`)}><PatrolFields hotspot={hotspot} objects={refs.objects} objectNames={namesOf(refs, "objects")} onChange={onChange} /></div>
                             </>
                         )}
                     </>
                 ) : (
-                    <Field label="Scene node">
+                    <Field label="Scene node" field={`${at}.target.node`}>
                         <Input className="h-8 font-mono" value={hotspot.target.node} onChange={(e) => onChange({ ...hotspot, target: { node: e.target.value } })} />
                     </Field>
                 )}
-                <PointFields label="Walk to" value={hotspot.walkTo} onChange={(walkTo) => onChange({ ...hotspot, walkTo })} />
+                <PointFields label="Walk to" field={`${at}.walkTo`} value={hotspot.walkTo} onChange={(walkTo) => onChange({ ...hotspot, walkTo })} />
             </Section>
             <Section title="Present when">
                 <ConditionList
                     value={hotspot.presentWhen ?? []}
                     refs={refs}
+                    field={`${at}.presentWhen`}
                     emptyText="Always there"
                     onChange={(presentWhen) => {
                         const { presentWhen: _p, ...rest } = hotspot;
@@ -558,7 +584,7 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                 />
             </Section>
             <Section title="Ranking board">
-                <span className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                <span className="flex flex-wrap items-center gap-2 text-xs text-text-muted" {...fieldProps(`${at}.board`)}>
                     Looking at it shows
                     <RefSelect label="Board" value={hotspot.board} options={refs.rankings} names={namesOf(refs, "rankings")} allowNone="(no ranking)" open="ranking" onChange={(board) => {
                         const { board: _b, size: _s, ...rest } = hotspot;
@@ -583,6 +609,7 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                     <InteractionFields
                         key={i}
                         index={i}
+                        field={`${at}.interactions[${i}]`}
                         value={interaction}
                         refs={refs}
                         onChange={(next) => onChange({ ...hotspot, interactions: replaceAt(hotspot.interactions, i, next) })}
@@ -605,9 +632,16 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                     )}
                 </div>
             </Section>
-            <Button variant="ghost" size="sm" className="w-full text-danger hover:text-danger-hover hover:bg-danger/10" onClick={onDelete}>
-                <Trash2 className="h-4 w-4 mr-1.5" /> Delete hotspot
-            </Button>
+            <div className="flex gap-2">
+                {onDuplicate && (
+                    <Button variant="ghost" size="sm" className="flex-1" onClick={onDuplicate}>
+                        <Copy className="h-4 w-4 mr-1.5" /> Duplicate hotspot
+                    </Button>
+                )}
+                <Button variant="ghost" size="sm" className="flex-1 text-danger hover:text-danger-hover hover:bg-danger/10" onClick={onDelete}>
+                    <Trash2 className="h-4 w-4 mr-1.5" /> Delete hotspot
+                </Button>
+            </div>
         </div>
     );
 }

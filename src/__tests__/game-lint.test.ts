@@ -58,6 +58,51 @@ describe("lintGame", () => {
         expect(errors.map((f) => f.field)).toEqual(expect.arrayContaining(["startWith[0].flag", "startWith[1].has"]));
     });
 
+    // Punland #456: an item's model is an object model, as a prop's is.
+    it("errs on an item whose model is not an object model, and on one the game lacks", () => {
+        const item = (model: string) => e("item", { id: "flyer", name: "Flyer", noUse: "No.", model });
+        expect(lintGame([...base, room("street", []), item("character/c")]).errors).toContainEqual(
+            expect.objectContaining({ object: { kind: "item", id: "flyer" }, field: "model", message: 'model "character/c" is a character model, not a object model' }),
+        );
+        expect(lintGame([...base, room("street", []), item("object/flyer")]).errors).toContainEqual(
+            expect.objectContaining({ object: { kind: "item", id: "flyer" }, field: "model", message: 'no model "object/flyer" exists' }),
+        );
+    });
+
+    // Punland #452: only a character turns to face a point; a face effect names a character.
+    it("errs on a prop that faces a point, and on a face effect by no character", () => {
+        const lamp = { id: "lamp", verb: "Look at", target: { entity: "lamp", at: { x: 640, y: 600 }, faces: { x: 600, y: 560 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
+        const cop = { id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 640, y: 600 }, faces: "camera" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ face: "player", by: "ghost" }] }] };
+        const objects = [e("object", { id: "lamp", name: "Lamp", model: "character/c" }), e("character", { id: "cop", name: "Cop", model: "character/c" })];
+        const { errors } = lintGame([...base, ...objects, room("street", [lamp, cop])]);
+        expect(errors).toContainEqual(expect.objectContaining({ field: "hotspots[lamp].target.faces", message: "Room street: Lamp is a prop, so it can't face a point: only a character turns to look" }));
+        expect(errors).toContainEqual(expect.objectContaining({ message: 'no character "ghost" exists' }));
+        expect(errors.filter((f) => f.field.startsWith("hotspots[cop].target"))).toEqual([]);
+    });
+
+    it("refuses a facing point written in other units than the room's floor", () => {
+        const cop = { id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 640, y: 600 }, faces: { x: 0, z: -1 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
+        const parsed = GameObjectEntrySchema.safeParse({ kind: "room", object: roomObject("street", [cop]) });
+        expect(parsed.success).toBe(false);
+        expect(parsed.error?.issues[0].path).toEqual(["object", "hotspots", 0, "target", "faces"]);
+    });
+
+    // Punland #443 (schema 1.31): knowledge answers a question or a goal; a goal asked in the author's words wants an answer.
+    it("takes a goal as what knowledge answers, and warns of an unanswered asked goal and a question with a goal's id", () => {
+        const act = e("act", { id: "1", name: "Act 1", goals: [{ id: "go-crows", name: "Go to The Three Crows", ask: "Where are the musicians?" }, { id: "fix", name: "Fix it", ask: "Who fixes guitars?" }, { id: "quiet", name: "Q", ask: false }] });
+        const knows = e("knowledge", { id: "crows-road", answers: ["go-crows", "nowhere"], fact: "Up the road.", line: "Up the road." });
+        const clash = e("question", { id: "fix", text: "Who fixes guitars?", opensWhen: [] });
+        const { errors, warnings } = lintGame([...base, room("street", []), act, knows, clash]);
+        const messages = [...errors, ...warnings].map((f) => `${f.field}: ${f.message}`);
+        expect(errors.map((f) => f.field)).toContain("answers[1]");
+        expect(errors.find((f) => f.field === "answers[1]")?.message).toMatch(/no question or goal "nowhere" exists/);
+        expect(errors.some((f) => f.field === "answers[0]")).toBe(false);
+        expect(messages).toContainEqual(expect.stringMatching(/^goals\[1\]\.ask: goal "fix" is asked about \("Who fixes guitars\?"\), but no knowledge item answers it/));
+        expect(messages.some((m) => m.includes('goal "go-crows" is asked about'))).toBe(false);
+        expect(messages.some((m) => m.includes('goal "quiet"'))).toBe(false);
+        expect(messages).toContainEqual(expect.stringMatching(/^id: question "fix" has a goal's id/));
+    });
+
     it("counts a hotspot's present-when as reading its flag", () => {
         const coach = { id: "coach", name: "Coach", verb: "Look at", target: { node: "coach" }, walkTo: { x: 640, y: 600 }, interactions: [], presentWhen: [{ flag: "coach", is: "in" }] };
         const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ set: "coach", to: "in" }] }] };
@@ -96,7 +141,7 @@ describe("lintGame", () => {
             'where-crows: question "where-crows" can\'t be answered: no character knows "crows-at-pub", and it isn\'t common knowledge',
         ]);
         expect(of(warnings)).toEqual([
-            'loose: knowledge item "loose" answers no question',
+            'loose: knowledge item "loose" answers no question or goal',
             'meet-mayor: knowledge item "meet-mayor" can\'t be asked for: its holder "bartender" is not in a room the player can reach with an improvised conversation',
             'nothing: knowledge item "nothing" has no fact for the AI to tell',
             'nothing: knowledge item "nothing" has no line to say without the AI',

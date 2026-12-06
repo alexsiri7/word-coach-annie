@@ -102,6 +102,10 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             const who = effect.by ? names.character(effect.by) : names.protagonist;
             return direction(effect.expression === "neutral" ? `${who}'s face goes back to normal.` : `${who} looks ${effect.expression}.`, ...(effect.by ? [named("character", effect.by)] : []));
         }
+        if ("face" in effect) {
+            const towards = effect.face === "player" ? names.protagonist : effect.face === "camera" ? "the camera" : pointLabel(effect.face);
+            return direction(`${names.character(effect.by)} turns to look at ${towards}.`, named("character", effect.by));
+        }
         if ("zoomOut" in effect) return direction("The camera goes back to the room.");
         if ("sound" in effect) return direction(`Sound: ${effect.sound}.`);
         if ("music" in effect) return direction(effect.music === null ? "The music stops." : `The music changes to ${effect.music}.`);
