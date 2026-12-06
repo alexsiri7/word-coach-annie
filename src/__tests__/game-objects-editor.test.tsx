@@ -495,7 +495,8 @@ describe("GameObjectsEditor at an address (issue 1698)", () => {
     const objects: Record<string, unknown[]> = {
         ...OBJECTS,
         character: [{ id: "cop", name: "The cop", model: "character/crow" }],
-        conversation: [{ id: "cop-talk", character: "cop" }],
+        conversation: [{ id: "cop-talk", character: "cop", nodes: [{ id: "cross", type: "action", effects: [{ set: "angry" }] }] }],
+        flag: [{ id: "angry" }],
     };
 
     beforeEach(() => {
@@ -511,7 +512,7 @@ describe("GameObjectsEditor at an address (issue 1698)", () => {
         window.history.replaceState(null, "", "/");
     });
 
-    const linked = (kind: "item" | "character", id: string | null) => (
+    const linked = (kind: "item" | "character" | "flag" | "act", id: string | null) => (
         <EditorLinkProvider projectId="p1"><GameObjectsEditor projectId="p1" initialKind={kind} initialId={id} /></EditorLinkProvider>
     );
     const panel = () => container.querySelector('[data-testid="game-object-panel"]');
@@ -537,5 +538,39 @@ describe("GameObjectsEditor at an address (issue 1698)", () => {
         expect(href("Conversation")).toBe("/project/p1/conversations/cop-talk");
         expect(href("Cutscenes")).toBe("/project/p1/cutscenes?owner=character%3Acop");
         expect(href("Open character/crow")).toBe("/project/p1/game?kind=model&id=character%2Fcrow");
+    });
+
+    // Issue 1818: what names an object, each a link to the editor that shows it.
+    const usedBy = () => container.querySelector('[data-testid="used-by"]');
+    const uses = (label: string) => [...(usedBy()?.querySelectorAll(`ul[aria-label="${label}"] li`) ?? [])].map((li) => [li.textContent, li.querySelector("a")?.getAttribute("href")]);
+
+    it("shows what names an object, each a link to its editor", async () => {
+        await act(async () => root.render(linked("character", "cop")));
+        await act(async () => { await Promise.resolve(); });
+        expect(uses("Used by")).toEqual([["Conversation cop-talk · character", "/project/p1/conversations/cop-talk"]]);
+    });
+
+    it("splits a flag's uses into what sets it and what reads it", async () => {
+        await act(async () => root.render(linked("flag", "angry")));
+        await act(async () => { await Promise.resolve(); });
+        expect(uses("Set by")).toEqual([["Conversation cop-talk · nodes cross › effects 1 › set", "/project/p1/conversations/cop-talk"]]);
+        expect(uses("Read by")).toEqual([["Watch walk-out · when 1 › flag", "/project/p1/game?kind=watch&id=walk-out"]]);
+    });
+
+    it("counts an act's goals, and says when nothing uses an object", async () => {
+        await act(async () => root.render(linked("act", "1")));
+        await act(async () => { await Promise.resolve(); });
+        expect(usedBy()?.textContent).toBe("Used byNothing uses it yet.");
+
+        objects.watch = [{ id: "walk-out", when: [{ goal: "own-song" }], effects: [{ say: "Bye." }] }];
+        try {
+            act(() => root.unmount());
+            root = createRoot(container);
+            await act(async () => root.render(linked("act", "1")));
+            await act(async () => { await Promise.resolve(); });
+            expect(uses("Used by")).toEqual([["Watch walk-out · goal own-song: when 1 › goal", "/project/p1/game?kind=watch&id=walk-out"]]);
+        } finally {
+            objects.watch = OBJECTS.watch;
+        }
     });
 });
