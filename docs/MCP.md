@@ -630,7 +630,7 @@ A `GAME` project's world model: the objects an adventure game for the Punland en
 | `item` | `{ id, name, noUse, uses?: [{ item, when?, effects }], onUse?: [{ when?, effects }] }` |
 | `flag` | `{ id, description? }` |
 | `stat` | `{ id, name, start, hidden? }`, or `{ id, name, sumOf: [stat ids], hidden? }` for a stat that is the sum of others |
-| `act` | `{ id, name, goals: [{ id, name, hidden?, goals? }], next?: [{ act, when? }], startWith? }`; `startWith` is the conditions a game started in the act begins with, as if earlier acts were played (`has`, `pickedUp`, `gathered`, `flag`, `stat`, `visited`, `known`, under `not` too; schema 1.30); a goal's `goals` are its child goals, to any depth, and a `hidden` goal shows only once an `addGoal` or `reachGoal` names it or a goal below it |
+| `act` | `{ id, name, goals: [{ id, name, hidden?, goals? }], next?: [{ act, when? }], startWith? }`; `startWith` is the conditions a game started in the act begins with, as if earlier acts were played (`has`, `pickedUp`, `gathered`, `flag`, `stat`, `highest`, `visited`, `known`, under `not` too; schema 1.30); a goal's `goals` are its child goals, to any depth, and a `hidden` goal shows only once an `addGoal` or `reachGoal` names it or a goal below it |
 | `world` | `{ id, name, start, locked?, unlockWhen? }` |
 | `puzzle` | `{ id, name, requires, solvedWhen, grants }` |
 | `character` | `{ id, name, model, onGoal?, personality?, goals?, knows?, doesNotKnow?, playerObjective?, briefs?, triggers?, stays?, onQuit?, plays? }`; `stays` and `onQuit` are a band member's terms (once `stays` stops holding they leave and `onQuit` runs), `plays: [{ instrument, skill: 1-5, raises?: [{ stat, by }] }]` what they can play in the band |

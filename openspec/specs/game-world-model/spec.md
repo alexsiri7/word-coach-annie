@@ -152,7 +152,7 @@ An act SHALL list its goals and its next entries in order. Annie MUST require th
 - THEN Annie reports the problem
 
 ### Requirement: Starting conditions of an act
-An act MAY have starting conditions: what a game started in that act begins with, as if the earlier acts were played. They SHALL be conditions of the game's vocabulary limited to has, pickedUp, gathered, flag, stat, visited and known, each possibly under not, and Annie MUST refuse any other. The engine makes them hold when a game starts in the act, and ignores them when the act is reached in play.
+An act MAY have starting conditions: what a game started in that act begins with, as if the earlier acts were played. They SHALL be conditions of the game's vocabulary limited to has, pickedUp, gathered, flag, stat, highest, visited and known, each possibly under not, and Annie MUST refuse any other. The engine makes them hold when a game starts in the act, and ignores them when the act is reached in play.
 
 #### Scenario: Act 2 starts with what act 1 leaves
 - WHEN the author gives act 2 the starting conditions flag arrived and has guitar, and plays from act 2
