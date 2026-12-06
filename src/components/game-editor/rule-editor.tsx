@@ -406,6 +406,39 @@ function AmongList({ label, value, options, onChange }: { label: string; value: 
     );
 }
 
+/** What a stat condition's stat must reach: a number, or another stat plus an offset (Punland schema 1.21). */
+function StatBar({ value, refs, label, onChange }: { value: Extract<Condition, { atLeast: unknown }>; refs: GameRefs; label: string; onChange: (c: Condition) => void }) {
+    const { stat, atLeast } = value;
+    const others = refs.stats.filter((id) => id !== stat);
+    return (
+        <span className="inline-flex flex-wrap items-center gap-1 text-xs text-text-muted">
+            at least
+            <select
+                aria-label={`${label}: compared with`}
+                value={typeof atLeast === "number" ? "number" : "stat"}
+                onChange={(e) => onChange({ stat, atLeast: e.target.value === "number" ? 1 : { stat: others[0] ?? "" } })}
+                className={inputClass}
+            >
+                <option value="number">a number</option>
+                <option value="stat">another stat</option>
+            </select>
+            {typeof atLeast === "number" ? (
+                <NumberInput label={`${label}: at least`} value={atLeast} onChange={(n) => onChange({ stat, atLeast: n })} />
+            ) : (
+                <>
+                    <RefSelect label={`${label}: other stat`} value={atLeast.stat} options={others} open="stat" onChange={(id) => onChange({ stat, atLeast: { ...atLeast, stat: id ?? "" } })} />
+                    plus
+                    <NumberInput
+                        label={`${label}: plus`}
+                        value={atLeast.plus ?? 0}
+                        onChange={(plus) => onChange({ stat, atLeast: plus === 0 ? { stat: atLeast.stat } : { stat: atLeast.stat, plus } })}
+                    />
+                </>
+            )}
+        </span>
+    );
+}
+
 /** The fields of one condition (its name picker included). */
 export function ConditionFields({ value, refs, onChange, label }: { value: Condition; refs: GameRefs; onChange: (c: Condition) => void; label: string }) {
     const name = nameOf(value) as (typeof CONDITION_NAMES)[number];
@@ -444,9 +477,7 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
                     onChange={(among) => onChange({ highest: (value as { highest: string }).highest, among })}
                 />
             )}
-            {name === "stat" && (
-                <NumberInput label={`${label}: at least`} value={(value as { atLeast: number }).atLeast} onChange={(atLeast) => onChange({ ...(value as { stat: string }), atLeast })} />
-            )}
+            {name === "stat" && <StatBar value={value as Extract<Condition, { atLeast: unknown }>} refs={refs} label={label} onChange={onChange} />}
         </>
     );
 }

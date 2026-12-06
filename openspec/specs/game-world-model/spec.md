@@ -13,16 +13,28 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - WHEN the author adds an item with a name and the line said when it is used on something it does not fit
 - THEN the item is listed in the project's game objects and can be named by rules and interactions
 
+#### Scenario: A score the player never sees
+- WHEN the author marks a stat hidden from the player
+- THEN rules change and test it like any other stat, and the game never shows its number
+
+#### Scenario: A total of other scores
+- WHEN the author makes a stat the sum of other stats
+- THEN it has no start of its own, it is always the sum of their values, and Annie refuses a sum that names an unknown stat or the stat itself
+
 #### Scenario: Deleting an object that is in use
 - WHEN the author deletes an item or flag that a rule or interaction names
 - THEN Annie lists where it is used and does not delete it until the author confirms
 
 ### Requirement: Conditions
-Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least), highest (a stat at least every other of a list, a tie going to the one listed first), act, goal, shown, visited, world, known (a knowledge item) and not. Annie MUST refuse a condition outside that vocabulary, and one that names an object that does not exist.
+Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least a number, or at least another stat plus an offset), highest (a stat at least every other of a list, a tie going to the one listed first), act, goal, shown, visited, world, known (a knowledge item) and not. Annie MUST refuse a condition outside that vocabulary, and one that names an object that does not exist.
 
 #### Scenario: Building a rule
 - WHEN the author gives an interaction the condition 'has the map' and the effect 'say a line'
 - THEN the rule is saved and shows in the interaction
+
+#### Scenario: One score ahead of another
+- WHEN a condition says stat paws is at least stat dog plus 1
+- THEN it holds while Paws's score is ahead of the dog's, and Annie refuses it when either stat does not exist
 
 #### Scenario: The highest of four scores
 - WHEN an act's next entry needs looks to be the highest of music, looks, online and lyrics

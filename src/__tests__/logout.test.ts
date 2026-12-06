@@ -5,6 +5,10 @@ vi.mock("@/lib/token-blocklist", () => ({
     isTokenRevoked: vi.fn(async () => false),
 }));
 
+vi.mock("@/lib/mcp-grants", () => ({
+    revokeAllMcpGrants: vi.fn(async () => 0),
+}));
+
 const { mockVerifySessionTokenNode, mockVerifyRefreshToken } = vi.hoisted(() => ({
     mockVerifySessionTokenNode: vi.fn(async () => ({
         userId: "u1",
@@ -29,6 +33,7 @@ vi.mock("@/lib/auth-server", () => ({
 
 import { POST } from "@/app/api/auth/logout/route";
 import { revokeToken } from "@/lib/token-blocklist";
+import { revokeAllMcpGrants } from "@/lib/mcp-grants";
 
 describe("POST /api/auth/logout", () => {
     beforeEach(() => {
@@ -122,12 +127,48 @@ describe("POST /api/auth/logout", () => {
         expect(revokeToken).toHaveBeenCalledWith("refresh-jti-101", "u1", expect.any(Date));
     });
 
+    it("revokes every MCP client the signed-in user approved (#1573)", async () => {
+        const { NextRequest } = await import("next/server");
+        const req = new NextRequest("http://localhost/api/auth/logout", {
+            method: "POST",
+            headers: { cookie: "annie_session=fake-token" },
+        });
+        const response = await POST(req);
+        expect(response.status).toBe(200);
+        expect(revokeAllMcpGrants).toHaveBeenCalledWith("u1");
+    });
+
+    it("revokes MCP clients for the refresh cookie's user when the session has expired (#1573)", async () => {
+        mockVerifySessionTokenNode.mockResolvedValueOnce(null);
+        mockVerifyRefreshToken.mockResolvedValueOnce({ userId: "u2", email: "u2@test.com", name: "U2", jti: "r-jti" });
+        const { NextRequest } = await import("next/server");
+        const req = new NextRequest("http://localhost/api/auth/logout", {
+            method: "POST",
+            headers: { cookie: "annie_session=expired; annie_refresh=refresh-token" },
+        });
+        await POST(req);
+        expect(revokeAllMcpGrants).toHaveBeenCalledWith("u2");
+    });
+
+    it("still signs out when revoking MCP clients fails (#1573)", async () => {
+        vi.mocked(revokeAllMcpGrants).mockRejectedValueOnce(new Error("DB down"));
+        const { NextRequest } = await import("next/server");
+        const req = new NextRequest("http://localhost/api/auth/logout", {
+            method: "POST",
+            headers: { cookie: "annie_session=fake-token" },
+        });
+        const response = await POST(req);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("set-cookie")).toContain("annie_session=;");
+    });
+
     it("should clear cookies and not attempt revocation when no cookies are present", async () => {
         mockVerifySessionTokenNode.mockResolvedValueOnce(null);
         const { NextRequest } = await import("next/server");
         const req = new NextRequest("http://localhost/api/auth/logout", { method: "POST" });
         const response = await POST(req);
         expect(revokeToken).not.toHaveBeenCalled();
+        expect(revokeAllMcpGrants).not.toHaveBeenCalled();
         expect(response.status).toBe(200);
         const setCookie = response.headers.get("set-cookie");
         expect(setCookie).toContain("annie_session=;");

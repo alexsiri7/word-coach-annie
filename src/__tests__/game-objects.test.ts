@@ -30,6 +30,15 @@ function sign(interaction: Hotspot["interactions"][number]): Hotspot {
 const streetWith = (interaction: Hotspot["interactions"][number]) => room("street", [FLYER, DOOR, sign(interaction)]);
 
 describe("save_game_object", () => {
+    it("saves a stat hidden from the player, and refuses a hidden that is not true or false", async () => {
+        const { game, projectId } = await seededGame();
+
+        await game.save(projectId, "stat", { id: "looks", name: "Looks", start: 0, hidden: true });
+
+        expect(await game.get(projectId, "stat", "looks")).toEqual({ id: "looks", name: "Looks", start: 0, hidden: true });
+        expect(await game.saveRefusal(projectId, "stat", { id: "looks", name: "Looks", start: 0, hidden: "yes" } as never)).toMatch(/^hidden: /);
+    });
+
     it("refuses a condition that names a flag the game does not have", async () => {
         const { game, projectId } = await seededGame();
 
