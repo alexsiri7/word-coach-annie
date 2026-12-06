@@ -301,6 +301,30 @@ describe("GameObjectsEditor", () => {
         expect(puts.at(-1)!.body).not.toHaveProperty("startWith");
     });
 
+    // Punland #443: how the player asks characters about an open goal.
+    it("sets how a goal is asked about: in the author's words, never, or by its name", async () => {
+        await mount();
+        act(() => button("Acts").click());
+        act(() => button("Act 1").click());
+        const mode = () => container.querySelector<HTMLSelectElement>('select[aria-label="Goal 1 asked about"]')!;
+        const choose = (value: string) => act(() => {
+            mode().value = value;
+            mode().dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        choose("words");
+        const words = container.querySelector<HTMLInputElement>('input[aria-label="Goal 1 asked with"]')!;
+        expect(words.value).toBe("Ask about a song of my own");
+        typeInto(words, "Who writes songs around here?");
+        await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+        expect((puts.at(-1)!.body.goals as { ask?: unknown }[])[0].ask).toBe("Who writes songs around here?");
+        choose("never");
+        await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+        expect((puts.at(-1)!.body.goals as { ask?: unknown }[])[0].ask).toBe(false);
+        choose("name");
+        await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+        expect((puts.at(-1)!.body.goals as object[])[0]).not.toHaveProperty("ask");
+    });
+
     it("sets the goals a goal opens once reached, from the act's other goals, and removes them", async () => {
         await mount();
         act(() => button("Acts").click());

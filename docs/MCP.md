@@ -630,12 +630,12 @@ A `GAME` project's world model: the objects an adventure game for the Punland en
 | `item` | `{ id, name, noUse, uses?: [{ item, when?, effects }], onUse?: [{ when?, effects }] }` |
 | `flag` | `{ id, description? }` |
 | `stat` | `{ id, name, start, hidden? }`, or `{ id, name, sumOf: [stat ids], hidden? }` for a stat that is the sum of others |
-| `act` | `{ id, name, goals: [{ id, name, hidden?, goals? }], next?: [{ act, when? }], startWith?, start? }`; `start` is `{ room, at? }`, where a game started in the act begins (the room's own start when `at` is left out; schema 1.34); `startWith` is the conditions a game started in the act begins with, as if earlier acts were played (`has`, `pickedUp`, `gathered`, `flag`, `stat`, `highest`, `visited`, `known`, under `not` too; schema 1.30); a goal's `goals` are its child goals, to any depth, and a `hidden` goal shows only once an `addGoal` or `reachGoal` names it or a goal below it |
+| `act` | `{ id, name, goals: [{ id, name, hidden?, goals?, ask? }], next?: [{ act, when? }], startWith?, start? }`; `start` is `{ room, at? }`, where a game started in the act begins (the room's own start when `at` is left out; schema 1.34); `startWith` is the conditions a game started in the act begins with, as if earlier acts were played (`has`, `pickedUp`, `gathered`, `flag`, `stat`, `highest`, `visited`, `known`, under `not` too; schema 1.30); a goal's `ask` is how the player asks characters about it while it is open (their words, or `false` for never; left out, by its name; schema 1.31); a goal's `goals` are its child goals, to any depth, and a `hidden` goal shows only once an `addGoal` or `reachGoal` names it or a goal below it |
 | `world` | `{ id, name, start, locked?, unlockWhen? }` |
 | `puzzle` | `{ id, name, requires, solvedWhen, grants }` |
 | `character` | `{ id, name, model, onGoal?, personality?, goals?, knows?, doesNotKnow?, playerObjective?, briefs?, triggers?, stays?, onQuit?, plays? }`; `stays` and `onQuit` are a band member's terms (once `stays` stops holding they leave and `onQuit` runs), `plays: [{ instrument, skill: 1-5, raises?: [{ stat, by }] }]` what they can play in the band |
 | `question` | `{ id, text, opensWhen?, closesWhen? }`: something the player asks around about |
-| `knowledge` | `{ id, answers, fact, line, common?, effects?, useItems? }`: what a character can tell the player, closing the questions it answers |
+| `knowledge` | `{ id, answers, fact, line, common?, effects?, useItems? }`: what a character can tell the player, closing the questions it answers; `answers` may name goals too (schema 1.31) |
 | `ranking` | `{ id, name, entries: [{ id, name, player?, character?, score: [{ when?, value }] }] }`: a chart ordered by score, highest first |
 | `watch` | `{ id, when, effects, repeat? }`: runs its effects by itself the moment `when` comes to hold, once unless `repeat` |
 | `instrument` | `{ id, name }`: something a band member plays |
