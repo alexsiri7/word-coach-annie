@@ -337,6 +337,19 @@ function ActForm({ value, refs, onChange }: FormProps<Act>) {
                 </ul>
                 <AddRow label="Add goal" onClick={() => onChange({ ...value, goals: addChildGoal(value.goals, [], fresh()) })} />
             </Group>
+            <Group label="Starting conditions">
+                <p className="text-[11px] text-text-muted">
+                    What a game started in this act begins with, as if the earlier acts had been played: flags set, items carried, stats, rooms visited.
+                    Only used when you play from this act; reaching it in play keeps what the player did.
+                </p>
+                <ConditionList
+                    value={value.startWith ?? []}
+                    refs={refs}
+                    label="Starting condition"
+                    emptyText="Nothing: a new game's state"
+                    onChange={(startWith) => onChange(optional(value, "startWith", startWith, (l) => l.length === 0))}
+                />
+            </Group>
             <Group label="Next act">
                 {next.length === 0 ? (
                     <p className="text-xs text-text-muted"><span className="tag-pill text-accent mr-1">Final</span>This act is an ending.</p>

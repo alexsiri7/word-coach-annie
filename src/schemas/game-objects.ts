@@ -501,14 +501,42 @@ const GoalSchema: z.ZodType<Goal> = z.lazy(() =>
   }),
 );
 
+/**
+ * What an act's starting conditions may say (Punland schema 1.30): the state earlier acts leave,
+ * which a game started in the act is given. Goals, acts and where the player is are not state to give.
+ */
+export const START_WITH_CONDITIONS = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "visited", "known"] as const;
+
+/** The first of a starting condition's names that it may not use, through any `not`. */
+function startWithProblem(condition: Condition): string | undefined {
+  if ("not" in condition) return startWithProblem(condition.not);
+  const name = Object.keys(condition)[0];
+  return (START_WITH_CONDITIONS as readonly string[]).includes(name) ? undefined : name;
+}
+
 const Act = z
   .strictObject({
     id: Id,
     name: Name,
     goals: z.array(GoalSchema),
     next: z.array(z.strictObject({ act: Id, when: Conditions.optional() })).optional(),
+    /**
+     * What a game started in this act begins with, as if the earlier acts were played (Punland
+     * schema 1.30): the engine makes each condition hold. Ignored when the act is reached in play.
+     */
+    startWith: Conditions.optional(),
   })
   .superRefine((act, ctx) => {
+    act.startWith?.forEach((condition, i) => {
+      const name = startWithProblem(condition);
+      if (name) {
+        ctx.addIssue({
+          code: "custom",
+          message: `a starting condition can't be "${name}": only ${START_WITH_CONDITIONS.join(", ")} (and not) are state a game can start with`,
+          path: ["startWith", i],
+        });
+      }
+    });
     const seen = new Set<string>();
     for (const { goal, path } of goalTree(act.goals)) {
       if (seen.has(goal.id)) ctx.addIssue({ code: "custom", message: `goal "${goal.id}" is listed twice`, path: [...path, "id"] });
