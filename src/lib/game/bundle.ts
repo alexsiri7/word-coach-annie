@@ -35,9 +35,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * from their own files (`converse`, lines, choices, actions and branches), minor 16 the player's
  * questions and characters' knowledge (content/knowledge.json, `knows`, `ask`, `learn`, `known`),
  * minor 17 conversations played in the room or as a cutscene (`play`), minor 18 townsfolk who come
- * and go (`visit`).
+ * and go (`visit`), minor 19 stats the player never sees (`hidden`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "stat" && e.object.hidden !== undefined)) return 19;
     if (usesVisit(entries)) return 18;
     if (usesRule(entries, "play")) return 17;
     if (usesKnowledge(entries)) return 16;

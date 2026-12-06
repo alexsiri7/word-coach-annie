@@ -4,6 +4,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Rea
 import Link from "next/link";
 import { Clapperboard, DoorOpen, MessagesSquare, Pause, Play, SkipForward, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { ActFilter } from "@/components/game-editor/act-filter";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
 import { screenplay, whenSummary, type CutsceneReaction, type ScreenplayStep } from "@/lib/game/cutscene";
@@ -140,7 +141,7 @@ function SpeakerConversation({ id, speaker }: { id: string; speaker: string }): 
  * `owner` (`room:<id>` or `character:<id>`) and `scene` are the page's address (`editorHref`): the
  * editor opens on that cutscene, follows the address when it changes, and keeps it showing what is selected.
  */
-export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: addressScene = 0 }: { projectId: string; owner?: string | null; scene?: number }) {
+export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: addressScene = 0, actFilter }: { projectId: string; owner?: string | null; scene?: number; actFilter?: ActFilter }) {
     const { refs } = useGameRefs(projectId);
     const [owners, setOwners] = useState<Owner[] | null>(null);
     const [names, setNames] = useState<{ items: Item[]; stats: Stat[]; goals: Map<string, string>; protagonist: string }>({
@@ -305,7 +306,8 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
                 <Icon className="h-3.5 w-3.5" /> {title}
             </h2>
             <ul>
-                {owners.filter((o) => o.kind === kind).map((o) => {
+                {/* The act picked hides the owners of other acts, not the one open. */}
+                {owners.filter((o) => o.kind === kind && (keyOf(o) === selected || (actFilter?.shows(o.kind, o.object.id) ?? true))).map((o) => {
                     const count = reactionsOf(o).length;
                     const label = o.kind === "room" ? o.object.place.name || o.object.id : o.object.name;
                     return (

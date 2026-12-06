@@ -28,10 +28,16 @@ vi.mock("@/lib/auth-server", () => ({
   getActiveUser: vi.fn(),
 }));
 
+vi.mock("@/lib/mcp-grants", () => ({
+  createMcpGrant: vi.fn(async () => undefined),
+  touchMcpGrant: vi.fn(async () => true),
+}));
+
 import { consumeAuthCode, findAuthCode, getClient, type ClientRegistration } from "@/lib/oauth-store";
 import { createMcpToken, verifyMcpToken, verifyPkce } from "@/lib/oauth-tokens";
 import { claimToken, isTokenFamilyRevoked, revokeFamilyOnReuse } from "@/lib/token-blocklist";
 import { getActiveUser } from "@/lib/auth-server";
+import { createMcpGrant, touchMcpGrant } from "@/lib/mcp-grants";
 import { POST } from "@/app/oauth/token/route";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -70,6 +76,8 @@ describe("POST /oauth/token", () => {
     vi.clearAllMocks();
     vi.mocked(getActiveUser).mockResolvedValue({ userId: "user-1", email: "user@test.com", name: "", picture: undefined });
     vi.mocked(claimToken).mockResolvedValue(true);
+    vi.mocked(createMcpGrant).mockResolvedValue(undefined);
+    vi.mocked(touchMcpGrant).mockResolvedValue(true);
     vi.mocked(isTokenFamilyRevoked).mockResolvedValue(false);
     vi.mocked(revokeFamilyOnReuse).mockResolvedValue(false);
     vi.mocked(consumeAuthCode).mockResolvedValue(true);
@@ -503,6 +511,68 @@ describe("POST /oauth/token", () => {
 
       expect(res.status).toBe(500);
       expect((await res.json()).error).toBe("server_error");
+      expect(createMcpToken).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("MCP grants (#1573)", () => {
+    const client: ClientRegistration = { client_id: "client-1", client_name: "App", redirect_uris: [], grant_types: ["authorization_code", "refresh_token"], registered_at: 0 };
+    const refreshBody = { grant_type: "refresh_token", refresh_token: "refresh", client_id: "client-1" };
+    const familyToken = { userId: "user-1", email: "user@test.com", clientId: "client-1", jti: "jti-g", exp: Math.floor(Date.now() / 1000) + 2592000, familyId: "fam-1" };
+
+    beforeEach(() => {
+      vi.mocked(getClient).mockResolvedValue(client);
+    });
+
+    it("authorization_code grant records the approval as a grant named by the tokens' family", async () => {
+      vi.mocked(findAuthCode).mockResolvedValue(mockAuthCode);
+      vi.mocked(verifyPkce).mockResolvedValue(true);
+
+      const res = await POST(makeTokenRequest(validAuthCodeBody));
+
+      expect(res.status).toBe(200);
+      const family = vi.mocked(createMcpToken).mock.calls[0][0].familyId;
+      expect(createMcpGrant).toHaveBeenCalledWith(family, "user-1", "client-1");
+    });
+
+    it("authorization_code grant returns 500 without tokens when the grant cannot be recorded", async () => {
+      vi.mocked(findAuthCode).mockResolvedValue(mockAuthCode);
+      vi.mocked(verifyPkce).mockResolvedValue(true);
+      vi.mocked(createMcpGrant).mockRejectedValue(new Error("Connection refused"));
+
+      const res = await POST(makeTokenRequest(validAuthCodeBody));
+
+      expect(res.status).toBe(500);
+      expect(createMcpToken).not.toHaveBeenCalled();
+    });
+
+    it("refresh_token grant records the use on the family's grant", async () => {
+      vi.mocked(verifyMcpToken).mockResolvedValue(familyToken);
+
+      const res = await POST(makeTokenRequest(refreshBody));
+
+      expect(res.status).toBe(200);
+      expect(touchMcpGrant).toHaveBeenCalledWith("fam-1", "user-1", "client-1");
+    });
+
+    it("refresh_token grant rejects without minting when the grant was revoked during the refresh", async () => {
+      vi.mocked(verifyMcpToken).mockResolvedValue(familyToken);
+      vi.mocked(touchMcpGrant).mockResolvedValue(false);
+
+      const res = await POST(makeTokenRequest(refreshBody));
+
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe("invalid_grant");
+      expect(createMcpToken).not.toHaveBeenCalled();
+    });
+
+    it("refresh_token grant returns 500 without minting when the grant cannot be recorded", async () => {
+      vi.mocked(verifyMcpToken).mockResolvedValue(familyToken);
+      vi.mocked(touchMcpGrant).mockRejectedValue(new Error("Connection refused"));
+
+      const res = await POST(makeTokenRequest(refreshBody));
+
+      expect(res.status).toBe(500);
       expect(createMcpToken).not.toHaveBeenCalled();
     });
   });

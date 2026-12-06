@@ -1,5 +1,6 @@
 "use client";
 
+import { ActPicker, useActFilter } from "@/components/game-editor/act-filter";
 import { use } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Gamepad2 } from "lucide-react";
@@ -15,6 +16,7 @@ export default function GameObjectsPage({ params }: { params: Promise<{ id: stri
   // The address (editorHref): ?kind=<kind>&id=<id> opens on that object.
   const searchParams = useSearchParams();
   const kind = searchParams.get("kind");
+  const actFilter = useActFilter(projectId);
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <header className="flex items-center gap-3 px-4 py-2.5 border-b border-border bg-surface-raised flex-shrink-0">
@@ -32,13 +34,14 @@ export default function GameObjectsPage({ params }: { params: Promise<{ id: stri
           <h1 className="text-sm font-medium">Game objects</h1>
         </div>
         <ExportGameButton projectId={projectId} />
+        <ActPicker filter={actFilter} />
         <Button variant="outline" size="sm" onClick={() => router.push(`/project/${projectId}/dev-site`)}>
           Dev site
         </Button>
       </header>
       <div className="flex-1 min-h-0">
         <EditorLinkProvider projectId={projectId}>
-          <GameObjectsEditor projectId={projectId} initialKind={isGamePageKind(kind) ? kind : undefined} initialId={searchParams.get("id")} />
+          <GameObjectsEditor projectId={projectId} initialKind={isGamePageKind(kind) ? kind : undefined} initialId={searchParams.get("id")} actFilter={actFilter} />
         </EditorLinkProvider>
       </div>
     </div>

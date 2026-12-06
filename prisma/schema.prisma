@@ -50,6 +50,7 @@ model User {
   opportunities     Opportunity[]
   writingTasks      WritingTask[]
   apiTokens         ApiToken[]
+  mcpGrants         McpGrant[]
 }
 
 // Personal API token: lets another app act as the user on scene routes and MCP.
@@ -63,6 +64,19 @@ model ApiToken {
   createdAt  DateTime  @default(now())
   lastUsedAt DateTime?
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// An MCP client the user approved (#1573): one per approval. Its id is the approval's token family
+/// (familyId in the MCP JWTs), so revoking it stops that family's access and refresh tokens.
+model McpGrant {
+  id         String   @id
+  userId     String
+  clientId   String
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }
@@ -119,6 +133,8 @@ model GameObject {
   kind      String // game | item | flag | stat | act | world | puzzle | character | object | model | room | conversation
   key       String // the author's id, which rules name; unique per project and kind
   data      Json
+  /// Annie-only: the acts the author files the object under, to filter the game's lists by act; never exported to the engine.
+  acts      String[] @default([])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)

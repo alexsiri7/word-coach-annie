@@ -89,12 +89,16 @@ Every build, test run, typecheck and dev server of Annie SHALL first have Punlan
 The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. The minor version SHALL be the oldest that plays everything the game uses.
 
 #### Scenario: The minor versions
-- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), announce (14), a conversation played from its own file (15), questions and knowledge (16), or a conversation played in the room or as a cutscene (17)
+- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), announce (14), a conversation played from its own file (15), questions and knowledge (16), a conversation played in the room or as a cutscene (17), a character who comes and goes (18), or a hidden stat (19)
 - THEN the manifest names the highest of those minors that the game uses
 
 #### Scenario: An objectives tree
 - WHEN an act has a hidden goal with three hidden goals under it
 - THEN the bundle's acts file holds them nested and hidden as authored, and the manifest names schema 1.3, the first the engine plays them in
+
+#### Scenario: A hidden score
+- WHEN a game has a stat marked hidden
+- THEN the bundle's stats file holds it with hidden set, and the manifest names schema 1.19, the first the engine keeps it from the player in
 
 #### Scenario: A song from the dream
 - WHEN a game has a compose or a sing effect

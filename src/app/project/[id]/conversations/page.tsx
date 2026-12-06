@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ActPicker, ActTagsEditor, useActFilter } from "@/components/game-editor/act-filter";
 import { editorHref } from "@/lib/game/editor-href";
 import { errorMessage } from "@/lib/response-error";
 import { idProblem, type Character, type Conversation } from "@/schemas/game-objects";
@@ -20,6 +21,7 @@ export default function ConversationsPage({ params }: { params: Promise<{ id: st
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const actFilter = useActFilter(projectId);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,6 +43,7 @@ export default function ConversationsPage({ params }: { params: Promise<{ id: st
     };
   }, [projectId]);
 
+  const shown = loaded?.conversations.filter((c) => actFilter.shows("conversation", c.id)) ?? [];
   const characterName = (id: string) => loaded?.characters.find((c) => c.id === id)?.name ?? id;
 
   return (
@@ -59,7 +62,8 @@ export default function ConversationsPage({ params }: { params: Promise<{ id: st
           <MessagesSquare className="h-4 w-4 text-text-muted" />
           <h1 className="text-sm font-medium">Conversations</h1>
         </div>
-        <Button size="sm" className="ml-auto gap-1" onClick={() => setCreating(true)} disabled={!loaded}>
+        <ActPicker filter={actFilter} className="ml-auto" />
+        <Button size="sm" className={actFilter.acts.length ? "gap-1" : "ml-auto gap-1"} onClick={() => setCreating(true)} disabled={!loaded}>
           <Plus className="h-4 w-4" />
           New conversation
         </Button>
@@ -73,19 +77,22 @@ export default function ConversationsPage({ params }: { params: Promise<{ id: st
           </div>
         ) : loaded.conversations.length === 0 ? (
           <p className="text-sm text-text-muted">This game has no conversations yet.</p>
+        ) : shown.length === 0 ? (
+          <p className="text-sm text-text-muted">No conversations belong to this act.</p>
         ) : (
           <ul className="max-w-2xl divide-y divide-border">
-            {loaded.conversations.map((conversation) => (
-              <li key={conversation.id}>
+            {shown.map((conversation) => (
+              <li key={conversation.id} className="flex items-center gap-3">
                 <Link
                   href={editorHref(projectId, { kind: "conversation", id: conversation.id })}
-                  className="flex items-baseline justify-between gap-3 py-3 hover:text-accent"
+                  className="flex flex-1 min-w-0 items-baseline justify-between gap-3 py-3 hover:text-accent"
                 >
                   <span className="font-medium">{conversation.id}</span>
                   <span className="text-xs text-text-muted">
                     {characterName(conversation.character)} · {conversation.nodes.length} {conversation.nodes.length === 1 ? "node" : "nodes"}
                   </span>
                 </Link>
+                <ActTagsEditor filter={actFilter} kind="conversation" id={conversation.id} className="flex-shrink-0 max-w-[40%]" />
               </li>
             ))}
           </ul>
