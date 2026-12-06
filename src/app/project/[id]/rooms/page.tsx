@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, DoorOpen, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { GameNav } from "@/components/game-editor/game-nav";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { defaultFloor, exitsOf } from "@/components/room-editor/geometry";
@@ -72,6 +73,7 @@ export default function RoomsPage({ params }: { params: Promise<{ id: string }> 
           New room
         </Button>
       </header>
+      <GameNav projectId={projectId} current="rooms" />
       <div className="flex-1 overflow-y-auto p-4">
         {loadError ? (
           <p className="text-sm text-danger">{loadError}</p>

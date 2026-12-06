@@ -17,7 +17,6 @@ import {
   Menu,
   X as XIcon,
   MessageSquare,
-  Clapperboard, Gamepad2, MessagesSquare, Puzzle as PuzzleIcon, DoorOpen,
   BookOpen,
   TrendingUp,
   Eye,
@@ -29,7 +28,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { offlineFetch } from "@/lib/offline/sync-queue";
-import { editorHref } from "@/lib/game/editor-href";
+import { GameNav } from "@/components/game-editor/game-nav";
 import { logger } from "@/lib/logger";
 import {
   cacheProjects,
@@ -514,64 +513,6 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             <Network className="h-4 w-4" />
           </Button>
         )}
-        {project.projectType === "GAME" && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => router.push(editorHref(projectId, { kind: "item" }))}
-            aria-label="Game objects"
-            title="Game objects"
-          >
-            <Gamepad2 className="h-4 w-4" />
-          </Button>
-        )}
-        {project.projectType === "GAME" && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => router.push(editorHref(projectId, { kind: "conversation" }))}
-            aria-label="Conversations"
-          >
-            <MessagesSquare className="h-4 w-4" />
-          </Button>
-        )}
-        {project.projectType === "GAME" && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => router.push(editorHref(projectId, { kind: "cutscene" }))}
-            aria-label="Cutscenes"
-          >
-            <Clapperboard className="h-4 w-4" />
-          </Button>
-        )}
-        {project.projectType === "GAME" && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => router.push(editorHref(projectId, { kind: "puzzle" }))}
-            aria-label="Puzzle chart"
-            title="Puzzle chart"
-          >
-            <PuzzleIcon className="h-4 w-4" />
-          </Button>
-        )}
-        {project.projectType === "GAME" && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => router.push(editorHref(projectId, { kind: "room" }))}
-            aria-label="Rooms"
-            title="Rooms"
-          >
-            <DoorOpen className="h-4 w-4" />
-          </Button>
-        )}
         {!isGame && (
           <Button
             variant="ghost"
@@ -632,6 +573,8 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         <ThemeToggle />
         <UserMenu />
       </header>
+      {/* The Story is a game screen: the bar of the game's screens, but Cmd/Ctrl+K stays the manuscript search here. */}
+      {isGame && <GameNav projectId={projectId} current="story" shortcut={false} />}
 
       {/* Search panel */}
       {showSearch && (

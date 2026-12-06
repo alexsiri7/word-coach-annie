@@ -5,6 +5,7 @@ import { use } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Clapperboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { GameNav } from "@/components/game-editor/game-nav";
 import { CutsceneEditor } from "@/components/game-editor/cutscene-editor";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { cutsceneAddress } from "@/lib/game/editor-href";
@@ -28,6 +29,7 @@ export default function CutscenesPage({ params }: { params: Promise<{ id: string
         </div>
         <ActPicker filter={actFilter} className="ml-auto" />
       </header>
+      <GameNav projectId={projectId} current="cutscenes" />
       <div className="flex-1 overflow-hidden">
         <EditorLinkProvider projectId={projectId}>
           <CutsceneEditor projectId={projectId} owner={owner && `${owner.kind}:${owner.id}`} scene={scene} actFilter={actFilter} />
