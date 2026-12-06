@@ -29,7 +29,7 @@ import { CharacterPages } from "./character-pages";
 import { fieldProps, useFieldFocus } from "./field-focus";
 import { duplicateObject } from "@/lib/game/duplicate";
 import { UsedBy, gameEntriesOf } from "./used-by";
-import { ConditionList, EffectList, ReactionList, RefSelect, SkillSelect, namesOf, refsFrom, type GameRefs } from "./rule-editor";
+import { ConditionList, EffectList, PointInputs, ReactionList, RefSelect, SkillSelect, namesOf, refsFrom, type GameRefs } from "./rule-editor";
 import { PlayInGameButton, type PreparePlay } from "./play-in-game";
 
 const AUTOSAVE_MS = 800;
@@ -346,6 +346,31 @@ function ActForm({ value, refs, onChange }: FormProps<Act>) {
                     ))}
                 </ul>
                 <AddRow label="Add goal" onClick={() => onChange({ ...value, goals: addChildGoal(value.goals, [], fresh()) })} />
+            </Group>
+            <Group label="Starts in" field="start">
+                <p className="text-[11px] text-text-muted">
+                    Where a game started in this act begins. Left as the game's start room, that room's opening may play: pick a room this act happens in.
+                </p>
+                <Field label="Starts in room" field="start.room">
+                    <RefSelect
+                        label="Starts in room"
+                        value={value.start?.room}
+                        options={refs.rooms}
+                        names={namesOf(refs, "rooms")}
+                        allowNone="the game's start room"
+                        open="room"
+                        onChange={(room) => onChange(optional(value, "start", room === undefined ? undefined : { room }))}
+                    />
+                </Field>
+                {value.start && (
+                    <PointInputs
+                        label="Starts at"
+                        value={value.start.at}
+                        checkboxText="at a point (the room's start when left out)"
+                        units={refs.roomUnits?.[value.start.room]}
+                        onChange={(at) => onChange({ ...value, start: at === undefined ? { room: value.start!.room } : { room: value.start!.room, at } })}
+                    />
+                )}
             </Group>
             <Group label="Starting conditions" field="startWith">
                 <p className="text-[11px] text-text-muted">
@@ -1052,44 +1077,14 @@ function KindForm({ kind, ...props }: { kind: EditableKind } & FormProps<AnyObje
  * game begins, so its opening cutscene would play there, as at the start of the game. The pick is
  * remembered per act in this browser.
  */
-function ActPlay({ projectId, act, rooms, roomNames, startRoom, prepare }: {
-    projectId: string;
-    act: string;
-    rooms: string[];
-    roomNames?: Record<string, string>;
-    startRoom: string | undefined;
-    prepare: (act: string, room: string | undefined) => ReturnType<PreparePlay>;
-}) {
-    const key = `annie:act-play-room:${projectId}:${act}`;
-    const [room, setRoom] = useState<string | undefined>(() => {
-        try {
-            return window.localStorage.getItem(key) ?? undefined;
-        } catch {
-            return undefined;
-        }
-    });
-    const pick = (next: string | undefined) => {
-        setRoom(next);
-        try {
-            if (next) window.localStorage.setItem(key, next);
-            else window.localStorage.removeItem(key);
-        } catch {
-            // Not remembered: the pick holds while the act is open.
-        }
-    };
-    const chosen = room !== undefined && rooms.includes(room) ? room : undefined;
+function ActPlay({ projectId, act, prepare }: { projectId: string; act: Act; prepare: (act: string, room: string | undefined) => ReturnType<PreparePlay> }) {
     return (
-        <div className="flex flex-wrap items-end gap-2">
-            <Field label="Start in room" hint="A new game begins in the game's start room, whose opening may play there: pick a room this act happens in.">
-                <RefSelect label="Start this act in room" value={chosen} options={rooms} names={roomNames} allowNone={startRoom ? `the start room (${roomNames?.[startRoom] || startRoom})` : "the start room"} open="room" onChange={pick} />
-            </Field>
-            <PlayInGameButton
-                projectId={projectId}
-                label="Play from this act"
-                prepare={() => prepare(act, chosen)}
-                hint="Opens a new game in this act, in the room picked, as saved. Earlier acts' flags and items are not set."
-            />
-        </div>
+        <PlayInGameButton
+            projectId={projectId}
+            label="Play from this act"
+            prepare={() => prepare(act.id, act.start?.room)}
+            hint="Opens a new game in this act, where it starts, as saved, with its starting conditions."
+        />
     );
 }
 
@@ -1221,9 +1216,9 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
         if (timer.current) clearTimeout(timer.current);
         await flush();
         if (pending.current.size) return { problem: "the game is not saved yet" };
-        const start = room ?? (objects?.game[0] as GameSettings | undefined)?.start.room;
-        if (!start) return { problem: "the game has no start room" };
-        return { start: { room: start, act } };
+        // The engine starts the act where the act says (Punland #478), else in the game's start room.
+        if (!room && !(objects?.game[0] as GameSettings | undefined)?.start.room) return { problem: "the game has no start room" };
+        return { start: { act } };
     };
 
     const edit = (k: EditableKind, object: AnyObject) => {
@@ -1437,15 +1432,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                                             kind === "model" ? (
                                                 <ModelRenders projectId={projectId} storyObjectId={modelObjects.get(selected.id) ?? null} />
                                             ) : kind === "act" ? (
-                                                <ActPlay
-                                                    key={selected.id}
-                                                    projectId={projectId}
-                                                    act={selected.id}
-                                                    rooms={refs.rooms}
-                                                    roomNames={namesOf(refs, "rooms")}
-                                                    startRoom={(objects?.game[0] as GameSettings | undefined)?.start.room}
-                                                    prepare={playFromAct}
-                                                />
+                                                <ActPlay key={selected.id} projectId={projectId} act={selected as Act} prepare={playFromAct} />
                                             ) : undefined
                                         }
                                     />
