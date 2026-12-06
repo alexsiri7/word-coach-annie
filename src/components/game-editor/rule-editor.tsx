@@ -195,10 +195,10 @@ const joinOn = (join: string, refs: GameRefs): Effect => ({ join, as: refs.chara
 
 /**
  * A picker for an id of one kind; an id the game lacks is kept and marked missing (or `missingAs`, for
- * options narrower than the game's ids). With `open`, an icon beside it opens the picked object's
- * editor (issue 1698).
+ * options narrower than the game's ids). An option in `unavailable` is listed with its reason but
+ * can't be picked. With `open`, an icon beside it opens the picked object's editor (issue 1698).
  */
-export function RefSelect({ value, options, onChange, label, allowNone, depths, open, missingAs = "missing" }: {
+export function RefSelect({ value, options, onChange, label, allowNone, depths, open, missingAs = "missing", unavailable }: {
     value: string | undefined;
     options: string[];
     onChange: (value: string | undefined) => void;
@@ -209,6 +209,7 @@ export function RefSelect({ value, options, onChange, label, allowNone, depths, 
     /** The editor of a picked id: an object kind, or a function for ids edited elsewhere. */
     open?: GameObjectKind | ((id: string) => EditorTarget | null);
     missingAs?: string;
+    unavailable?: Record<string, string>;
 }) {
     const missing = value !== undefined && value !== "" && !options.includes(value);
     const target = open && value && !missing ? (typeof open === "function" ? open(value) : { kind: open, id: value }) : null;
@@ -221,7 +222,11 @@ export function RefSelect({ value, options, onChange, label, allowNone, depths, 
         >
             {(allowNone !== undefined || value === undefined || value === "") && <option value="">{allowNone ?? "(pick one)"}</option>}
             {missing && <option value={value}>{`${value} (${missingAs})`}</option>}
-            {options.map((id) => <option key={id} value={id}>{"\u00a0\u00a0\u00a0".repeat(depths?.[id] ?? 0) + id}</option>)}
+            {options.map((id) => (
+                <option key={id} value={id} disabled={unavailable?.[id] !== undefined}>
+                    {"\u00a0\u00a0\u00a0".repeat(depths?.[id] ?? 0) + id + (unavailable?.[id] ? ` (${unavailable[id]})` : "")}
+                </option>
+            ))}
         </select>
     );
     if (!open) return select;
@@ -696,15 +701,20 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 const join = String(v.join ?? "");
                 // Unknown (not loaded, or not a character) is not the same as known to play nothing.
                 const plays = refs.characterInstruments?.[join];
-                const playsNothing = join !== "" && plays?.length === 0;
+                const players = joinable(refs);
+                const nonPlayers = Object.fromEntries(refs.characters.filter((c) => !players.includes(c)).map((c) => [c, "plays nothing yet"]));
+                const nobodyPlays = refs.characterInstruments !== undefined && players.length === 0;
                 return (
                     <>
-                        <span className="inline-flex items-center gap-1">
-                            <RefSelect label={`${label}: join`} value={join} options={joinable(refs)} missingAs={playsNothing ? "plays nothing yet" : "missing"} open={refTarget("characters", refs)} onChange={(id) => onChange(joinOn(id ?? "", refs))} />
-                            {playsNothing && <OpenLink target={refTarget("characters", refs)(join)} label={`Open ${join}`} />}
-                        </span>
+                        <RefSelect label={`${label}: join`} value={join} options={refs.characters} unavailable={nonPlayers} open={refTarget("characters", refs)} onChange={(id) => onChange(joinOn(id ?? "", refs))} />
                         <span className="text-xs text-text-muted">on</span>
                         <RefSelect label={`${label}: on`} value={String(v.as ?? "")} options={plays ?? []} missingAs={plays ? `${join} doesn't play it` : "missing"} open="instrument" onChange={(as) => onChange({ join, as: as ?? "" })} />
+                        {nobodyPlays && (
+                            <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                                No character plays an instrument yet.
+                                <OpenLink target={{ kind: "character" }} label="Open characters" />
+                            </span>
+                        )}
                     </>
                 );
             })()}

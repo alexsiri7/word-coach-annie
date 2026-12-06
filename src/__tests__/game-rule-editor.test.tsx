@@ -145,17 +145,21 @@ describe("rule editor", () => {
         const on = c.querySelector<HTMLSelectElement>('select[aria-label="Effect 1: on"]')!;
         expect([...on.options].map((o) => o.value)).toEqual(["drums"]);
 
-        // Another character joins on one of theirs; one who plays nothing is not offered.
+        // Another character joins on one of theirs; one who plays nothing is listed, says why, and can't be picked.
         const many = { ...refs, characters: ["bartender", "coach", "eve"], characterInstruments: { bartender: ["drums"], coach: ["guitar"], eve: [] } };
         const joins = render(<EffectList value={value} refs={many} onChange={onChange} />);
         const who = joins.querySelector<HTMLSelectElement>('select[aria-label="Effect 1: join"]')!;
-        expect([...who.options].map((o) => o.value)).toEqual(["bartender", "coach"]);
+        expect([...who.options].map((o) => [o.textContent, o.disabled])).toEqual([["bartender", false], ["coach", false], ["eve (plays nothing yet)", true]]);
+        expect(joins.textContent).not.toContain("No character plays an instrument yet");
         pick(joins, "Effect 1: join", "coach");
         expect(value).toEqual([{ join: "coach", as: "guitar" }]);
         const firstPlays = vi.fn();
         const fresh = render(<EffectList value={[{ wait: 100 }]} refs={{ ...many, characters: ["eve", "coach"] }} onChange={firstPlays} />);
         pick(fresh, "Effect 1: kind", "join");
         expect(firstPlays).toHaveBeenLastCalledWith([{ join: "coach", as: "guitar" }]);
+        // When nobody plays anything yet, the row says so rather than leaving two blank pickers.
+        const nobody = render(<EffectList value={[{ join: "", as: "" }]} refs={{ ...many, characterInstruments: { bartender: [], coach: [], eve: [] } }} onChange={() => {}} />);
+        expect(nobody.textContent).toContain("No character plays an instrument yet.");
 
         // A saved join by a character who has since stopped playing keeps its instrument, and says why.
         const stopped = render(<EffectList value={[{ join: "eve", as: "drums" }]} refs={many} onChange={() => {}} />);
