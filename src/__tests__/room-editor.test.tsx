@@ -392,6 +392,25 @@ describe("HotspotFields' rounds", () => {
         expect(bare.at(-1)!.target).toMatchObject({ patrol: { path: [{ x: 0, z: -1 }] } });
     });
 
+    // Punland #452: a character faces a point while idle, such as a crowd watching a stage.
+    it("faces a character towards a point, and back to the camera", () => {
+        const choose = (value: string) => (c: HTMLDivElement) => {
+            const select = c.querySelector<HTMLSelectElement>('select[aria-label="Faces"]')!;
+            select.value = value;
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        const turned = fields(cop, choose("point"));
+        expect(turned.at(-1)!.target).toMatchObject({ entity: "cop", faces: { x: expect.any(Number) } });
+        const watching: Hotspot = { ...cop, target: { entity: "cop", at: { x: 2.6, z: -1.3 }, faces: { x: -0.1, z: -2.8 } } };
+        const moved = fields(watching, (c) => {
+            const input = c.querySelector<HTMLInputElement>('input[aria-label="Looks at x"]')!;
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "0.5");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(moved.at(-1)!.target).toEqual({ entity: "cop", at: { x: 2.6, z: -1.3 }, faces: { x: 0.5, z: -2.8 } });
+        expect(fields(watching, choose("camera")).at(-1)!.target).toEqual({ entity: "cop", at: { x: 2.6, z: -1.3 } });
+    });
+
     it("seats a character, and stands it again", () => {
         const seated = fields(cop, (c) => {
             const select = c.querySelector<HTMLSelectElement>('select[aria-label="Rests"]')!;

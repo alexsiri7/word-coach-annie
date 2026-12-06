@@ -50,6 +50,7 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * its own `clip`, `hold` or `putAway`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesFacing(entries)) return 32;
     if (usesPatrolStops(entries)) return 29;
     if (usesRule(entries, "sound") || usesRule(entries, "music") || entries.some((e) => e.kind === "room" && (e.object.music !== undefined || e.object.ambience !== undefined))) return 28;
     if (usesBand(entries)) return 27;
@@ -106,6 +107,10 @@ const usesOnReach = (entries: GameObjectEntry[]) =>
 /** Whether a room places a character in a pose, such as sitting (Punland's `pose`, schema 1.12). */
 const usesPose = (entries: GameObjectEntry[]) =>
     entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.pose !== undefined));
+
+/** Whether a character faces a point when idle, or a cutscene turns one (Punland #452, schema 1.32). */
+const usesFacing = (entries: GameObjectEntry[]) =>
+    usesRule(entries, "face") || entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.faces !== undefined));
 
 /** Whether a room has a character that comes and goes (Punland's `visit`, schema 1.18). */
 const usesVisit = (entries: GameObjectEntry[]) =>

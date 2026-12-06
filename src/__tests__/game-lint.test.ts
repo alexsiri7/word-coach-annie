@@ -46,6 +46,24 @@ describe("lintGame", () => {
         expect(errors.map((f) => f.field)).toContain("hotspots[cop].target.patrol.path[0].hold");
     });
 
+    // Punland #452: only a character turns to face a point; a face effect names a character.
+    it("errs on a prop that faces a point, and on a face effect by no character", () => {
+        const lamp = { id: "lamp", verb: "Look at", target: { entity: "lamp", at: { x: 640, y: 600 }, faces: { x: 600, y: 560 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
+        const cop = { id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 640, y: 600 }, faces: "camera" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ face: "player", by: "ghost" }] }] };
+        const objects = [e("object", { id: "lamp", name: "Lamp", model: "character/c" }), e("character", { id: "cop", name: "Cop", model: "character/c" })];
+        const { errors } = lintGame([...base, ...objects, room("street", [lamp, cop])]);
+        expect(errors).toContainEqual(expect.objectContaining({ field: "hotspots[lamp].target.faces", message: "Room street: Lamp is a prop, so it can't face a point: only a character turns to look" }));
+        expect(errors).toContainEqual(expect.objectContaining({ message: 'no character "ghost" exists' }));
+        expect(errors.filter((f) => f.field.startsWith("hotspots[cop].target"))).toEqual([]);
+    });
+
+    it("refuses a facing point written in other units than the room's floor", () => {
+        const cop = { id: "cop", verb: "Talk to", target: { entity: "cop", at: { x: 640, y: 600 }, faces: { x: 0, z: -1 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
+        const parsed = GameObjectEntrySchema.safeParse({ kind: "room", object: roomObject("street", [cop]) });
+        expect(parsed.success).toBe(false);
+        expect(parsed.error?.issues[0].path).toEqual(["object", "hotspots", 0, "target", "faces"]);
+    });
+
     it("counts a hotspot's present-when as reading its flag", () => {
         const coach = { id: "coach", name: "Coach", verb: "Look at", target: { node: "coach" }, walkTo: { x: 640, y: 600 }, interactions: [], presentWhen: [{ flag: "coach", is: "in" }] };
         const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ set: "coach", to: "in" }] }] };
