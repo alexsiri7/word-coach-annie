@@ -1559,7 +1559,6 @@ function ObjectPanel({ kind, object, refs, models, onChange, onRename, onDelete,
         <section aria-label={`${kind} ${object.id}`} className="space-y-3" data-testid="game-object-panel">
             <div className="flex flex-wrap items-center gap-2">
                 <span className="tag-pill text-accent">{KIND_LABELS[kind].replace(/s$/, "")}</span>
-                <code className="text-sm">{object.id}</code>
                 <RenameId key={object.id} id={object.id} noun={kind} onRename={onRename} />
                 {/* Only the icon on a phone, so the id keeps its line. */}
                 <Button variant="ghost" size="sm" className="ml-auto h-7" aria-label="Duplicate" title="Duplicate" onClick={onDuplicate}>
