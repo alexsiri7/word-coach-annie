@@ -262,6 +262,18 @@ A finding's link on the game landing SHALL carry the field it names, and the roo
 - WHEN the author follows a finding whose field no part of the form is marked for
 - THEN the editor opens on the finding's object
 
+### Requirement: Pickers show names
+A picker of another game object SHALL list each object by its name with its id beside it, so the author finds it by name, and SHALL store the id. A kind without names (flags, knowledge, conversations, models) SHALL be listed by id. A cutscene's preview and its scene list SHALL write the objects they name by their names.
+
+#### Scenario: A picker shows names
+- WHEN the author picks the item a rule names, in a game whose item "mane-string" is called "Mane string"
+- THEN the picker lists it as "Mane string — mane-string", goals are listed by name indented under their parents, and picking it stores "mane-string"
+- AND an id the game lacks is still listed as missing
+
+#### Scenario: A cutscene names what it uses
+- WHEN a scene's conditions name an item and a room
+- THEN the preview's scene list reads them by their names
+
 ### Requirement: Saves from an older copy
 An editor's save SHALL name the version of the object it was made from. When the stored object has changed since, Annie SHALL refuse the save instead of overwriting the change, and the editor SHALL show the stored object and say the edit was not saved. A save that names no version, as an agent's does, SHALL replace the object as before.
 
@@ -296,6 +308,12 @@ Wherever a game editor shows a reference to another game object, the author SHAL
 - WHEN a rule names an item, flag, stat, act, goal, room, world or character, or a room hotspot names a character or leads to a room
 - THEN an open link beside it opens that object's editor; a goal opens its act
 
+#### Scenario: What uses an object
+- WHEN the author looks at an object in the game objects page
+- THEN a "Used by" section lists every object and field in the game that names it (rules, conditions, hotspots, cutscenes, conversations, knowledge, act goals, models and the other links a delete lists), each with a readable field path and a link to the editor that shows it (a room's opening or a character's goal reaction opens its cutscene); an act's list includes what names its goals, with the goal named; it is worked out from the objects the page has loaded, so it follows unsaved edits
+- AND for a flag the section is split into "Set by" (effects that set it) and "Read by" (conditions that read it)
+- AND when nothing names the object it says "Nothing uses it yet"
+
 #### Scenario: Opening at an address
 - WHEN the game objects page, a room, a conversation, the cutscenes page or the puzzle chart is opened at an address
 - THEN it shows the addressed object selected
@@ -303,3 +321,14 @@ Wherever a game editor shows a reference to another game object, the author SHAL
 #### Scenario: No address by hand
 - WHEN any page links to a game editor
 - THEN its address comes from the shared helper, which a test checks
+
+### Requirement: Everything about a character or a room in one place
+A character's editor SHALL show one compact overview of what of it is made elsewhere: its conversations, goal reactions, the rooms and hotspots that place it, the knowledge it can tell and the rules that talk or chat to it. A room's editor SHALL show its opening cutscene and the hotspots of other rooms that lead into it. Each entry SHALL link to where it is edited, and SHALL be found with the same reference walk the linter uses.
+
+#### Scenario: A character's overview
+- WHEN the author opens the cop, whom a conversation belongs to, who has a goal reaction, whom a pub hotspot places, who knows the alibi and is a stranger to some common gossip, and whom a puzzle and the pub's opening talk to
+- THEN the overview links to the conversation, to the goal reaction in Cutscenes, to the pub, to the alibi and the common knowledge but not the gossip, and to the puzzle and the pub's opening cutscene
+
+#### Scenario: A room's overview
+- WHEN the author opens the pub, which has an opening cutscene and which a street door leads into
+- THEN the room editor links to each reaction of its opening in Cutscenes and to the street, naming its door

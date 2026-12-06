@@ -13,6 +13,7 @@ import { floorProblem, isOnFloor, pointLabel, roomUnits } from "@/lib/game/floor
 import { entityRefs, hotspotName } from "@/lib/game/hotspot-names";
 import { locationSlugs } from "@/lib/location-snapshots/slug";
 import { isEntityHotspot, parseGameObject, type Character, type FloorPoint, type Hotspot, type Model, type Prop, type Room } from "@/schemas/game-objects";
+import { RoomOverview } from "./room-overview";
 import { RoomCanvas, type Background, type Handle } from "./room-canvas";
 import { EntitiesStatus, HotspotFields, RoomFields, type Entities } from "./room-panel";
 import { exitsOf, insertCorner, locationGuesses, newHotspot, removeCorner, replaceAt } from "./geometry";
@@ -82,6 +83,7 @@ export function RoomEditor({ projectId, roomId, field = null, onFailedSaveChange
     const [load, setLoad] = useState<Load>({ state: "loading" });
     const [room, setRoom] = useState<Room | null>(null);
     const [sceneModels, setSceneModels] = useState<string[]>([]);
+    const [rooms, setRooms] = useState<Room[]>([]);
     const [entities, setEntities] = useState<Entities>({ state: "loading" });
     const [entitiesTry, setEntitiesTry] = useState(0);
     const [locations, setLocations] = useState<Location[]>([]);
@@ -117,6 +119,7 @@ export function RoomEditor({ projectId, roomId, field = null, onFailedSaveChange
                 if (cancelled) return;
                 const read = rooms.find((r) => r.id === roomId);
                 setSceneModels(models.filter((m) => m.kind === "scene").map((m) => m.id));
+                setRooms(rooms);
                 if (!read) return setLoad({ state: "missing" });
                 // storyObjectId is derived on read (the location that holds the room); a save ignores it.
                 const { storyObjectId, ...found } = read;
@@ -456,7 +459,10 @@ export function RoomEditor({ projectId, roomId, field = null, onFailedSaveChange
                         }}
                     />
                 ) : (
-                    <RoomFields room={room} refs={refs} sceneModels={sceneModels} onChange={update} />
+                    <>
+                        <RoomOverview room={room} rooms={rooms} />
+                        <RoomFields room={room} refs={refs} sceneModels={sceneModels} onChange={update} />
+                    </>
                 )}
             </aside>
         </div>

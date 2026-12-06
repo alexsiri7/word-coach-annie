@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NameLink } from "@/components/game-editor/editor-link";
 import { fieldProps } from "@/components/game-editor/field-focus";
-import { ConditionList, EffectList, ReactionList, RefSelect, type GameRefs } from "@/components/game-editor/rule-editor";
+import { ConditionList, EffectList, ReactionList, RefSelect, namesOf, type GameRefs } from "@/components/game-editor/rule-editor";
 import { planeOf, pointIn, roomUnits } from "@/lib/game/floor";
 import { formatPath, idProblem, isEntityHotspot, isPatrolStop, PATROL_CLIPS, patrolPointAt, POSES, VERBS, type EntityHotspot, type FloorPoint, type Hotspot, type Interaction, type PatrolPoint, type Room } from "@/schemas/game-objects";
 import type { EntityRef } from "@/lib/game/hotspot-names";
@@ -69,7 +69,7 @@ function withStop(point: PatrolPoint, stop: { clip?: (typeof PATROL_CLIPS)[numbe
     return Object.keys(extra).length ? { at, ...extra } : at;
 }
 
-function StopFields({ index, point, objects, onChange }: { index: number; point: PatrolPoint; objects: string[]; onChange: (p: PatrolPoint) => void }) {
+function StopFields({ index, point, objects, objectNames, onChange }: { index: number; point: PatrolPoint; objects: string[]; objectNames?: Record<string, string>; onChange: (p: PatrolPoint) => void }) {
     const stop = isPatrolStop(point) ? point : undefined;
     const carry: Carry = stop?.hold !== undefined ? "hold" : stop?.putAway ? "putAway" : "";
     const current = { clip: stop?.clip, carry, hold: stop?.hold };
@@ -99,7 +99,7 @@ function StopFields({ index, point, objects, onChange }: { index: number; point:
                 <option value="putAway">puts down what it holds</option>
             </select>
             {carry === "hold" && (
-                <RefSelect label={`Point ${index + 1}: prop`} value={stop?.hold} options={objects} open="object" onChange={(hold) => onChange(withStop(point, { ...current, hold: hold ?? "" }))} />
+                <RefSelect label={`Point ${index + 1}: prop`} value={stop?.hold} options={objects} names={objectNames} open="object" onChange={(hold) => onChange(withStop(point, { ...current, hold: hold ?? "" }))} />
             )}
         </div>
     );
@@ -111,7 +111,7 @@ function StopFields({ index, point, objects, onChange }: { index: number; point:
  * busies itself with there. Left with no points, the character stands still. Each point can be a
  * stop with its own clip and a prop picked up or put down there (Punland #412).
  */
-function PatrolFields({ hotspot, objects, onChange }: { hotspot: EntityHotspot; objects: string[]; onChange: (h: EntityHotspot) => void }) {
+function PatrolFields({ hotspot, objects, objectNames, onChange }: { hotspot: EntityHotspot; objects: string[]; objectNames?: Record<string, string>; onChange: (h: EntityHotspot) => void }) {
     const patrol = hotspot.target.patrol;
     const set = (next: EntityHotspot["target"]["patrol"]) => {
         const { patrol: _p, ...target } = hotspot.target;
@@ -137,7 +137,7 @@ function PatrolFields({ hotspot, objects, onChange }: { hotspot: EntityHotspot; 
                             <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                     </div>
-                    <StopFields index={i} point={point} objects={objects} onChange={(p) => set({ ...patrol!, path: replaceAt(path, i, p) })} />
+                    <StopFields index={i} point={point} objects={objects} objectNames={objectNames} onChange={(p) => set({ ...patrol!, path: replaceAt(path, i, p) })} />
                 </div>
             ))}
             <Button
@@ -269,7 +269,7 @@ export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: Room
                 </Field>
                 <div className="flex flex-wrap gap-2">
                     <Field label="World" field="world">
-                        <RefSelect label="World" value={room.world} options={refs.worlds} open="world" onChange={(world) => onChange({ ...room, world: world ?? "" })} />
+                        <RefSelect label="World" value={room.world} options={refs.worlds} names={namesOf(refs, "worlds")} open="world" onChange={(world) => onChange({ ...room, world: world ?? "" })} />
                     </Field>
                     <Field label="Scene model" field="model">
                         <RefSelect label="Scene model" value={room.model} options={sceneModels} open="model" onChange={(model) => onChange({ ...room, model: model ?? "" })} />
@@ -354,7 +354,7 @@ function InteractionFields({ value, refs, index, field, onChange, onRemove }: { 
                     {VERBS.map((v) => <option key={v} value={v}>{v}</option>)}
                 </select>
                 {value.verb === "use" && (
-                    <RefSelect label={`Interaction ${index + 1}: item`} value={value.item} options={refs.items} open="item" onChange={(item) => onChange({ ...value, item: item ?? "" })} />
+                    <RefSelect label={`Interaction ${index + 1}: item`} value={value.item} options={refs.items} names={namesOf(refs, "items")} open="item" onChange={(item) => onChange({ ...value, item: item ?? "" })} />
                 )}
                 <Button variant="ghost" size="sm" className="ml-auto h-7 text-xs text-danger" onClick={onRemove} aria-label={`Remove interaction ${index + 1}`}>
                     <Trash2 className="h-3.5 w-3.5" />
@@ -466,6 +466,7 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
     const exit = exitOf(hotspot);
     const byId = entities.state === "loaded" ? entities.byId : new Map<string, EntityRef>();
     const placeable = [...new Set([...refs.characters, ...byId.keys()])];
+    const placeableNames = { ...namesOf(refs, "characters"), ...Object.fromEntries([...byId].map(([id, e]) => [id, e.name])) };
     // Until the props load, the hotspot's own pick is not "(missing)": EntitiesStatus says why it is unconfirmed.
     if (entities.state !== "loaded" && isEntityHotspot(hotspot) && !placeable.includes(hotspot.target.entity)) placeable.push(hotspot.target.entity);
     /** The name a node hotspot had before it was switched to an entity, by its id, so switching back restores it. */
@@ -519,6 +520,7 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                                 label="Character or prop"
                                 value={hotspot.target.entity}
                                 options={placeable}
+                                names={placeableNames}
                                 open={(id) => ({ kind: byId.get(id)?.kind ?? "character", id })}
                                 onChange={(c) => onChange({ ...hotspot, target: { ...hotspot.target, entity: c ?? "" } })}
                             />
@@ -541,7 +543,7 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                                         <option value="sit">sitting (stands at the seat's front edge)</option>
                                     </select>
                                 </Field>
-                                <div {...fieldProps(`${at}.target.patrol`)}><PatrolFields hotspot={hotspot} objects={refs.objects} onChange={onChange} /></div>
+                                <div {...fieldProps(`${at}.target.patrol`)}><PatrolFields hotspot={hotspot} objects={refs.objects} objectNames={namesOf(refs, "objects")} onChange={onChange} /></div>
                             </>
                         )}
                     </>
@@ -567,7 +569,7 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
             <Section title="Ranking board">
                 <span className="flex flex-wrap items-center gap-2 text-xs text-text-muted" {...fieldProps(`${at}.board`)}>
                     Looking at it shows
-                    <RefSelect label="Board" value={hotspot.board} options={refs.rankings} allowNone="(no ranking)" open="ranking" onChange={(board) => {
+                    <RefSelect label="Board" value={hotspot.board} options={refs.rankings} names={namesOf(refs, "rankings")} allowNone="(no ranking)" open="ranking" onChange={(board) => {
                         const { board: _b, size: _s, ...rest } = hotspot;
                         onChange(board === undefined ? rest : { ...rest, board, ...(hotspot.size !== undefined && { size: hotspot.size }) });
                     }} />

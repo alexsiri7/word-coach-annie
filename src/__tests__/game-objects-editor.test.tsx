@@ -452,7 +452,8 @@ describe("GameObjectsEditor at an address (issue 1698)", () => {
     const objects: Record<string, unknown[]> = {
         ...OBJECTS,
         character: [{ id: "cop", name: "The cop", model: "character/crow" }],
-        conversation: [{ id: "cop-talk", character: "cop" }],
+        conversation: [{ id: "cop-talk", character: "cop", nodes: [{ id: "cross", type: "action", effects: [{ set: "angry" }] }] }],
+        flag: [{ id: "angry" }],
     };
 
     beforeEach(() => {
@@ -468,7 +469,7 @@ describe("GameObjectsEditor at an address (issue 1698)", () => {
         window.history.replaceState(null, "", "/");
     });
 
-    const linked = (kind: "item" | "character", id: string | null) => (
+    const linked = (kind: "item" | "character" | "flag" | "act", id: string | null) => (
         <EditorLinkProvider projectId="p1"><GameObjectsEditor projectId="p1" initialKind={kind} initialId={id} /></EditorLinkProvider>
     );
     const panel = () => container.querySelector('[data-testid="game-object-panel"]');
@@ -494,5 +495,99 @@ describe("GameObjectsEditor at an address (issue 1698)", () => {
         expect(href("Conversation")).toBe("/project/p1/conversations/cop-talk");
         expect(href("Cutscenes")).toBe("/project/p1/cutscenes?owner=character%3Acop");
         expect(href("Open character/crow")).toBe("/project/p1/game?kind=model&id=character%2Fcrow");
+    });
+
+    // Issue 1818: what names an object, each a link to the editor that shows it.
+    const usedBy = () => container.querySelector('[data-testid="used-by"]');
+    const uses = (label: string) => [...(usedBy()?.querySelectorAll(`ul[aria-label="${label}"] li`) ?? [])].map((li) => [li.textContent, li.querySelector("a")?.getAttribute("href")]);
+
+    it("shows what names an object, each a link to its editor", async () => {
+        await act(async () => root.render(linked("character", "cop")));
+        await act(async () => { await Promise.resolve(); });
+        expect(uses("Used by")).toEqual([["Conversation cop-talk · character", "/project/p1/conversations/cop-talk"]]);
+    });
+
+    it("splits a flag's uses into what sets it and what reads it", async () => {
+        await act(async () => root.render(linked("flag", "angry")));
+        await act(async () => { await Promise.resolve(); });
+        expect(uses("Set by")).toEqual([["Conversation cop-talk · nodes cross › effects 1 › set", "/project/p1/conversations/cop-talk"]]);
+        expect(uses("Read by")).toEqual([["Watch walk-out · when 1 › flag", "/project/p1/game?kind=watch&id=walk-out"]]);
+    });
+
+    it("counts an act's goals, and says when nothing uses an object", async () => {
+        await act(async () => root.render(linked("act", "1")));
+        await act(async () => { await Promise.resolve(); });
+        expect(usedBy()?.textContent).toBe("Used byNothing uses it yet.");
+
+        objects.watch = [{ id: "walk-out", when: [{ goal: "own-song" }], effects: [{ say: "Bye." }] }];
+        try {
+            act(() => root.unmount());
+            root = createRoot(container);
+            await act(async () => root.render(linked("act", "1")));
+            await act(async () => { await Promise.resolve(); });
+            expect(uses("Used by")).toEqual([["Watch walk-out · goal own-song: when 1 › goal", "/project/p1/game?kind=watch&id=walk-out"]]);
+        } finally {
+            objects.watch = OBJECTS.watch;
+        }
+    });
+});
+
+describe("A character's overview (issue 1819)", () => {
+    let root: Root;
+    let container: HTMLDivElement;
+    const objects: Record<string, unknown[]> = {
+        ...OBJECTS,
+        character: [{ id: "cop", name: "The cop", model: "character/crow", knows: ["alibi"], doesNotKnow: ["gossip"], onGoal: [{ when: [{ flag: "bribed" }], effects: [{ say: "Fine." }] }] }],
+        knowledge: [
+            { id: "alibi", answers: [], fact: "", line: "" },
+            { id: "weather", answers: [], fact: "", line: "", common: true },
+            { id: "gossip", answers: [], fact: "", line: "", common: true },
+            { id: "secret", answers: [], fact: "", line: "" },
+        ],
+        room: [{
+            id: "pub", world: "street", model: "scene/pub", label: "PUB", place: { verb: "In", name: "The pub" }, hint: "", start: { x: 0, y: 0 }, walkable: [],
+            hotspots: [
+                { id: "cop", name: "The cop", verb: "Talk to", target: { entity: "cop", at: { x: 1, y: 1 } }, walkTo: { x: 1, y: 2 }, interactions: [{ verb: "talk", effects: [{ talk: "cop" }] }] },
+                { id: "bar", name: "Bar", verb: "Look at", target: { node: "bar" }, walkTo: { x: 3, y: 3 }, interactions: [] },
+            ],
+            onStart: [{ effects: [{ chat: "cop" }] }],
+        }],
+        conversation: [{ id: "cop-talk", character: "cop", nodes: [] }],
+        puzzle: [{ id: "bribe", name: "Bribe", requires: [], solvedWhen: { flag: "bribed" }, grants: [{ talk: "cop" }] }],
+    };
+
+    beforeEach(() => {
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => json({ objects: objects[new URL(url, "http://x").searchParams.get("kind") ?? ""] ?? [] })));
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+    afterEach(() => {
+        act(() => root.unmount());
+        document.body.innerHTML = "";
+        vi.unstubAllGlobals();
+        window.history.replaceState(null, "", "/");
+    });
+
+    it("gathers its conversation, goal reactions, rooms, knowledge and the rules that talk to it, each linked", async () => {
+        await act(async () => root.render(<EditorLinkProvider projectId="p1"><GameObjectsEditor projectId="p1" initialKind="character" initialId="cop" /></EditorLinkProvider>));
+        await act(async () => { await Promise.resolve(); });
+        const overview = container.querySelector('[data-testid="character-overview"]')!;
+        expect(overview.getAttribute("aria-label")).toBe("Everything about The cop");
+        const links = [...overview.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
+        expect(links).toEqual([
+            ["cop-talk", "/project/p1/conversations/cop-talk"],
+            ["Edit in Cutscenes", "/project/p1/cutscenes?owner=character%3Acop"],
+            ["Reaction 1: when flag bribed", "/project/p1/cutscenes?owner=character%3Acop&scene=0"],
+            ["PUB", "/project/p1/rooms/pub"],
+            ["alibi", "/project/p1/game?kind=knowledge&id=alibi"],
+            ["weather", "/project/p1/game?kind=knowledge&id=weather"],
+            ["room pub · hotspots[cop].interactions[0].effects[0]", "/project/p1/rooms/pub"],
+            ["room pub · onStart[0].effects[0]", "/project/p1/cutscenes?owner=room%3Apub&scene=0"],
+            ["puzzle bribe · grants[0]", "/project/p1/puzzles?id=bribe"],
+        ]);
+        expect(overview.textContent).toContain("hotspot cop");
+        expect(overview.textContent).not.toContain("Bar");
+        expect(overview.textContent).toContain("weather · common");
     });
 });

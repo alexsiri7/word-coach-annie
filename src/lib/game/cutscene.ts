@@ -47,6 +47,12 @@ export interface ScreenplayNames {
     goal: (id: string) => string;
     /** The name of the hotspot a `move` names (a character or an object in a room). */
     mover: (id: string) => string;
+    /** The names of a held prop, a ranking, an instrument, a hotspot the camera moves in on, and a question's words; left out, the id. */
+    object?: (id: string) => string;
+    ranking?: (id: string) => string;
+    instrument?: (id: string) => string;
+    hotspot?: (id: string) => string;
+    question?: (id: string) => string;
 }
 
 /** The scene's size in the engine's coordinates: a point outside it is off-screen. */
@@ -63,6 +69,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
     return effects.map((effect): ScreenplayStep => {
         const direction = (text: string, ref?: ScreenplayRef): ScreenplayStep => (ref ? { type: "direction", text, ref } : { type: "direction", text });
         const named = (kind: ScreenplayRef["kind"], id: string): ScreenplayRef => ({ kind, id, name: names[kind](id) });
+        const called = (lookup: ((id: string) => string) | undefined, id: string) => lookup?.(id) ?? id;
         if ("say" in effect) {
             const speaker = effect.by ? names.character(effect.by) : names.protagonist;
             const text = effect.say.replaceAll("{protagonist}", names.protagonist);
@@ -86,9 +93,9 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             return direction(`${names.stat(effect.changeStat)} ${by}.`, named("stat", effect.changeStat));
         }
         if ("hide" in effect) return direction(`${names.protagonist} is out of sight.`);
-        if ("zoom" in effect) return direction(`The camera moves in on ${effect.zoom === "player" ? names.protagonist : effect.zoom}.`);
+        if ("zoom" in effect) return direction(`The camera moves in on ${effect.zoom === "player" ? names.protagonist : called(names.hotspot, effect.zoom)}.`);
         if ("dollyZoom" in effect) {
-            const who = effect.dollyZoom === "player" ? names.protagonist : effect.dollyZoom;
+            const who = effect.dollyZoom === "player" ? names.protagonist : called(names.hotspot, effect.dollyZoom);
             return direction(`Dolly zoom on ${who}'s face: the camera backs away as the lens narrows${effect.ms ? `, over ${formatPause(effect.ms)}` : ""}.`);
         }
         if ("expression" in effect) {
@@ -98,12 +105,12 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("zoomOut" in effect) return direction("The camera goes back to the room.");
         if ("sound" in effect) return direction(`Sound: ${effect.sound}.`);
         if ("music" in effect) return direction(effect.music === null ? "The music stops." : `The music changes to ${effect.music}.`);
-        if ("showRanking" in effect) return direction(`The chart opens: ${effect.showRanking}.`);
+        if ("showRanking" in effect) return direction(`The chart opens: ${called(names.ranking, effect.showRanking)}.`);
         if ("fade" in effect) return direction(`${fadeText(effect)}.`);
         if ("announce" in effect) return direction(`Called out on the ${isAnnounceButton(effect.at) ? effect.at : `${effect.at} world's`} button: "${effect.announce}"`);
         if ("hold" in effect) {
             const who = effect.by ? names.character(effect.by) : names.protagonist;
-            return direction(`${who} holds ${effect.hold}, ready to play.`, ...(effect.by ? [named("character", effect.by)] : []));
+            return direction(`${who} holds ${called(names.object, effect.hold)}, ready to play.`, ...(effect.by ? [named("character", effect.by)] : []));
         }
         if ("compose" in effect) return direction(`${names.protagonist} picks ${effect.compose} of the people and things met so far, and a song is written from them.`);
         if ("sing" in effect) return direction(`${names.protagonist} sings the song.`);
@@ -120,16 +127,28 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         }
         if ("addGoal" in effect) return direction(`New objective: ${names.goal(effect.addGoal)}.`);
         if ("converse" in effect) return direction(`Conversation: ${effect.converse}${effect.at ? `, from ${effect.at}` : ""}.`);
-        if ("ask" in effect) return direction(`Question opens: ${effect.ask}.`);
+        if ("ask" in effect) {
+            // A question is called by its words, which may end a sentence themselves.
+            const words = called(names.question, effect.ask);
+            return direction(`Question opens: ${words}${/[.?!]$/.test(words) ? "" : "."}`);
+        }
         if ("learn" in effect) return direction(`Learned: ${effect.learn}.`);
-        if ("join" in effect) return direction(`${names.character(effect.join)} joins the band on ${effect.as}.`, named("character", effect.join));
+        if ("join" in effect) return direction(`${names.character(effect.join)} joins the band on ${called(names.instrument, effect.as)}.`, named("character", effect.join));
         if ("leave" in effect) return direction(`${names.character(effect.leave)} leaves the band.`, named("character", effect.leave));
         return direction(`Goal reached: ${names.goal(effect.reachGoal)}.`);
     });
 }
 
 /** A one-line summary of a reaction's conditions, for a cutscene list. */
-export function whenSummary(when: Condition[] | undefined, goalName: (id: string) => string = (id) => id): string {
+/**
+ * `refName`, given a condition's name and the id it names, gives what that id is called (issue
+ * 1820): a summary then reads "has Mane string" rather than "has mane-string".
+ */
+export function whenSummary(
+    when: Condition[] | undefined,
+    goalName: (id: string) => string = (id) => id,
+    refName: (condition: string, id: string) => string = (_condition, id) => id,
+): string {
     if (!when?.length) return "always";
     const one = (c: Condition): string => {
         const [name, value] = Object.entries(c)[0] as [string, unknown];
@@ -139,10 +158,10 @@ export function whenSummary(when: Condition[] | undefined, goalName: (id: string
         if (name === "shown") return `${goalName(String(value))} is shown`;
         if (name === "rank") return rankText(c as Extract<Condition, { rank: string }>);
         if ("highest" in c) return highestText(c);
-        if ("inBand" in c) return `${c.inBand} is in the band`;
+        if ("inBand" in c) return `${refName("inBand", c.inBand)} is in the band`;
         if ("bandHas" in c) return bandHasText(c);
         if ("bandSize" in c) return bandSizeText(c.bandSize);
-        return `${name} ${String(value)}`;
+        return `${name} ${typeof value === "string" ? refName(name, value) : String(value)}`;
     };
     return when.map(one).join(", ");
 }
