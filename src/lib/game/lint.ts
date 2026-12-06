@@ -418,6 +418,18 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         });
     }
 
+    // ── Facing on a prop ──────────────────────────────────────────────────────
+    // Only a character turns to look at a point: a prop stands as it was modelled.
+    const props = new Set(entries.filter((e) => e.kind === "object").map((e) => e.object.id));
+    for (const room of entries) {
+        if (room.kind !== "room") continue;
+        room.object.hotspots.forEach((h, index) => {
+            if (isEntityHotspot(h) && h.target.faces !== undefined && props.has(h.target.entity)) {
+                error(room, ["hotspots", index, "target", "faces"], `Room ${room.object.id}: ${hotspotName(h, entities)} is a prop, so it can't face a point: only a character turns to look`);
+            }
+        });
+    }
+
     // ── Hotspots called the same ──────────────────────────────────────────────
     // The player tells a room's hotspots apart by name: two called the same (as entity hotspots
     // sharing one object are, without names of their own) look like one destination. Two that can

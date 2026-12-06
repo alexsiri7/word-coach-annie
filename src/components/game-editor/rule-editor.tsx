@@ -180,6 +180,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     compose: "write a song", sing: "sing the song",
     dollyZoom: "dolly zoom on", expression: "face", announce: "call out", converse: "play conversation",
     ask: "open question", learn: "learn", fade: "fade", sound: "play sound", music: "change music", showRanking: "show ranking", join: "join the band", leave: "leave the band",
+    face: "turn to look at",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -242,6 +243,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "sing": return { sing: "" };
         case "dollyZoom": return { dollyZoom: "player" };
         case "expression": return { expression: "surprised" };
+        case "face": return { face: "player", by: first("characters") };
         case "announce": return { announce: "", at: ANNOUNCE_BUTTONS[0] };
         case "show": return { show: "player" };
         case "join": {
@@ -803,6 +805,28 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                     </select>
                 </>
             )}
+            {name === "face" && (() => {
+                const f = value as { face: FloorPoint | "player" | "camera"; by: string };
+                const towards = typeof f.face === "string" ? f.face : "point";
+                return (
+                    <>
+                        <RefSelect label={`${label}: who`} value={f.by} options={refs.characters} open="character" onChange={(by) => onChange({ ...f, by: by ?? "" })} />
+                        <select
+                            aria-label={`${label}: looks at`}
+                            value={towards}
+                            onChange={(e) => onChange({ ...f, face: e.target.value === "point" ? newPoint(refs.units ?? "scene") : (e.target.value as "player" | "camera") })}
+                            className={inputClass}
+                        >
+                            <option value="player">the protagonist</option>
+                            <option value="camera">the camera</option>
+                            <option value="point">a point</option>
+                        </select>
+                        {typeof f.face === "object" && (
+                            <PointInputs label={`${label}: looks at`} value={f.face} checkboxText="point" units={refs.units} onChange={(face) => onChange({ ...f, face: face ?? "camera" })} />
+                        )}
+                    </>
+                );
+            })()}
             {name === "converse" && (
                 <PlaySelect label={`${label}: plays`} value={v.play as PlayMode | undefined} none="as it says" onChange={(play) => {
                     const { play: _, ...rest } = value as { converse: string; at?: string; play?: PlayMode };

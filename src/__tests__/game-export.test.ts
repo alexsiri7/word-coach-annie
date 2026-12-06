@@ -278,6 +278,34 @@ describe("exportGame", () => {
         expect(read("content/knowledge.json").knowledge[0].answers).toEqual(["go-crows"]);
     });
 
+    // Punland #452: a crowd faces the stage, and a cutscene turns a character to the protagonist.
+    it("names schema 1.32 and writes where characters face, and a face effect", () => {
+        const result = exportGame(
+            [
+                settings,
+                e("world", { id: "street", name: "Street", start: "street" }),
+                e("character", { id: "crow", name: "Crow", model: "character/crow" }),
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                    start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }],
+                    hotspots: [{
+                        id: "crow", verb: "Talk to", walkTo: { x: 1, z: -0.5 },
+                        target: { entity: "crow", at: { x: 1, z: -1 }, faces: { x: -0.1, z: -1.4 } },
+                        interactions: [{ verb: "look", effects: [{ face: "player", by: "crow" }, { say: "Caw." }, { face: { x: -0.1, z: -1.4 }, by: "crow" }] }],
+                    }],
+                }),
+                e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+            ],
+            clean,
+        );
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.32");
+        const crow = read("content/rooms/street.json").hotspots[0];
+        expect(crow.target).toEqual({ entity: "crow", at: { x: 1, z: -1 }, faces: { x: -0.1, z: -1.4 } });
+        expect(crow.interactions[0].effects[0]).toEqual({ face: "player", by: "crow" });
+    });
+
     // Punland #456: the bag shows an item by its object model.
     it("names schema 1.33 and writes an item's model", () => {
         const result = exportGame(
