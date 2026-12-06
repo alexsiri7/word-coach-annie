@@ -8,6 +8,7 @@ describe("band text", () => {
         expect(conditionText({ bandHas: "drums" })).toBe("the band has drums");
         expect(conditionText({ bandHas: "drums", skill: 3 })).toBe("the band has drums at skill 3+");
         expect(whenSummary([{ not: { inBand: "kurt" } }, { bandSize: { atLeast: 3 } }])).toBe("not kurt is in the band, the band has at least 3 members");
+        expect(conditionText({ bandSize: { atLeast: 1 } })).toBe("the band has at least 1 member");
     });
 
     it("reads joining and leaving on a card and as a screenplay", () => {

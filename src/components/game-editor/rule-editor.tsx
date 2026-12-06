@@ -182,10 +182,13 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "expression": return { expression: "surprised" };
         case "announce": return { announce: "", at: ANNOUNCE_BUTTONS[0] };
         case "show": return { show: "player" };
-        case "join": return joinOn(first("characters"), refs);
+        case "join": return joinOn(joinable(refs)[0] ?? "", refs);
         default: return { [name]: first(EFFECT_REF[name]!) } as Effect;
     }
 }
+
+/** The characters a join can pick: a character known to play nothing has no instrument to join on. */
+const joinable = (refs: GameRefs) => refs.characters.filter((c) => refs.characterInstruments?.[c]?.length !== 0);
 
 /** A join by `character`, on the first instrument they play. */
 const joinOn = (join: string, refs: GameRefs): Effect => ({ join, as: refs.characterInstruments?.[join]?.[0] ?? "" });
@@ -686,23 +689,22 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                     onChange(play === undefined ? rest : { ...rest, play });
                 }} />
             )}
-            {ref && (
-                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref, refs)} onChange={(id) => onChange(name === "join" ? joinOn(id ?? "", refs) : ({ ...value, [name]: id ?? "" } as Effect))} />
+            {ref && name !== "join" && (
+                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref, refs)} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Effect)} />
             )}
             {name === "join" && (() => {
                 const join = String(v.join ?? "");
-                const plays = refs.characterInstruments?.[join] ?? [];
-                if (join !== "" && plays.length === 0) {
-                    return (
-                        <span className="inline-flex items-center gap-1 text-xs text-danger">
-                            plays nothing yet <OpenLink target={refTarget("characters", refs)(join)} label={`Open ${join}`} />
-                        </span>
-                    );
-                }
+                // Unknown (not loaded, or not a character) is not the same as known to play nothing.
+                const plays = refs.characterInstruments?.[join];
+                const playsNothing = join !== "" && plays?.length === 0;
                 return (
                     <>
+                        <span className="inline-flex items-center gap-1">
+                            <RefSelect label={`${label}: join`} value={join} options={joinable(refs)} missingAs={playsNothing ? "plays nothing yet" : "missing"} open={refTarget("characters", refs)} onChange={(id) => onChange(joinOn(id ?? "", refs))} />
+                            {playsNothing && <OpenLink target={refTarget("characters", refs)(join)} label={`Open ${join}`} />}
+                        </span>
                         <span className="text-xs text-text-muted">on</span>
-                        <RefSelect label={`${label}: on`} value={String(v.as ?? "")} options={plays} missingAs={`${join} doesn't play it`} open="instrument" onChange={(as) => onChange({ join, as: as ?? "" })} />
+                        <RefSelect label={`${label}: on`} value={String(v.as ?? "")} options={plays ?? []} missingAs={plays ? `${join} doesn't play it` : "missing"} open="instrument" onChange={(as) => onChange({ join, as: as ?? "" })} />
                     </>
                 );
             })()}

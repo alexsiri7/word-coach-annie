@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
-    ConditionList, EffectList, ReactionList, parseFlagValue, refsFrom, type GameRefs, type Reaction,
+    ConditionList, EMPTY_REFS, EffectList, ReactionList, parseFlagValue, refsFrom, type GameRefs, type Reaction,
 } from "@/components/game-editor/rule-editor";
 import type { Condition, Effect, Hotspot, Room } from "@/schemas/game-objects";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
@@ -145,18 +145,28 @@ describe("rule editor", () => {
         const on = c.querySelector<HTMLSelectElement>('select[aria-label="Effect 1: on"]')!;
         expect([...on.options].map((o) => o.value)).toEqual(["drums"]);
 
-        // Another character joins on one of theirs; one who plays nothing has no instrument to join on.
+        // Another character joins on one of theirs; one who plays nothing is not offered.
         const many = { ...refs, characters: ["bartender", "coach", "eve"], characterInstruments: { bartender: ["drums"], coach: ["guitar"], eve: [] } };
         const joins = render(<EffectList value={value} refs={many} onChange={onChange} />);
+        const who = joins.querySelector<HTMLSelectElement>('select[aria-label="Effect 1: join"]')!;
+        expect([...who.options].map((o) => o.value)).toEqual(["bartender", "coach"]);
         pick(joins, "Effect 1: join", "coach");
         expect(value).toEqual([{ join: "coach", as: "guitar" }]);
-        pick(joins, "Effect 1: join", "eve");
-        expect(value).toEqual([{ join: "eve", as: "" }]);
-        act(() => root!.render(<EffectList value={value} refs={many} onChange={onChange} />));
-        expect(joins.querySelector('select[aria-label="Effect 1: on"]')).toBeNull();
-        expect(joins.textContent).toContain("plays nothing yet");
+        const firstPlays = vi.fn();
+        const fresh = render(<EffectList value={[{ wait: 100 }]} refs={{ ...many, characters: ["eve", "coach"] }} onChange={firstPlays} />);
+        pick(fresh, "Effect 1: kind", "join");
+        expect(firstPlays).toHaveBeenLastCalledWith([{ join: "coach", as: "guitar" }]);
+
+        // A saved join by a character who has since stopped playing keeps its instrument, and says why.
+        const stopped = render(<EffectList value={[{ join: "eve", as: "drums" }]} refs={many} onChange={() => {}} />);
+        expect(stopped.querySelector('select[aria-label="Effect 1: join"]')!.textContent).toContain("eve (plays nothing yet)");
+        expect(stopped.querySelector('select[aria-label="Effect 1: on"]')!.textContent).toContain("drums (eve doesn't play it)");
         const stale = render(<EffectList value={[{ join: "coach", as: "drums" }]} refs={many} onChange={() => {}} />);
         expect(stale.querySelector('select[aria-label="Effect 1: on"]')!.textContent).toContain("drums (coach doesn't play it)");
+        // Before the characters load, the saved instrument still shows; nothing claims who plays what.
+        const loading = render(<EffectList value={[{ join: "coach", as: "guitar" }]} refs={EMPTY_REFS} onChange={() => {}} />);
+        expect(loading.querySelector('select[aria-label="Effect 1: on"]')!.textContent).toContain("guitar (missing)");
+        expect(loading.textContent).not.toContain("plays nothing yet");
 
         const conditions = vi.fn();
         const has = render(<ConditionList value={[{ bandHas: "guitar" }]} refs={refs} onChange={conditions} />);
