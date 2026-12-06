@@ -182,19 +182,20 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "expression": return { expression: "surprised" };
         case "announce": return { announce: "", at: ANNOUNCE_BUTTONS[0] };
         case "show": return { show: "player" };
-        case "join": {
-            const join = first("characters");
-            return { join, as: refs.characterInstruments?.[join]?.[0] ?? "" };
-        }
+        case "join": return joinOn(first("characters"), refs);
         default: return { [name]: first(EFFECT_REF[name]!) } as Effect;
     }
 }
 
+/** A join by `character`, on the first instrument they play. */
+const joinOn = (join: string, refs: GameRefs): Effect => ({ join, as: refs.characterInstruments?.[join]?.[0] ?? "" });
+
 /**
- * A picker for an id of one kind; an id the game lacks is kept and marked missing. With `open`, an
- * icon beside it opens the picked object's editor (issue 1698).
+ * A picker for an id of one kind; an id the game lacks is kept and marked missing (or `missingAs`, for
+ * options narrower than the game's ids). With `open`, an icon beside it opens the picked object's
+ * editor (issue 1698).
  */
-export function RefSelect({ value, options, onChange, label, allowNone, depths, open }: {
+export function RefSelect({ value, options, onChange, label, allowNone, depths, open, missingAs = "missing" }: {
     value: string | undefined;
     options: string[];
     onChange: (value: string | undefined) => void;
@@ -204,6 +205,7 @@ export function RefSelect({ value, options, onChange, label, allowNone, depths, 
     depths?: Record<string, number>;
     /** The editor of a picked id: an object kind, or a function for ids edited elsewhere. */
     open?: GameObjectKind | ((id: string) => EditorTarget | null);
+    missingAs?: string;
 }) {
     const missing = value !== undefined && value !== "" && !options.includes(value);
     const target = open && value && !missing ? (typeof open === "function" ? open(value) : { kind: open, id: value }) : null;
@@ -215,7 +217,7 @@ export function RefSelect({ value, options, onChange, label, allowNone, depths, 
             className={cn(inputClass, "min-w-24 max-w-48", missing && "border-danger text-danger")}
         >
             {(allowNone !== undefined || value === undefined || value === "") && <option value="">{allowNone ?? "(pick one)"}</option>}
-            {missing && <option value={value}>{`${value} (missing)`}</option>}
+            {missing && <option value={value}>{`${value} (${missingAs})`}</option>}
             {options.map((id) => <option key={id} value={id}>{"\u00a0\u00a0\u00a0".repeat(depths?.[id] ?? 0) + id}</option>)}
         </select>
     );
@@ -482,7 +484,9 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
             ) : name === "gathered" ? (
                 <TextInput label={`${label}: what`} value={String(v.gathered ?? "")} onChange={(s) => onChange({ gathered: s })} />
             ) : name === "bandSize" ? (
-                <NumberInput label={`${label}: members`} min={1} value={(value as { bandSize: { atLeast: number } }).bandSize.atLeast} onChange={(atLeast) => onChange({ bandSize: { atLeast } })} />
+                <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                    <NumberInput label={`${label}: members`} min={1} value={(value as { bandSize: { atLeast: number } }).bandSize.atLeast} onChange={(atLeast) => onChange({ bandSize: { atLeast } })} /> members
+                </span>
             ) : (
                 <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref!]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref!, refs)} onChange={(id) => onChange(withRef(value, name, id ?? ""))} />
             )}
@@ -683,14 +687,25 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 }} />
             )}
             {ref && (
-                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref, refs)} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Effect)} />
+                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref, refs)} onChange={(id) => onChange(name === "join" ? joinOn(id ?? "", refs) : ({ ...value, [name]: id ?? "" } as Effect))} />
             )}
-            {name === "join" && (
-                <>
-                    <span className="text-xs text-text-muted">on</span>
-                    <RefSelect label={`${label}: on`} value={String(v.as ?? "")} options={refs.characterInstruments?.[String(v.join ?? "")] ?? []} open="instrument" onChange={(as) => onChange({ join: String(v.join ?? ""), as: as ?? "" })} />
-                </>
-            )}
+            {name === "join" && (() => {
+                const join = String(v.join ?? "");
+                const plays = refs.characterInstruments?.[join] ?? [];
+                if (join !== "" && plays.length === 0) {
+                    return (
+                        <span className="inline-flex items-center gap-1 text-xs text-danger">
+                            plays nothing yet <OpenLink target={refTarget("characters", refs)(join)} label={`Open ${join}`} />
+                        </span>
+                    );
+                }
+                return (
+                    <>
+                        <span className="text-xs text-text-muted">on</span>
+                        <RefSelect label={`${label}: on`} value={String(v.as ?? "")} options={plays} missingAs={`${join} doesn't play it`} open="instrument" onChange={(as) => onChange({ join, as: as ?? "" })} />
+                    </>
+                );
+            })()}
             {name === "goTo" && (
                 <PointInputs label={`${label}: arrival`} value={v.at as FloorPoint | undefined} units={refs.roomUnits?.[String(v.goTo ?? "")]} onChange={(at) => {
                     const goTo = String(v.goTo ?? "");

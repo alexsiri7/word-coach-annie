@@ -561,7 +561,7 @@ function PlaysList({ value, refs, onChange }: { value: Play[]; refs: GameRefs; o
             {value.map((play, i) => (
                 <section key={i} aria-label={`Instrument ${i + 1}`} className="space-y-1 rounded-md border border-border p-2">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
-                        <RefSelect label={`Instrument ${i + 1}`} value={play.instrument} options={refs.instruments} open="instrument" onChange={(instrument) => set(i, { ...play, instrument: instrument ?? "" })} />
+                        <RefSelect label={`Instrument ${i + 1}`} value={play.instrument} options={refs.instruments.filter((id) => id === play.instrument || !value.some((p) => p.instrument === id))} open="instrument" onChange={(instrument) => set(i, { ...play, instrument: instrument ?? "" })} />
                         skill
                         <input aria-label={`Instrument ${i + 1}: skill`} type="number" min={1} max={5} className={input} value={play.skill} onChange={(e) => set(i, { ...play, skill: Number(e.target.value) })} />
                         of 5
@@ -579,7 +579,11 @@ function PlaysList({ value, refs, onChange }: { value: Play[]; refs: GameRefs; o
                     <AddRow label="Add raise" onClick={() => set(i, { ...play, raises: [...(play.raises ?? []), { stat: refs.stats[0] ?? "", by: 1 }] })} />
                 </section>
             ))}
-            <AddRow label="Add instrument" onClick={() => onChange([...value, { instrument: unplayed ?? "", skill: 3 }])} />
+            {unplayed !== undefined ? (
+                <AddRow label="Add instrument" onClick={() => onChange([...value, { instrument: unplayed, skill: 3 }])} />
+            ) : (
+                <p className="text-xs text-text-muted italic">{refs.instruments.length === 0 ? "The game has no instruments yet." : "Plays every instrument."}</p>
+            )}
         </>
     );
 }

@@ -145,6 +145,19 @@ describe("rule editor", () => {
         const on = c.querySelector<HTMLSelectElement>('select[aria-label="Effect 1: on"]')!;
         expect([...on.options].map((o) => o.value)).toEqual(["drums"]);
 
+        // Another character joins on one of theirs; one who plays nothing has no instrument to join on.
+        const many = { ...refs, characters: ["bartender", "coach", "eve"], characterInstruments: { bartender: ["drums"], coach: ["guitar"], eve: [] } };
+        const joins = render(<EffectList value={value} refs={many} onChange={onChange} />);
+        pick(joins, "Effect 1: join", "coach");
+        expect(value).toEqual([{ join: "coach", as: "guitar" }]);
+        pick(joins, "Effect 1: join", "eve");
+        expect(value).toEqual([{ join: "eve", as: "" }]);
+        act(() => root!.render(<EffectList value={value} refs={many} onChange={onChange} />));
+        expect(joins.querySelector('select[aria-label="Effect 1: on"]')).toBeNull();
+        expect(joins.textContent).toContain("plays nothing yet");
+        const stale = render(<EffectList value={[{ join: "coach", as: "drums" }]} refs={many} onChange={() => {}} />);
+        expect(stale.querySelector('select[aria-label="Effect 1: on"]')!.textContent).toContain("drums (coach doesn't play it)");
+
         const conditions = vi.fn();
         const has = render(<ConditionList value={[{ bandHas: "guitar" }]} refs={refs} onChange={conditions} />);
         pick(has, "Condition 1: skill", "atLeast");

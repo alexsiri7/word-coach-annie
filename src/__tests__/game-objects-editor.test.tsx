@@ -371,6 +371,12 @@ describe("GameObjectsEditor", () => {
             });
             act(() => button("Add instrument").click());
             expect(container.querySelector<HTMLSelectElement>('select[aria-label="Instrument 2"]')!.value).toBe("drums");
+            // Each row offers only the instruments no other row has, and once every one is listed there is nothing more to add.
+            const options = (label: string) => [...container.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!.options].map((o) => o.value);
+            expect(options("Instrument 1")).toEqual(["guitar"]);
+            expect(options("Instrument 2")).toEqual(["drums"]);
+            expect(container.textContent).toContain("Plays every instrument.");
+            expect([...container.querySelectorAll("button")].some((b) => b.textContent?.includes("Add instrument"))).toBe(false);
         } finally {
             delete OBJECTS.character;
         }
