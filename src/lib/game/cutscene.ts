@@ -96,6 +96,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             return direction(effect.expression === "neutral" ? `${who}'s face goes back to normal.` : `${who} looks ${effect.expression}.`, ...(effect.by ? [named("character", effect.by)] : []));
         }
         if ("zoomOut" in effect) return direction("The camera goes back to the room.");
+        if ("showRanking" in effect) return direction(`The chart opens: ${effect.showRanking}.`);
         if ("fade" in effect) return direction(`${fadeText(effect)}.`);
         if ("announce" in effect) return direction(`Called out on the ${isAnnounceButton(effect.at) ? effect.at : `${effect.at} world's`} button: "${effect.announce}"`);
         if ("hold" in effect) {

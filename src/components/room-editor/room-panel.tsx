@@ -474,6 +474,26 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                     }}
                 />
             </Section>
+            <Section title="Ranking board">
+                <span className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                    Looking at it shows
+                    <RefSelect label="Board" value={hotspot.board} options={refs.rankings} allowNone="(no ranking)" open="ranking" onChange={(board) => {
+                        const { board: _b, size: _s, ...rest } = hotspot;
+                        onChange(board === undefined ? rest : { ...rest, board, ...(hotspot.size !== undefined && { size: hotspot.size }) });
+                    }} />
+                    {hotspot.board !== undefined && (
+                        <>
+                            top
+                            <Input aria-label="Places shown" type="number" min={1} className="h-7 w-16" value={hotspot.size ?? 10} onChange={(e) => {
+                                const { size: _s, ...rest } = hotspot;
+                                const size = Number(e.target.value);
+                                onChange(e.target.value === "" || size === 10 ? rest : { ...rest, size });
+                            }} />
+                            places
+                        </>
+                    )}
+                </span>
+            </Section>
             <Section title="Interactions">
                 <p className="text-xs text-text-muted">For each verb, the first interaction whose conditions hold runs.</p>
                 {hotspot.interactions.map((interaction, i) => (

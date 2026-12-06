@@ -85,12 +85,12 @@ Every build, test run, typecheck and dev server of Annie SHALL first have Punlan
 The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. The minor version SHALL be the oldest that plays everything the game uses.
 
 #### Scenario: The minor versions
-- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), announce (14), a conversation played from its own file (15), questions and knowledge (16), a conversation played in the room or as a cutscene (17), a character who comes and goes (18), a hidden stat (19), a stat that is the sum of others (20), a stat compared with another stat (21), which stat is highest (22), a fade (23), a ranking (24), a watch or a character's terms for staying in a band (25), or a band roster (27)
+- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), announce (14), a conversation played from its own file (15), questions and knowledge (16), a conversation played in the room or as a cutscene (17), a character who comes and goes (18), a hidden stat (19), a stat that is the sum of others (20), a stat compared with another stat (21), which stat is highest (22), a fade (23), a ranking (24), a watch or a character's terms for staying in a band (25), a ranking board (26), or a band roster (27)
 - THEN the manifest names the highest of those minors that the game uses
 
-#### Scenario: A band roster
-- WHEN a game has instruments, characters who play them, and rules that join, leave or read the band
-- THEN the bundle writes the instruments to content/instruments.json and what each character plays with the character, the manifest names schema 1.27, and a character's improv sheet says what they play and how well
+#### Scenario: A ranking board
+- WHEN a hotspot shows a ranking, or an effect opens one
+- THEN the bundle writes the hotspot's board and size and the effect as authored, and the manifest names schema 1.26, the first the engine shows a board in
 
 #### Scenario: An objectives tree
 - WHEN an act has a hidden goal with three hidden goals under it

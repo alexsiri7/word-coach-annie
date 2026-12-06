@@ -148,6 +148,10 @@ The linter SHALL report as an error a join on an instrument the character does n
 ### Requirement: Errors and warnings
 Each finding SHALL be an error or a warning. Errors MUST block an export and warnings MUST NOT.
 
+#### Scenario: A board size with no board
+- WHEN a hotspot says how many places its board shows but names no ranking
+- THEN the linter reports a warning on the size
+
 #### Scenario: Only warnings
 - WHEN the linter finds warnings and no errors
 - THEN the game can be exported, and the warnings are listed with it

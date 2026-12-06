@@ -63,6 +63,7 @@ function effectRefs(effect: Effect, path: Path): Reference[] {
     if ("converse" in effect) return ref("conversation", effect.converse, "converse");
     if ("ask" in effect) return ref("question", effect.ask, "ask");
     if ("learn" in effect) return ref("knowledge", effect.learn, "learn");
+    if ("showRanking" in effect) return ref("ranking", effect.showRanking, "showRanking");
     // Whether the character plays the instrument is checked by the linter.
     if ("join" in effect) return [...ref("character", effect.join, "join"), ...ref("instrument", effect.as, "as")];
     if ("leave" in effect) return ref("character", effect.leave, "leave");
@@ -211,6 +212,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                         ];
                     }),
                     ...conditionsRefs(hotspot.presentWhen, ["hotspots", h, "presentWhen"]),
+                    ...(hotspot.board === undefined ? [] : [{ kind: "ranking" as const, id: hotspot.board, path: ["hotspots", h, "board"] }]),
                 ]),
                 ...reactionsRefs(object.onStart, ["onStart"]),
             ];
