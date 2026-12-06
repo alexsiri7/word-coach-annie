@@ -2,6 +2,7 @@ import type { Condition, Effect, Puzzle } from "@/schemas/game-objects";
 import { highestText } from "@/lib/game/highest-text";
 import { statConditionText } from "@/lib/game/stat-condition";
 import { puzzleDependencies } from "@/lib/game/references";
+import { fadeText } from "@/lib/game/fade-text";
 
 export const PUZZLE_W = 220;
 export const PUZZLE_H = 84;
@@ -132,6 +133,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("hide" in e) return "hide player";
     if ("zoom" in e) return `zoom on ${e.zoom}`;
     if ("zoomOut" in e) return "zoom out";
+    if ("fade" in e) return fadeText(e).toLowerCase();
     if ("dollyZoom" in e) return `dolly zoom on ${e.dollyZoom}`;
     if ("expression" in e) return `${e.by ?? "protagonist"} looks ${e.expression}`;
     if ("announce" in e) return `call out "${e.announce}" on ${e.at}`;

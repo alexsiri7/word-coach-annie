@@ -2,6 +2,7 @@ import { pointLabel } from "@/lib/game/floor";
 import { highestText } from "@/lib/game/highest-text";
 import { statConditionText } from "@/lib/game/stat-condition";
 import { isAnnounceButton, type Condition, type Effect, type FloorPoint } from "@/schemas/game-objects";
+import { fadeText } from "@/lib/game/fade-text";
 
 /**
  * A cutscene, as the engine plays it: a list of reactions, of which the first whose conditions
@@ -93,6 +94,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             return direction(effect.expression === "neutral" ? `${who}'s face goes back to normal.` : `${who} looks ${effect.expression}.`, ...(effect.by ? [named("character", effect.by)] : []));
         }
         if ("zoomOut" in effect) return direction("The camera goes back to the room.");
+        if ("fade" in effect) return direction(`${fadeText(effect)}.`);
         if ("announce" in effect) return direction(`Called out on the ${isAnnounceButton(effect.at) ? effect.at : `${effect.at} world's`} button: "${effect.announce}"`);
         if ("hold" in effect) {
             const who = effect.by ? names.character(effect.by) : names.protagonist;
