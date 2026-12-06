@@ -47,10 +47,12 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * `board` and `size`, `showRanking`), minor 27 the band roster (content/instruments.json, a character's `plays`,
  * `join`, `leave`, `inBand`, `bandHas`, `bandSize`), minor 28 sound (a room's `music` and
  * `ambience`, `sound` and `music`), minor 29 patrol stops (a point of a character's rounds with
- * its own `clip`, `hold` or `putAway`), minor 31 askable goals (a goal's `ask`, knowledge answering a goal).
+ * its own `clip`, `hold` or `putAway`), minor 30 an act's starting conditions (`startWith`), minor 31
+ * askable goals (a goal's `ask`, knowledge answering a goal).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
     if (usesAskableGoals(entries)) return 31;
+    if (entries.some((e) => e.kind === "act" && e.object.startWith !== undefined)) return 30;
     if (usesPatrolStops(entries)) return 29;
     if (usesRule(entries, "sound") || usesRule(entries, "music") || entries.some((e) => e.kind === "room" && (e.object.music !== undefined || e.object.ambience !== undefined))) return 28;
     if (usesBand(entries)) return 27;

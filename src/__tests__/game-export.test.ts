@@ -228,6 +228,32 @@ describe("exportGame", () => {
         expect(read("content/rooms/street.json").hotspots[0].target.patrol).toEqual({ path: stops });
     });
 
+    // What a game started in an act begins with (Punland schema 1.30): the state the earlier acts leave.
+    it("names schema 1.30 and writes an act's starting conditions", () => {
+        const startWith = [{ flag: "arrived" }, { has: "guitar" }, { stat: "followers", atLeast: 50 }, { visited: "street" }, { not: { flag: "fired" } }];
+        const result = exportGame(
+            [
+                settings,
+                e("world", { id: "street", name: "Street", start: "street" }),
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                    start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }], hotspots: [],
+                }),
+                e("flag", { id: "arrived" }),
+                e("flag", { id: "fired" }),
+                e("item", { id: "guitar", name: "Guitar", noUse: "No." }),
+                e("stat", { id: "followers", name: "Followers", start: 0 }),
+                e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }], next: [{ act: "b" }] }),
+                e("act", { id: "b", name: "B", goals: [{ id: "h", name: "H" }], startWith }),
+            ],
+            clean,
+        );
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.30");
+        expect(read("content/acts.json").acts.find((a: { id: string }) => a.id === "b").startWith).toEqual(startWith);
+    });
+
     // Punland #443: the player asks characters about open goals, and knowledge can answer a goal.
     it("names schema 1.31 and writes a goal's ask and knowledge answering a goal", () => {
         const result = exportGame(

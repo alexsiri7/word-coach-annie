@@ -287,6 +287,19 @@ describe("GameObjectsEditor", () => {
         }
     });
 
+    it("adds an act's starting conditions, and drops the list once it is empty", async () => {
+        await mount();
+        act(() => button("Acts").click());
+        act(() => button("Act 1").click());
+        const add = () => container.querySelector<HTMLButtonElement>('button[aria-label="Add starting condition"]') ?? button("Add starting condition");
+        act(() => add().click());
+        await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+        expect(puts.at(-1)!.body.startWith).toEqual([{ has: "map" }]);
+        act(() => container.querySelector<HTMLButtonElement>('button[aria-label^="Remove starting condition 1"]')!.click());
+        await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+        expect(puts.at(-1)!.body).not.toHaveProperty("startWith");
+    });
+
     // Punland #443: how the player asks characters about an open goal.
     it("sets how a goal is asked about: in the author's words, never, or by its name", async () => {
         await mount();

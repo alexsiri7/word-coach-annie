@@ -157,6 +157,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
             ];
         case "act":
             return [
+                ...conditionsRefs(object.startWith, ["startWith"]),
                 ...(object.next ?? []).flatMap((next, i) => [
                     { kind: "act" as const, id: next.act, path: ["next", i, "act"] },
                     ...conditionsRefs(next.when, ["next", i, "when"]),

@@ -46,6 +46,18 @@ describe("lintGame", () => {
         expect(errors.map((f) => f.field)).toContain("hotspots[cop].target.patrol.path[0].hold");
     });
 
+    // Punland schema 1.30: an act's starting conditions give a game started there the state earlier acts leave.
+    it("refuses a starting condition that isn't state, and checks the ids of the ones that are", () => {
+        const act = (startWith: object[]) => ({ kind: "act", object: { id: "2", name: "Act 2", goals: [{ id: "g2", name: "G" }], startWith } });
+        for (const bad of [{ goal: "g2" }, { not: { act: "1" } }, { shown: "g2" }, { world: "street" }]) {
+            const parsed = GameObjectEntrySchema.safeParse(act([bad]));
+            expect(parsed.success).toBe(false);
+            expect(parsed.error?.issues[0].message).toMatch(/^a starting condition can't be "(goal|act|shown|world)"/);
+        }
+        const { errors } = lintGame([...base, room("street", []), e("act", act([{ flag: "arrived" }, { has: "guitar" }]).object)]);
+        expect(errors.map((f) => f.field)).toEqual(expect.arrayContaining(["startWith[0].flag", "startWith[1].has"]));
+    });
+
     // Punland #443 (schema 1.31): knowledge answers a question or a goal; a goal asked in the author's words wants an answer.
     it("takes a goal as what knowledge answers, and warns of an unanswered asked goal and a question with a goal's id", () => {
         const act = e("act", { id: "1", name: "Act 1", goals: [{ id: "go-crows", name: "Go to The Three Crows", ask: "Where are the musicians?" }, { id: "fix", name: "Fix it", ask: "Who fixes guitars?" }, { id: "quiet", name: "Q", ask: false }] });
@@ -100,7 +112,7 @@ describe("lintGame", () => {
             'where-crows: question "where-crows" can\'t be answered: no character knows "crows-at-pub", and it isn\'t common knowledge',
         ]);
         expect(of(warnings)).toEqual([
-            'loose: knowledge item "loose" answers no question',
+            'loose: knowledge item "loose" answers no question or goal',
             'meet-mayor: knowledge item "meet-mayor" can\'t be asked for: its holder "bartender" is not in a room the player can reach with an improvised conversation',
             'nothing: knowledge item "nothing" has no fact for the AI to tell',
             'nothing: knowledge item "nothing" has no line to say without the AI',
