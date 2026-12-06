@@ -50,6 +50,8 @@ export interface ActFilter {
     setTags: (kind: string, id: string, acts: string[]) => Promise<void>;
     /** Tags the untagged objects from the rules; resolves to how many it tagged. */
     fill: () => Promise<number>;
+    /** Loads the acts and tags again, as a rename of an id changes them. */
+    reload?: () => void;
     error: string | null;
 }
 
@@ -57,6 +59,7 @@ export function useActFilter(projectId: string): ActFilter {
     const [data, setData] = useState<ActTags>({ acts: [], tags: {} });
     const [picked, setPicked] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [loads, setLoads] = useState(0);
 
     useEffect(() => {
         let cancelled = false;
@@ -75,7 +78,8 @@ export function useActFilter(projectId: string): ActFilter {
             })
             .catch((e: unknown) => !cancelled && setError(e instanceof Error ? e.message : String(e)));
         return () => { cancelled = true; };
-    }, [projectId]);
+    }, [projectId, loads]);
+    const reload = useCallback(() => setLoads((n) => n + 1), []);
 
     const pick = useCallback((act: string | null) => {
         setPicked(act);
@@ -108,7 +112,7 @@ export function useActFilter(projectId: string): ActFilter {
         return filled;
     }, [projectId]);
 
-    return { acts: data.acts, picked, pick, tagsOf, shows, setTags, fill, error };
+    return { acts: data.acts, picked, pick, tagsOf, shows, setTags, fill, reload, error };
 }
 
 const actName = (filter: ActFilter, id: string) => filter.acts.find((a) => a.id === id)?.name ?? id;

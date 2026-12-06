@@ -274,6 +274,29 @@ Annie SHALL give a GAME project a game objects page where the author edits every
 - WHEN the author changes an item's line for when it does not fit
 - THEN the item is saved with the new line
 
+### Requirement: Renaming an id
+Annie SHALL let the author (in the game objects page) and an agent (through an MCP tool) change the id of a game object or a goal. One rename SHALL change, whole or not at all, the object and every place the game names it: rules, exits, start rooms, knows and answers, rankings, hotspot entities, models and act tags. Annie MUST refuse an id the kind already has (for a goal, any act), an invalid id, a missing object and the game's settings, and then change nothing.
+
+#### Scenario: Renaming a flag
+- WHEN the author renames a flag that rooms, items, characters, cutscenes and conversations read and set
+- THEN each of those rules names the new id, the flag is listed under it, and the linter finds nothing new
+
+#### Scenario: Renaming a room
+- WHEN the author renames a room that an exit leads to and the game starts in
+- THEN the exit and the game's start name the new id, and the room keeps its location and act tags
+
+#### Scenario: Renaming a goal
+- WHEN the author renames a goal that a hotspot reaches and another goal opens
+- THEN the act holds the goal under its new id and the hotspot and the goal that opens it name it
+
+#### Scenario: A taken id
+- WHEN the author renames an object to an id another object of its kind has
+- THEN the page shows Annie's reason and nothing in the game changes
+
+#### Scenario: Reselecting the renamed object
+- WHEN a rename in the game objects page succeeds
+- THEN the page shows the game as renamed with the object selected under its new id
+
 ### Requirement: Pickers show names
 A picker of another game object SHALL list each object by its name with its id beside it, so the author finds it by name, and SHALL store the id. A kind without names (flags, knowledge, conversations, models) SHALL be listed by id. A cutscene's preview and its scene list SHALL write the objects they name by their names.
 

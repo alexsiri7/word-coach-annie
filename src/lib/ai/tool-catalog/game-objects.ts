@@ -50,6 +50,18 @@ export const deleteGameObjectSpec = defineTool({
     }),
 });
 
+export const renameGameObjectSpec = defineTool({
+    name: "rename_game_object",
+    description: "Change the id of an object of a GAME project, or of a goal (kind \"goal\"), and every place the game names it, in one change: rules and conditions in rooms, items, characters, cutscenes, conversations, acts and the rest, exits and the game's and worlds' start rooms, a character's knows, a knowledge item's answers, a ranking's characters, hotspots' entities, models, and act tags. The object keeps its place and its act tags; a room's location and a model's renders follow it. Refused, changing nothing, for the game's settings, an object or goal the game lacks, an invalid id, or one its kind already has (a goal id another act has; for a character or object, one either kind has, or \"player\"). Returns { kind, id, object, changed: [{ kind, id }] }: the renamed object (for a goal, its act) and every object changed.",
+    destructive: false,
+    parameters: z.object({
+        projectId: z.string().describe("The GAME project ID"),
+        kind: z.enum([...GAME_OBJECT_KINDS.filter((k) => k !== "game"), "goal"]).describe("The object's kind, or goal"),
+        id: z.string().describe("The current id"),
+        newId: z.string().describe("The id it is to have"),
+    }),
+});
+
 export const previewConversationSpec = defineTool({
     name: "preview_conversation",
     description: `Play a GAME project's conversation from its entry node without the AI, as the editor's preview does. Each step picks at the next choice or improv node: { choose: <option index> } or { outcome: <outcome id> } ("${FALLBACK}" takes the node's fallback). Returns { transcript: [{ speaker, text }] (lines, with the protagonist's name for {protagonist}), awaiting (null, or the node the steps ran out at with the options or outcomes it offers), effects (those applied, in order), ended }. An option whose conditions do not hold is not offered; a has condition holds for the items in state, and conditions on other game state do not.`,
