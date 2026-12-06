@@ -16,6 +16,8 @@ const OBJECTS: Record<string, unknown[]> = {
     ],
     act: [{ id: "1", name: "Act 1", goals: [{ id: "own-song", name: "A song of my own" }], final: true }],
     room: [{ id: "pub" }],
+    stat: [{ id: "total", name: "Total", start: 0 }],
+    ranking: [{ id: "charts", name: "Charts", entries: [{ id: "paws", name: "Paws", player: true, score: [{ value: 0 }] }] }],
     model: [{ id: "character/crow", kind: "character", file: "models/characters/crow.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final", placeholder: false }],
 };
 
@@ -309,6 +311,34 @@ describe("GameObjectsEditor", () => {
         await act(async () => { button("Delete anyway").click(); });
         expect(deletes).toEqual(["/api/projects/p1/game/objects/item/guitar", "/api/projects/p1/game/objects/item/guitar?confirm=true"]);
         expect([...container.querySelectorAll('ul[aria-label="Items"] li')].map((li) => li.querySelector("span")?.textContent)).toEqual(["Map"]);
+    });
+
+    it("edits a ranking: an entry scoring a stat plus an offset, under a condition, and a fixed rival", async () => {
+        await mount();
+        act(() => button("Rankings").click());
+        act(() => button("Charts").click());
+        const select = (label: string, value: string) => {
+            const el = container.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+            act(() => { el.value = value; el.dispatchEvent(new Event("change", { bubbles: true })); });
+        };
+        select("Entry 1 row 1: kind", "stat");
+        typeInto(container.querySelector('input[aria-label="Entry 1 row 1: plus"]')!, "50");
+        act(() => button("Add entry").click());
+        typeInto(container.querySelector('input[aria-label="Entry 2: name"]')!, "The Crows");
+        typeInto(container.querySelector('input[aria-label="Entry 2 row 1: value"]')!, "120");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(puts.at(-1)).toEqual({
+            url: "/api/projects/p1/game/objects/ranking/charts",
+            body: {
+                id: "charts", name: "Charts",
+                entries: [
+                    { id: "paws", name: "Paws", player: true, score: [{ value: { stat: "total", plus: 50 } }] },
+                    { id: "entry-2", name: "The Crows", score: [{ value: 120 }] },
+                ],
+            },
+        });
+        // Only one entry can be the protagonist.
+        expect(container.querySelector<HTMLOptionElement>('select[aria-label="Entry 2: who"] option[value="player"]')!.disabled).toBe(true);
     });
 
     it("creates an object from its id", async () => {

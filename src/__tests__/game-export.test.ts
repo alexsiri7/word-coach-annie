@@ -304,6 +304,27 @@ describe("exportGame", () => {
         expect(read("content/rooms/street.json").hotspots[0].target).toEqual({ entity: "cop", at: { x: 1, z: -1 }, visit: { from: { x: -3, z: -0.5 }, stayMs: 40000, awayMs: 20000 } });
     });
 
+    it("names schema 1.24 and writes the rankings to their own file", () => {
+        // The engine at the pinned commit can't play a ranking yet (punland#403), so this reads the files Annie writes.
+        const charts = {
+            id: "charts", name: "Charts",
+            entries: [
+                { id: "paws", name: "Paws", player: true, score: [{ value: { stat: "total" } }] },
+                { id: "dog", name: "Dog", score: [{ when: [{ flag: "fed" }], value: 0 }, { value: { stat: "total", plus: 50 } }] },
+            ],
+        };
+        const files = bundleFilesOf([
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("stat", { id: "total", name: "Total", start: 0 }),
+            e("ranking", charts),
+            e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+        ]);
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.24");
+        expect(read("content/rankings.json")).toEqual({ rankings: [charts] });
+    });
+
     it("names schema 1.23 and writes a fade as authored", () => {
         const fade = [{ fade: "out", ms: 800 }, { goTo: "street" }, { fade: "in", colour: "white" }];
         const files = bundleFilesOf([

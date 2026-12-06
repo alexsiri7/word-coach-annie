@@ -37,9 +37,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * minor 17 conversations played in the room or as a cutscene (`play`), minor 18 townsfolk who come
  * and go (`visit`), minor 19 stats the player never sees (`hidden`), minor 20 a stat that is the sum of others (`sumOf`), minor 21 a stat
  * compared with another (`atLeast: { stat, plus? }`), minor 22 which stat is highest (`highest`, `among`), minor 23
- * fading the screen out and in (`fade`).
+ * fading the screen out and in (`fade`), minor 24 rankings (content/rankings.json and `rank`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "ranking") || usesRule(entries, "rank")) return 24;
     if (usesRule(entries, "fade")) return 23;
     if (usesRule(entries, "highest")) return 22;
     if (usesStatComparison(entries)) return 21;
@@ -213,6 +214,7 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
         ...(objectsOf(entries, "question").length > 0 || objectsOf(entries, "knowledge").length > 0
             ? [bundleFile(`${CONTENT}/knowledge.json`, { questions: objectsOf(entries, "question"), knowledge: objectsOf(entries, "knowledge") })]
             : []),
+        ...(objectsOf(entries, "ranking").length > 0 ? [bundleFile(`${CONTENT}/rankings.json`, { rankings: objectsOf(entries, "ranking") })] : []),
         bundleFile(`${CONTENT}/objects.json`, { objects: objectsOf(entries, "object") }),
         bundleFile(`${CONTENT}/stats.json`, { stats: objectsOf(entries, "stat") }),
         bundleFile(`${CONTENT}/acts.json`, { acts: inStoryOrder(objectsOf(entries, "act")) }),

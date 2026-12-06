@@ -164,6 +164,11 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
     }
 }
 
+/** What a path leads to in an object. */
+function valueAt(object: unknown, path: Path): unknown {
+    return path.reduce<unknown>((at, key) => (at !== null && typeof at === "object" ? (at as Record<string | number, unknown>)[key] : undefined), object);
+}
+
 /** Every condition in the game, with where it is. */
 function conditionsOf(entries: GameObjectEntry[]): Condition[] {
     const out: Condition[] = [];
@@ -180,6 +185,7 @@ function conditionsOf(entries: GameObjectEntry[]): Condition[] {
         if (entry.kind === "room") entry.object.hotspots.forEach((h) => (h.presentWhen ?? []).forEach(walk));
         if (entry.kind === "puzzle") walk(entry.object.solvedWhen);
         if (entry.kind === "conversation") entry.object.nodes.flatMap(nodeConditionsOf).forEach(({ when }) => (when ?? []).forEach(walk));
+        if (entry.kind === "ranking") entry.object.entries.forEach((e) => e.score.forEach((row) => (row.when ?? []).forEach(walk)));
     }
     return out;
 }
@@ -684,6 +690,28 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         if (entry.object.answers.length === 0) warn(entry, ["answers"], `knowledge item "${entry.object.id}" answers no question`);
         if (!entry.object.fact.trim()) warn(entry, ["fact"], `knowledge item "${entry.object.id}" has no fact for the AI to tell`);
         if (!entry.object.line.trim()) warn(entry, ["line"], `knowledge item "${entry.object.id}" has no line to say without the AI`);
+    }
+
+    // ── Rankings ──────────────────────────────────────────────────────────────
+    const rankings = new Map(entries.flatMap((e) => (e.kind === "ranking" ? [[e.object.id, e.object] as const] : [])));
+    for (const entry of entries) {
+        // A rank condition's entry is one of its ranking's.
+        for (const ref of referencesOf(entry)) {
+            if (ref.kind !== "ranking") continue;
+            const ranking = rankings.get(ref.id);
+            const condition = valueAt(entry.object, ref.path.slice(0, -1)) as { entry: string } | undefined;
+            if (ranking && condition && !ranking.entries.some((e) => e.id === condition.entry)) {
+                error(entry, [...ref.path.slice(0, -1), "entry"], `ranking "${ref.id}" has no entry "${condition.entry}"`);
+            }
+        }
+        if (entry.kind !== "ranking") continue;
+        // An entry needs a score whatever the state: its last row holds always.
+        entry.object.entries.forEach((e, i) => {
+            const last = e.score.length - 1;
+            if ((e.score[last].when ?? []).length > 0) {
+                error(entry, ["entries", i, "score", last, "when"], `entry "${e.id}" of ranking "${entry.object.id}" has no score when none of its rows' conditions hold: give its last row no condition`);
+            }
+        });
     }
 
     // ── The engine's own validator ────────────────────────────────────────────
