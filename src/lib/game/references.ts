@@ -26,6 +26,9 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
     if ("pickedUp" in condition) return ref("item", condition.pickedUp, "pickedUp");
     if ("flag" in condition) return ref("flag", condition.flag, "flag");
     if ("stat" in condition) return ref("stat", condition.stat, "stat");
+    if ("highest" in condition) {
+        return [...ref("stat", condition.highest, "highest"), ...condition.among.map((id, i) => ({ kind: "stat" as const, id, path: [...path, "among", i] }))];
+    }
     if ("act" in condition) return ref("act", condition.act, "act");
     if ("goal" in condition) return ref("goal", condition.goal, "goal");
     if ("shown" in condition) return ref("goal", condition.shown, "shown");

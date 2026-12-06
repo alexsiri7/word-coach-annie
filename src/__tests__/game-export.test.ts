@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { bundleFilesOf } from "@/lib/game/bundle";
 import { exportGame } from "@/lib/game/export";
 import { lintGame } from "@/lib/game/lint";
 import { GameObjectEntrySchema, type GameObjectEntry } from "@/schemas/game-objects";
@@ -198,6 +199,23 @@ describe("exportGame", () => {
         const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
         expect(read("manifest.json").schemaVersion).toBe("1.11");
         expect(read("content/rooms/street.json").hotspots[0].target).toEqual({ entity: "cop", at: { x: 1, z: -1 }, patrol: { path: [{ x: -2, z: -1 }], pauseMs: 1000, clip: "use" } });
+    });
+
+    it("names schema 1.22 and writes which stat is highest", () => {
+        const highest = { highest: "looks", among: ["music", "looks"] };
+        // The engine at the pinned commit doesn't know this condition yet (punland#402), so this reads the files Annie writes.
+        const files = bundleFilesOf([
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("stat", { id: "music", name: "Music", start: 0 }),
+            e("stat", { id: "looks", name: "Looks", start: 0 }),
+            e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }], next: [{ act: "b", when: [highest] }, { act: "c" }] }),
+            e("act", { id: "b", name: "B", goals: [] }),
+            e("act", { id: "c", name: "C", goals: [] }),
+        ]);
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.22");
+        expect(JSON.stringify(read("content/acts.json"))).toContain(JSON.stringify(highest));
     });
 
     it("names schema 1.18 and writes the visit when a character comes and goes", () => {

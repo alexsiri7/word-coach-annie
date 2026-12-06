@@ -378,3 +378,23 @@ describe("lintGame", () => {
         expect(idErrors([named("G"), e("character", { id: "Bartender", name: "B", model: "character/c" })])).toEqual([]);
     });
 });
+
+describe("the highest of several stats", () => {
+    const puzzle = (solvedWhen: object) => GameObjectEntrySchema.safeParse({ kind: "puzzle", object: { id: "p", name: "P", requires: [], solvedWhen, grants: [] } });
+
+    it("needs the stat among at least two distinct stats", () => {
+        expect(puzzle({ highest: "looks", among: ["music", "looks"] }).success).toBe(true);
+        expect(puzzle({ highest: "looks", among: ["music", "lyrics"] }).success).toBe(false);
+        expect(puzzle({ highest: "looks", among: ["looks"] }).success).toBe(false);
+        expect(puzzle({ highest: "looks", among: ["looks", "music", "looks"] }).success).toBe(false);
+    });
+
+    it("errs on a stat among them that does not exist", () => {
+        const { errors } = lintGame([
+            ...base,
+            e("stat", { id: "looks", name: "Looks", start: 0 }),
+            e("puzzle", { id: "p", name: "P", requires: [], solvedWhen: { highest: "looks", among: ["looks", "music"] }, grants: [] }),
+        ]);
+        expect(errors.map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toContain('p solvedWhen.among[1]: no stat "music" exists');
+    });
+});
