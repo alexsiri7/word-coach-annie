@@ -21,10 +21,11 @@ import {
 } from "@/lib/game/goal-tree";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 import { watchText } from "@/lib/game/watch-text";
-import { idProblem, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type World, type Instrument } from "@/schemas/game-objects";
+import { idProblem, type GameObjectEntry, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type World, type Instrument } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterPages } from "./character-pages";
+import { UsedBy, gameEntriesOf } from "./used-by";
 import { ConditionList, EffectList, ReactionList, RefSelect, SkillSelect, refsFrom, type GameRefs } from "./rule-editor";
 import { PlayInGameButton, type PreparePlay } from "./play-in-game";
 
@@ -32,6 +33,7 @@ const AUTOSAVE_MS = 800;
 
 export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "instrument", "object", "model"] as const;
 export type EditableKind = (typeof KINDS)[number];
+const isEditableKind = (kind: string): kind is EditableKind => (KINDS as readonly string[]).includes(kind);
 
 export const KIND_LABELS: Record<EditableKind, string> = {
     game: "Game", item: "Items", flag: "Flags", stat: "Stats", act: "Acts", world: "Worlds",
@@ -56,9 +58,11 @@ const KIND_HINTS: Record<EditableKind, string> = {
 };
 
 type AnyObject = { id: string } & Record<string, unknown>;
-type Objects = Record<EditableKind | "room", AnyObject[]>;
+/** The kinds the page loads but edits elsewhere: rules in them name the objects it edits. */
+const READ_ONLY_KINDS = ["room", "conversation", "puzzle"] as const;
+type Objects = Record<EditableKind | (typeof READ_ONLY_KINDS)[number], AnyObject[]>;
 
-const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], ranking: [], watch: [], instrument: [], object: [], model: [], room: [] };
+const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], ranking: [], watch: [], instrument: [], object: [], model: [], room: [], conversation: [], puzzle: [] };
 
 /** Fields a read adds that a write ignores; kept out of the editor's copy so saves send only the object. */
 const DERIVED: Partial<Record<EditableKind, string[]>> = { act: ["final"], model: ["placeholder", "storyObjectId"] };
@@ -1105,7 +1109,7 @@ function ActPlay({ projectId, act, rooms, startRoom, prepare }: {
 
 type SaveState = { state: "saved" } | { state: "unsaved" } | { state: "saving" } | { state: "failed"; reason: string };
 
-interface UsedBy { kind: string; id: string; field: string }
+interface DeleteUse { kind: string; id: string; field: string }
 
 const keyOf = (kind: EditableKind, id: string) => `${kind}/${id}`;
 const objectUrl = (projectId: string, kind: string, id: string) => `/api/projects/${projectId}/game/objects/${kind}/${encodeURIComponent(id)}`;
@@ -1130,7 +1134,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
     const [save, setSave] = useState<SaveState>({ state: "saved" });
     const [newId, setNewId] = useState("");
     const [createError, setCreateError] = useState<string | null>(null);
-    const [blocked, setBlocked] = useState<{ kind: EditableKind; id: string; usedBy: UsedBy[] } | null>(null);
+    const [blocked, setBlocked] = useState<{ kind: EditableKind; id: string; usedBy: DeleteUse[] } | null>(null);
     const [deleteError, setDeleteError] = useState<string | null>(null);
     // Objects edited since their last save, by kind/id; a timer flushes them.
     const pending = useRef(new Map<string, { kind: EditableKind; object: AnyObject }>());
@@ -1142,7 +1146,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
     useEffect(() => {
         let live = true;
         Promise.all(
-            [...KINDS, "room" as const].map(async (k) => {
+            [...KINDS, ...READ_ONLY_KINDS].map(async (k) => {
                 const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${k}`);
                 if (!res.ok) throw new Error(await errorMessage(res, "Could not load the game's objects"));
                 const list = ((await res.json()) as { objects: AnyObject[] }).objects;
@@ -1150,7 +1154,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                     const linked = list.flatMap((o) => (typeof o.storyObjectId === "string" ? [[o.id, o.storyObjectId] as const] : []));
                     setModelObjects(new Map(linked));
                 }
-                return [k, k === "room" ? list : list.map((o) => withoutDerived(k, o))] as const;
+                return [k, isEditableKind(k) ? list.map((o) => withoutDerived(k, o)) : list] as const;
             }),
         ).then(
             (lists) => {
@@ -1239,11 +1243,14 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
 
     const refs = useMemo(() => (objects ? refsFrom(objects as never) : refsFrom({})), [objects]);
     const models = (objects?.model ?? []) as unknown as Model[];
+    // What names the selected object is worked out from the game as loaded and edited here.
+    const game = useMemo(() => gameEntriesOf(objects ?? {}), [objects]);
     // The act picked lists what is filed under it, and keeps the object open (game-act-filter).
     const shown = (k: EditableKind, o: AnyObject) => !actFilter || !isTaggableKind(k) || o.id === selectedId || actFilter.shows(k, o.id);
     const listOf = (k: EditableKind) => (objects?.[k] ?? []).filter((o) => shown(k, o));
     const list = listOf(kind);
     const selected = kind === "game" ? list[0] : list.find((o) => o.id === selectedId) ?? null;
+    const usedByTarget = useMemo(() => (selected && kind !== "game" ? ({ kind, object: selected } as unknown as GameObjectEntry) : null), [kind, selected]);
 
     const chooseKind = (k: EditableKind) => {
         setKind(k);
@@ -1276,7 +1283,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
         setDeleteError(null);
         const res = await fetch(`${objectUrl(projectId, k, id)}${confirm ? "?confirm=true" : ""}`, { method: "DELETE" }).catch(() => null);
         if (!res?.ok) return setDeleteError(res ? await errorMessage(res, "Could not delete it") : "Could not reach the server");
-        const body = (await res.json()) as { deleted: boolean; usedBy: UsedBy[] };
+        const body = (await res.json()) as { deleted: boolean; usedBy: DeleteUse[] };
         if (!body.deleted) return setBlocked({ kind: k, id, usedBy: body.usedBy });
         pending.current.delete(keyOf(k, id));
         bases.current.delete(keyOf(k, id));
@@ -1401,6 +1408,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                                         blocked={blocked?.kind === kind && blocked.id === selected.id ? blocked.usedBy : null}
                                         onDeleteAnyway={() => void remove(kind, selected.id, true)}
                                         deleteError={deleteError}
+                                        usedBy={usedByTarget && <UsedBy target={usedByTarget} game={game} />}
                                         extra={
                                             kind === "model" ? (
                                                 <ModelRenders projectId={projectId} storyObjectId={modelObjects.get(selected.id) ?? null} />
@@ -1452,7 +1460,9 @@ function SaveIndicator({ save }: { save: SaveState }) {
     );
 }
 
-function ObjectPanel({ kind, object, refs, models, onChange, onDelete, blocked, onDeleteAnyway, deleteError, extra }: {
+function ObjectPanel({ kind, object, refs, models, onChange, onDelete, blocked, onDeleteAnyway, deleteError, usedBy, extra }: {
+    /** Shown below the form: what names the object. */
+    usedBy?: ReactNode;
     /** Shown below the form: a model's renders and the notes on them. */
     extra?: ReactNode;
     kind: EditableKind;
@@ -1461,7 +1471,7 @@ function ObjectPanel({ kind, object, refs, models, onChange, onDelete, blocked, 
     models: Model[];
     onChange: (o: AnyObject) => void;
     onDelete: () => void;
-    blocked: UsedBy[] | null;
+    blocked: DeleteUse[] | null;
     onDeleteAnyway: () => void;
     deleteError: string | null;
 }) {
@@ -1485,6 +1495,7 @@ function ObjectPanel({ kind, object, refs, models, onChange, onDelete, blocked, 
                 </div>
             )}
             <KindForm kind={kind} value={object} refs={refs} models={models} onChange={onChange} />
+            {usedBy}
             {extra}
         </section>
     );
