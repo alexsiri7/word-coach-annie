@@ -273,6 +273,22 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("warns about a fade out with no fade in after it", () => {
+        const street = e("room", { ...roomObject("street", []), onStart: [
+            { effects: [{ fade: "out" }, { goTo: "street" }, { fade: "in", ms: 1200, colour: "white" }] },
+            { effects: [{ fade: "out", colour: "white" }, { say: "Later." }] },
+            { effects: [{ fade: "out" }, { fade: "in" }, { fade: "out", ms: 300 }] },
+        ] });
+        const { errors, warnings } = lintGame([...base, street]);
+        expect(errors.filter((f) => f.message.includes("fade"))).toEqual([]);
+        expect(warnings.filter((f) => f.message.includes("fade")).map((f) => `${f.field}: ${f.message}`)).toEqual([
+            'onStart[1].effects[0]: street on entering: fades out with no "fade in" after it, so the screen would stay dark',
+            'onStart[2].effects[2]: street on entering: fades out with no "fade in" after it, so the screen would stay dark',
+        ]);
+        expect(() => e("room", { ...roomObject("street", []), onStart: [{ effects: [{ fade: "out", ms: 0 }] }] })).toThrow(/more than 0 ms/);
+        expect(() => e("room", { ...roomObject("street", []), onStart: [{ effects: [{ fade: "out", colour: "red" }] }] })).toThrow();
+    });
+
     it("checks hiding the player: a hide needs a show after it, which lands on the floor", () => {
         const street = e("room", { ...roomObject("street", []), onStart: [
             { effects: [{ hide: "player" }, { say: "..." }, { show: "player", at: { x: 640, y: 600 } }] },
@@ -395,5 +411,92 @@ describe("lintGame", () => {
             'character the-longest-bartender : the engine saves the conversation with character "the-longest-bartender" as "a-game-whose-name-is-long/the-longest-bartender", 47 characters, and takes at most 40: shorten the game\'s name or the character\'s id',
         ]);
         expect(idErrors([named("G"), e("character", { id: "Bartender", name: "B", model: "character/c" })])).toEqual([]);
+    });
+});
+
+describe("the highest of several stats", () => {
+    const puzzle = (solvedWhen: object) => GameObjectEntrySchema.safeParse({ kind: "puzzle", object: { id: "p", name: "P", requires: [], solvedWhen, grants: [] } });
+
+    it("needs the stat among at least two distinct stats", () => {
+        expect(puzzle({ highest: "looks", among: ["music", "looks"] }).success).toBe(true);
+        expect(puzzle({ highest: "looks", among: ["music", "lyrics"] }).success).toBe(false);
+        expect(puzzle({ highest: "looks", among: ["looks"] }).success).toBe(false);
+        expect(puzzle({ highest: "looks", among: ["looks", "music", "looks"] }).success).toBe(false);
+    });
+
+    it("errs on a stat among them that does not exist", () => {
+        const { errors } = lintGame([
+            ...base,
+            e("stat", { id: "looks", name: "Looks", start: 0 }),
+            e("puzzle", { id: "p", name: "P", requires: [], solvedWhen: { highest: "looks", among: ["looks", "music"] }, grants: [] }),
+        ]);
+        expect(errors.map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toContain('p solvedWhen.among[1]: no stat "music" exists');
+    });
+});
+
+describe("a stat compared with another stat", () => {
+    const sign = (when: Condition[]) => ({
+        id: "sign", name: "Sign", verb: "Look at", target: { node: "sign" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", when, effects: [] }],
+    });
+
+    it("accepts a number or another stat with an optional offset, and nothing else", () => {
+        const parse = (atLeast: unknown) => GameObjectEntrySchema.safeParse({ kind: "puzzle", object: { id: "p", name: "P", requires: [], solvedWhen: { stat: "paws", atLeast }, grants: [] } }).success;
+        expect(parse(10)).toBe(true);
+        expect(parse({ stat: "dog" })).toBe(true);
+        expect(parse({ stat: "dog", plus: 1 })).toBe(true);
+        expect(parse({ stat: "dog", minus: 1 })).toBe(false);
+        expect(parse("dog")).toBe(false);
+    });
+
+    it("errs on a comparison with a stat that does not exist", () => {
+        const { errors } = lintGame([...base, e("stat", { id: "paws", name: "Paws", start: 0 }), room("street", [sign([{ stat: "paws", atLeast: { stat: "dog", plus: 1 } }])])]);
+        expect(errors.map((f) => `${f.field}: ${f.message}`)).toContainEqual(expect.stringMatching(/when\[0\]\.atLeast\.stat: no stat "dog" exists$/));
+    });
+});
+
+describe("computed stats", () => {
+    const stat = (id: string, rest: object) => e("stat", { id, name: id, ...rest });
+    const sign = (effects: object[], when?: object[]) => ({
+        id: "sign", name: "Sign", verb: "Look at", target: { node: "sign" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", ...(when && { when }), effects }],
+    });
+
+    it("refuses a computed stat with a start, a plain stat without one, and a sum that names the stat itself", () => {
+        const parse = (object: object) => GameObjectEntrySchema.safeParse({ kind: "stat", object });
+        expect(parse({ id: "total", name: "Total", sumOf: ["looks"] }).success).toBe(true);
+        expect(parse({ id: "total", name: "Total", start: 0, sumOf: ["looks"] }).success).toBe(false);
+        expect(parse({ id: "looks", name: "Looks" }).success).toBe(false);
+        expect(parse({ id: "total", name: "Total", sumOf: ["total"] }).success).toBe(false);
+    });
+
+    it("errs on an effect that changes a computed stat, on a sum that adds itself up, and on an unknown part", () => {
+        const { errors } = lintGame([
+            ...base,
+            stat("looks", { start: 0 }),
+            stat("total", { sumOf: ["looks", "bonus"] }),
+            stat("bonus", { sumOf: ["total"] }),
+            stat("odd", { sumOf: ["nope"] }),
+            room("street", [sign([{ changeStat: "total", by: 5 }, { changeStat: "looks", by: 5 }])]),
+        ]);
+        const messages = errors.filter((f) => f.object.kind === "stat" || f.message.includes("total")).map((f) => `${f.object.id} ${f.field}: ${f.message}`);
+        expect(messages).toEqual(expect.arrayContaining([
+            expect.stringMatching(/^street hotspots\[sign\].*changeStat: .*stat total is the sum of looks, bonus, so only they can change it$/),
+            "total sumOf: stat total adds itself up: total → bonus → total",
+            "bonus sumOf: stat bonus adds itself up: bonus → total → bonus",
+            'odd sumOf[0]: no stat "nope" exists',
+        ]));
+    });
+
+    it("works out what a condition on a total can reach from its parts", () => {
+        const game = (need: number) => lintGame([
+            ...base,
+            stat("looks", { start: 2 }),
+            stat("lyrics", { start: 0 }),
+            stat("total", { sumOf: ["looks", "lyrics"] }),
+            room("street", [sign([{ changeStat: "looks", by: 3 }, { changeStat: "lyrics", by: 4 }])]),
+            e("puzzle", { id: "chart", name: "Top the chart", requires: [], solvedWhen: { stat: "total", atLeast: need }, grants: [] }),
+        ]);
+        const about = (r: ReturnType<typeof lintGame>) => [...r.errors, ...r.warnings].filter((f) => f.message.includes("total can reach"));
+        expect(about(game(9))).toEqual([]);
+        expect(about(game(10)).map((f) => f.message)).toEqual([expect.stringContaining("total can reach at most 9, not 10")]);
     });
 });

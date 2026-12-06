@@ -85,7 +85,7 @@ Every build, test run, typecheck and dev server of Annie SHALL first have Punlan
 The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. The minor version SHALL be the oldest that plays everything the game uses.
 
 #### Scenario: The minor versions
-- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), announce (14), a conversation played from its own file (15), questions and knowledge (16), a conversation played in the room or as a cutscene (17), a character who comes and goes (18), a hidden stat (19), or a ranking (24)
+- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), announce (14), a conversation played from its own file (15), questions and knowledge (16), a conversation played in the room or as a cutscene (17), a character who comes and goes (18), a hidden stat (19), a stat that is the sum of others (20), a stat compared with another stat (21), which stat is highest (22), a fade (23), or a ranking (24)
 - THEN the manifest names the highest of those minors that the game uses
 
 #### Scenario: An objectives tree
@@ -95,6 +95,22 @@ The manifest SHALL name the schema version the bundle follows. A game that uses 
 #### Scenario: A hidden score
 - WHEN a game has a stat marked hidden
 - THEN the bundle's stats file holds it with hidden set, and the manifest names schema 1.19, the first the engine keeps it from the player in
+
+#### Scenario: A total score
+- WHEN a game has a stat that is the sum of other stats
+- THEN the bundle's stats file holds it with its sumOf and no start, and the manifest names schema 1.20, the first the engine adds it up in
+
+#### Scenario: A score compared with another
+- WHEN a condition compares a stat with another stat
+- THEN the bundle holds the condition as authored, and the manifest names schema 1.21, the first the engine compares two stats in
+
+#### Scenario: The highest score
+- WHEN a condition asks which stat is highest
+- THEN the bundle holds it as authored, and the manifest names schema 1.22, the first the engine plays it in
+
+#### Scenario: A fade
+- WHEN a game has a fade effect
+- THEN the bundle writes it as authored and the manifest names schema 1.23, the first the engine plays it in
 
 #### Scenario: A chart
 - WHEN a game has a ranking

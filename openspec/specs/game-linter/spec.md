@@ -13,9 +13,28 @@ The linter SHALL report every object that breaks the game's schema, and every re
 - WHEN an exit leads to a room that has been deleted
 - THEN the linter reports an error naming the room and the exit's field
 
+#### Scenario: A comparison with a missing stat
+- WHEN a condition compares a stat with a stat that does not exist
+- THEN the linter reports an error naming the condition's other stat
+
+#### Scenario: The highest of stats that don't exist
+- WHEN a highest condition names a stat that does not exist among the stats it compares
+- THEN the linter reports an error naming that stat's place in the list
+
 #### Scenario: A missing item
 - WHEN a condition names an item that does not exist
 - THEN the linter reports an error naming the interaction and the condition
+
+### Requirement: Computed stats
+A stat that is the sum of other stats changes only with them. The linter SHALL report as an error an effect that changes it, and a sum that leads back to itself through other sums. Working out what a condition on it can reach, it SHALL add up the most each part can reach.
+
+#### Scenario: Changing a total
+- WHEN an effect changes a stat that is the sum of other stats
+- THEN the linter reports an error naming the effect and the stats it is the sum of
+
+#### Scenario: Two totals that add each other up
+- WHEN stat a is the sum of b and c, and b is the sum of a
+- THEN the linter reports an error on each, naming the stats the sum runs through
 
 ### Requirement: Reachability
 The linter SHALL report rooms the player can never reach, puzzles that can never be solved and endings that can never be reached, working from the starting state and following exits, interactions and unlock conditions.
@@ -85,6 +104,17 @@ The linter SHALL run the game engine's content validator (game-export, "The engi
 #### Scenario: A rule only the engine has
 - WHEN a world starts in a room of another world
 - THEN the linter reports an error at the world's start field, quoting the engine's problem with that file and field
+
+### Requirement: Fades
+The linter SHALL warn about a rule's effects that fade the screen out with no fade in after it, since the screen would stay dark.
+
+#### Scenario: A fade out left dark
+- WHEN a rule's effects fade out and no fade in follows before they end
+- THEN the linter reports a warning on that fade out
+
+#### Scenario: A fade out and back in
+- WHEN a rule's effects fade out, then fade in
+- THEN the linter reports nothing about the fade
 
 ### Requirement: Rankings
 The linter SHALL report, as errors, a rank condition naming an entry its ranking does not have, and a ranking entry whose last score row has conditions, which would leave it with no score when none holds.

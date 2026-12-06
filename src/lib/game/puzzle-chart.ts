@@ -1,6 +1,9 @@
 import type { Condition, Effect, Puzzle } from "@/schemas/game-objects";
 import { rankText } from "@/lib/game/rank-text";
+import { highestText } from "@/lib/game/highest-text";
+import { statConditionText } from "@/lib/game/stat-condition";
 import { puzzleDependencies } from "@/lib/game/references";
+import { fadeText } from "@/lib/game/fade-text";
 
 export const PUZZLE_W = 220;
 export const PUZZLE_H = 84;
@@ -99,7 +102,8 @@ export function conditionText(c: Condition, goalName: (id: string) => string = b
     if ("pickedUp" in c) return `picked up ${c.pickedUp}`;
     if ("gathered" in c) return `gathered ${c.gathered}`;
     if ("flag" in c) return c.is === undefined || c.is === true ? c.flag : `${c.flag} = ${String(c.is)}`;
-    if ("stat" in c) return `${c.stat} ≥ ${c.atLeast}`;
+    if ("stat" in c) return statConditionText(c.stat, c.atLeast);
+    if ("highest" in c) return highestText(c);
     if ("act" in c) return `act ${c.act}`;
     if ("goal" in c) return `goal ${c.goal}`;
     if ("shown" in c) return `${goalName(c.shown)} is shown`;
@@ -131,6 +135,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("hide" in e) return "hide player";
     if ("zoom" in e) return `zoom on ${e.zoom}`;
     if ("zoomOut" in e) return "zoom out";
+    if ("fade" in e) return fadeText(e).toLowerCase();
     if ("dollyZoom" in e) return `dolly zoom on ${e.dollyZoom}`;
     if ("expression" in e) return `${e.by ?? "protagonist"} looks ${e.expression}`;
     if ("announce" in e) return `call out "${e.announce}" on ${e.at}`;

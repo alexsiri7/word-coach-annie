@@ -25,7 +25,13 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
     if ("has" in condition) return ref("item", condition.has, "has");
     if ("pickedUp" in condition) return ref("item", condition.pickedUp, "pickedUp");
     if ("flag" in condition) return ref("flag", condition.flag, "flag");
-    if ("stat" in condition) return ref("stat", condition.stat, "stat");
+    if ("stat" in condition) {
+        const other = typeof condition.atLeast === "object" ? [{ kind: "stat" as const, id: condition.atLeast.stat, path: [...path, "atLeast", "stat"] }] : [];
+        return [...ref("stat", condition.stat, "stat"), ...other];
+    }
+    if ("highest" in condition) {
+        return [...ref("stat", condition.highest, "highest"), ...condition.among.map((id, i) => ({ kind: "stat" as const, id, path: [...path, "among", i] }))];
+    }
     if ("act" in condition) return ref("act", condition.act, "act");
     if ("goal" in condition) return ref("goal", condition.goal, "goal");
     if ("shown" in condition) return ref("goal", condition.shown, "shown");
@@ -201,9 +207,10 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                     ...nodeEffectsRefs(node, path),
                 ];
             });
+        case "stat":
+            return (object.sumOf ?? []).map((id, i) => ({ kind: "stat" as const, id, path: ["sumOf", i] }));
         case "game":
         case "flag":
-        case "stat":
         case "object":
         case "model":
             return [];
