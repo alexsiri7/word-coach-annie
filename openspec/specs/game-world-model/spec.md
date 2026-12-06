@@ -13,6 +13,10 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - WHEN the author adds an item with a name and the line said when it is used on something it does not fit
 - THEN the item is listed in the project's game objects and can be named by rules and interactions
 
+#### Scenario: A score the player never sees
+- WHEN the author marks a stat hidden from the player
+- THEN rules change and test it like any other stat, and the game never shows its number
+
 #### Scenario: Deleting an object that is in use
 - WHEN the author deletes an item or flag that a rule or interaction names
 - THEN Annie lists where it is used and does not delete it until the author confirms
