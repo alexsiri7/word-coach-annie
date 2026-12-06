@@ -346,7 +346,8 @@ const Item = z.strictObject({
 
 const Flag = z.strictObject({ id: Id, description: z.string().optional() });
 
-const Stat = z.strictObject({ id: Id, name: Name, start: z.number() });
+/** A score the rules change and test; a hidden one works the same but the player never sees it (Punland schema 1.19). */
+const Stat = z.strictObject({ id: Id, name: Name, start: z.number(), hidden: z.boolean().optional() });
 
 /**
  * An objective. A parent is reached once all its children are, or by a reachGoal aimed at it. A
