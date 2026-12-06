@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { act, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { devSiteLink, devSiteStart } from "@/lib/dev-site";
+import { playLink } from "@/lib/game/play";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,6 +16,13 @@ describe("the dev site's start", () => {
         expect(devSiteStart(new URLSearchParams("room=pub&cutscene=1&talk=x"))).toBe("&room=pub&cutscene=1");
         expect(devSiteStart(new URLSearchParams("talk=x"))).toBe("");
         expect(devSiteStart(new URLSearchParams("room=<script>&token=stolen"))).toBe("");
+    });
+
+    it("carries the act a new game begins in, with a room or alone", () => {
+        expect(devSiteStart(new URLSearchParams("room=pub&act=act-2"))).toBe("&room=pub&act=act-2");
+        expect(devSiteStart(new URLSearchParams("act=act-2"))).toBe("&act=act-2");
+        expect(devSiteStart(new URLSearchParams("room=pub&act=Act 2!"))).toBe("&room=pub");
+        expect(playLink("p1", { room: "pub", act: "act-2" })).toBe("https://punland-dev.pages.dev/#annie=p1&room=pub&act=act-2");
     });
 
     it("puts the token in the fragment, never the query", () => {

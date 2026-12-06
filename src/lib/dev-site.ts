@@ -10,7 +10,7 @@ const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /**
  * Where the dev site starts, carried through the connect page unchanged: a room, and one of its
- * cutscenes or a character to talk to. Anything else is dropped.
+ * cutscenes or a character to talk to; and the act the new game begins in, with or without a room. Anything else is dropped.
  */
 export function devSiteStart(params: URLSearchParams): string {
     const out = new URLSearchParams();
@@ -22,6 +22,9 @@ export function devSiteStart(params: URLSearchParams): string {
         if (cutscene && /^\d{1,3}$/.test(cutscene)) out.set("cutscene", cutscene);
         else if (talk && ID.test(talk)) out.set("talk", talk);
     }
+    // The act stands alone too: the engine starts it in the game's start room.
+    const act = params.get("act");
+    if (act && ID.test(act)) out.set("act", act);
     const s = out.toString();
     return s ? `&${s}` : "";
 }

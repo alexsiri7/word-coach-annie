@@ -151,7 +151,7 @@ A cutscene SHALL be able to take the player out of the scene ("hide protagonist"
 - THEN its manifest names schema version 1.2
 
 ### Requirement: Playing in the game
-The cutscene editor (for a room's scene), the room editor and the conversation editor SHALL each offer a Play button that saves the pending edit, exports the game and opens Punland on a link carrying the draft and where to start, with no GitHub, sync or deploy step.
+The cutscene editor (for a room's scene), the room editor, the conversation editor and the act editor SHALL each offer a Play button that saves the pending edit, exports the game and opens Punland on a link carrying the draft and where to start, with no GitHub, sync or deploy step.
 
 #### Scenario: Playing a scene
 - WHEN the author presses Play on a room's scene
@@ -164,6 +164,10 @@ The cutscene editor (for a room's scene), the room editor and the conversation e
 #### Scenario: Playing a conversation
 - WHEN the author presses Play in the conversation editor
 - THEN the game opens in the room where the conversation's character stands, with the conversation open
+
+#### Scenario: Playing from an act
+- WHEN the author presses Play from this act in the act editor
+- THEN the game opens in a new tab with a new game in the game's start room, in that act rather than the first, and only the act changed: flags, items and stats are a new game's
 
 #### Scenario: A game that can't be exported
 - WHEN the author presses Play and the export is refused
