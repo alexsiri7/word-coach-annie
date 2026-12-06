@@ -1,4 +1,5 @@
 import { pointLabel } from "@/lib/game/floor";
+import { highestText } from "@/lib/game/highest-text";
 import { statConditionText } from "@/lib/game/stat-condition";
 import { isAnnounceButton, type Condition, type Effect, type FloorPoint } from "@/schemas/game-objects";
 
@@ -127,6 +128,7 @@ export function whenSummary(when: Condition[] | undefined, goalName: (id: string
         if ("stat" in c) return statConditionText(c.stat, c.atLeast);
         if (name === "flag" && "is" in c) return `${String(value)} = ${String((c as { is: unknown }).is)}`;
         if (name === "shown") return `${goalName(String(value))} is shown`;
+        if ("highest" in c) return highestText(c);
         return `${name} ${String(value)}`;
     };
     return when.map(one).join(", ");

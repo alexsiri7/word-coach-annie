@@ -36,9 +36,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * questions and characters' knowledge (content/knowledge.json, `knows`, `ask`, `learn`, `known`),
  * minor 17 conversations played in the room or as a cutscene (`play`), minor 18 townsfolk who come
  * and go (`visit`), minor 19 stats the player never sees (`hidden`), minor 20 a stat that is the sum of others (`sumOf`), minor 21 a stat
- * compared with another (`atLeast: { stat, plus? }`).
+ * compared with another (`atLeast: { stat, plus? }`), minor 22 which stat is highest (`highest`, `among`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesRule(entries, "highest")) return 22;
     if (usesStatComparison(entries)) return 21;
     if (entries.some((e) => e.kind === "stat" && e.object.sumOf !== undefined)) return 20;
     if (entries.some((e) => e.kind === "stat" && e.object.hidden !== undefined)) return 19;

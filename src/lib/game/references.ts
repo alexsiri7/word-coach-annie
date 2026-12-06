@@ -29,6 +29,9 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
         const other = typeof condition.atLeast === "object" ? [{ kind: "stat" as const, id: condition.atLeast.stat, path: [...path, "atLeast", "stat"] }] : [];
         return [...ref("stat", condition.stat, "stat"), ...other];
     }
+    if ("highest" in condition) {
+        return [...ref("stat", condition.highest, "highest"), ...condition.among.map((id, i) => ({ kind: "stat" as const, id, path: [...path, "among", i] }))];
+    }
     if ("act" in condition) return ref("act", condition.act, "act");
     if ("goal" in condition) return ref("goal", condition.goal, "goal");
     if ("shown" in condition) return ref("goal", condition.shown, "shown");
