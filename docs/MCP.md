@@ -1,6 +1,6 @@
 # MCP Server Reference
 
-Annie exposes a Model Context Protocol (MCP) server with **118 tools** and **17 prompts** for full read/write access to all project data.
+Annie exposes a Model Context Protocol (MCP) server with **119 tools** and **17 prompts** for full read/write access to all project data.
 
 ## Connection
 
@@ -698,6 +698,22 @@ Delete an object. When other objects name it (in a rule, or as a world's start r
 | `kind` | string | The object's kind |
 | `id` | string | The object's id |
 | `confirm` | boolean? | Delete even though other objects use it |
+
+---
+
+#### `rename_game_object`
+Change the id of an object, or of a goal (kind `goal`), and every place the game names it, in one transaction: conditions and effects in rooms, items, characters, cutscenes, conversations, acts, worlds, watches and puzzles; exits (`goTo`) and the game's and worlds' start rooms; a character's `knows`, a knowledge item's `answers`, a ranking entry's `character`, a hotspot's entity (only where it resolves to that kind: a character wins over a prop with the same id), models, and act tags. The object keeps its place in the game's order and its act tags; a room's `LOCATION` and a model's renders follow it to the new id. Room hotspot ids are local to their room and are renamed in the room editor. Not destructive: renaming back undoes it.
+
+Refused, changing nothing: the game's settings (always `game`), an object or goal the game lacks, an invalid id, an id its kind already has (for a goal, one any act has; for a character or prop, one either kind has, or `player`, which names the protagonist).
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `projectId` | string | The GAME project ID |
+| `kind` | string | The object's kind (not `game`), or `goal` |
+| `id` | string | The current id |
+| `newId` | string | The id it is to have |
+
+Returns `{ kind, id, object, changed: [{ kind, id }] }`: the renamed object (for a goal, its act) and every object changed.
 
 ---
 

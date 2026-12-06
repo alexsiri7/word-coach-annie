@@ -11,6 +11,7 @@ import { objectVersion } from "@/lib/game/object-version";
 import { lintGame, type LintResult } from "@/lib/game/lint";
 import { fetchModelIndex } from "@/lib/game/model-index";
 import { modelLinksOf, puzzleDependencies, referenceFound, referenceKindText, referencesOf } from "@/lib/game/references";
+import { RenameProblem, renameInGame, type Renamed } from "@/lib/game/rename";
 import { usesOf } from "@/lib/game/used-by";
 import {
     formatPath,
@@ -70,6 +71,14 @@ type Viewed<K extends GameObjectKind> = K extends "room" ? NamedRoom : ObjectOf<
 export type GameObjectView =
     | GameObject
     | { [K in keyof Derived]: Viewed<K> & { [F in keyof Derived[K]]: Derived[K][F] extends Derive<never> ? ReturnType<Derived[K][F]> : never } }[keyof Derived];
+
+/** What a rename answers: the renamed object (for a goal, its act) and every object it changed. */
+export interface RenameResult {
+    kind: GameObjectKind;
+    id: string;
+    object: GameObjectView;
+    changed: { kind: GameObjectKind; id: string }[];
+}
 
 export interface UsedBy {
     kind: GameObjectKind;
@@ -348,12 +357,16 @@ function withOwnNamesOnly(room: Room, entities: ReadonlyMap<string, string>): Ro
     };
 }
 
-async function write(tx: DbClient, projectId: string, entry: GameObjectEntry): Promise<GameObjectView> {
+async function checkGameProject(tx: DbClient, projectId: string) {
     const project = await tx.project.findUnique({ where: { id: projectId }, select: { projectType: true } });
     if (!project) throw new NotFoundError("Project not found");
     if (project.projectType !== "GAME") {
         throw new UserFacingError(`Game objects belong to game projects; this is a ${project.projectType} project`);
     }
+}
+
+async function write(tx: DbClient, projectId: string, entry: GameObjectEntry): Promise<GameObjectView> {
+    await checkGameProject(tx, projectId);
     const { kind } = entry;
     const { id } = entry.object;
     const entries = await projectEntries(tx, projectId);
@@ -452,6 +465,68 @@ export class GameObjectsController {
                 }
             }
             return write(tx, projectId, entry);
+        });
+    }
+
+    /**
+     * Renames an object's id, or a goal's, and every rule and link of the game that names it, in one
+     * transaction (game-world-model, "Renaming an id"). The object keeps its place in the game's order
+     * and its act tags; an act's new id replaces the old in every object's tags, and a room's LOCATION
+     * and a model's MODEL story object take the new id as their name. Each changed object is stored as
+     * a save stores it, so an editor holding an older copy of one is refused its next save. With
+     * `base`, the version of the copy the rename was asked from (of the act, for a goal), a stored
+     * object that has changed since is refused as a save is.
+     */
+    static async rename(projectId: string, kind: string, id: string, newId: string, base?: string): Promise<RenameResult> {
+        return runSerializable("game object rename conflict", CONFLICT, { projectId, kind, id, newId }, async (tx) => {
+            await checkGameProject(tx, projectId);
+            const entries = await projectEntries(tx, projectId);
+            let renamed: Renamed;
+            try {
+                renamed = renameInGame(entries, kind, id, newId);
+            } catch (error) {
+                if (!(error instanceof RenameProblem)) throw error;
+                throw error.missing ? new NotFoundError(error.message) : new UserFacingError(error.message);
+            }
+            const owner = renamed.act !== undefined ? { kind: "act" as const, id: renamed.act } : { kind: kind as GameObjectKind, id };
+            const stored = entries.find((e) => isSame(e, owner.kind, owner.id));
+            if (base !== undefined && stored && objectVersion(owner.kind, stored.object as Record<string, unknown>) !== base) {
+                const puzzles = entries.filter((e) => e.kind === "puzzle" && e !== stored);
+                throw new StaleObjectError(
+                    `${owner.kind} "${owner.id}" was changed elsewhere since it was loaded; it was not renamed`,
+                    view(stored, await viewContext(tx, projectId, [...puzzles, stored])),
+                );
+            }
+
+            for (const { before, after } of renamed.changed) {
+                const { id: key, ...data } = after.object;
+                await tx.gameObject.update({
+                    where: { projectId_kind_key: { projectId, kind: before.kind, key: before.object.id } },
+                    data: { key, data: data as Prisma.InputJsonObject },
+                });
+            }
+            if (kind === "act") {
+                const tagged = await tx.gameObject.findMany({ where: { projectId, acts: { has: id } }, select: { id: true, acts: true } });
+                for (const row of tagged) {
+                    await tx.gameObject.update({ where: { id: row.id }, data: { acts: row.acts.map((act) => (act === id ? newId : act)) } });
+                }
+            }
+            if (kind === "room" || kind === "model") {
+                const held = (await (kind === "room" ? roomLocations : modelObjects)(tx, projectId, [id])).get(id);
+                if (held) await tx.storyObject.update({ where: { id: held }, data: { name: newId } });
+            }
+
+            const after = new Map(renamed.changed.map((c) => [c.before, c.after]));
+            const game = entries.map((e) => after.get(e) ?? e);
+            const ownerId = renamed.act ?? newId;
+            const entry = game.find((e) => isSame(e, owner.kind, ownerId))!;
+            const puzzles = game.filter((e) => e.kind === "puzzle" && e !== entry);
+            return {
+                kind: owner.kind,
+                id: ownerId,
+                object: view(entry, await viewContext(tx, projectId, [...puzzles, entry])),
+                changed: renamed.changed.map((c) => ({ kind: c.after.kind, id: c.after.object.id })),
+            };
         });
     }
 
