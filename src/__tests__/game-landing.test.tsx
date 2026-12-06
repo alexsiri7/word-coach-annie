@@ -116,7 +116,8 @@ describe("GameLanding", () => {
         await show();
         expect(text("check-summary")).toBe("1 error, 1 warning");
         const finding = [...container.querySelectorAll("li a")].find((a) => a.textContent?.includes("unknown item"));
-        expect(finding?.getAttribute("href")).toBe("/project/p/rooms/pub");
+        // The link carries the finding's field, so the room editor opens on it (issue 1822).
+        expect(finding?.getAttribute("href")).toBe("/project/p/rooms/pub?field=hotspots");
     });
 
     it("sends each finding to its object's editor, on that object", async () => {

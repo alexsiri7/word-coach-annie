@@ -168,7 +168,7 @@ Each finding SHALL be an error or a warning. Errors MUST block an export and war
 - THEN the game can be exported, and the warnings are listed with it
 
 ### Requirement: Where it runs
-The linter SHALL run in the app, where its findings link to the objects, and through Annie's MCP tools, returning the same findings.
+The linter SHALL run in the app, where its findings link to the objects and the fields they name, and through Annie's MCP tools, returning the same findings.
 
 #### Scenario: An agent lints a game
 - WHEN an agent runs the linter through the MCP tools

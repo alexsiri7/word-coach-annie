@@ -240,6 +240,28 @@ Annie SHALL give a GAME project a game objects page where the author edits every
 - WHEN the author changes an item's line for when it does not fit
 - THEN the item is saved with the new line
 
+### Requirement: Duplicating an object
+The author SHALL be able to duplicate an object on the game objects page: the copy SHALL be saved under a fresh id (`<id>-copy`, else `<id>-copy-2` and on) and opened. A copied act's goals SHALL get ids no act uses, since a goal id names one goal in the whole game.
+
+#### Scenario: Duplicating an object
+- WHEN the author duplicates the item "guitar"
+- THEN an item "guitar-copy" like it is saved and opened, and duplicating "guitar" again saves "guitar-copy-2"
+
+#### Scenario: Duplicating an act
+- WHEN the author duplicates an act
+- THEN the copy's goals get ids no act uses, and the copy's own rules that named the act's goals name the copies
+
+### Requirement: A finding opens its field
+A finding's link on the game landing SHALL carry the field it names, and the room editor and the game objects page SHALL scroll to the input for that field, or the nearest part of the form above it, and highlight it for a moment. A field the editor cannot find SHALL just open the object.
+
+#### Scenario: A finding opens its field
+- WHEN the author follows a finding on a room hotspot's interaction, or on an item's use
+- THEN the room editor opens with that hotspot selected, or the game objects page with that item, scrolled to the interaction's or the use's row and highlighting it for a moment
+
+#### Scenario: A field the editor does not show
+- WHEN the author follows a finding whose field no part of the form is marked for
+- THEN the editor opens on the finding's object
+
 ### Requirement: Saves from an older copy
 An editor's save SHALL name the version of the object it was made from. When the stored object has changed since, Annie SHALL refuse the save instead of overwriting the change, and the editor SHALL show the stored object and say the edit was not saved. A save that names no version, as an agent's does, SHALL replace the object as before.
 

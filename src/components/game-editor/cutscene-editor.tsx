@@ -10,6 +10,7 @@ import { errorMessage } from "@/lib/response-error";
 import { screenplay, whenSummary, type CutsceneReaction, type ScreenplayStep } from "@/lib/game/cutscene";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { goalTree } from "@/lib/game/goal-tree";
+import { duplicateAt } from "@/lib/game/duplicate";
 import { moverNames, type NamedRoom } from "@/lib/game/hotspot-names";
 import type { Act, Character, GameSettings, Item, Stat } from "@/schemas/game-objects";
 import { CharacterPages, useConversationsByCharacter } from "./character-pages";
@@ -369,7 +370,17 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
                                     ? "Plays once, the first time the room is shown in a play. The first scene whose conditions hold runs."
                                     : "Plays when a conversation with this character reaches its goal. The first scene whose conditions hold runs."}
                             </p>
-                            <ReactionList label="Scene" value={reactions} refs={refs} onChange={(next) => update(current, next)} />
+                            <ReactionList
+                                label="Scene"
+                                value={reactions}
+                                refs={refs}
+                                onChange={(next) => update(current, next)}
+                                onDuplicate={(i) => {
+                                    // The copy goes right after its scene, and the preview shows it.
+                                    update(current, duplicateAt(reactions, i));
+                                    setPreviewIndex(i + 1);
+                                }}
+                            />
                         </div>
                         <aside className="space-y-2 min-w-0" aria-label="Preview">
                             <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-text-muted">

@@ -10,7 +10,7 @@
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowDown, ArrowUp, GripVertical, ListPlus, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, GripVertical, ListPlus, Plus, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { goalTree } from "@/lib/game/goal-tree";
 import { skillWord } from "@/lib/game/band-text";
@@ -22,6 +22,7 @@ import {
     type Condition, type Effect, type FlagValue, type FloorPoint, type GameObjectKind, type PlayMode,
 } from "@/schemas/game-objects";
 import { OpenLink } from "./editor-link";
+import { fieldProps } from "./field-focus";
 
 /** The ids a rule can name, by what they are. */
 export interface GameRefs {
@@ -338,8 +339,10 @@ function SortableRows({ count, onMove, children }: { count: number; onMove: (fro
     );
 }
 
-function RowShell({ children, index, count, onMove, onRemove, onAddBelow, noun }: {
+function RowShell({ children, index, count, onMove, onRemove, onAddBelow, noun, field }: {
     children: ReactNode;
+    /** The row's path in its object, as the linter writes it (issue 1822). */
+    field?: string;
     index: number;
     count: number;
     onMove: (to: number) => void;
@@ -352,6 +355,7 @@ function RowShell({ children, index, count, onMove, onRemove, onAddBelow, noun }
     return (
         <li
             ref={setNodeRef}
+            {...fieldProps(field)}
             style={{ transform: CSS.Transform.toString(transform), transition }}
             className={cn("flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1.5", isDragging && "relative z-10 shadow-md")}
         >
@@ -821,20 +825,22 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
 }
 
 /** A list of conditions, all of which must hold. */
-export function ConditionList({ value, refs, onChange, label = "Condition", emptyText = "Always" }: {
+export function ConditionList({ value, refs, onChange, label = "Condition", emptyText = "Always", field }: {
     value: Condition[];
     refs: GameRefs;
     onChange: (value: Condition[]) => void;
     label?: string;
     emptyText?: string;
+    /** The list's path in its object, as the linter writes it: its rows are marked `<field>[i]`. */
+    field?: string;
 }) {
     return (
-        <div className="space-y-1">
+        <div className="space-y-1" {...fieldProps(field)}>
             {value.length === 0 && <p className="text-xs text-text-muted italic">{emptyText}</p>}
             <ul className="space-y-1">
                 <SortableRows count={value.length} onMove={(from, to) => onChange(moved(value, from, to))}>
                     {value.map((c, i) => (
-                        <RowShell key={i} index={i} count={value.length} noun={label.toLowerCase()} onMove={(to) => onChange(moved(value, i, to))} onRemove={() => onChange(value.filter((_, j) => j !== i))}>
+                        <RowShell key={i} index={i} count={value.length} noun={label.toLowerCase()} field={field && `${field}[${i}]`} onMove={(to) => onChange(moved(value, i, to))} onRemove={() => onChange(value.filter((_, j) => j !== i))}>
                             {i > 0 && <span className="text-[10px] uppercase tracking-wide text-text-muted">and</span>}
                             <ConditionFields value={c} refs={refs} label={`${label} ${i + 1}`} onChange={(next) => onChange(value.map((old, j) => (j === i ? next : old)))} />
                         </RowShell>
@@ -850,14 +856,16 @@ export function ConditionList({ value, refs, onChange, label = "Condition", empt
 const INSERTED_EFFECT: Effect = { wait: 100 };
 
 /** A list of effects, run in order; any row can have a line added below it, and rows drag to reorder. */
-export function EffectList({ value, refs, onChange, label = "Effect" }: {
+export function EffectList({ value, refs, onChange, label = "Effect", field }: {
     value: Effect[];
     refs: GameRefs;
     onChange: (value: Effect[]) => void;
     label?: string;
+    /** The list's path in its object, as the linter writes it: its rows are marked `<field>[i]`. */
+    field?: string;
 }) {
     return (
-        <div className="space-y-1">
+        <div className="space-y-1" {...fieldProps(field)}>
             {value.length === 0 && <p className="text-xs text-text-muted italic">Nothing happens</p>}
             <ol className="space-y-1">
                 <SortableRows count={value.length} onMove={(from, to) => onChange(moved(value, from, to))}>
@@ -867,6 +875,7 @@ export function EffectList({ value, refs, onChange, label = "Effect" }: {
                             index={i}
                             count={value.length}
                             noun={label.toLowerCase()}
+                            field={field && `${field}[${i}]`}
                             onMove={(to) => onChange(moved(value, i, to))}
                             onRemove={() => onChange(value.filter((_, j) => j !== i))}
                             onAddBelow={() => onChange([...value.slice(0, i + 1), { ...INSERTED_EFFECT }, ...value.slice(i + 1)])}
@@ -889,29 +898,37 @@ export interface Reaction {
 }
 
 /** A list of reactions; the engine runs the first whose conditions hold. */
-export function ReactionList({ value, refs, onChange, label = "Reaction" }: {
+export function ReactionList({ value, refs, onChange, label = "Reaction", field, onDuplicate }: {
     value: Reaction[];
     refs: GameRefs;
     onChange: (value: Reaction[]) => void;
     label?: string;
+    /** The list's path in its object, as the linter writes it: each reaction is marked `<field>[i]`. */
+    field?: string;
+    /** Shows a Duplicate button on each reaction, called with its index (issue 1822). */
+    onDuplicate?: (index: number) => void;
 }) {
     const set = (i: number, r: Reaction) => onChange(value.map((old, j) => (j === i ? r : old)));
+    const at = (i: number) => field && `${field}[${i}]`;
     return (
-        <div className="space-y-2">
+        <div className="space-y-2" {...fieldProps(field)}>
             {value.map((r, i) => (
-                <section key={i} className="rounded-lg border border-border p-2 space-y-2" aria-label={`${label} ${i + 1}`}>
+                <section key={i} className="rounded-lg border border-border p-2 space-y-2" aria-label={`${label} ${i + 1}`} {...fieldProps(at(i))}>
                     <header className="flex items-center gap-2 text-xs font-medium text-text-secondary">
                         {label} {i + 1}{i > 0 && <span className="font-normal text-text-muted">(if no earlier one applies)</span>}
                         <span className="ml-auto inline-flex gap-0.5">
+                            {onDuplicate && (
+                                <button type="button" aria-label={`Duplicate ${label.toLowerCase()} ${i + 1}`} title="Duplicate" onClick={() => onDuplicate(i)} className="p-1 text-text-muted hover:text-accent"><Copy className="h-3 w-3" /></button>
+                            )}
                             <button type="button" aria-label={`Move ${label.toLowerCase()} ${i + 1} up`} disabled={i === 0} onClick={() => onChange(moved(value, i, i - 1))} className="p-1 text-text-muted disabled:opacity-30"><ArrowUp className="h-3 w-3" /></button>
                             <button type="button" aria-label={`Move ${label.toLowerCase()} ${i + 1} down`} disabled={i === value.length - 1} onClick={() => onChange(moved(value, i, i + 1))} className="p-1 text-text-muted disabled:opacity-30"><ArrowDown className="h-3 w-3" /></button>
                             <button type="button" aria-label={`Remove ${label.toLowerCase()} ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))} className="p-1 text-text-muted hover:text-danger"><X className="h-3 w-3" /></button>
                         </span>
                     </header>
                     <div className="text-[11px] uppercase tracking-wide text-text-muted">When</div>
-                    <ConditionList value={r.when ?? []} refs={refs} onChange={(when) => set(i, when.length ? { ...r, when } : { effects: r.effects })} />
+                    <ConditionList value={r.when ?? []} refs={refs} field={at(i) && `${at(i)}.when`} onChange={(when) => set(i, when.length ? { ...r, when } : { effects: r.effects })} />
                     <div className="text-[11px] uppercase tracking-wide text-text-muted">Then</div>
-                    <EffectList value={r.effects} refs={refs} onChange={(effects) => set(i, { ...r, effects })} />
+                    <EffectList value={r.effects} refs={refs} field={at(i) && `${at(i)}.effects`} onChange={(effects) => set(i, { ...r, effects })} />
                 </section>
             ))}
             <AddButton label={`Add ${label.toLowerCase()}`} onClick={() => onChange([...value, { effects: [] }])} />

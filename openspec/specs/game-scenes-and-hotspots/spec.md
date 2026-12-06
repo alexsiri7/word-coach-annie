@@ -112,6 +112,17 @@ Annie SHALL list every cutscene of a game in one place: each room's opening (its
 - WHEN the author removes a room's only opening scene
 - THEN the room is saved with no onStart
 
+### Requirement: Duplicating hotspots and scenes
+The room editor SHALL duplicate the selected hotspot: the copy SHALL go right after it under an id no other hotspot of the room has (`<id>-copy`…) and be selected. The cutscenes page SHALL duplicate a scene: its copy SHALL go right after it, and the preview SHALL show the copy.
+
+#### Scenario: Duplicating a hotspot
+- WHEN the author duplicates the hotspot "door"
+- THEN the room holds a hotspot "door-copy" like it right after it, selected, and saves
+
+#### Scenario: Duplicating a scene
+- WHEN the author duplicates a room's first opening scene
+- THEN the room's onStart holds the scene twice, and the preview shows the copy
+
 ### Requirement: Moves in cutscenes
 A cutscene SHALL be able to move a character or an object placed in a room, or the player, to a scene point, optionally starting it at another point. The points of a character or an object MAY be off-screen, so it can enter or leave the frame. The player's points MUST be on the room's floor. The cutscene editor SHALL author a move as a row: who moves, an optional starting point, and where to.
 

@@ -13,7 +13,7 @@ import { isGamePageKind } from "@/lib/game/editor-href";
 export default function GameObjectsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: projectId } = use(params);
   const router = useRouter();
-  // The address (editorHref): ?kind=<kind>&id=<id> opens on that object.
+  // The address (editorHref): ?kind=<kind>&id=<id> opens on that object; &field=<path> (a lint finding's) shows that field.
   const searchParams = useSearchParams();
   const kind = searchParams.get("kind");
   const actFilter = useActFilter(projectId);
@@ -41,7 +41,7 @@ export default function GameObjectsPage({ params }: { params: Promise<{ id: stri
       </header>
       <div className="flex-1 min-h-0">
         <EditorLinkProvider projectId={projectId}>
-          <GameObjectsEditor projectId={projectId} initialKind={isGamePageKind(kind) ? kind : undefined} initialId={searchParams.get("id")} actFilter={actFilter} />
+          <GameObjectsEditor projectId={projectId} initialKind={isGamePageKind(kind) ? kind : undefined} initialId={searchParams.get("id")} initialField={searchParams.get("field")} actFilter={actFilter} />
         </EditorLinkProvider>
       </div>
     </div>
