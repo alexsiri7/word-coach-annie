@@ -4,6 +4,7 @@ import { use, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, MessagesSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { GameNav } from "@/components/game-editor/game-nav";
 import { ConversationEditor } from "@/components/conversation-editor/conversation-editor";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { editorHref } from "@/lib/game/editor-href";
@@ -79,6 +80,7 @@ export default function ConversationPage({ params }: { params: Promise<{ id: str
           <h1 className="text-sm font-medium">{conversationId}</h1>
         </div>
       </header>
+      <GameNav projectId={projectId} current="conversations" />
       <div className="flex-1 overflow-hidden">
         <EditorLinkProvider projectId={projectId}>
           <ConversationEditor projectId={projectId} conversationId={conversationId} onFailedSaveChange={setSaveFailed} />

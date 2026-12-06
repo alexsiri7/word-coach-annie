@@ -2,34 +2,27 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, BookOpen, CheckCircle2, Clapperboard, DoorOpen, Gamepad2, MessagesSquare, Puzzle as PuzzleIcon, XCircle } from "lucide-react";
+import { AlertTriangle, BookOpen, CheckCircle2, XCircle } from "lucide-react";
 import { ExportGameButton } from "./export-game-button";
+import { GAME_SCREENS, screenHref } from "./game-screens";
+import { GameJump } from "./game-nav";
 import { KINDS } from "./game-objects-editor";
 import { ShareButton } from "@/components/share-dialog";
 import { Button } from "@/components/ui/button";
-import { editorHref, findingHref, type EditorTarget } from "@/lib/game/editor-href";
+import { findingHref } from "@/lib/game/editor-href";
 import type { LintResult } from "@/lib/game/lint";
 import { errorMessage } from "@/lib/response-error";
 
 type Counts = Record<"objects" | "conversations" | "cutscenes" | "puzzles" | "rooms", number>;
 
-interface Tile {
-    key: keyof Counts;
-    /** The editor's list. */
-    target: EditorTarget;
-    name: string;
-    description: string;
-    icon: typeof Gamepad2;
-    noun: [string, string];
-}
-
-const TILES: Tile[] = [
-    { key: "objects", target: { kind: "item" }, name: "Game objects", description: "Items, characters, props, flags, stats, acts, worlds and models.", icon: Gamepad2, noun: ["object", "objects"] },
-    { key: "conversations", target: { kind: "conversation" }, name: "Conversations", description: "What each character improvises, and the goal of the talk.", icon: MessagesSquare, noun: ["conversation", "conversations"] },
-    { key: "cutscenes", target: { kind: "cutscene" }, name: "Cutscenes", description: "Each room's opening scene and each character's goal reaction, as a screenplay.", icon: Clapperboard, noun: ["cutscene", "cutscenes"] },
-    { key: "puzzles", target: { kind: "puzzle" }, name: "Puzzle chart", description: "How the puzzles depend on each other, from the first to the last.", icon: PuzzleIcon, noun: ["puzzle", "puzzles"] },
-    { key: "rooms", target: { kind: "room" }, name: "Rooms", description: "Floors, hotspots and exits, drawn over the game's own screenshots.", icon: DoorOpen, noun: ["room", "rooms"] },
-];
+/** What each screen's count counts. */
+const NOUNS: Record<keyof Counts, [string, string]> = {
+    objects: ["object", "objects"],
+    conversations: ["conversation", "conversations"],
+    cutscenes: ["cutscene", "cutscenes"],
+    puzzles: ["puzzle", "puzzles"],
+    rooms: ["room", "rooms"],
+};
 
 /** The game objects page's kinds, less the game's own settings. */
 const OBJECT_KINDS = KINDS.filter((kind) => kind !== "game");
@@ -114,6 +107,7 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
                 >
                     <BookOpen className="h-3.5 w-3.5" aria-hidden /> <span className="sr-only sm:not-sr-only">Story</span>
                 </Link>
+                <GameJump projectId={projectId} />
                 <ExportGameButton projectId={projectId} />
                 <ShareButton projectId={projectId} projectTitle={title} />
             </header>
@@ -121,36 +115,29 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
                 <div className="mx-auto max-w-5xl space-y-8 p-6">
                     {countsError && <Failure message={countsError} onRetry={retryCounts} />}
                     <section aria-label="Game editors" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {TILES.map((tile) => {
-                            const Icon = tile.icon;
-                            const n = counts?.[tile.key];
+                        {GAME_SCREENS.map((screen) => {
+                            const Icon = screen.icon;
+                            const key = screen.key === "story" ? null : screen.key;
+                            const n = key ? counts?.[key] : undefined;
                             return (
                                 <Link
-                                    key={tile.key}
-                                    href={editorHref(projectId, tile.target)}
+                                    key={screen.key}
+                                    href={screenHref(projectId, screen)}
                                     className="group rounded-xl border border-border bg-surface-raised p-4 transition-colors hover:border-accent/50"
                                 >
                                     <div className="flex items-center gap-2">
                                         <Icon className="h-5 w-5 text-accent" aria-hidden />
-                                        <h2 className="font-medium">{tile.name}</h2>
+                                        <h2 className="font-medium">{screen.name}</h2>
                                     </div>
-                                    <p className="mt-2 text-sm text-text-muted">{tile.description}</p>
-                                    <p className="mt-3 text-xs tabular-nums text-text-muted" data-testid={`count-${tile.key}`}>
-                                        {n === undefined ? (countsError ? "–" : "…") : `${n} ${tile.noun[n === 1 ? 0 : 1]}`}
-                                    </p>
+                                    <p className="mt-2 text-sm text-text-muted">{screen.description}</p>
+                                    {key && (
+                                        <p className="mt-3 text-xs tabular-nums text-text-muted" data-testid={`count-${key}`}>
+                                            {n === undefined ? (countsError ? "–" : "…") : `${n} ${NOUNS[key][n === 1 ? 0 : 1]}`}
+                                        </p>
+                                    )}
                                 </Link>
                             );
                         })}
-                        <Link
-                            href={`/project/${projectId}?view=story`}
-                            className="group rounded-xl border border-border bg-surface-raised p-4 transition-colors hover:border-accent/50"
-                        >
-                            <div className="flex items-center gap-2">
-                                <BookOpen className="h-5 w-5 text-accent" aria-hidden />
-                                <h2 className="font-medium">Story</h2>
-                            </div>
-                            <p className="mt-2 text-sm text-text-muted">The outline&apos;s acts, chapters and scenes with their prose, and the story bible.</p>
-                        </Link>
                     </section>
                     <section aria-label="Check" className="rounded-xl border border-border bg-surface-raised p-4">
                         <div className="flex items-center gap-2">

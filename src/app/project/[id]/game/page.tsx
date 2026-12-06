@@ -5,6 +5,7 @@ import { use } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Gamepad2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { GameNav } from "@/components/game-editor/game-nav";
 import { ExportGameButton } from "@/components/game-editor/export-game-button";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { GameObjectsEditor } from "@/components/game-editor/game-objects-editor";
@@ -39,6 +40,7 @@ export default function GameObjectsPage({ params }: { params: Promise<{ id: stri
           Dev site
         </Button>
       </header>
+      <GameNav projectId={projectId} current="objects" />
       <div className="flex-1 min-h-0">
         <EditorLinkProvider projectId={projectId}>
           <GameObjectsEditor projectId={projectId} initialKind={isGamePageKind(kind) ? kind : undefined} initialId={searchParams.get("id")} initialField={searchParams.get("field")} actFilter={actFilter} />
