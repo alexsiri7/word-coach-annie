@@ -194,9 +194,10 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                     ...nodeEffectsRefs(node, path),
                 ];
             });
+        case "stat":
+            return (object.sumOf ?? []).map((id, i) => ({ kind: "stat" as const, id, path: ["sumOf", i] }));
         case "game":
         case "flag":
-        case "stat":
         case "object":
         case "model":
             return [];

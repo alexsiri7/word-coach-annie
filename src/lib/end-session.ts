@@ -3,6 +3,7 @@ import { SESSION_COOKIE_NAME, REFRESH_COOKIE_NAME, SESSION_MAX_AGE, REFRESH_MAX_
 import { verifySessionTokenNode, verifyRefreshToken } from "@/lib/auth-server";
 import { revokeToken } from "@/lib/token-blocklist";
 import { logger } from "@/lib/logger";
+import { revokeAllMcpGrants } from "@/lib/mcp-grants";
 
 async function revokeIfPresent(
     jti: string | undefined,
@@ -22,19 +23,34 @@ async function revokeIfPresent(
     }
 }
 
-/** Blocklist the session and refresh tokens this request carries. */
+/**
+ * Blocklist the session and refresh tokens this request carries, and revoke every MCP client the
+ * signed-in user approved (src/lib/mcp-grants.ts).
+ */
 export async function revokeRequestTokens(request: NextRequest): Promise<void> {
     const sessionCookie = request.cookies.get(SESSION_COOKIE_NAME)?.value;
     const refreshCookie = request.cookies.get(REFRESH_COOKIE_NAME)?.value;
+    let userId: string | undefined;
 
     if (sessionCookie) {
         const session = await verifySessionTokenNode(sessionCookie);
         await revokeIfPresent(session?.jti, session?.userId, SESSION_MAX_AGE, "session token");
+        userId = session?.userId;
     }
 
     if (refreshCookie) {
         const refresh = await verifyRefreshToken(refreshCookie);
         await revokeIfPresent(refresh?.jti, refresh?.userId, REFRESH_MAX_AGE, "refresh token");
+        userId ??= refresh?.userId;
+    }
+
+    if (userId) {
+        try {
+            await revokeAllMcpGrants(userId);
+        } catch (err) {
+            // Non-fatal like the blocklist above: the user can still revoke them in Settings.
+            logger.error("Failed to revoke MCP grants at sign-out:", err);
+        }
     }
 }
 

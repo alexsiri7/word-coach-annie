@@ -350,7 +350,21 @@ const Item = z.strictObject({
 
 const Flag = z.strictObject({ id: Id, description: z.string().optional() });
 
-const Stat = z.strictObject({ id: Id, name: Name, start: z.number() });
+/**
+ * A score the rules change and test; a hidden one works the same but the player never sees it
+ * (Punland schema 1.19). A computed one (sumOf, Punland schema 1.20) is always the sum
+ * of other stats: it has no start, and nothing changes it but they.
+ */
+const Stat = z
+  .strictObject({ id: Id, name: Name, start: z.number().optional(), sumOf: z.array(Id).min(1).optional(), hidden: z.boolean().optional() })
+  .superRefine((stat, ctx) => {
+    if (stat.sumOf === undefined && stat.start === undefined) ctx.addIssue({ code: "custom", message: "a stat needs a start, unless it is the sum of other stats", path: ["start"] });
+    if (stat.sumOf !== undefined && stat.start !== undefined) ctx.addIssue({ code: "custom", message: "a stat that is the sum of other stats has no start of its own", path: ["start"] });
+    stat.sumOf?.forEach((id, i) => {
+      if (id === stat.id) ctx.addIssue({ code: "custom", message: `stat "${id}" can't be part of its own sum`, path: ["sumOf", i] });
+      if (stat.sumOf!.indexOf(id) !== i) ctx.addIssue({ code: "custom", message: `stat "${id}" is listed twice`, path: ["sumOf", i] });
+    });
+  });
 
 /**
  * An objective. A parent is reached once all its children are, or by a reachGoal aimed at it. A

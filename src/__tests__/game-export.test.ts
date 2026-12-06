@@ -201,6 +201,45 @@ describe("exportGame", () => {
         expect(read("content/rooms/street.json").hotspots[0].target).toEqual({ entity: "cop", at: { x: 1, z: -1 }, patrol: { path: [{ x: -2, z: -1 }], pauseMs: 1000, clip: "use" } });
     });
 
+    it("names schema 1.19 and writes a hidden stat as hidden", () => {
+        const result = exportGame(
+            [
+                settings,
+                e("world", { id: "street", name: "Street", start: "street" }),
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                    start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }], hotspots: [],
+                }),
+                e("stat", { id: "looks", name: "Looks", start: 0, hidden: true }),
+                e("stat", { id: "followers", name: "Followers", start: 0 }),
+                e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+            ],
+            clean,
+        );
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.19");
+        expect(read("content/stats.json").stats).toEqual([
+            { id: "looks", name: "Looks", start: 0, hidden: true },
+            { id: "followers", name: "Followers", start: 0 },
+        ]);
+    });
+
+    it("names schema 1.20 and writes a computed stat with its sum and no start", () => {
+        // The engine at the pinned commit can't play a computed stat yet (punland#400), so this reads the files Annie writes.
+        const files = bundleFilesOf([
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("stat", { id: "looks", name: "Looks", start: 0 }),
+            e("stat", { id: "lyrics", name: "Lyrics", start: 0 }),
+            e("stat", { id: "total", name: "Total", sumOf: ["looks", "lyrics"] }),
+            e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+        ]);
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.20");
+        expect(read("content/stats.json").stats[2]).toEqual({ id: "total", name: "Total", sumOf: ["looks", "lyrics"] });
+    });
+
     it("names schema 1.21 and writes a stat compared with another stat", () => {
         const ahead = { stat: "paws", atLeast: { stat: "dog", plus: 1 } };
         // The engine at the pinned commit can't compare two stats yet (punland#401), so this reads the files Annie writes.

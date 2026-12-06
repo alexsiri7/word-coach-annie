@@ -47,6 +47,20 @@ An MCP OAuth access token SHALL act as its user only on the MCP endpoint, and SH
 - WHEN it uses its access token to create a personal API token, export the user's data or delete the account
 - THEN the request is refused with 403
 
+### Requirement: Users can revoke the MCP clients they approved
+
+Each approval of an MCP client SHALL be recorded as a grant. A signed-in user SHALL be able to list their grants, each with its client's name, when it was approved and when it was last used, and revoke any of them. Once a grant is revoked, its access and refresh tokens SHALL be refused, and refreshing SHALL NOT restore it. Signing out SHALL revoke all of the user's grants.
+
+#### Scenario: Revoking a connected app
+- GIVEN an MCP client the user approved
+- WHEN the user revokes it in Settings
+- THEN its access token is refused with 401 on the MCP endpoint and its refresh token is rejected
+
+#### Scenario: Signing out disconnects MCP clients
+- GIVEN an MCP client the user approved
+- WHEN the user signs out
+- THEN the client's access and refresh tokens are refused
+
 ### Requirement: Users can issue personal API tokens
 
 A signed-in user SHALL be able to create named personal API tokens, list them with their scope and last use, and revoke them. A token SHALL be shown only once, at creation, and stored only as a hash. A revoked or unknown token SHALL be refused with 401. Requests made with a token SHALL be rate-limited per token, and each token's last use SHALL be recorded.
