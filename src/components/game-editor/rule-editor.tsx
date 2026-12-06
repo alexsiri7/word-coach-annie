@@ -102,7 +102,7 @@ export function refTarget(kind: RefKind, refs: GameRefs): (id: string) => Editor
 
 export const CONDITION_LABELS: Record<(typeof CONDITION_NAMES)[number], string> = {
     has: "carries item", pickedUp: "has picked up", gathered: "has gathered", flag: "flag is set",
-    stat: "stat at least", act: "in act", goal: "goal reached", shown: "goal is shown", visited: "has visited room", world: "is in world", known: "knows", not: "NOT",
+    stat: "stat at least", highest: "stat is the highest", act: "in act", goal: "goal reached", shown: "goal is shown", visited: "has visited room", world: "is in world", known: "knows", not: "NOT",
 };
 
 export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
@@ -116,7 +116,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
-    has: "items", pickedUp: "items", flag: "flags", stat: "stats", act: "acts", goal: "goals", shown: "goals", visited: "rooms", world: "worlds", known: "knowledge",
+    has: "items", pickedUp: "items", flag: "flags", stat: "stats", highest: "stats", act: "acts", goal: "goals", shown: "goals", visited: "rooms", world: "worlds", known: "knowledge",
 };
 
 const EFFECT_REF: Partial<Record<(typeof EFFECT_NAMES)[number], RefKind>> = {
@@ -135,6 +135,7 @@ export function defaultCondition(name: (typeof CONDITION_NAMES)[number], refs: G
     switch (name) {
         case "flag": return { flag: first("flags") };
         case "stat": return { stat: first("stats"), atLeast: 1 };
+        case "highest": return { highest: first("stats"), among: refs.stats.slice(0, Math.max(2, refs.stats.indexOf(first("stats")) + 1)) };
         case "gathered": return { gathered: "" };
         case "not": return { not: { has: first("items") } };
         default: return { [name]: first(CONDITION_REF[name]!) } as Condition;
@@ -369,6 +370,76 @@ function moved<T>(list: T[], from: number, to: number): T[] {
     return next;
 }
 
+/** The condition naming another object; a highest condition's stat joins its among, which must hold it. */
+function withRef(value: Condition, name: string, id: string): Condition {
+    if ("highest" in value) return { highest: id, among: value.among.includes(id) || id === "" ? value.among : [...value.among, id] };
+    return { ...value, [name]: id } as Condition;
+}
+
+/** The stats a highest condition compares, in order: on a tie the one listed first counts as highest. */
+function AmongList({ label, value, options, onChange }: { label: string; value: string[]; options: string[]; onChange: (among: string[]) => void }) {
+    const free = options.filter((id) => !value.includes(id));
+    const swap = (i: number, j: number) => onChange(moved(value, i, j));
+    return (
+        <span className="inline-flex flex-wrap items-center gap-1 text-xs text-text-muted" aria-label={`${label}: among`}>
+            of
+            {value.map((id, i) => (
+                <span key={`${id}-${i}`} className="inline-flex items-center gap-0.5 rounded-md border border-border px-1">
+                    <RefSelect label={`${label}: among ${i + 1}`} value={id} options={[id, ...free]} onChange={(next) => onChange(value.map((v, j) => (j === i ? next ?? v : v)))} />
+                    <button type="button" aria-label={`Move ${id} earlier`} disabled={i === 0} onClick={() => swap(i, i - 1)} className="p-0.5 disabled:opacity-30">
+                        <ArrowUp className="h-3 w-3 -rotate-90" />
+                    </button>
+                    <button type="button" aria-label={`Move ${id} later`} disabled={i === value.length - 1} onClick={() => swap(i, i + 1)} className="p-0.5 disabled:opacity-30">
+                        <ArrowDown className="h-3 w-3 -rotate-90" />
+                    </button>
+                    <button type="button" aria-label={`Remove ${id}`} disabled={value.length <= 2} onClick={() => onChange(value.filter((_, j) => j !== i))} className="p-0.5 disabled:opacity-30">
+                        <X className="h-3 w-3" />
+                    </button>
+                </span>
+            ))}
+            {free.length > 0 && (
+                <button type="button" aria-label={`${label}: add a stat to compare`} onClick={() => onChange([...value, free[0]])} className="p-0.5 hover:text-accent">
+                    <Plus className="h-3 w-3" />
+                </button>
+            )}
+            <span>(a tie goes to the first)</span>
+        </span>
+    );
+}
+
+/** What a stat condition's stat must reach: a number, or another stat plus an offset (Punland schema 1.21). */
+function StatBar({ value, refs, label, onChange }: { value: Extract<Condition, { atLeast: unknown }>; refs: GameRefs; label: string; onChange: (c: Condition) => void }) {
+    const { stat, atLeast } = value;
+    const others = refs.stats.filter((id) => id !== stat);
+    return (
+        <span className="inline-flex flex-wrap items-center gap-1 text-xs text-text-muted">
+            at least
+            <select
+                aria-label={`${label}: compared with`}
+                value={typeof atLeast === "number" ? "number" : "stat"}
+                onChange={(e) => onChange({ stat, atLeast: e.target.value === "number" ? 1 : { stat: others[0] ?? "" } })}
+                className={inputClass}
+            >
+                <option value="number">a number</option>
+                <option value="stat">another stat</option>
+            </select>
+            {typeof atLeast === "number" ? (
+                <NumberInput label={`${label}: at least`} value={atLeast} onChange={(n) => onChange({ stat, atLeast: n })} />
+            ) : (
+                <>
+                    <RefSelect label={`${label}: other stat`} value={atLeast.stat} options={others} open="stat" onChange={(id) => onChange({ stat, atLeast: { ...atLeast, stat: id ?? "" } })} />
+                    plus
+                    <NumberInput
+                        label={`${label}: plus`}
+                        value={atLeast.plus ?? 0}
+                        onChange={(plus) => onChange({ stat, atLeast: plus === 0 ? { stat: atLeast.stat } : { stat: atLeast.stat, plus } })}
+                    />
+                </>
+            )}
+        </span>
+    );
+}
+
 /** The fields of one condition (its name picker included). */
 export function ConditionFields({ value, refs, onChange, label }: { value: Condition; refs: GameRefs; onChange: (c: Condition) => void; label: string }) {
     const name = nameOf(value) as (typeof CONDITION_NAMES)[number];
@@ -389,7 +460,7 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
             ) : name === "gathered" ? (
                 <TextInput label={`${label}: what`} value={String(v.gathered ?? "")} onChange={(s) => onChange({ gathered: s })} />
             ) : (
-                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref!]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref!, refs)} onChange={(id) => onChange({ ...value, [name]: id ?? "" } as Condition)} />
+                <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref!]} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref!, refs)} onChange={(id) => onChange(withRef(value, name, id ?? ""))} />
             )}
             {name === "flag" && (
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">
@@ -399,9 +470,15 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
                     }} />
                 </span>
             )}
-            {name === "stat" && (
-                <NumberInput label={`${label}: at least`} value={(value as { atLeast: number }).atLeast} onChange={(atLeast) => onChange({ ...(value as { stat: string }), atLeast })} />
+            {name === "highest" && (
+                <AmongList
+                    label={label}
+                    value={(value as { among: string[] }).among}
+                    options={refs.stats}
+                    onChange={(among) => onChange({ highest: (value as { highest: string }).highest, among })}
+                />
             )}
+            {name === "stat" && <StatBar value={value as Extract<Condition, { atLeast: unknown }>} refs={refs} label={label} onChange={onChange} />}
         </>
     );
 }

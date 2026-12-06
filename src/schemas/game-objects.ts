@@ -8,7 +8,7 @@ import { goalTree } from "@/lib/game/goal-tree";
  * are limited to the engine's vocabulary, listed here in the engine's order.
  */
 
-export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "act", "goal", "shown", "visited", "world", "known", "not"] as const;
+export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "not"] as const;
 export const EFFECT_NAMES = [
   "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade",
 ] as const;
@@ -38,12 +38,21 @@ const FlagValue = z.union([z.boolean(), z.number(), z.string()]);
 export type FloorPoint = z.infer<typeof FloorPoint>;
 export type FlagValue = z.infer<typeof FlagValue>;
 
+/** Another stat's value plus an offset: { stat: "dog", plus: 1 } is one more than the dog's score. */
+export type StatOffset = { stat: string; plus?: number };
+
 export type Condition =
   | { has: string }
   | { pickedUp: string }
   | { gathered: string }
   | { flag: string; is?: FlagValue }
-  | { stat: string; atLeast: number }
+  /** True when the stat is at least a number, or at least another stat plus an offset (Punland schema 1.21). */
+  | { stat: string; atLeast: number | StatOffset }
+  /**
+   * The stat is at least every other stat of `among` (Punland schema 1.22). On a tie the one listed
+   * first in `among` counts as highest, so exactly one of them is highest at any time.
+   */
+  | { highest: string; among: string[] }
   | { act: string }
   | { goal: string }
   /** True once the goal shows: it is not hidden, or an effect has added or reached it. */
@@ -194,7 +203,15 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
     pickedUp: z.strictObject({ pickedUp: Id }),
     gathered: z.strictObject({ gathered: Name }),
     flag: z.strictObject({ flag: Id, is: FlagValue.optional() }),
-    stat: z.strictObject({ stat: Id, atLeast: z.number() }),
+    stat: z.strictObject({ stat: Id, atLeast: z.union([z.number(), z.strictObject({ stat: Id, plus: z.number().optional() })]) }),
+    highest: z
+      .strictObject({ highest: Id, among: z.array(Id).min(2, "among needs at least two stats to compare") })
+      .superRefine(({ highest, among }, ctx) => {
+        if (!among.includes(highest)) ctx.addIssue({ code: "custom", message: `stat "${highest}" must be one of the stats in among`, path: ["among"] });
+        among.forEach((id, i) => {
+          if (among.indexOf(id) !== i) ctx.addIssue({ code: "custom", message: `stat "${id}" is listed twice`, path: ["among", i] });
+        });
+      }),
     act: z.strictObject({ act: Id }),
     goal: z.strictObject({ goal: Id }),
     shown: z.strictObject({ shown: Id }),
@@ -353,7 +370,21 @@ const Item = z.strictObject({
 
 const Flag = z.strictObject({ id: Id, description: z.string().optional() });
 
-const Stat = z.strictObject({ id: Id, name: Name, start: z.number() });
+/**
+ * A score the rules change and test; a hidden one works the same but the player never sees it
+ * (Punland schema 1.19). A computed one (sumOf, Punland schema 1.20) is always the sum
+ * of other stats: it has no start, and nothing changes it but they.
+ */
+const Stat = z
+  .strictObject({ id: Id, name: Name, start: z.number().optional(), sumOf: z.array(Id).min(1).optional(), hidden: z.boolean().optional() })
+  .superRefine((stat, ctx) => {
+    if (stat.sumOf === undefined && stat.start === undefined) ctx.addIssue({ code: "custom", message: "a stat needs a start, unless it is the sum of other stats", path: ["start"] });
+    if (stat.sumOf !== undefined && stat.start !== undefined) ctx.addIssue({ code: "custom", message: "a stat that is the sum of other stats has no start of its own", path: ["start"] });
+    stat.sumOf?.forEach((id, i) => {
+      if (id === stat.id) ctx.addIssue({ code: "custom", message: `stat "${id}" can't be part of its own sum`, path: ["sumOf", i] });
+      if (stat.sumOf!.indexOf(id) !== i) ctx.addIssue({ code: "custom", message: `stat "${id}" is listed twice`, path: ["sumOf", i] });
+    });
+  });
 
 /**
  * An objective. A parent is reached once all its children are, or by a reachGoal aimed at it. A
