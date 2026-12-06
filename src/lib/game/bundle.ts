@@ -48,9 +48,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * `join`, `leave`, `inBand`, `bandHas`, `bandSize`), minor 28 sound (a room's `music` and
  * `ambience`, `sound` and `music`), minor 29 patrol stops (a point of a character's rounds with
  * its own `clip`, `hold` or `putAway`), minor 30 an act's starting conditions (`startWith`), minor 32
- * facing (a placement's `faces`, the `face` effect).
+ * facing (a placement's `faces`, the `face` effect), minor 34 an act's start room (`start`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "act" && e.object.start !== undefined)) return 34;
     if (usesFacing(entries)) return 32;
     if (entries.some((e) => e.kind === "act" && e.object.startWith !== undefined)) return 30;
     if (usesPatrolStops(entries)) return 29;

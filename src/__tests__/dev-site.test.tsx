@@ -23,6 +23,7 @@ describe("the dev site's start", () => {
         expect(devSiteStart(new URLSearchParams("act=act-2"))).toBe("&act=act-2");
         expect(devSiteStart(new URLSearchParams("room=pub&act=Act 2!"))).toBe("&room=pub");
         expect(playLink("p1", { room: "pub", act: "act-2" })).toBe("https://punland-dev.pages.dev/#annie=p1&room=pub&act=act-2");
+        expect(playLink("p1", { act: "act-2" })).toBe("https://punland-dev.pages.dev/#annie=p1&act=act-2");
     });
 
     it("puts the token in the fragment, never the query", () => {

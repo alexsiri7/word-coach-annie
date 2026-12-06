@@ -282,6 +282,27 @@ describe("exportGame", () => {
         expect(crow.interactions[0].effects[0]).toEqual({ face: "player", by: "crow" });
     });
 
+    // Punland #474: a game started in an act begins where the act says.
+    it("names schema 1.34 and writes where an act starts", () => {
+        const result = exportGame(
+            [
+                settings,
+                e("world", { id: "street", name: "Street", start: "street" }),
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                    start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }], hotspots: [],
+                }),
+                e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }], next: [{ act: "b" }] }),
+                e("act", { id: "b", name: "B", goals: [{ id: "h", name: "H" }], start: { room: "street", at: { x: 1, z: -1 } } }),
+            ],
+            clean,
+        );
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.34");
+        expect(read("content/acts.json").acts.find((a: { id: string }) => a.id === "b").start).toEqual({ room: "street", at: { x: 1, z: -1 } });
+    });
+
     it("names schema 1.19 and writes a hidden stat as hidden", () => {
         const result = exportGame(
             [

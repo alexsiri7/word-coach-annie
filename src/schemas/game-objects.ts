@@ -542,6 +542,11 @@ const Act = z
      * schema 1.30): the engine makes each condition hold. Ignored when the act is reached in play.
      */
     startWith: Conditions.optional(),
+    /**
+     * Where a game started in this act begins: a room, and a floor point in it (the room's own
+     * start when left out). Ignored when the act is reached in play (Punland #474).
+     */
+    start: z.strictObject({ room: Id, at: FloorPoint.optional() }).optional(),
   })
   .superRefine((act, ctx) => {
     act.startWith?.forEach((condition, i) => {
