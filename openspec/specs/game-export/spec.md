@@ -66,6 +66,10 @@ Annie MUST refuse an export that the game engine's content validator refuses, li
 - WHEN a world starts in a room of another world, which only the engine's validator checks
 - THEN the export is refused with the validator's message for the world's start field
 
+#### Scenario: A model file the game refuses
+- WHEN a model points at a file other than the one its id gives it, such as another model's, or its kind's stand-in once final
+- THEN the linter reports an error on the model's file in the engine's words, and the export is refused
+
 ### Requirement: Fetching the engine's validator
 Every build, test run, typecheck and dev server of Annie SHALL first have Punland's validator at the Punland commit pinned in `scripts/punland-validator.lock`, whose files match the sha256 recorded there. It SHALL fail, naming what could not be reached, when GitHub can't be, rather than use another copy; only a developer's machine MAY keep the copy it has, with a warning, when offline. A change to the validator on Punland main SHALL open a pull request in Annie that pins the new commit.
 
@@ -85,7 +89,7 @@ Every build, test run, typecheck and dev server of Annie SHALL first have Punlan
 The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. The minor version SHALL be the oldest that plays everything the game uses.
 
 #### Scenario: The minor versions
-- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), announce (14), a conversation played from its own file (15), questions and knowledge (16), a conversation played in the room or as a cutscene (17), a character who comes and goes (18), a hidden stat (19), a stat that is the sum of others (20), a stat compared with another stat (21), which stat is highest (22), a fade (23), a ranking (24), a watch or a character's terms for staying in a band (25), a ranking board (26), or a band roster (27)
+- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), announce (14), a conversation played from its own file (15), questions and knowledge (16), a conversation played in the room or as a cutscene (17), a character who comes and goes (18), a hidden stat (19), a stat that is the sum of others (20), a stat compared with another stat (21), which stat is highest (22), a fade (23), a ranking (24), a watch or a character's terms for staying in a band (25), a ranking board (26), a band roster (27), or a room's music or ambience, a sound or a music effect (28)
 - THEN the manifest names the highest of those minors that the game uses
 
 #### Scenario: A ranking board

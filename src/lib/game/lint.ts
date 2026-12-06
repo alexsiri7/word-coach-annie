@@ -1,5 +1,6 @@
 import { gameIdOf } from "@/lib/game/bundle";
 import { engineFindings } from "@/lib/game/engine";
+import { modelFileProblem } from "@/lib/game/punland/domain";
 import { isOnFloor, pointLabel } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 import { entityNames, hotspotName } from "@/lib/game/hotspot-names";
@@ -645,7 +646,14 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
         if (!usable && !itemsNeeded.has(entry.object.id)) warn(entry, [], `item "${entry.object.id}" has no use: nothing needs it and it does nothing`);
     }
     for (const entry of entries) {
-        if (entry.kind === "model" && entry.object.status !== "final") warn(entry, ["status"], `model "${entry.object.id}" is still ${entry.object.status}`);
+        if (entry.kind === "model") {
+            // The asset contract's location rule, the game's own (Punland domain/modelfile.ts): the
+            // file the id gives the model, or its kind's stand-in while not final; never another's.
+            const { id, kind, file, status } = entry.object;
+            const problem = modelFileProblem({ id, kind, file, placeholder: status !== "final" });
+            if (problem) error(entry, ["file"], `model "${id}": the file ${problem}`);
+            if (status !== "final") warn(entry, ["status"], `model "${id}" is still ${status}`);
+        }
         if (entry.kind === "conversation") {
             entry.object.nodes.forEach((node, n) => {
                 if (node.type !== "improv") return;

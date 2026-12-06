@@ -79,7 +79,7 @@ Annie SHALL let the author give a character a personality, goals of its own (eac
 - THEN the linter reports it as an error
 
 ### Requirement: Effects
-A rule's effects SHALL come only from the engine's vocabulary: say, goTo, goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade and showRanking. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
+A rule's effects SHALL come only from the engine's vocabulary: say, goTo, goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, showRanking, sound and music. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
 
 #### Scenario: An unknown effect
 - WHEN a rule names an effect the engine does not have
@@ -91,6 +91,13 @@ A rule's effects SHALL come only from the engine's vocabulary: say, goTo, goBack
 
 #### Scenario: A call-out on a button
 - WHEN a rule announces something at a button other than the bag, the goals or a world of the game
+- THEN Annie refuses it
+
+### Requirement: Sound
+A room MAY name its music and its ambience, a sound effect SHALL play a one-shot, and a music effect SHALL change the music until the room changes, or stop it with null. Each sound SHALL be named by the engine's sound registry as `<kind>/<name>`, of the kind its place needs.
+
+#### Scenario: Sound
+- WHEN a room's music or ambience, or a sound or music effect, names a sound not of the form `<kind>/<name>` for its kind (sfx for a one-shot)
 - THEN Annie refuses it
 
 ### Requirement: Interactions
