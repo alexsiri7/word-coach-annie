@@ -1,5 +1,5 @@
 import { entityNames, withName } from "@/lib/game/hotspot-names";
-import type { Conversation, GameObjectEntry, Model } from "@/schemas/game-objects";
+import { isPatrolStop, type Conversation, type GameObjectEntry, type Model } from "@/schemas/game-objects";
 import { roomUnits } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 
@@ -46,9 +46,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * minor 25 watches (content/watches.json, a character's `stays` and `onQuit`), minor 26 ranking boards (a hotspot's
  * `board` and `size`, `showRanking`), minor 27 the band roster (content/instruments.json, a character's `plays`,
  * `join`, `leave`, `inBand`, `bandHas`, `bandSize`), minor 28 sound (a room's `music` and
- * `ambience`, `sound` and `music`).
+ * `ambience`, `sound` and `music`), minor 29 patrol stops (a point of a character's rounds with
+ * its own `clip`, `hold` or `putAway`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesPatrolStops(entries)) return 29;
     if (usesRule(entries, "sound") || usesRule(entries, "music") || entries.some((e) => e.kind === "room" && (e.object.music !== undefined || e.object.ambience !== undefined))) return 28;
     if (usesBand(entries)) return 27;
     if (usesRule(entries, "showRanking") || entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => h.board !== undefined))) return 26;
@@ -108,6 +110,13 @@ const usesPose = (entries: GameObjectEntry[]) =>
 /** Whether a room has a character that comes and goes (Punland's `visit`, schema 1.18). */
 const usesVisit = (entries: GameObjectEntry[]) =>
     entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.visit !== undefined));
+
+/** Whether a character's rounds stop somewhere with more than a point (Punland #412, schema 1.29). */
+function usesPatrolStops(entries: GameObjectEntry[]): boolean {
+    return entries.some(
+        (e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && (h.target.patrol?.path ?? []).some(isPatrolStop)),
+    );
+}
 
 /** Whether a room places a character on its rounds (Punland's `patrol`, schema 1.11). */
 const usesPatrol = (entries: GameObjectEntry[]) =>

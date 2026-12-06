@@ -35,6 +35,17 @@ describe("lintGame", () => {
         ]);
     });
 
+    // Punland #412: a stop of a character's rounds holds a prop by id, and never both holds and puts away.
+    it("checks the prop a character picks up on its rounds, and refuses a stop that holds and puts away", () => {
+        const cop = (stop: object) => ({ id: "cop", name: "Cop", verb: "Talk to", target: { entity: "cop", at: { x: 640, y: 600 }, patrol: { path: [stop] } }, walkTo: { x: 640, y: 600 }, interactions: [] });
+        const both = GameObjectEntrySchema.safeParse({ kind: "room", object: roomObject("street", [cop({ at: { x: 600, y: 600 }, hold: "plate", putAway: true })]) });
+        expect(both.success).toBe(false);
+        expect(both.error?.issues[0]).toMatchObject({ message: "a stop puts away what the character holds, so it can't also hold something" });
+        const character = e("character", { id: "cop", name: "Cop", model: "character/c" });
+        const { errors } = lintGame([...base, character, room("street", [cop({ at: { x: 600, y: 600 }, hold: "plate" })])]);
+        expect(errors.map((f) => f.field)).toContain("hotspots[cop].target.patrol.path[0].hold");
+    });
+
     it("counts a hotspot's present-when as reading its flag", () => {
         const coach = { id: "coach", name: "Coach", verb: "Look at", target: { node: "coach" }, walkTo: { x: 640, y: 600 }, interactions: [], presentWhen: [{ flag: "coach", is: "in" }] };
         const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ set: "coach", to: "in" }] }] };

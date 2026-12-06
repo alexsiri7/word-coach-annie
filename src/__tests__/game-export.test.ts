@@ -201,6 +201,33 @@ describe("exportGame", () => {
         expect(read("content/rooms/street.json").hotspots[0].target).toEqual({ entity: "cop", at: { x: 1, z: -1 }, patrol: { path: [{ x: -2, z: -1 }], pauseMs: 1000, clip: "use" } });
     });
 
+    // Punland #412: a stop of the rounds plays its own clip and picks up or puts down a prop.
+    it("names schema 1.29 and writes patrol stops when a character fetches a prop on its rounds", () => {
+        const stops = [{ at: { x: -2, z: -1 }, clip: "pickup", hold: "plate" }, { x: 0, z: -1 }, { at: { x: 2, z: -1 }, clip: "use", putAway: true }];
+        const result = exportGame(
+            [
+                settings,
+                e("world", { id: "street", name: "Street", start: "street" }),
+                e("character", { id: "waitress", name: "Waitress", model: "character/waitress" }),
+                e("object", { id: "plate", name: "Plate", model: "object/plate" }),
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                    start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }],
+                    hotspots: [{
+                        id: "waitress", verb: "Talk to", walkTo: { x: 1, z: -0.5 }, interactions: [],
+                        target: { entity: "waitress", at: { x: 1, z: -1 }, patrol: { path: stops } },
+                    }],
+                }),
+                e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+            ],
+            clean,
+        );
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.29");
+        expect(read("content/rooms/street.json").hotspots[0].target.patrol).toEqual({ path: stops });
+    });
+
     it("names schema 1.19 and writes a hidden stat as hidden", () => {
         const result = exportGame(
             [
