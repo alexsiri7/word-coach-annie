@@ -134,11 +134,14 @@ describe("rename_game_object", () => {
             goals: [{ id: "enter-shop", name: "Get into the shop", goals: [{ id: "find-door", name: "Find the door", opens: ["enter-shop"] }] }],
         });
         await game.save(projectId, "act", { id: "2", name: "Act 2", goals: [{ id: "gig", name: "Play", onReach: [{ when: [{ goal: "enter-shop" }, { shown: "enter-shop" }], effects: [{ addGoal: "enter-shop" }] }] }] });
+        // Knowledge can answer a goal (schema 1.31): the rename reaches it too.
+        await game.save(projectId, "knowledge", { id: "door-hint", answers: ["enter-shop"], fact: "The door sticks.", line: "Shove it." });
 
         const result = await rename(game, projectId, "goal", "enter-shop", "get-in");
 
         expect(result).toMatchObject({ kind: "act", id: "1", object: { id: "1", goals: [{ id: "get-in", goals: [{ id: "find-door", opens: ["get-in"] }] }] } });
-        expect(byKey(result.changed)).toEqual(["act:1", "act:2", "room:shop"]);
+        expect(byKey(result.changed)).toEqual(["act:1", "act:2", "knowledge:door-hint", "room:shop"]);
+        expect((await game.get(projectId, "knowledge", "door-hint")).answers).toEqual(["get-in"]);
         expect((await game.get(projectId, "act", "2")).goals[0].onReach).toEqual([{ when: [{ goal: "get-in" }, { shown: "get-in" }], effects: [{ addGoal: "get-in" }] }]);
         expect((await game.get(projectId, "room", "shop")).hotspots[0].interactions[0].effects).toEqual([{ say: "Welcome", by: "bartender" }, { reachGoal: "get-in" }]);
     });

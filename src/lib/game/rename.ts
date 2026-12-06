@@ -46,7 +46,8 @@ function idsByKind(entries: readonly GameObjectEntry[]): Map<string, Set<string>
 
 /**
  * The places an object names `kind` `id`. A place listed under several kinds (a hotspot's entity:
- * a character or an object) names the first of them the game has with that id, as a read resolves it.
+ * a character or an object; what knowledge answers: a question or a goal) names the first of them
+ * the game has with that id, as a read resolves it.
  */
 function placesNaming(entry: GameObjectEntry, kind: string, id: string, ids: Map<string, Set<string>>): Path[] {
     const byPath = new Map<string, Reference[]>();
@@ -56,8 +57,10 @@ function placesNaming(entry: GameObjectEntry, kind: string, id: string, ids: Map
         byPath.set(key, [...(byPath.get(key) ?? []), ref]);
     }
     return [...byPath.values()].flatMap((refs) => {
-        const named = refs.length === 1 ? refs[0] : (refs.find((r) => ids.get(r.kind)?.has(id)) ?? refs[0]);
-        return named.kind === kind ? [named.path] : [];
+        // A place can name one of several kinds (knowledge answers a question or a goal, `orKind`).
+        const kinds = refs.flatMap((r) => (r.orKind ? [r.kind, r.orKind] : [r.kind]));
+        const named = kinds.length === 1 ? kinds[0] : (kinds.find((k) => ids.get(k)?.has(id)) ?? kinds[0]);
+        return named === kind ? [refs[0].path] : [];
     });
 }
 

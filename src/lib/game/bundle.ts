@@ -47,11 +47,12 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * `board` and `size`, `showRanking`), minor 27 the band roster (content/instruments.json, a character's `plays`,
  * `join`, `leave`, `inBand`, `bandHas`, `bandSize`), minor 28 sound (a room's `music` and
  * `ambience`, `sound` and `music`), minor 29 patrol stops (a point of a character's rounds with
- * its own `clip`, `hold` or `putAway`), minor 30 an act's starting conditions (`startWith`), minor 34
- * an act's start room (`start`).
+ * its own `clip`, `hold` or `putAway`), minor 30 an act's starting conditions (`startWith`), minor 31
+ * askable goals (a goal's `ask`, knowledge answering a goal), minor 34 an act's start room (`start`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
     if (entries.some((e) => e.kind === "act" && e.object.start !== undefined)) return 34;
+    if (usesAskableGoals(entries)) return 31;
     if (entries.some((e) => e.kind === "act" && e.object.startWith !== undefined)) return 30;
     if (usesPatrolStops(entries)) return 29;
     if (usesRule(entries, "sound") || usesRule(entries, "music") || entries.some((e) => e.kind === "room" && (e.object.music !== undefined || e.object.ambience !== undefined))) return 28;
@@ -113,6 +114,16 @@ const usesPose = (entries: GameObjectEntry[]) =>
 /** Whether a room has a character that comes and goes (Punland's `visit`, schema 1.18). */
 const usesVisit = (entries: GameObjectEntry[]) =>
     entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.visit !== undefined));
+
+/** Whether a goal says how it is asked about, or knowledge answers a goal (Punland #443, schema 1.31). */
+function usesAskableGoals(entries: GameObjectEntry[]): boolean {
+    const goals = new Set(entries.flatMap((e) => (e.kind === "act" ? goalTree(e.object.goals).map(({ goal }) => goal.id) : [])));
+    return entries.some(
+        (e) =>
+            (e.kind === "act" && goalTree(e.object.goals).some(({ goal }) => goal.ask !== undefined)) ||
+            (e.kind === "knowledge" && e.object.answers.some((id) => goals.has(id))),
+    );
+}
 
 /** Whether a character's rounds stop somewhere with more than a point (Punland #412, schema 1.29). */
 function usesPatrolStops(entries: GameObjectEntry[]): boolean {
