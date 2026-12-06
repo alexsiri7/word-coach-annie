@@ -50,7 +50,7 @@ describe("the act picker", () => {
     });
 
     // A row's second line starts with the room's id.
-    const roomIds = () => [...document.querySelectorAll("li a")].map((a) => a.querySelector(":scope > span > span:nth-child(2)")?.textContent?.split(" ·")[0]);
+    const roomIds = () => [...document.querySelectorAll("li a")].filter((a) => !a.closest('nav[aria-label="Game screens"]')).map((a) => a.querySelector(":scope > span > span:nth-child(2)")?.textContent?.split(" ·")[0]);
     const buttonLabelled = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 
     async function open() {
