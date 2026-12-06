@@ -6,6 +6,7 @@ import {
     getGameObjectSpec,
     saveGameObjectSpec,
     deleteGameObjectSpec,
+    renameGameObjectSpec,
     previewConversationSpec,
     lintGameSpec,
     exportGameSpec,
@@ -39,7 +40,13 @@ export function registerGameObjectTools(ctx: RegisterContext): void {
             return GameObjectsController.delete(projectId, kind, id, confirm);
         }));
 
-    registerTool(ctx, lintGameSpec, async ({ projectId }) =>
+    registerTool(ctx, renameGameObjectSpec, async ({ projectId, kind, id, newId }) =>
+        mcpRun("rename_game_object", "Error renaming game object", async () => {
+            await verifyProjectOwnership(projectId, userId);
+            return GameObjectsController.rename(projectId, kind, id, newId);
+        }));
+
+    registerTool(ctx, lintGameSpec,async ({ projectId }) =>
         mcpRun("lint_game", "Error linting game", async () => {
             await verifyProjectOwnership(projectId, userId);
             return GameObjectsController.lint(projectId);

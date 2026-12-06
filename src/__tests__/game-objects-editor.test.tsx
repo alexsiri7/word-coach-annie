@@ -30,10 +30,14 @@ describe("GameObjectsEditor", () => {
     let deletes: string[];
     let refuse: string | null;
     let usedBy: unknown[];
+    let renames: { url: string; body: unknown; headers: Record<string, string> }[];
+    let renameRefusal: string | null;
 
     beforeEach(() => {
         vi.useFakeTimers();
         puts = [];
+        renames = [];
+        renameRefusal = null;
         deletes = [];
         refuse = null;
         usedBy = [];
@@ -42,6 +46,14 @@ describe("GameObjectsEditor", () => {
                 const body = JSON.parse(init.body as string);
                 puts.push({ url, body });
                 return refuse ? json({ error: refuse }, 400) : json({ object: body });
+            }
+            if (init?.method === "POST" && url.endsWith("/rename")) {
+                const body = JSON.parse(init.body as string) as { id: string };
+                renames.push({ url, body, headers: init.headers as Record<string, string> });
+                if (renameRefusal) return json({ error: renameRefusal }, 400);
+                const [, kind, id] = /objects\/(\w+)\/([^/]+)\/rename$/.exec(url)!;
+                OBJECTS[kind] = OBJECTS[kind].map((o) => ((o as { id: string }).id === id ? { ...(o as object), id: body.id } : o));
+                return json({ kind, id: body.id, object: {}, changed: [] });
             }
             if (init?.method === "DELETE") {
                 deletes.push(url);
@@ -414,6 +426,37 @@ describe("GameObjectsEditor", () => {
         await act(async () => { button("Delete anyway").click(); });
         expect(deletes).toEqual(["/api/projects/p1/game/objects/item/guitar", "/api/projects/p1/game/objects/item/guitar?confirm=true"]);
         expect([...container.querySelectorAll('ul[aria-label="Items"] li')].map((li) => li.querySelector("span")?.textContent)).toEqual(["Map"]);
+    });
+
+    it("renames an object's id on the server, shows a refusal, and reselects it under its new id", async () => {
+        const items = OBJECTS.item;
+        try {
+            await mount();
+            act(() => button("Guitar").click());
+            act(() => button("Rename id").click());
+            const field = container.querySelector<HTMLInputElement>('input[aria-label="New id for item guitar"]')!;
+            typeInto(field, "guitar ");
+            await act(async () => { button("Rename").click(); });
+            expect(renames).toEqual([]);
+            act(() => button("Rename id").click());
+
+            renameRefusal = 'There is already a item "map"';
+            const again = container.querySelector<HTMLInputElement>('input[aria-label="New id for item guitar"]')!;
+            typeInto(again, "map");
+            await act(async () => { button("Rename").click(); });
+            expect(container.querySelector('[role="alert"]')?.textContent).toBe('There is already a item "map"');
+
+            renameRefusal = null;
+            typeInto(again, "bass");
+            await act(async () => { button("Rename").click(); });
+            await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+            expect(renames.at(-1)).toMatchObject({ url: "/api/projects/p1/game/objects/item/guitar/rename", body: { id: "bass" }, headers: { "x-csrf-protection": "1", "If-Match": expect.stringMatching(/^".+"$/) } });
+            expect([...container.querySelectorAll('ul[aria-label="Items"] li')].map((li) => li.querySelector("span")?.textContent)).toEqual(["Map", "Guitar"]);
+            expect(container.querySelector('section[aria-label="item bass"]')).not.toBeNull();
+            expect(container.querySelector('button[aria-current="true"]')?.textContent).toContain("bass");
+        } finally {
+            OBJECTS.item = items;
+        }
     });
 
     it("lists a watch by what it does, and makes it repeat", async () => {
