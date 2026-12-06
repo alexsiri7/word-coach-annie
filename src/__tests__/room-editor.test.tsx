@@ -391,7 +391,7 @@ describe("HotspotFields' rounds", () => {
 
 // Punland's ranking boards (schema 1.26): a hotspot can show a ranking's top places when looked at.
 describe("HotspotFields' ranking board", () => {
-    const chart: Hotspot = { id: "chart", verb: "Look at", target: { node: "chart" }, walkTo: { x: 0, z: -0.5 }, interactions: [] };
+    const chart: Hotspot = { id: "chart", name: "Chart", verb: "Look at", target: { node: "chart" }, walkTo: { x: 0, z: -0.5 }, interactions: [] };
     const fields = (hotspot: Hotspot, interact: (container: HTMLDivElement) => void) => {
         const container = document.createElement("div");
         const root = createRoot(container);

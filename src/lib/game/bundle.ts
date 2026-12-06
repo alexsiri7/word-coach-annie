@@ -37,11 +37,13 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * minor 17 conversations played in the room or as a cutscene (`play`), minor 18 townsfolk who come
  * and go (`visit`), minor 19 stats the player never sees (`hidden`), minor 20 a stat that is the sum of others (`sumOf`), minor 21 a stat
  * compared with another (`atLeast: { stat, plus? }`), minor 22 which stat is highest (`highest`, `among`), minor 23
- * fading the screen out and in (`fade`), minor 24 rankings (content/rankings.json and `rank`), minor 26 ranking boards (a hotspot's `board`
- * and `size`, `showRanking`).
+ * fading the screen out and in (`fade`), minor 24 rankings (content/rankings.json and `rank`),
+ * minor 25 watches (content/watches.json, a character's `stays` and `onQuit`), minor 26 ranking boards (a hotspot's
+ * `board` and `size`, `showRanking`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
     if (usesRule(entries, "showRanking") || entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => h.board !== undefined))) return 26;
+    if (entries.some((e) => e.kind === "watch" || (e.kind === "character" && (e.object.stays !== undefined || e.object.onQuit !== undefined)))) return 25;
     if (entries.some((e) => e.kind === "ranking") || usesRule(entries, "rank")) return 24;
     if (usesRule(entries, "fade")) return 23;
     if (usesRule(entries, "highest")) return 22;
@@ -217,6 +219,7 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
             ? [bundleFile(`${CONTENT}/knowledge.json`, { questions: objectsOf(entries, "question"), knowledge: objectsOf(entries, "knowledge") })]
             : []),
         ...(objectsOf(entries, "ranking").length > 0 ? [bundleFile(`${CONTENT}/rankings.json`, { rankings: objectsOf(entries, "ranking") })] : []),
+        ...(objectsOf(entries, "watch").length > 0 ? [bundleFile(`${CONTENT}/watches.json`, { watches: objectsOf(entries, "watch") })] : []),
         bundleFile(`${CONTENT}/objects.json`, { objects: objectsOf(entries, "object") }),
         bundleFile(`${CONTENT}/stats.json`, { stats: objectsOf(entries, "stat") }),
         bundleFile(`${CONTENT}/acts.json`, { acts: inStoryOrder(objectsOf(entries, "act")) }),

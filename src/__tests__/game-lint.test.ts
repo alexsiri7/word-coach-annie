@@ -254,6 +254,25 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("warns about a repeating watch that changes what its own condition reads, and checks a watch's effects and a character's quitting", () => {
+        const { errors, warnings } = lintGame([
+            ...base,
+            e("flag", { id: "angry" }),
+            e("stat", { id: "fame", name: "Fame", start: 0 }),
+            e("character", { id: "drummer", name: "Drummer", model: "character/c", stays: [{ stat: "fame", atLeast: 3 }], onQuit: [{ goTo: "nowhere" }] }),
+            e("watch", { id: "loop", when: [{ not: { stat: "fame", atLeast: 5 } }], effects: [{ changeStat: "fame", by: 1 }, { set: "angry", to: true }], repeat: true }),
+            e("watch", { id: "once", when: [{ stat: "fame", atLeast: 5 }], effects: [{ changeStat: "fame", by: -5 }] }),
+            e("watch", { id: "lost", when: [{ flag: "angry" }], effects: [{ give: "ghost" }] }),
+        ]);
+        expect(warnings.filter((f) => f.object.kind === "watch" && f.message.includes("again")).map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toEqual([
+            "loop effects[0]: watch loop repeats and changes stat fame, which its own condition reads, so it may fire again and again",
+        ]);
+        expect(errors.map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toEqual(expect.arrayContaining([
+            'drummer onQuit[0].goTo: no room "nowhere" exists',
+            'lost effects[0].give: no item "ghost" exists',
+        ]));
+    });
+
     it("errs on a rank naming an entry its ranking lacks, and on an entry that can be left with no score", () => {
         const charts = e("ranking", {
             id: "charts", name: "Charts",

@@ -504,6 +504,12 @@ const Character = z
     /** Improv instructions by situation: each is given to the character while its conditions hold. */
     briefs: z.array(z.strictObject({ when: Conditions.optional(), text: z.string() })).optional(),
     triggers: z.array(Trigger).optional(),
+    /**
+     * A band member's terms (Punland watches): while in the band, once `stays` stops holding they
+     * leave and `onQuit` runs, such as a line and a flag that puts them in a rival band.
+     */
+    stays: Conditions.optional(),
+    onQuit: Effects.optional(),
   })
   .superRefine((character, ctx) => {
     const seen = new Set<string>();
@@ -549,6 +555,12 @@ const Ranking = z
     const players = ranking.entries.flatMap((e, i) => (e.player ? [i] : []));
     players.slice(1).forEach((i) => ctx.addIssue({ code: "custom", message: "only one entry can be the protagonist", path: ["entries", i, "player"] }));
   });
+
+/**
+ * Something that happens by itself (Punland watches): after every change of state settles, a watch
+ * whose `when` has just come to hold runs its effects; once a game unless `repeat`.
+ */
+const Watch = z.strictObject({ id: Id, when: Conditions.min(1, "A watch needs a condition to wait for"), effects: Effects, repeat: z.boolean().optional() });
 
 /**
  * A question the player can have (Punland docs/CONVERSATIONS.md, "Knowledge and the player's open
@@ -766,6 +778,7 @@ export const GameObjectEntrySchema = z.discriminatedUnion("kind", [
   entry("question", Question),
   entry("knowledge", Knowledge),
   entry("ranking", Ranking),
+  entry("watch", Watch),
 ]);
 
 export type GameObjectEntry = z.infer<typeof GameObjectEntrySchema>;
@@ -809,6 +822,7 @@ export type Question = z.infer<typeof Question>;
 export type Knowledge = z.infer<typeof Knowledge>;
 export type Ranking = z.infer<typeof Ranking>;
 export type ScoreValue = z.infer<typeof ScoreValue>;
+export type Watch = z.infer<typeof Watch>;
 export type Model = z.infer<typeof Model>;
 export type Room = z.infer<typeof Room>;
 export type DialogueNode = z.infer<typeof DialogueNode>;

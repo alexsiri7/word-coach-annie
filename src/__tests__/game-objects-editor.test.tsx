@@ -18,6 +18,7 @@ const OBJECTS: Record<string, unknown[]> = {
     room: [{ id: "pub" }],
     stat: [{ id: "total", name: "Total", start: 0 }],
     ranking: [{ id: "charts", name: "Charts", entries: [{ id: "paws", name: "Paws", player: true, score: [{ value: 0 }] }] }],
+    watch: [{ id: "walk-out", when: [{ flag: "angry" }], effects: [{ say: "Bye." }] }],
     model: [{ id: "character/crow", kind: "character", file: "models/characters/crow.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final", placeholder: false }],
 };
 
@@ -311,6 +312,17 @@ describe("GameObjectsEditor", () => {
         await act(async () => { button("Delete anyway").click(); });
         expect(deletes).toEqual(["/api/projects/p1/game/objects/item/guitar", "/api/projects/p1/game/objects/item/guitar?confirm=true"]);
         expect([...container.querySelectorAll('ul[aria-label="Items"] li')].map((li) => li.querySelector("span")?.textContent)).toEqual(["Map"]);
+    });
+
+    it("lists a watch by what it does, and makes it repeat", async () => {
+        await mount();
+        act(() => button("Watches").click());
+        expect(container.textContent).toContain("When angry: a line");
+        act(() => button("When angry").click());
+        const repeat = [...container.querySelectorAll("label")].find((l) => l.textContent?.startsWith("Every time"))!.querySelector("input")!;
+        act(() => repeat.click());
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(puts.at(-1)).toEqual({ url: "/api/projects/p1/game/objects/watch/walk-out", body: { id: "walk-out", when: [{ flag: "angry" }], effects: [{ say: "Bye." }], repeat: true } });
     });
 
     it("edits a ranking: an entry scoring a stat plus an offset, under a condition, and a fixed rival", async () => {
