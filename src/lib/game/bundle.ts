@@ -35,9 +35,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * from their own files (`converse`, lines, choices, actions and branches), minor 16 the player's
  * questions and characters' knowledge (content/knowledge.json, `knows`, `ask`, `learn`, `known`),
  * minor 17 conversations played in the room or as a cutscene (`play`), minor 18 townsfolk who come
- * and go (`visit`), minor 19 stats the player never sees (`hidden`), minor 20 a stat that is the sum of others (`sumOf`).
+ * and go (`visit`), minor 19 stats the player never sees (`hidden`), minor 20 a stat that is the sum of others (`sumOf`), minor 21 a stat
+ * compared with another (`atLeast: { stat, plus? }`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesStatComparison(entries)) return 21;
     if (entries.some((e) => e.kind === "stat" && e.object.sumOf !== undefined)) return 20;
     if (entries.some((e) => e.kind === "stat" && e.object.hidden !== undefined)) return 19;
     if (usesVisit(entries)) return 18;
@@ -68,6 +70,15 @@ const usesKnowledge = (entries: GameObjectEntry[]) =>
     usesRule(entries, "ask") ||
     usesRule(entries, "learn") ||
     usesRule(entries, "known");
+
+/** Whether a condition compares a stat with another stat (Punland schema 1.21). */
+const usesStatComparison = (entries: GameObjectEntry[]) => {
+    const has = (value: unknown): boolean =>
+        Array.isArray(value)
+            ? value.some(has)
+            : typeof value === "object" && value !== null && (("stat" in value && typeof (value as { atLeast?: unknown }).atLeast === "object") || Object.values(value).some(has));
+    return entries.some((e) => has(e.object));
+};
 
 /** Whether a goal says what reaching it does (Punland's goal `onReach`, schema 1.13). */
 const usesOnReach = (entries: GameObjectEntry[]) =>

@@ -25,7 +25,10 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
     if ("has" in condition) return ref("item", condition.has, "has");
     if ("pickedUp" in condition) return ref("item", condition.pickedUp, "pickedUp");
     if ("flag" in condition) return ref("flag", condition.flag, "flag");
-    if ("stat" in condition) return ref("stat", condition.stat, "stat");
+    if ("stat" in condition) {
+        const other = typeof condition.atLeast === "object" ? [{ kind: "stat" as const, id: condition.atLeast.stat, path: [...path, "atLeast", "stat"] }] : [];
+        return [...ref("stat", condition.stat, "stat"), ...other];
+    }
     if ("act" in condition) return ref("act", condition.act, "act");
     if ("goal" in condition) return ref("goal", condition.goal, "goal");
     if ("shown" in condition) return ref("goal", condition.shown, "shown");
