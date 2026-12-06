@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "act", "goal", "shown", "visited", "world", "known", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn",
+  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
@@ -90,6 +90,12 @@ export type Effect =
    */
   | { zoom: string }
   | { zoomOut: true }
+  /**
+   * The screen fades out to a colour (black unless "white") or back in from it, over `ms` (600
+   * unless given); the effects after a fade wait for it. Every fade out needs a fade in after it
+   * in the same effects.
+   */
+  | { fade: "out" | "in"; ms?: number; colour?: "black" | "white" }
   /** A cutscene's lines from here on go between the protagonist and the character, in the conversation bar, close up, until the cutscene ends. */
   | { chat: string }
   /**
@@ -218,6 +224,7 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   show: z.strictObject({ show: z.literal("player"), at: FloorPoint.optional() }),
   zoom: z.strictObject({ zoom: Id }),
   zoomOut: z.strictObject({ zoomOut: z.literal(true) }),
+  fade: z.strictObject({ fade: z.enum(["out", "in"]), ms: z.number().positive("A fade takes more than 0 ms").optional(), colour: z.enum(["black", "white"]).optional() }),
   chat: z.strictObject({ chat: Id }),
   hold: z.strictObject({ hold: Id, by: Id.optional() }),
   putAway: z.strictObject({ putAway: z.literal(true), by: Id.optional() }),

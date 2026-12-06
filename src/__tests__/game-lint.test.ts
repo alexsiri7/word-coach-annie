@@ -254,6 +254,22 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("warns about a fade out with no fade in after it", () => {
+        const street = e("room", { ...roomObject("street", []), onStart: [
+            { effects: [{ fade: "out" }, { goTo: "street" }, { fade: "in", ms: 1200, colour: "white" }] },
+            { effects: [{ fade: "out", colour: "white" }, { say: "Later." }] },
+            { effects: [{ fade: "out" }, { fade: "in" }, { fade: "out", ms: 300 }] },
+        ] });
+        const { errors, warnings } = lintGame([...base, street]);
+        expect(errors.filter((f) => f.message.includes("fade"))).toEqual([]);
+        expect(warnings.filter((f) => f.message.includes("fade")).map((f) => `${f.field}: ${f.message}`)).toEqual([
+            'onStart[1].effects[0]: street on entering: fades out with no "fade in" after it, so the screen would stay dark',
+            'onStart[2].effects[2]: street on entering: fades out with no "fade in" after it, so the screen would stay dark',
+        ]);
+        expect(() => e("room", { ...roomObject("street", []), onStart: [{ effects: [{ fade: "out", ms: 0 }] }] })).toThrow(/more than 0 ms/);
+        expect(() => e("room", { ...roomObject("street", []), onStart: [{ effects: [{ fade: "out", colour: "red" }] }] })).toThrow();
+    });
+
     it("checks hiding the player: a hide needs a show after it, which lands on the floor", () => {
         const street = e("room", { ...roomObject("street", []), onStart: [
             { effects: [{ hide: "player" }, { say: "..." }, { show: "player", at: { x: 640, y: 600 } }] },

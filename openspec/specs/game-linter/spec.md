@@ -86,6 +86,17 @@ The linter SHALL run the game engine's content validator (game-export, "The engi
 - WHEN a world starts in a room of another world
 - THEN the linter reports an error at the world's start field, quoting the engine's problem with that file and field
 
+### Requirement: Fades
+The linter SHALL warn about a rule's effects that fade the screen out with no fade in after it, since the screen would stay dark.
+
+#### Scenario: A fade out left dark
+- WHEN a rule's effects fade out and no fade in follows before they end
+- THEN the linter reports a warning on that fade out
+
+#### Scenario: A fade out and back in
+- WHEN a rule's effects fade out, then fade in
+- THEN the linter reports nothing about the fade
+
 ### Requirement: Errors and warnings
 Each finding SHALL be an error or a warning. Errors MUST block an export and warnings MUST NOT.
 
