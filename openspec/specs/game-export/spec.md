@@ -85,7 +85,7 @@ Every build, test run, typecheck and dev server of Annie SHALL first have Punlan
 The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. The minor version SHALL be the oldest that plays everything the game uses.
 
 #### Scenario: The minor versions
-- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), announce (14), a conversation played from its own file (15), questions and knowledge (16), a conversation played in the room or as a cutscene (17), a character who comes and goes (18), a hidden stat (19), a stat that is the sum of others (20), a stat compared with another stat (21), which stat is highest (22), a fade (23), or a ranking (24)
+- WHEN a game uses move (1), hide and show (2), nested or hidden goals, addGoal and shown (3), zoom and zoomOut (4), chat (5), metres (6), hold and putAway (7), characters' improv objectives, briefs and triggers (8), compose and sing (9), dollyZoom and expression (10), announce (14), a conversation played from its own file (15), questions and knowledge (16), a conversation played in the room or as a cutscene (17), a character who comes and goes (18), a hidden stat (19), a stat that is the sum of others (20), a stat compared with another stat (21), which stat is highest (22), a fade (23), a ranking (24), or a watch or a character's terms for staying in a band (25)
 - THEN the manifest names the highest of those minors that the game uses
 
 #### Scenario: An objectives tree
@@ -115,6 +115,10 @@ The manifest SHALL name the schema version the bundle follows. A game that uses 
 #### Scenario: A chart
 - WHEN a game has a ranking
 - THEN the bundle writes content/rankings.json with its entries and score rows as authored, and the manifest names schema 1.24, the first the engine plays rankings in
+
+#### Scenario: Watches
+- WHEN a game has a watch, or a character with stays or onQuit
+- THEN the bundle writes content/watches.json with the watches as authored, the character's terms in its characters file, and the manifest names schema 1.25, the first the engine runs them in
 
 #### Scenario: A song from the dream
 - WHEN a game has a compose or a sing effect

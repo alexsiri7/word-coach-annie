@@ -304,6 +304,23 @@ describe("exportGame", () => {
         expect(read("content/rooms/street.json").hotspots[0].target).toEqual({ entity: "cop", at: { x: 1, z: -1 }, visit: { from: { x: -3, z: -0.5 }, stayMs: 40000, awayMs: 20000 } });
     });
 
+    it("names schema 1.25 and writes the watches to their own file and a band member's terms with the character", () => {
+        // The engine at the pinned commit can't run watches yet (punland#406), so this reads the files Annie writes.
+        const watch = { id: "walk-out", when: [{ flag: "angry" }], effects: [{ say: "Bye." }], repeat: true };
+        const files = bundleFilesOf([
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("flag", { id: "angry" }),
+            e("character", { id: "drummer", name: "Drummer", model: "character/c", stays: [{ flag: "angry", is: false }], onQuit: [{ say: "I'm off." }] }),
+            e("watch", watch),
+            e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+        ]);
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.25");
+        expect(read("content/watches.json")).toEqual({ watches: [watch] });
+        expect(read("content/characters.json").characters[0]).toMatchObject({ stays: [{ flag: "angry", is: false }], onQuit: [{ say: "I'm off." }] });
+    });
+
     it("names schema 1.24 and writes the rankings to their own file", () => {
         // The engine at the pinned commit can't play a ranking yet (punland#403), so this reads the files Annie writes.
         const charts = {
