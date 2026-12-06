@@ -25,6 +25,10 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - WHEN the author makes a ranking of the protagonist, a character and named entries, each scoring a number or a stat plus an offset under conditions
 - THEN its entries are ordered by score, highest first, a tie going to the entry listed first, and Annie refuses two entries with one id or two that are the protagonist
 
+#### Scenario: A ranking board
+- WHEN the author makes a hotspot show a ranking, with how many places
+- THEN looking at it opens the chart of places and names, the player's line highlighted, and Annie refuses a board naming a ranking the game does not have
+
 #### Scenario: Something that happens by itself
 - WHEN the author makes a watch with conditions and effects
 - THEN the game runs its effects the moment its conditions come to hold, once unless it repeats, and Annie refuses a watch with no condition
@@ -64,7 +68,7 @@ Annie SHALL let the author give a character a personality, goals of its own (eac
 - THEN the linter reports it as an error
 
 ### Requirement: Effects
-A rule's effects SHALL come only from the engine's vocabulary: say, goTo, goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression (neutral or surprised), announce, converse (a conversation, optionally from a node and in a play mode), ask (a question), learn (a knowledge item) and fade. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
+A rule's effects SHALL come only from the engine's vocabulary: say, goTo, goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade and showRanking. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
 
 #### Scenario: An unknown effect
 - WHEN a rule names an effect the engine does not have

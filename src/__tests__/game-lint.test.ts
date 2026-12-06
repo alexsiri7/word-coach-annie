@@ -310,6 +310,17 @@ describe("lintGame", () => {
         ]);
     });
 
+    it("warns about a board size with no board, and errs on a board naming an unknown ranking", () => {
+        const charts = e("ranking", { id: "charts", name: "Charts", entries: [{ id: "paws", name: "Paws", player: true, score: [{ value: 1 }] }] });
+        const spot = (id: string, extra: object) => ({ id, name: id, verb: "Look at", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [], ...extra });
+        const street = room("street", [spot("chart", { board: "charts", size: 5 }), spot("poster", { size: 3 }), spot("wall", { board: "top40" })]);
+        const { errors, warnings } = lintGame([...base, charts, street]);
+        expect(warnings.filter((f) => f.message.includes("board")).map((f) => `${f.field}: ${f.message}`)).toEqual([
+            "hotspots[poster].size: hotspot poster says how many places its board shows, but shows no ranking",
+        ]);
+        expect(errors.filter((f) => f.message.includes("top40")).map((f) => f.field)).toEqual(["hotspots[wall].board"]);
+    });
+
     it("warns about a fade out with no fade in after it", () => {
         const street = e("room", { ...roomObject("street", []), onStart: [
             { effects: [{ fade: "out" }, { goTo: "street" }, { fade: "in", ms: 1200, colour: "white" }] },

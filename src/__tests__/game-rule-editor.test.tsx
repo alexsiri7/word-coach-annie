@@ -246,6 +246,14 @@ describe("rule editor", () => {
         expect(value).toEqual([{ putAway: true }]);
     });
 
+    it("authors a show ranking with the game's first ranking", () => {
+        let value: Effect[] = [{ wait: 100 }];
+        const onChange = vi.fn((v: Effect[]) => { value = v; });
+        const c = render(<EffectList value={value} refs={refs} onChange={onChange} />);
+        pick(c, "Effect 1: kind", "showRanking");
+        expect(value).toEqual([{ showRanking: "charts" }]);
+    });
+
     it("authors a song from the dream: the picks, the essentials and the spots, and a sing", () => {
         const metres: GameRefs = { ...refs, units: "metres" };
         let value: Effect[] = [{ wait: 100 }];

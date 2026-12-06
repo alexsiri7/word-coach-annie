@@ -74,6 +74,13 @@ describe("save_game_object", () => {
         expect(await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ rank: "top40", entry: "paws", atMost: 3 }], effects: [] }))).toBe(
             'hotspots[sign].interactions[0].when[0].rank: there is no ranking "top40" in this game',
         );
+        await game.save(projectId, "room", room("street", [FLYER, DOOR, { ...sign({ verb: "look", effects: [{ showRanking: "charts" }] }), board: "charts", size: 5 }]));
+        expect(await game.saveRefusal(projectId, "room", room("street", [FLYER, DOOR, { ...sign({ verb: "look", effects: [] }), board: "top40" }]))).toBe(
+            'hotspots[sign].board: there is no ranking "top40" in this game',
+        );
+        expect(await game.saveRefusal(projectId, "room", streetWith({ verb: "look", effects: [{ showRanking: "top40" }] }))).toBe(
+            'hotspots[sign].interactions[0].effects[0].showRanking: there is no ranking "top40" in this game',
+        );
     });
 
     it("refuses a condition that names a flag the game does not have", async () => {

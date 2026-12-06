@@ -715,6 +715,11 @@ export function lintGame(entries: GameObjectEntry[]): LintResult {
                 error(entry, [...ref.path.slice(0, -1), "entry"], `ranking "${ref.id}" has no entry "${condition.entry}"`);
             }
         }
+        if (entry.kind === "room") {
+            entry.object.hotspots.forEach((h, i) => {
+                if (h.size !== undefined && h.board === undefined) warn(entry, ["hotspots", i, "size"], `hotspot ${h.id} says how many places its board shows, but shows no ranking`);
+            });
+        }
         if (entry.kind !== "ranking") continue;
         // An entry needs a score whatever the state: its last row holds always.
         entry.object.entries.forEach((e, i) => {
