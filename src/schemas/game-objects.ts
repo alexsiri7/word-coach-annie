@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "rank", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking",
+  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
@@ -18,6 +18,15 @@ const Id = z
   .string()
   .min(1, "An id is required")
   .refine((id) => id.trim() === id, "An id cannot start or end with a space");
+/**
+ * A sound of the engine's sound registry (Punland's frontend/src/assets/sounds.json), by its id:
+ * `<kind>/<lowercase-kebab-case>`. Annie checks the form; the engine's build checks the sound is
+ * there (docs/ARCHITECTURE.md, section 9).
+ */
+export const SOUND_KINDS = ["music", "ambience", "sfx"] as const;
+const SoundId = (kind: (typeof SOUND_KINDS)[number]) =>
+  z.string().regex(new RegExp(`^${kind}/[a-z0-9]+(-[a-z0-9]+)*$`), `A ${kind} sound is "${kind}/<name>", e.g. "${kind === "sfx" ? "sfx/crowd-cheer" : kind === "music" ? "music/pub-jukebox" : "ambience/coach-station"}"`);
+
 const Name = z.string().min(1, "A name is required");
 
 export const TurnLimit = z.number().int("A turn limit is a whole number").positive("A turn limit is at least 1");
@@ -101,6 +110,13 @@ export type Effect =
    */
   | { zoom: string }
   | { zoomOut: true }
+  /** A one-shot from the engine's sound registry (Punland's assets/sounds.json), such as "sfx/crowd-cheer" (schema 1.28). */
+  | { sound: string }
+  /**
+   * The music until the room changes, cross-faded over `ms` (1000 unless given), in place of the
+   * room's own; null stops it.
+   */
+  | { music: string | null; ms?: number }
   /**
    * The screen fades out to a colour (black unless "white") or back in from it, over `ms` (600
    * unless given); the effects after a fade wait for it. Every fade out needs a fade in after it
@@ -246,6 +262,8 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   show: z.strictObject({ show: z.literal("player"), at: FloorPoint.optional() }),
   zoom: z.strictObject({ zoom: Id }),
   zoomOut: z.strictObject({ zoomOut: z.literal(true) }),
+  sound: z.strictObject({ sound: SoundId("sfx") }),
+  music: z.strictObject({ music: SoundId("music").nullable(), ms: z.number().min(0, "A cross-fade takes 0 ms or more").optional() }),
   showRanking: z.strictObject({ showRanking: Id }),
   fade: z.strictObject({ fade: z.enum(["out", "in"]), ms: z.number().positive("A fade takes more than 0 ms").optional(), colour: z.enum(["black", "white"]).optional() }),
   chat: z.strictObject({ chat: Id }),
@@ -600,6 +618,9 @@ const Model = z.strictObject({
 const Room = z
   .strictObject({
     id: Id,
+    /** What plays while the player is in the room, from the engine's sound registry (schema 1.28). */
+    music: SoundId("music").optional(),
+    ambience: SoundId("ambience").optional(),
     world: Id,
     model: Id,
     label: z.string(),

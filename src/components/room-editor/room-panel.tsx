@@ -207,6 +207,21 @@ export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: Room
                         <RefSelect label="Scene model" value={room.model} options={sceneModels} open="model" onChange={(model) => onChange({ ...room, model: model ?? "" })} />
                     </Field>
                 </div>
+                <div className="flex flex-wrap gap-2">
+                    {(["music", "ambience"] as const).map((kind) => (
+                        <Field key={kind} label={kind === "music" ? "Music" : "Ambience"}>
+                            <Input
+                                className="h-8"
+                                placeholder={kind === "music" ? "music/pub-jukebox" : "ambience/coach-station"}
+                                value={room[kind] ?? ""}
+                                onChange={(e) => {
+                                    const { [kind]: _old, ...rest } = room;
+                                    onChange(e.target.value ? { ...rest, [kind]: e.target.value } : rest);
+                                }}
+                            />
+                        </Field>
+                    ))}
+                </div>
                 <PointFields label="Start point" value={room.start} onChange={(start) => onChange({ ...room, start })} />
                 <p className="text-xs text-text-muted">
                     Floor: {room.walkable.length} corners. Drag them on the picture; the + between two corners adds one.
