@@ -13,6 +13,14 @@ The linter SHALL report every object that breaks the game's schema, and every re
 - WHEN an exit leads to a room that has been deleted
 - THEN the linter reports an error naming the room and the exit's field
 
+#### Scenario: A comparison with a missing stat
+- WHEN a condition compares a stat with a stat that does not exist
+- THEN the linter reports an error naming the condition's other stat
+
+#### Scenario: The highest of stats that don't exist
+- WHEN a highest condition names a stat that does not exist among the stats it compares
+- THEN the linter reports an error naming that stat's place in the list
+
 #### Scenario: A missing item
 - WHEN a condition names an item that does not exist
 - THEN the linter reports an error naming the interaction and the condition
@@ -96,6 +104,28 @@ The linter SHALL run the game engine's content validator (game-export, "The engi
 #### Scenario: A rule only the engine has
 - WHEN a world starts in a room of another world
 - THEN the linter reports an error at the world's start field, quoting the engine's problem with that file and field
+
+### Requirement: Fades
+The linter SHALL warn about a rule's effects that fade the screen out with no fade in after it, since the screen would stay dark.
+
+#### Scenario: A fade out left dark
+- WHEN a rule's effects fade out and no fade in follows before they end
+- THEN the linter reports a warning on that fade out
+
+#### Scenario: A fade out and back in
+- WHEN a rule's effects fade out, then fade in
+- THEN the linter reports nothing about the fade
+
+### Requirement: Rankings
+The linter SHALL report, as errors, a rank condition naming an entry its ranking does not have, and a ranking entry whose last score row has conditions, which would leave it with no score when none holds.
+
+#### Scenario: An entry the ranking lacks
+- WHEN a rule's rank condition names an entry its ranking does not have
+- THEN the linter reports an error on the condition's entry
+
+#### Scenario: An entry that can be left with no score
+- WHEN every score row of a ranking entry has conditions
+- THEN the linter reports an error on its last row
 
 ### Requirement: Watches
 The linter SHALL check a watch's and a character's quitting effects as it checks any rule's, and SHALL warn about a repeating watch whose effects change a flag or a stat its own conditions read, since it may fire again and again.

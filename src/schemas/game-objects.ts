@@ -8,9 +8,9 @@ import { goalTree } from "@/lib/game/goal-tree";
  * are limited to the engine's vocabulary, listed here in the engine's order.
  */
 
-export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "act", "goal", "shown", "visited", "world", "known", "not"] as const;
+export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "rank", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn",
+  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
@@ -38,12 +38,21 @@ const FlagValue = z.union([z.boolean(), z.number(), z.string()]);
 export type FloorPoint = z.infer<typeof FloorPoint>;
 export type FlagValue = z.infer<typeof FlagValue>;
 
+/** Another stat's value plus an offset: { stat: "dog", plus: 1 } is one more than the dog's score. */
+export type StatOffset = { stat: string; plus?: number };
+
 export type Condition =
   | { has: string }
   | { pickedUp: string }
   | { gathered: string }
   | { flag: string; is?: FlagValue }
-  | { stat: string; atLeast: number }
+  /** True when the stat is at least a number, or at least another stat plus an offset (Punland schema 1.21). */
+  | { stat: string; atLeast: number | StatOffset }
+  /**
+   * The stat is at least every other stat of `among` (Punland schema 1.22). On a tie the one listed
+   * first in `among` counts as highest, so exactly one of them is highest at any time.
+   */
+  | { highest: string; among: string[] }
   | { act: string }
   | { goal: string }
   /** True once the goal shows: it is not hidden, or an effect has added or reached it. */
@@ -52,6 +61,8 @@ export type Condition =
   | { world: string }
   /** The knowledge item is known: a character gave it (Punland schema 1.16). */
   | { known: string }
+  /** The ranking's entry is placed `atMost` or better: 1 is first (Punland rankings). */
+  | { rank: string; entry: string; atMost: number }
   | { not: Condition };
 
 export type Effect =
@@ -90,6 +101,12 @@ export type Effect =
    */
   | { zoom: string }
   | { zoomOut: true }
+  /**
+   * The screen fades out to a colour (black unless "white") or back in from it, over `ms` (600
+   * unless given); the effects after a fade wait for it. Every fade out needs a fade in after it
+   * in the same effects.
+   */
+  | { fade: "out" | "in"; ms?: number; colour?: "black" | "white" }
   /** A cutscene's lines from here on go between the protagonist and the character, in the conversation bar, close up, until the cutscene ends. */
   | { chat: string }
   /**
@@ -188,13 +205,22 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
     pickedUp: z.strictObject({ pickedUp: Id }),
     gathered: z.strictObject({ gathered: Name }),
     flag: z.strictObject({ flag: Id, is: FlagValue.optional() }),
-    stat: z.strictObject({ stat: Id, atLeast: z.number() }),
+    stat: z.strictObject({ stat: Id, atLeast: z.union([z.number(), z.strictObject({ stat: Id, plus: z.number().optional() })]) }),
+    highest: z
+      .strictObject({ highest: Id, among: z.array(Id).min(2, "among needs at least two stats to compare") })
+      .superRefine(({ highest, among }, ctx) => {
+        if (!among.includes(highest)) ctx.addIssue({ code: "custom", message: `stat "${highest}" must be one of the stats in among`, path: ["among"] });
+        among.forEach((id, i) => {
+          if (among.indexOf(id) !== i) ctx.addIssue({ code: "custom", message: `stat "${id}" is listed twice`, path: ["among", i] });
+        });
+      }),
     act: z.strictObject({ act: Id }),
     goal: z.strictObject({ goal: Id }),
     shown: z.strictObject({ shown: Id }),
     visited: z.strictObject({ visited: Id }),
     world: z.strictObject({ world: Id }),
     known: z.strictObject({ known: Id }),
+    rank: z.strictObject({ rank: Id, entry: Id, atMost: z.number().int().min(1, "A place is 1 or more") }),
     not: z.strictObject({ not: ConditionSchema }),
   }),
 );
@@ -218,6 +244,7 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   show: z.strictObject({ show: z.literal("player"), at: FloorPoint.optional() }),
   zoom: z.strictObject({ zoom: Id }),
   zoomOut: z.strictObject({ zoomOut: z.literal(true) }),
+  fade: z.strictObject({ fade: z.enum(["out", "in"]), ms: z.number().positive("A fade takes more than 0 ms").optional(), colour: z.enum(["black", "white"]).optional() }),
   chat: z.strictObject({ chat: Id }),
   hold: z.strictObject({ hold: Id, by: Id.optional() }),
   putAway: z.strictObject({ putAway: z.literal(true), by: Id.optional() }),
@@ -483,6 +510,41 @@ const Character = z
 
 const Prop = z.strictObject({ id: Id, name: Name, model: Id });
 
+/** A score: a fixed number, or a stat's value plus an offset. */
+const ScoreValue = z.union([z.number(), z.strictObject({ stat: Id, plus: z.number().optional() })]);
+
+/**
+ * A chart of several scores (Punland rankings): its entries are ordered by score, highest first, and
+ * a tie goes to the entry listed first. An entry's score is its first row whose `when` holds; an
+ * entry is the protagonist (`player`), a character, or just a name.
+ */
+const Ranking = z
+  .strictObject({
+    id: Id,
+    name: Name,
+    entries: z
+      .array(
+        z.strictObject({
+          id: Id,
+          name: Name,
+          character: Id.optional(),
+          player: z.literal(true).optional(),
+          score: z.array(z.strictObject({ when: Conditions.optional(), value: ScoreValue })).min(1, "An entry needs a score"),
+        }),
+      )
+      .min(1, "A ranking needs an entry"),
+  })
+  .superRefine((ranking, ctx) => {
+    const seen = new Set<string>();
+    ranking.entries.forEach((entry, i) => {
+      if (seen.has(entry.id)) ctx.addIssue({ code: "custom", message: `another entry is already called "${entry.id}"`, path: ["entries", i, "id"] });
+      seen.add(entry.id);
+      if (entry.player && entry.character !== undefined) ctx.addIssue({ code: "custom", message: "an entry is the protagonist or a character, not both", path: ["entries", i, "character"] });
+    });
+    const players = ranking.entries.flatMap((e, i) => (e.player ? [i] : []));
+    players.slice(1).forEach((i) => ctx.addIssue({ code: "custom", message: "only one entry can be the protagonist", path: ["entries", i, "player"] }));
+  });
+
 /**
  * Something that happens by itself (Punland watches): after every change of state settles, a watch
  * whose `when` has just come to hold runs its effects; once a game unless `repeat`.
@@ -704,6 +766,7 @@ export const GameObjectEntrySchema = z.discriminatedUnion("kind", [
   entry("conversation", Conversation),
   entry("question", Question),
   entry("knowledge", Knowledge),
+  entry("ranking", Ranking),
   entry("watch", Watch),
 ]);
 
@@ -746,6 +809,8 @@ export type CharacterTrigger = z.infer<typeof Trigger>;
 export type Prop = z.infer<typeof Prop>;
 export type Question = z.infer<typeof Question>;
 export type Knowledge = z.infer<typeof Knowledge>;
+export type Ranking = z.infer<typeof Ranking>;
+export type ScoreValue = z.infer<typeof ScoreValue>;
 export type Watch = z.infer<typeof Watch>;
 export type Model = z.infer<typeof Model>;
 export type Room = z.infer<typeof Room>;

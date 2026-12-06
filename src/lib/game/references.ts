@@ -2,7 +2,7 @@ import { isAnnounceButton, type Condition, type DialogueNode, type Effect, type 
 import { goalTree } from "@/lib/game/goal-tree";
 
 /** What an object can name: an object of one of these kinds, or a goal of any act. */
-export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model" | "conversation" | "question" | "knowledge" | "watch";
+export type ReferenceKind = "item" | "flag" | "stat" | "act" | "goal" | "room" | "world" | "character" | "object" | "model" | "conversation" | "question" | "knowledge" | "ranking" | "watch";
 
 export interface Reference {
     kind: ReferenceKind;
@@ -25,13 +25,21 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
     if ("has" in condition) return ref("item", condition.has, "has");
     if ("pickedUp" in condition) return ref("item", condition.pickedUp, "pickedUp");
     if ("flag" in condition) return ref("flag", condition.flag, "flag");
-    if ("stat" in condition) return ref("stat", condition.stat, "stat");
+    if ("stat" in condition) {
+        const other = typeof condition.atLeast === "object" ? [{ kind: "stat" as const, id: condition.atLeast.stat, path: [...path, "atLeast", "stat"] }] : [];
+        return [...ref("stat", condition.stat, "stat"), ...other];
+    }
+    if ("highest" in condition) {
+        return [...ref("stat", condition.highest, "highest"), ...condition.among.map((id, i) => ({ kind: "stat" as const, id, path: [...path, "among", i] }))];
+    }
     if ("act" in condition) return ref("act", condition.act, "act");
     if ("goal" in condition) return ref("goal", condition.goal, "goal");
     if ("shown" in condition) return ref("goal", condition.shown, "shown");
     if ("visited" in condition) return ref("room", condition.visited, "visited");
     if ("world" in condition) return ref("world", condition.world, "world");
     if ("known" in condition) return ref("knowledge", condition.known, "known");
+    // The entry is checked against the ranking by the linter.
+    if ("rank" in condition) return ref("ranking", condition.rank, "rank");
     if ("not" in condition) return conditionRefs(condition.not, [...path, "not"]);
     // `gathered` names free-text material, not an object.
     return [];
@@ -173,6 +181,14 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                 ...effectsRefs(object.effects ?? [], ["effects"]),
                 ...(object.useItems ?? []).map((id, i) => ({ kind: "item" as const, id, path: ["useItems", i] })),
             ];
+        case "ranking":
+            return object.entries.flatMap((entry, i) => [
+                ...(entry.character === undefined ? [] : [{ kind: "character" as const, id: entry.character, path: ["entries", i, "character"] }]),
+                ...entry.score.flatMap((row, j) => [
+                    ...conditionsRefs(row.when, ["entries", i, "score", j, "when"]),
+                    ...(typeof row.value === "number" ? [] : [{ kind: "stat" as const, id: row.value.stat, path: ["entries", i, "score", j, "value", "stat"] }]),
+                ]),
+            ]);
         case "room":
             return [
                 ...object.hotspots.flatMap((hotspot, h) => [
@@ -278,6 +294,7 @@ export function linksOf(entry: GameObjectEntry): Reference[] {
         case "model":
         case "question":
         case "knowledge":
+        case "ranking":
         case "watch":
             return [];
     }

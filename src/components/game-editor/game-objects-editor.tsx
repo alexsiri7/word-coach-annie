@@ -21,7 +21,7 @@ import {
 } from "@/lib/game/goal-tree";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 import { watchText } from "@/lib/game/watch-text";
-import { idProblem, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Stat, type Watch, type World } from "@/schemas/game-objects";
+import { idProblem, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type World } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterPages } from "./character-pages";
@@ -29,12 +29,12 @@ import { ConditionList, EffectList, ReactionList, RefSelect, refsFrom, type Game
 
 const AUTOSAVE_MS = 800;
 
-export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "watch", "object", "model"] as const;
+export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "object", "model"] as const;
 export type EditableKind = (typeof KINDS)[number];
 
 export const KIND_LABELS: Record<EditableKind, string> = {
     game: "Game", item: "Items", flag: "Flags", stat: "Stats", act: "Acts", world: "Worlds",
-    character: "Characters", question: "Questions", knowledge: "Knowledge", watch: "Watches", object: "Props", model: "Models",
+    character: "Characters", question: "Questions", knowledge: "Knowledge", ranking: "Rankings", watch: "Watches", object: "Props", model: "Models",
 };
 
 const KIND_HINTS: Record<EditableKind, string> = {
@@ -47,6 +47,7 @@ const KIND_HINTS: Record<EditableKind, string> = {
     character: "Who the player meets: how they talk, what they want, what they know, and what happens when their goal is reached.",
     question: "What the player asks around about, and when each question opens and closes.",
     knowledge: "What characters can tell the player: the questions it answers, and who knows it.",
+    ranking: "Charts that order several scores, such as the bands in the charts, and say where each stands.",
     watch: "What happens by itself the moment its conditions come to hold, such as a band member walking out.",
     object: "Things placed in rooms that are not characters.",
     model: "The 3D model files the engine draws, by their path.",
@@ -55,7 +56,7 @@ const KIND_HINTS: Record<EditableKind, string> = {
 type AnyObject = { id: string } & Record<string, unknown>;
 type Objects = Record<EditableKind | "room", AnyObject[]>;
 
-const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], watch: [], object: [], model: [], room: [] };
+const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], ranking: [], watch: [], object: [], model: [], room: [] };
 
 /** Fields a read adds that a write ignores; kept out of the editor's copy so saves send only the object. */
 const DERIVED: Partial<Record<EditableKind, string[]>> = { act: ["final"], model: ["placeholder", "storyObjectId"] };
@@ -81,6 +82,7 @@ export function newObject(kind: EditableKind, id: string, objects: Objects): Any
         case "character": return { id, name: id, model: firstModel("character") };
         case "question": return { id, text: `${id}?`, opensWhen: [] };
         case "knowledge": return { id, answers: [], fact: "", line: "" };
+        case "ranking": return { id, name: id, entries: [{ id: "player", name: "The hero", player: true, score: [{ value: 0 }] }] };
         case "watch": return { id, when: [{ flag: objects.flag[0]?.id ?? "" }], effects: [] };
         case "object": return { id, name: id, model: firstModel("object") };
         case "model": return { id, kind: "object", file: `models/objects/${id}.glb`, artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "placeholder" };
@@ -722,6 +724,120 @@ function KnowledgeForm({ value, refs, onChange }: FormProps<Knowledge>) {
     );
 }
 
+type RankingEntry = Ranking["entries"][number];
+
+/** A fresh entry id the ranking doesn't use yet. */
+function freshEntryId(entries: RankingEntry[]): string {
+    for (let n = entries.length + 1; ; n++) if (!entries.some((e) => e.id === `entry-${n}`)) return `entry-${n}`;
+}
+
+/** A score: a fixed number, or a stat plus an offset. */
+function ScoreValueField({ label, value, refs, onChange }: { label: string; value: ScoreValue; refs: GameRefs; onChange: (value: ScoreValue) => void }) {
+    const fromStat = typeof value !== "number";
+    const input = "h-7 w-20 rounded-md border border-border bg-surface-raised px-2 text-xs";
+    return (
+        <span className="inline-flex flex-wrap items-center gap-1 text-xs text-text-muted">
+            <select
+                aria-label={`${label}: kind`}
+                value={fromStat ? "stat" : "number"}
+                onChange={(e) => onChange(e.target.value === "stat" ? { stat: refs.stats[0] ?? "" } : 0)}
+                className="h-7 rounded-md border border-border bg-surface-raised px-2 text-xs text-text-primary"
+            >
+                <option value="number">a number</option>
+                <option value="stat">a stat</option>
+            </select>
+            {fromStat ? (
+                <>
+                    <RefSelect label={`${label}: stat`} value={value.stat} options={refs.stats} open="stat" onChange={(stat) => onChange({ ...value, stat: stat ?? "" })} />
+                    plus
+                    <input aria-label={`${label}: plus`} type="number" className={input} value={value.plus ?? 0} onChange={(e) => {
+                        const plus = Number(e.target.value);
+                        onChange(plus === 0 || e.target.value === "" ? { stat: value.stat } : { stat: value.stat, plus });
+                    }} />
+                </>
+            ) : (
+                <input aria-label={`${label}: value`} type="number" className={input} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+            )}
+        </span>
+    );
+}
+
+/**
+ * A ranking (Punland rankings): its entries, each the protagonist, a character or just a name, and
+ * each entry's score rows, the first whose conditions hold giving its score.
+ */
+function RankingForm({ value, refs, onChange }: FormProps<Ranking>) {
+    const setEntry = (i: number, entry: RankingEntry) => onChange({ ...value, entries: replaceAt(value.entries, i, entry) });
+    const hasPlayer = value.entries.some((e) => e.player);
+    return (
+        <>
+            <TextField label="Name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
+            <Group label="Entries">
+                <p className="text-[11px] text-text-muted">Ordered by score, highest first; a tie goes to the entry listed first. Each entry scores its first row whose conditions hold, so its last row has none.</p>
+                {value.entries.map((entry, i) => {
+                    const who = entry.player ? "player" : entry.character !== undefined ? "character" : "name";
+                    return (
+                        <section key={i} aria-label={`Entry ${i + 1}`} className="space-y-2 rounded-md border border-border p-2">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                                <Input aria-label={`Entry ${i + 1}: id`} className="h-7 w-28" value={entry.id} onChange={(e) => setEntry(i, { ...entry, id: e.target.value })} />
+                                <Input aria-label={`Entry ${i + 1}: name`} className="h-7 w-40" value={entry.name} onChange={(e) => setEntry(i, { ...entry, name: e.target.value })} />
+                                <select
+                                    aria-label={`Entry ${i + 1}: who`}
+                                    value={who}
+                                    onChange={(e) => {
+                                        const { player: _p, character: _c, ...rest } = entry;
+                                        if (e.target.value === "player") setEntry(i, { ...rest, player: true });
+                                        else if (e.target.value === "character") setEntry(i, { ...rest, character: refs.characters[0] ?? "" });
+                                        else setEntry(i, rest);
+                                    }}
+                                    className="h-7 rounded-md border border-border bg-surface-raised px-2 text-xs text-text-primary"
+                                >
+                                    <option value="name">just a name</option>
+                                    <option value="player" disabled={hasPlayer && !entry.player}>the protagonist</option>
+                                    <option value="character">a character</option>
+                                </select>
+                                {entry.character !== undefined && (
+                                    <RefSelect label={`Entry ${i + 1}: character`} value={entry.character} options={refs.characters} open="character" onChange={(character) => setEntry(i, { ...entry, character: character ?? "" })} />
+                                )}
+                                <span className="ml-auto inline-flex items-center">
+                                    <button type="button" aria-label={`Move entry ${i + 1} up`} disabled={i === 0} className="p-1 text-text-muted disabled:opacity-30" onClick={() => {
+                                        const entries = [...value.entries];
+                                        [entries[i - 1], entries[i]] = [entries[i], entries[i - 1]];
+                                        onChange({ ...value, entries });
+                                    }}><ArrowUp className="h-3.5 w-3.5" /></button>
+                                    {value.entries.length > 1 && <RemoveRow label={`Remove entry ${i + 1}`} onClick={() => onChange({ ...value, entries: removeAt(value.entries, i) })} />}
+                                </span>
+                            </div>
+                            {entry.score.map((row, j) => (
+                                <div key={j} className="space-y-1 border-l-2 border-border pl-2">
+                                    <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                                        Scores
+                                        <ScoreValueField label={`Entry ${i + 1} row ${j + 1}`} value={row.value} refs={refs} onChange={(v) => setEntry(i, { ...entry, score: replaceAt(entry.score, j, { ...row, value: v }) })} />
+                                        {entry.score.length > 1 && (
+                                            <span className="ml-auto"><RemoveRow label={`Remove entry ${i + 1} row ${j + 1}`} onClick={() => setEntry(i, { ...entry, score: removeAt(entry.score, j) })} /></span>
+                                        )}
+                                    </div>
+                                    <ConditionList
+                                        value={row.when ?? []}
+                                        refs={refs}
+                                        emptyText="Otherwise"
+                                        onChange={(when) => setEntry(i, { ...entry, score: replaceAt(entry.score, j, optional(row, "when", when, (l) => l.length === 0)) })}
+                                    />
+                                </div>
+                            ))}
+                            <AddRow label="Add score row" onClick={() => setEntry(i, { ...entry, score: [{ when: [], value: entry.score[0].value }, ...entry.score] })} />
+                        </section>
+                    );
+                })}
+                <AddRow label="Add entry" onClick={() => {
+                    const id = freshEntryId(value.entries);
+                    onChange({ ...value, entries: [...value.entries, { id, name: id, score: [{ value: 0 }] }] });
+                }} />
+            </Group>
+        </>
+    );
+}
+
 /**
  * Who knows what (Punland docs/CONVERSATIONS.md, "Knowledge and the player's open questions"):
  * characters by knowledge items. A tick gives a character an item; for common knowledge, every
@@ -837,6 +953,7 @@ function KindForm({ kind, ...props }: { kind: EditableKind } & FormProps<AnyObje
         case "character": return <CharacterForm {...p} />;
         case "question": return <QuestionForm {...p} />;
         case "knowledge": return <KnowledgeForm {...p} />;
+        case "ranking": return <RankingForm {...p} />;
         case "watch": return <WatchForm {...p} />;
         case "object": return <PropForm {...p} />;
         case "model": return <ModelForm {...p} />;

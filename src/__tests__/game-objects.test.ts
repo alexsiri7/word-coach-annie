@@ -52,6 +52,30 @@ describe("save_game_object", () => {
         expect(await game.saveRefusal(projectId, "watch", { ...walkOut, when: [{ flag: "nope" }] })).toBe('when[0].flag: there is no flag "nope" in this game');
     });
 
+    it("saves a ranking, and refuses one naming an unknown stat, two entries with one id, or two protagonists", async () => {
+        const { game, projectId } = await seededGame();
+        const charts = {
+            id: "charts", name: "The charts",
+            entries: [
+                { id: "paws", name: "Paws", player: true as const, score: [{ value: { stat: "followers" } }] },
+                { id: "dog", name: "The dog", character: "bartender", score: [{ when: [{ flag: "door-open" }], value: 0 }, { value: { stat: "followers", plus: 50 } }] },
+                { id: "crows", name: "The Three Crows", score: [{ value: 120 }] },
+            ],
+        };
+
+        await game.save(projectId, "ranking", charts);
+
+        expect(await game.get(projectId, "ranking", "charts")).toEqual(charts);
+        expect(await game.saveRefusal(projectId, "ranking", { ...charts, entries: [{ id: "a", name: "A", score: [{ value: { stat: "fame" } }] }] })).toBe(
+            'entries[0].score[0].value.stat: there is no stat "fame" in this game',
+        );
+        expect(await game.saveRefusal(projectId, "ranking", { ...charts, entries: [charts.entries[2], charts.entries[2]] })).toMatch(/another entry is already called "crows"/);
+        expect(await game.saveRefusal(projectId, "ranking", { ...charts, entries: [charts.entries[0], { ...charts.entries[2], player: true }] })).toMatch(/only one entry can be the protagonist/);
+        expect(await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ rank: "top40", entry: "paws", atMost: 3 }], effects: [] }))).toBe(
+            'hotspots[sign].interactions[0].when[0].rank: there is no ranking "top40" in this game',
+        );
+    });
+
     it("refuses a condition that names a flag the game does not have", async () => {
         const { game, projectId } = await seededGame();
 

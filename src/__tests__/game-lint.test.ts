@@ -273,6 +273,41 @@ describe("lintGame", () => {
         ]));
     });
 
+    it("errs on a rank naming an entry its ranking lacks, and on an entry that can be left with no score", () => {
+        const charts = e("ranking", {
+            id: "charts", name: "Charts",
+            entries: [
+                { id: "paws", name: "Paws", player: true, score: [{ value: 10 }] },
+                { id: "dog", name: "Dog", score: [{ when: [{ flag: "fed" }], value: 5 }] },
+            ],
+        });
+        const street = e("room", { ...roomObject("street", []), onStart: [
+            { when: [{ rank: "charts", entry: "paws", atMost: 1 }], effects: [{ say: "Top!" }] },
+            { when: [{ not: { rank: "charts", entry: "cat", atMost: 3 } }], effects: [{ say: "No cat." }] },
+        ] });
+        const { errors } = lintGame([...base, e("flag", { id: "fed" }), charts, street]);
+        expect(errors.filter((f) => f.message.includes("rank") || f.object.kind === "ranking").map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toEqual([
+            'charts entries[1].score[0].when: entry "dog" of ranking "charts" has no score when none of its rows\' conditions hold: give its last row no condition',
+            'street onStart[1].when[0].not.entry: ranking "charts" has no entry "cat"',
+        ]);
+    });
+
+    it("warns about a fade out with no fade in after it", () => {
+        const street = e("room", { ...roomObject("street", []), onStart: [
+            { effects: [{ fade: "out" }, { goTo: "street" }, { fade: "in", ms: 1200, colour: "white" }] },
+            { effects: [{ fade: "out", colour: "white" }, { say: "Later." }] },
+            { effects: [{ fade: "out" }, { fade: "in" }, { fade: "out", ms: 300 }] },
+        ] });
+        const { errors, warnings } = lintGame([...base, street]);
+        expect(errors.filter((f) => f.message.includes("fade"))).toEqual([]);
+        expect(warnings.filter((f) => f.message.includes("fade")).map((f) => `${f.field}: ${f.message}`)).toEqual([
+            'onStart[1].effects[0]: street on entering: fades out with no "fade in" after it, so the screen would stay dark',
+            'onStart[2].effects[2]: street on entering: fades out with no "fade in" after it, so the screen would stay dark',
+        ]);
+        expect(() => e("room", { ...roomObject("street", []), onStart: [{ effects: [{ fade: "out", ms: 0 }] }] })).toThrow(/more than 0 ms/);
+        expect(() => e("room", { ...roomObject("street", []), onStart: [{ effects: [{ fade: "out", colour: "red" }] }] })).toThrow();
+    });
+
     it("checks hiding the player: a hide needs a show after it, which lands on the floor", () => {
         const street = e("room", { ...roomObject("street", []), onStart: [
             { effects: [{ hide: "player" }, { say: "..." }, { show: "player", at: { x: 640, y: 600 } }] },
@@ -395,6 +430,46 @@ describe("lintGame", () => {
             'character the-longest-bartender : the engine saves the conversation with character "the-longest-bartender" as "a-game-whose-name-is-long/the-longest-bartender", 47 characters, and takes at most 40: shorten the game\'s name or the character\'s id',
         ]);
         expect(idErrors([named("G"), e("character", { id: "Bartender", name: "B", model: "character/c" })])).toEqual([]);
+    });
+});
+
+describe("the highest of several stats", () => {
+    const puzzle = (solvedWhen: object) => GameObjectEntrySchema.safeParse({ kind: "puzzle", object: { id: "p", name: "P", requires: [], solvedWhen, grants: [] } });
+
+    it("needs the stat among at least two distinct stats", () => {
+        expect(puzzle({ highest: "looks", among: ["music", "looks"] }).success).toBe(true);
+        expect(puzzle({ highest: "looks", among: ["music", "lyrics"] }).success).toBe(false);
+        expect(puzzle({ highest: "looks", among: ["looks"] }).success).toBe(false);
+        expect(puzzle({ highest: "looks", among: ["looks", "music", "looks"] }).success).toBe(false);
+    });
+
+    it("errs on a stat among them that does not exist", () => {
+        const { errors } = lintGame([
+            ...base,
+            e("stat", { id: "looks", name: "Looks", start: 0 }),
+            e("puzzle", { id: "p", name: "P", requires: [], solvedWhen: { highest: "looks", among: ["looks", "music"] }, grants: [] }),
+        ]);
+        expect(errors.map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toContain('p solvedWhen.among[1]: no stat "music" exists');
+    });
+});
+
+describe("a stat compared with another stat", () => {
+    const sign = (when: Condition[]) => ({
+        id: "sign", name: "Sign", verb: "Look at", target: { node: "sign" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", when, effects: [] }],
+    });
+
+    it("accepts a number or another stat with an optional offset, and nothing else", () => {
+        const parse = (atLeast: unknown) => GameObjectEntrySchema.safeParse({ kind: "puzzle", object: { id: "p", name: "P", requires: [], solvedWhen: { stat: "paws", atLeast }, grants: [] } }).success;
+        expect(parse(10)).toBe(true);
+        expect(parse({ stat: "dog" })).toBe(true);
+        expect(parse({ stat: "dog", plus: 1 })).toBe(true);
+        expect(parse({ stat: "dog", minus: 1 })).toBe(false);
+        expect(parse("dog")).toBe(false);
+    });
+
+    it("errs on a comparison with a stat that does not exist", () => {
+        const { errors } = lintGame([...base, e("stat", { id: "paws", name: "Paws", start: 0 }), room("street", [sign([{ stat: "paws", atLeast: { stat: "dog", plus: 1 } }])])]);
+        expect(errors.map((f) => `${f.field}: ${f.message}`)).toContainEqual(expect.stringMatching(/when\[0\]\.atLeast\.stat: no stat "dog" exists$/));
     });
 });
 

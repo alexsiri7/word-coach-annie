@@ -1,5 +1,9 @@
 import { pointLabel } from "@/lib/game/floor";
+import { rankText } from "@/lib/game/rank-text";
+import { highestText } from "@/lib/game/highest-text";
+import { statConditionText } from "@/lib/game/stat-condition";
 import { isAnnounceButton, type Condition, type Effect, type FloorPoint } from "@/schemas/game-objects";
+import { fadeText } from "@/lib/game/fade-text";
 
 /**
  * A cutscene, as the engine plays it: a list of reactions, of which the first whose conditions
@@ -91,6 +95,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             return direction(effect.expression === "neutral" ? `${who}'s face goes back to normal.` : `${who} looks ${effect.expression}.`, ...(effect.by ? [named("character", effect.by)] : []));
         }
         if ("zoomOut" in effect) return direction("The camera goes back to the room.");
+        if ("fade" in effect) return direction(`${fadeText(effect)}.`);
         if ("announce" in effect) return direction(`Called out on the ${isAnnounceButton(effect.at) ? effect.at : `${effect.at} world's`} button: "${effect.announce}"`);
         if ("hold" in effect) {
             const who = effect.by ? names.character(effect.by) : names.protagonist;
@@ -123,9 +128,11 @@ export function whenSummary(when: Condition[] | undefined, goalName: (id: string
     const one = (c: Condition): string => {
         const [name, value] = Object.entries(c)[0] as [string, unknown];
         if (name === "not") return `not ${one(value as Condition)}`;
-        if (name === "stat") return `${String(value)} ≥ ${(c as { atLeast: number }).atLeast}`;
+        if ("stat" in c) return statConditionText(c.stat, c.atLeast);
         if (name === "flag" && "is" in c) return `${String(value)} = ${String((c as { is: unknown }).is)}`;
         if (name === "shown") return `${goalName(String(value))} is shown`;
+        if (name === "rank") return rankText(c as Extract<Condition, { rank: string }>);
+        if ("highest" in c) return highestText(c);
         return `${name} ${String(value)}`;
     };
     return when.map(one).join(", ");

@@ -240,6 +240,46 @@ describe("exportGame", () => {
         expect(read("content/stats.json").stats[2]).toEqual({ id: "total", name: "Total", sumOf: ["looks", "lyrics"] });
     });
 
+    it("names schema 1.21 and writes a stat compared with another stat", () => {
+        const ahead = { stat: "paws", atLeast: { stat: "dog", plus: 1 } };
+        // The engine at the pinned commit can't compare two stats yet (punland#401), so this reads the files Annie writes.
+        const files = bundleFilesOf(
+            [
+                settings,
+                e("world", { id: "street", name: "Street", start: "street" }),
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                    start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }], hotspots: [],
+                }),
+                e("stat", { id: "paws", name: "Paws", start: 0 }),
+                e("stat", { id: "dog", name: "Dog", start: 50 }),
+                e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }], next: [{ act: "b", when: [ahead] }, { act: "c" }] }),
+                e("act", { id: "b", name: "B", goals: [] }),
+                e("act", { id: "c", name: "C", goals: [] }),
+            ],
+        );
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.21");
+        expect(JSON.stringify(read("content/acts.json"))).toContain(JSON.stringify(ahead));
+    });
+
+    it("names schema 1.22 and writes which stat is highest", () => {
+        const highest = { highest: "looks", among: ["music", "looks"] };
+        // The engine at the pinned commit doesn't know this condition yet (punland#402), so this reads the files Annie writes.
+        const files = bundleFilesOf([
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("stat", { id: "music", name: "Music", start: 0 }),
+            e("stat", { id: "looks", name: "Looks", start: 0 }),
+            e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }], next: [{ act: "b", when: [highest] }, { act: "c" }] }),
+            e("act", { id: "b", name: "B", goals: [] }),
+            e("act", { id: "c", name: "C", goals: [] }),
+        ]);
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.22");
+        expect(JSON.stringify(read("content/acts.json"))).toContain(JSON.stringify(highest));
+    });
+
     it("names schema 1.18 and writes the visit when a character comes and goes", () => {
         const result = exportGame(
             [
@@ -279,6 +319,44 @@ describe("exportGame", () => {
         expect(read("manifest.json").schemaVersion).toBe("1.25");
         expect(read("content/watches.json")).toEqual({ watches: [watch] });
         expect(read("content/characters.json").characters[0]).toMatchObject({ stays: [{ flag: "angry", is: false }], onQuit: [{ say: "I'm off." }] });
+    });
+
+    it("names schema 1.24 and writes the rankings to their own file", () => {
+        // The engine at the pinned commit can't play a ranking yet (punland#403), so this reads the files Annie writes.
+        const charts = {
+            id: "charts", name: "Charts",
+            entries: [
+                { id: "paws", name: "Paws", player: true, score: [{ value: { stat: "total" } }] },
+                { id: "dog", name: "Dog", score: [{ when: [{ flag: "fed" }], value: 0 }, { value: { stat: "total", plus: 50 } }] },
+            ],
+        };
+        const files = bundleFilesOf([
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("stat", { id: "total", name: "Total", start: 0 }),
+            e("ranking", charts),
+            e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+        ]);
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.24");
+        expect(read("content/rankings.json")).toEqual({ rankings: [charts] });
+    });
+
+    it("names schema 1.23 and writes a fade as authored", () => {
+        const fade = [{ fade: "out", ms: 800 }, { goTo: "street" }, { fade: "in", colour: "white" }];
+        const files = bundleFilesOf([
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("room", {
+                id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }],
+                hotspots: [], onStart: [{ effects: fade }],
+            }),
+            e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+        ]);
+        const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.23");
+        expect(read("content/rooms/street.json").onStart[0].effects).toEqual(fade);
     });
 
     it("names schema 1.12 and writes the pose when a character sits", () => {
