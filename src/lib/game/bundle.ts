@@ -51,9 +51,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * askable goals (a goal's `ask`, knowledge answering a goal), minor 32 facing (a placement's `faces`,
  * the `face` effect), minor 33 an item's model (`model`), minor 34 an act's start room (`start`),
  * minor 35 what plays when an act begins (an act's `onStart`), and goals of finished acts that still count
- * (a `goal` or `shown` condition naming a goal of an act that leads on).
+ * (a `goal` or `shown` condition naming a goal of an act that leads on), and minor 36 wearing an
+ * item (`wear`, `takeOff`, `wearing`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesRule(entries, "wear") || usesRule(entries, "takeOff") || usesRule(entries, "wearing")) return 36;
     if (entries.some((e) => e.kind === "act" && e.object.onStart !== undefined) || readsPastGoals(entries)) return 35;
     if (entries.some((e) => e.kind === "act" && e.object.start !== undefined)) return 34;
     if (entries.some((e) => e.kind === "item" && e.object.model !== undefined)) return 33;

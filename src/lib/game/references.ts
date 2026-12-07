@@ -35,6 +35,7 @@ type Reaction = { when?: Condition[]; effects: Effect[] };
 function conditionRefs(condition: Condition, path: Path): Reference[] {
     const ref = (kind: ReferenceKind, id: string, name: string): Reference[] => [{ kind, id, path: [...path, name] }];
     if ("has" in condition) return ref("item", condition.has, "has");
+    if ("wearing" in condition) return ref("item", condition.wearing, "wearing");
     if ("pickedUp" in condition) return ref("item", condition.pickedUp, "pickedUp");
     if ("flag" in condition) return ref("flag", condition.flag, "flag");
     if ("stat" in condition) {
@@ -69,6 +70,8 @@ function effectRefs(effect: Effect, path: Path): Reference[] {
     if ("pickUp" in effect) return ref("item", effect.pickUp, "pickUp");
     if ("give" in effect) return ref("item", effect.give, "give");
     if ("take" in effect) return ref("item", effect.take, "take");
+    if ("wear" in effect) return ref("item", effect.wear, "wear");
+    if ("takeOff" in effect) return ref("item", effect.takeOff, "takeOff");
     if ("set" in effect) return ref("flag", effect.set, "set");
     if ("talk" in effect) return ref("character", effect.talk, "talk");
     if ("chat" in effect) return ref("character", effect.chat, "chat");

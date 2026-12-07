@@ -8,9 +8,9 @@ import { goalTree } from "@/lib/game/goal-tree";
  * are limited to the engine's vocabulary, listed here in the engine's order.
  */
 
-export const CONDITION_NAMES = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "rank", "inBand", "bandHas", "bandSize", "not"] as const;
+export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "rank", "inBand", "bandHas", "bandSize", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face",
+  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
 
@@ -52,6 +52,8 @@ export type StatOffset = { stat: string; plus?: number };
 
 export type Condition =
   | { has: string }
+  /** The player wears the item: a `wear` effect put it on, and nothing has taken it off (Punland schema 1.36). */
+  | { wearing: string }
   | { pickedUp: string }
   | { gathered: string }
   | { flag: string; is?: FlagValue }
@@ -88,6 +90,14 @@ export type Effect =
   | { pickUp: string }
   | { give: string }
   | { take: string }
+  /**
+   * The player puts on a carried item (Punland schema 1.36): the player model's `worn_<item>`
+   * nodes are drawn, and `wearing` holds, until a `takeOff` or the item leaves the inventory (a
+   * `take` takes it off first). Nothing happens if the player does not carry it or already wears it.
+   */
+  | { wear: string }
+  /** The player takes off an item they wear; nothing happens if they don't wear it. */
+  | { takeOff: string }
   | { gather: string }
   | { set: string; to: FlagValue }
   | { talk: string }
@@ -238,6 +248,7 @@ const Skill = z.number().int().min(1, "A skill is 1 to 5").max(5, "A skill is 1 
 export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
   named<Condition, (typeof CONDITION_NAMES)[number]>("condition", CONDITION_NAMES, {
     has: z.strictObject({ has: Id }),
+    wearing: z.strictObject({ wearing: Id }),
     pickedUp: z.strictObject({ pickedUp: Id }),
     gathered: z.strictObject({ gathered: Name }),
     flag: z.strictObject({ flag: Id, is: FlagValue.optional() }),
@@ -277,6 +288,8 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   pickUp: z.strictObject({ pickUp: Id }),
   give: z.strictObject({ give: Id }),
   take: z.strictObject({ take: Id }),
+  wear: z.strictObject({ wear: Id }),
+  takeOff: z.strictObject({ takeOff: Id }),
   gather: z.strictObject({ gather: Name }),
   set: z.strictObject({ set: Id, to: FlagValue }),
   talk: z.strictObject({ talk: Id }),

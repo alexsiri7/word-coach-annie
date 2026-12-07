@@ -383,6 +383,27 @@ describe("exportGame", () => {
         expect(version([{ goal: "i" }])).not.toBe("1.35");
     });
 
+    // Punland #483/#490: wearing an item, schema 1.36.
+    it("names schema 1.36 and writes wear, takeOff and wearing as they are", () => {
+        const onUse = [
+            { when: [{ not: { wearing: "disguise" } }], effects: [{ wear: "disguise" }] },
+            { effects: [{ takeOff: "disguise" }] },
+        ];
+        const result = exportGame(playable([e("item", { id: "disguise", name: "Cap and glasses", noUse: "No.", onUse })]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.36");
+        expect(read("content/items.json").items.disguise.onUse).toEqual(onUse);
+        const without = exportGame(playable([e("item", { id: "disguise", name: "Cap and glasses", noUse: "No.", onUse: [{ effects: [{ say: "Hm." }] }] })]), clean);
+        if ("refused" in without) throw new Error(without.refused.join("\n"));
+        expect(JSON.parse(String(without.bundle.files.find((f) => f.path === "manifest.json")?.content)).schemaVersion).not.toBe("1.36");
+    });
+
+    it("refuses a wear of an item the game does not have, in the engine's words", () => {
+        const parsed = GameObjectEntrySchema.parse({ kind: "item", object: { id: "map", name: "Map", noUse: "No.", onUse: [{ effects: [{ wear: "hat" }] }] } }) as GameObjectEntry;
+        expect(refusal([parsed]).join("\n")).toMatch(/onUse\[0\]\.effects\[0\]\.wear.*"hat" is not a known item/);
+    });
+
     it("refuses an act's start that talks, in the engine's words", () => {
         const act = e("act", { id: "1", name: "One", goals: [{ id: "g", name: "G" }], onStart: [{ talk: "bartender" }] });
         expect(refusal([act, e("character", { id: "bartender", name: "Bartender", model: "character/c" })]).join("\n")).toMatch(/onStart\[0\].*goes only in a hotspot's interactions/);
