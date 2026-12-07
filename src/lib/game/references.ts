@@ -190,6 +190,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                 ...(object.briefs ?? []).flatMap((brief, i) => conditionsRefs(brief.when, ["briefs", i, "when"])),
                 ...(object.triggers ?? []).flatMap((trigger, i) => [
                     ...conditionsRefs(trigger.when, ["triggers", i, "when"]),
+                    ...(trigger.notYet ?? []).flatMap((entry, j) => conditionsRefs(entry.when, ["triggers", i, "notYet", j, "when"])),
                     ...reactionsRefs(trigger.onFire, ["triggers", i, "onFire"]),
                     ...(trigger.useItem === undefined ? [] : [{ kind: "item" as const, id: trigger.useItem, path: ["triggers", i, "useItem"] }]),
                 ]),
@@ -225,6 +226,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
             ]);
         case "room":
             return [
+                ...(object.props ?? []).map((prop, i) => ({ kind: "object" as const, id: prop.object, path: ["props", i, "object"] })),
                 ...object.hotspots.flatMap((hotspot, h) => [
                     ...hotspot.interactions.flatMap((interaction, i) => {
                         const path = ["hotspots", h, "interactions", i];
@@ -235,13 +237,16 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                     }),
                     ...conditionsRefs(hotspot.presentWhen, ["hotspots", h, "presentWhen"]),
                     ...(hotspot.board === undefined ? [] : [{ kind: "ranking" as const, id: hotspot.board, path: ["hotspots", h, "board"] }]),
-                    // A prop a character picks up at a stop of its rounds (Punland #412).
+                    // A prop a character picks up (`hold`, #412) or puts down on a place (`putDown`, schema 1.45) at a stop of its rounds.
                     ...("entity" in hotspot.target
-                        ? (hotspot.target.patrol?.path ?? []).flatMap((point, k) =>
-                              "hold" in point && point.hold !== undefined
+                        ? (hotspot.target.patrol?.path ?? []).flatMap((point, k) => [
+                              ...("hold" in point && point.hold !== undefined
                                   ? [{ kind: "object" as const, id: point.hold, path: ["hotspots", h, "target", "patrol", "path", k, "hold"] }]
-                                  : [],
-                          )
+                                  : []),
+                              ...("putDown" in point && point.putDown !== undefined
+                                  ? [{ kind: "object" as const, id: point.putDown.object, path: ["hotspots", h, "target", "patrol", "path", k, "putDown", "object"] }]
+                                  : []),
+                          ])
                         : []),
                 ]),
                 ...reactionsRefs(object.onStart, ["onStart"]),

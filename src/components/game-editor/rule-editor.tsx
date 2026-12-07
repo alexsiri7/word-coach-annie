@@ -187,7 +187,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     dollyZoom: "dolly zoom on", expression: "face", announce: "call out", converse: "play conversation",
     ask: "open question", learn: "learn", fade: "fade", sound: "play sound", music: "change music", showRanking: "show ranking", join: "join the band", leave: "leave the band",
     face: "turn to look at", enter: "character comes in by a door", exit: "character goes out by a door",
-    gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up",
+    gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", propState: "set prop state",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -262,6 +262,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "perform": return { perform: "strum" };
         case "sit": return { sit: "" };
         case "stand": return { stand: true };
+        case "propState": return { propState: "empty", at: "" };
         case "join": {
             const join = first("characters");
             return { join, as: refs.characterInstruments?.[join]?.[0] ?? first("instruments") };
@@ -729,6 +730,16 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
             {name === "sit" && (
                 <TextInput label={`${label}: seat`} placeholder="seat id (seat_<id> node)" value={String(v.sit ?? "")} onChange={(sit) => onChange({ sit })} />
             )}
+            {name === "propState" && (() => {
+                const p = value as { propState: string; at: string };
+                return (
+                    <>
+                        <TextInput label={`${label}: state`} placeholder="state (state_<name>)" value={p.propState} onChange={(propState) => onChange({ ...p, propState })} />
+                        <span className="text-xs text-text-muted">at</span>
+                        <TextInput label={`${label}: place`} placeholder="place id (place_<id>)" value={p.at} onChange={(at) => onChange({ ...p, at })} />
+                    </>
+                );
+            })()}
             {(name === "enter" || name === "exit") && (() => {
                 const d = value as { enter?: string; exit?: string; via: string; to?: FloorPoint };
                 const who = d.enter ?? d.exit ?? "";

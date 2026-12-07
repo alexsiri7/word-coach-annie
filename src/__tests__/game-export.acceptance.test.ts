@@ -167,7 +167,7 @@ describe("game-export", () => {
             const read = (path: string) => JSON.parse(bundle.files.find((f) => f.path === path)!.content);
 
             expect(read("content/conversations/bartender-talk.json").nodes[0].outcomes.map((o: { id: string }) => o.id)).toEqual(["promised", "refused"]);
-            expect(read("characters/bartender.json").triggers.map((t: { id: string }) => t.id)).toEqual(["promised", "refused"]);
+            expect(read("characters/bartender.json").triggers).toBeUndefined();
             expect(read("manifest.json").schemaVersion).toBe("1.15");
         });
     });

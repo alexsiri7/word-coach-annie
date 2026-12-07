@@ -90,8 +90,12 @@ Annie SHALL let the author give a character a personality, goals of its own (eac
 A rule's effects SHALL come only from the engine's vocabulary, the effects listed below. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
 
 #### Scenario: The vocabulary
-- WHEN a rule names one of say, goTo, goBack, enter, exit, wait, pickUp, give, take, wear, takeOff, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, showRanking, sound, music, join, leave, face, gesture, perform, sit or stand
+- WHEN a rule names one of say, goTo, goBack, enter, exit, wait, pickUp, give, take, wear, takeOff, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, showRanking, sound, music, join, leave, face, gesture, perform, sit, stand or propState
 - THEN Annie accepts it with the fields the engine gives it
+
+#### Scenario: Trigger gate awareness (schema 1.46)
+- WHEN the author gives a character trigger notYet entries with optional conditions and text describing what is needed in words
+- THEN Annie saves the character, checks every condition reference, warns on digits in the text, and exports notYet in both content/characters.json and the character's sheet as schema 1.46
 
 #### Scenario: Body language and moving about (schema 1.38 to 1.42)
 - WHEN a rule makes the protagonist or a character gesture (nod, headshake, shrug, point, wave, clap, look, bored, curious, smug, panicked, give or take) or perform a stage loop (strum, sing, drum, keys, trumpet, bass, tambourine or bongos, or null to stop), sits the protagonist on a seat of the scene or stands them up, walks a character placed in the room in or out by a door hotspot (enter, exit), or gives a say a gesture and a mood (neutral, bored, curious, smug, panicked or surprised)

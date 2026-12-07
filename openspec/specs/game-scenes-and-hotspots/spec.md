@@ -261,3 +261,14 @@ A hotspot of a part of the scene MAY be a door that opens. A goTo MAY arrive thr
 #### Scenario: Door nodes are not checked
 - WHEN a door's node may lack the leaf_<node> and spawn_<node> its scene needs
 - THEN Annie does not check it, as for seats: the engine's asset checks do
+
+### Requirement: Props on places and prop states
+A room MAY list initial props standing on scene place_<id> nodes, with optional state, becomes and afterMs (> 0). A patrol stop MAY putDown a prop on a place, pickUp from a place, or change a place's propState; an effect MAY also set propState at a place. Annie SHALL refuse duplicate places in a room's props, unpaired becomes/afterMs, conflicting carry actions on a stop, or malformed place/state names.
+
+#### Scenario: Serving, emptying and clearing a prop (schema 1.45)
+- WHEN a room has an initial prop at a hatch, a patrol stop picks it up from the hatch, a later stop puts it down on a table with becomes and afterMs, and another stop or effect sets propState at that table
+- THEN Annie saves the room, checks every prop object reference, and exports it as schema 1.45
+
+#### Scenario: Place and state nodes are not checked
+- WHEN a place or state names a node the scene or object model may not have
+- THEN Annie does not check the model's internals: the engine's asset checks verify place_<id> and state_<name> nodes

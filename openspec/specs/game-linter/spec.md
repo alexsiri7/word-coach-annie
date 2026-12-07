@@ -125,8 +125,14 @@ The linter SHALL report as an error a model whose file is not in the list of mod
 - THEN the linter reports an error on the model's file, saying it is not in the game yet, and the export is refused
 
 #### Scenario: Clips and nodes inside a model
-- WHEN a rule, a line or a placement names a clip (a gesture, a mood, a pose, a stop's clip) or a node (a seat_<id>, a door's leaf_ and spawn_) a model might lack
+- WHEN a rule, a line, a room prop or a placement names a clip (a gesture, a mood, a pose, a stop's clip) or a node (a seat_<id>, a door's leaf_ and spawn_, a place_<id>, a prop's state_<name>) a model might lack
 - THEN the linter does not check it: the list says which model files the game has, not the clips and nodes inside them, so the engine's asset checks do
+
+#### Scenario: Props on places and trigger gate awareness
+- WHEN a room prop or patrol putDown names an object the game lacks, or a trigger's notYet entry has empty text or references a missing object in its when conditions
+- THEN the linter reports an error on that field
+- WHEN a patrol pickUp or propState names a place that nothing in the room places a prop on, or a trigger's notYet text contains digits
+- THEN the linter reports a warning on that field
 
 #### Scenario: The list cannot be read
 - WHEN the game's list of model files cannot be fetched

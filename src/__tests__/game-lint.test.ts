@@ -887,3 +887,94 @@ describe("computed stats", () => {
         expect(about(game(10)).map((f) => f.message)).toEqual([expect.stringContaining("total can reach at most 9, not 10")]);
     });
 });
+
+// Punland #588 (schema 1.45): room props, patrol putDown/pickUp/propState, and propState effect.
+describe("props on places and prop states (schema 1.45)", () => {
+    const parseRoom = (overrides: object) => GameObjectEntrySchema.safeParse({ kind: "room", object: { ...roomObject("street", []), ...overrides } });
+    const copWithStop = (stop: object) => ({
+        id: "cop", name: "Cop", verb: "Talk to",
+        target: { entity: "cop", at: { x: 640, y: 600 }, patrol: { path: [stop] } },
+        walkTo: { x: 640, y: 600 }, interactions: [],
+    });
+
+    it("refuses duplicate room prop places, unpaired becomes/afterMs, non-positive afterMs, conflicting patrol stops and malformed ids", () => {
+        expect(parseRoom({ props: [{ object: "pint", at: "hatch" }, { object: "pint", at: "hatch" }] }).success).toBe(false);
+        expect(parseRoom({ props: [{ object: "pint", at: "hatch", becomes: "empty" }] }).success).toBe(false);
+        expect(parseRoom({ props: [{ object: "pint", at: "hatch", afterMs: 1000 }] }).success).toBe(false);
+        expect(parseRoom({ props: [{ object: "pint", at: "hatch", becomes: "empty", afterMs: 0 }] }).success).toBe(false);
+        expect(parseRoom({ props: [{ object: "pint", at: "table 1" }] }).success).toBe(false);
+        expect(parseRoom({ props: [{ object: "pint", at: "hatch", state: "all gone" }] }).success).toBe(false);
+        expect(parseRoom({ hotspots: [copWithStop({ at: { x: 600, y: 600 }, hold: "pint", putDown: { object: "pint", at: "table-1" } })] }).success).toBe(false);
+        expect(parseRoom({ hotspots: [copWithStop({ at: { x: 600, y: 600 }, pickUp: "hatch", putDown: { object: "pint", at: "table-1" } })] }).success).toBe(false);
+        expect(parseRoom({ hotspots: [copWithStop({ at: { x: 600, y: 600 }, putAway: true, pickUp: "hatch" })] }).success).toBe(false);
+        expect(parseRoom({ onStart: [{ effects: [{ propState: "all gone", at: "table-1" }] }] }).success).toBe(false);
+    });
+
+    it("errs on missing prop objects in room props and patrol putDown, and warns on unplaced places in pickUp/propState", () => {
+        const character = e("character", { id: "cop", name: "Cop", model: "character/c" });
+        const pint = e("object", { id: "pint", name: "Pint", model: "object/pint" });
+        const pintModel = e("model", { id: "object/pint", kind: "object", file: "models/objects/pint.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final" });
+        const badRoom = e("room", {
+            ...roomObject("street", [
+                copWithStop({ at: { x: 600, y: 600 }, putDown: { object: "ghost-plate", at: "table-1", state: "full", becomes: "empty", afterMs: 10000 } }),
+                {
+                    ...copWithStop({ at: { x: 620, y: 600 }, pickUp: "nowhere", propState: { state: "half", at: "missing-table" } }),
+                    id: "waiter",
+                },
+            ]),
+            props: [{ object: "missing-mug", at: "hatch" }, { object: "pint", at: "bar-1" }],
+            onStart: [{ effects: [{ propState: "empty", at: "unknown-place" }, { propState: "empty", at: "table-1" }] }],
+        });
+        const { errors, warnings } = lintGame([...base, character, pint, pintModel, badRoom]);
+        expect(errors.map((f) => `${f.field}: ${f.message}`)).toEqual(
+            expect.arrayContaining([
+                'props[0].object: no object "missing-mug" exists',
+                'hotspots[cop].target.patrol.path[0].putDown.object: no object "ghost-plate" exists',
+            ]),
+        );
+        expect(warnings.map((f) => f.field)).toEqual(
+            expect.arrayContaining([
+                "hotspots[waiter].target.patrol.path[0].pickUp",
+                "hotspots[waiter].target.patrol.path[0].propState.at",
+                "onStart[0].effects[0].at",
+            ]),
+        );
+        expect(warnings.map((f) => f.field)).not.toContain("onStart[0].effects[1].at");
+    });
+});
+
+// Punland #591 (schema 1.46): gate awareness (notYet) on character triggers.
+describe("trigger gate awareness: notYet (schema 1.46)", () => {
+    it("checks notYet condition references, errs on empty text, warns on digits, and counts flags as read", () => {
+        const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ set: "vouched", to: true }] }] };
+        const character = e("character", {
+            id: "bartender",
+            name: "Bartender",
+            model: "character/c",
+            triggers: [
+                {
+                    id: "join",
+                    condition: "you to join the band",
+                    when: [{ flag: "vouched" }],
+                    notYet: [
+                        { when: [{ not: { flag: "vouched" } }], text: "Nobody has vouched for him yet." },
+                        { when: [{ has: "no-item" }], text: "   " },
+                        { text: "Come back with 400 fans." },
+                    ],
+                    onFire: [{ effects: [{ set: "vouched", to: true }] }],
+                },
+            ],
+        });
+        const { errors, warnings } = lintGame([...base, e("flag", { id: "vouched" }), character, room("street", [bell])]);
+        expect(errors.map((f) => `${f.field}: ${f.message}`)).toEqual(
+            expect.arrayContaining([
+                'triggers[0].notYet[1].when[0].has: no item "no-item" exists',
+                'triggers[0].notYet[1].text: trigger "join": notYet text is empty',
+            ]),
+        );
+        expect(warnings.map((f) => `${f.field}: ${f.message}`)).toContain(
+            "triggers[0].notYet[2].text: contains digits; describe what is needed in words, never as numbers",
+        );
+        expect(warnings.filter((w) => w.object.kind === "flag" && w.object.id === "vouched")).toEqual([]);
+    });
+});

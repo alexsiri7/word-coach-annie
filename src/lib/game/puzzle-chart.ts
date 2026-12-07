@@ -164,6 +164,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("perform" in e) return e.perform === null ? `${e.by ?? "protagonist"} stops performing` : `${e.by ?? "protagonist"} performs: ${e.perform}`;
     if ("sit" in e) return `sit on ${e.sit}`;
     if ("stand" in e) return "stand up";
+    if ("propState" in e) return `prop at ${e.at}: ${e.propState}`;
     return `goal ${e.reachGoal}`;
 }
 
