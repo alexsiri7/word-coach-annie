@@ -112,6 +112,20 @@ describe("rule editor", () => {
         expect(onEffect).toHaveBeenLastCalledWith([{ goTo: "pub", via: "pub-door" }]);
     });
 
+    // Punland #588 (schema 1.45): changing the state of a prop standing on a scene place.
+    it("edits a propState effect's state and place", () => {
+        const onEffect = vi.fn();
+        const c = render(<EffectList value={[{ say: "" }]} refs={refs} onChange={onEffect} />);
+        pick(c, "Effect 1: kind", "propState");
+        expect(onEffect).toHaveBeenLastCalledWith([{ propState: "empty", at: "" }]);
+        act(() => root?.unmount());
+        const d = render(<EffectList value={[{ propState: "empty", at: "table-1" }]} refs={refs} onChange={onEffect} />);
+        type(d, "Effect 1: state", "half");
+        expect(onEffect).toHaveBeenLastCalledWith([{ propState: "half", at: "table-1" }]);
+        type(d, "Effect 1: place", "hatch");
+        expect(onEffect).toHaveBeenLastCalledWith([{ propState: "empty", at: "hatch" }]);
+    });
+
     it("gives a conversation's line a gesture and a mood, and takes them off again", () => {
         const onChange = vi.fn();
         const panel = (node: DialogueNode) => <NodePanel node={node} nodeIds={["hi"]} characterIds={["bartender"]} isEntry problems={[]} onChange={onChange} onRename={() => null} onSetEntry={() => {}} onDelete={() => {}} />;

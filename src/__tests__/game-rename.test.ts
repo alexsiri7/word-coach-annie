@@ -257,6 +257,36 @@ describe("renameInGame", () => {
         const game = [entry("flag", { id: "f" }), entry("flag", { id: "g" }), entry("model", model("scene/x"))];
         expect(renameInGame(game, "flag", "f", "h").changed).toEqual([{ before: game[0], after: entry("flag", { id: "h" }) }]);
     });
+
+    it("renames prop objects in room.props and patrol putDown, and flags in trigger.notYet", () => {
+        const game: GameObjectEntry[] = [
+            entry("object", { id: "pint", name: "Pint", model: "object/pint" }),
+            entry("flag", { id: "vouched" }),
+            entry("character", {
+                id: "waiter", name: "Waiter", model: "character/waiter",
+                triggers: [{
+                    id: "join", condition: "join", when: [{ flag: "vouched" }],
+                    notYet: [{ when: [{ not: { flag: "vouched" } }], text: "Nobody vouched yet." }],
+                    onFire: [{ effects: [] }],
+                }],
+            }),
+            entry("room", room("pub", [{
+                ...FLYER, id: "waiter",
+                target: {
+                    entity: "waiter", at: { x: 300, y: 600 },
+                    patrol: { path: [{ at: { x: 400, y: 600 }, putDown: { object: "pint", at: "table-1" } }] },
+                },
+            }], { props: [{ object: "pint", at: "hatch" }] })),
+        ];
+        const renamedProp = renameInGame(game, "object", "pint", "ale");
+        const pubAfter = renamedProp.changed.find((c) => c.after.kind === "room")?.after.object as { props?: { object: string }[]; hotspots: { target: { patrol?: { path: { putDown?: { object: string } }[] } } }[] };
+        expect(pubAfter.props?.[0].object).toBe("ale");
+        expect(pubAfter.hotspots[0].target.patrol?.path[0].putDown?.object).toBe("ale");
+
+        const renamedFlag = renameInGame(game, "flag", "vouched", "trusted");
+        const waiterAfter = renamedFlag.changed.find((c) => c.after.kind === "character")?.after.object as { triggers?: { notYet?: { when?: unknown[] }[] }[] };
+        expect(waiterAfter.triggers?.[0].notYet?.[0].when).toEqual([{ not: { flag: "trusted" } }]);
+    });
 });
 
 describe("POST /api/projects/[id]/game/objects/[kind]/[objectId]/rename", () => {

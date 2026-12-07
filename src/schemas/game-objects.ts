@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "rank", "inBand", "bandHas", "bandSize", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "propState",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go", "sit"] as const;
 
@@ -239,7 +239,9 @@ export type Effect =
   /** The protagonist sits on a seat of the room's scene: the `<id>` of its `seat_<id>` node (schema 1.39). */
   | { sit: string }
   /** The protagonist stands up from the seat they sit on (schema 1.39). */
-  | { stand: true };
+  | { stand: true }
+  /** Sets the state of the prop standing on the room scene's `place_<at>` node (schema 1.45): shows its `state_<propState>` variant. */
+  | { propState: string; at: string };
 
 /**
  * How a conversation plays (Punland's PLAY_MODES, docs/CONVERSATIONS.md "Play modes", schema 1.17):
@@ -313,6 +315,37 @@ const ComposeSpot = z
 
 /** A seat of the room's scene: the `<id>` of its `seat_<id>` node (Punland schema 1.39). */
 const SeatId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, "must be the id of a seat of the scene: the <id> of its seat_<id> node");
+
+/** A place of the room's scene where a prop can stand: the `<id>` of its `place_<id>` node (Punland schema 1.45). */
+const PlaceId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, "must be the id of a place of the scene: the <id> of its place_<id> node");
+
+/** A state variant of an object model: the `<name>` of its `state_<name>` child node (Punland schema 1.45). */
+const PropState = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, "must be the name of a prop state: the <name> of its state_<name> node");
+
+/**
+ * A prop placed on a `place_<at>` node of a room's scene (Punland schema 1.45): either when the
+ * room is entered (`Room.props`) or left there by a patrol stop (`PatrolStop.putDown`).
+ */
+const RoomProp = z
+  .strictObject({
+    object: Id,
+    at: PlaceId,
+    state: PropState.optional(),
+    becomes: PropState.optional(),
+    afterMs: z.number().positive("must be more than 0").optional(),
+  })
+  .superRefine((prop, ctx) => {
+    if (prop.becomes !== undefined && prop.afterMs === undefined) {
+      ctx.addIssue({ code: "custom", message: "is required with becomes", path: ["afterMs"] });
+    } else if (prop.afterMs !== undefined && prop.becomes === undefined) {
+      ctx.addIssue({ code: "custom", message: "goes only with becomes", path: ["afterMs"] });
+    }
+  });
+export type RoomProp = z.infer<typeof RoomProp>;
+
+/** A patrol stop's state change on a prop standing at `place_<at>` (Punland schema 1.45). */
+const PropStateChange = z.strictObject({ state: PropState, at: PlaceId });
+export type PropStateChange = z.infer<typeof PropStateChange>;
 
 /** How well a musician plays an instrument: 1 can just about keep up, 5 is brilliant. */
 const Skill = z.number().int().min(1, "A skill is 1 to 5").max(5, "A skill is 1 to 5");
@@ -402,6 +435,7 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   perform: z.strictObject({ perform: oneOf(PERFORMANCES).nullable(), by: Id.optional() }),
   sit: z.strictObject({ sit: SeatId }),
   stand: z.strictObject({ stand: z.literal(true) }),
+  propState: z.strictObject({ propState: PropState, at: PlaceId }),
 });
 
 const Conditions = z.array(ConditionSchema);
@@ -441,8 +475,9 @@ export const PATROL_CLIPS = ["use", "pickup", "lean", ...GESTURES] as const;
  */
 /**
  * A stop of a character's rounds (Punland #412, schema 1.29): its point `at`, a clip of its own
- * played there instead of the rounds' `clip`, and a prop it picks up there (`hold`, an object's
- * id) or puts down there (`putAway`), never both.
+ * played there instead of the rounds' `clip`, where it faces (1.38), a seat it sits on (1.39), a
+ * prop it holds (`hold`) or puts away (`putAway`), or (schema 1.45) puts down on a scene place
+ * (`putDown`), picks up from a place (`pickUp`), or changes the state of (`propState`).
  */
 const PatrolStop = z
   .strictObject({
@@ -454,6 +489,12 @@ const PatrolStop = z
     seat: SeatId.optional(),
     hold: Id.optional(),
     putAway: z.literal(true).optional(),
+    /** Leaves the held prop standing on the room scene's `place_<at>` node (schema 1.45). */
+    putDown: RoomProp.optional(),
+    /** Picks up whatever prop stands on `place_<id>` into its hands (schema 1.45). */
+    pickUp: PlaceId.optional(),
+    /** Sets the state of the prop standing on `place_<at>` (schema 1.45). */
+    propState: PropStateChange.optional(),
   })
   .superRefine((stop, ctx) => {
     if (stop.seat !== undefined && stop.clip !== undefined) {
@@ -461,6 +502,12 @@ const PatrolStop = z
     }
     if (stop.hold !== undefined && stop.putAway) {
       ctx.addIssue({ code: "custom", message: "a stop puts away what the character holds, so it can't also hold something", path: ["putAway"] });
+    }
+    if (stop.putDown !== undefined && (stop.hold !== undefined || stop.putAway || stop.pickUp !== undefined)) {
+      ctx.addIssue({ code: "custom", message: "puts down what it holds, so not at a stop that also holds, picks up or puts away", path: ["putDown"] });
+    }
+    if (stop.pickUp !== undefined && (stop.hold !== undefined || stop.putAway)) {
+      ctx.addIssue({ code: "custom", message: "picks up a prop, so not at a stop that also holds or puts away", path: ["pickUp"] });
     }
   });
 export type PatrolStop = z.infer<typeof PatrolStop>;
@@ -732,14 +779,17 @@ const Puzzle = z.strictObject({ id: Id, name: Name, requires: Conditions, solved
 
 /**
  * What a character may set off in a conversation (Punland dialogue spec, "Objectives and triggers"):
- * the model judges `condition` in plain words; the engine checks `when` and runs `onFire`. `line` is
- * what the character says as it fires; using `useItem` on the character fires it without the AI.
+ * the model judges `condition` in plain words; the engine checks `when` and runs `onFire`. While
+ * `when` doesn't hold, `notYet` (schema 1.46) tells the character why so it refuses in character.
+ * `line` is what the character says as it fires; using `useItem` on the character fires it without the AI.
  */
 const Trigger = z.strictObject({
   id: Id,
   // Left empty while it is being written; the engine's validator refuses an export until it is not.
   condition: z.string(),
   when: Conditions.optional(),
+  /** Gate-awareness lines told while `when` does not hold (Punland schema 1.46): first whose `when` holds wins. */
+  notYet: z.array(z.strictObject({ when: Conditions.optional(), text: z.string() })).optional(),
   onFire: z.array(Reaction),
   line: z.string().optional(),
   useItem: Id.optional(),
@@ -890,6 +940,8 @@ const Room = z
     /** The floor: a polygon whose edges don't cross; it may have dents, which the player walks round. */
     walkable: z.array(FloorPoint),
     hotspots: z.array(Hotspot),
+    /** Props standing on `place_<id>` nodes of the room's scene when entered (Punland schema 1.45). */
+    props: z.array(RoomProp).optional(),
     onStart: z.array(Reaction).optional(),
     /** A room bigger than one view (metres only): the camera follows the player within `bounds`, in metres. */
     camera: z
@@ -957,6 +1009,13 @@ const Room = z
         ctx.addIssue({ code: "custom", message: `another hotspot in this room has the id "${hotspot.id}"`, path: ["hotspots", i, "id"] });
       }
       seen.add(hotspot.id);
+    });
+    const seenPlaces = new Set<string>();
+    room.props?.forEach((prop, i) => {
+      if (seenPlaces.has(prop.at)) {
+        ctx.addIssue({ code: "custom", message: `place "${prop.at}" already has a prop`, path: ["props", i, "at"] });
+      }
+      seenPlaces.add(prop.at);
     });
   });
 

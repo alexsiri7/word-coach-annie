@@ -57,9 +57,13 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * clips from content (`gesture` and `perform`, the poses `lean` and the stage loops, a patrol's
  * gestures and `lean`, a stop's `faces`), minor 39 seats (a placement's or stop's `seat`, `sit`,
  * `stand`, the verb `sit`), minor 40 doors (a hotspot's `door`, `via`, `enter`, `exit`), minor 41 an
- * interaction's `clip`, and minor 42 a line's or a `say`'s `gesture` and `mood`.
+ * interaction's `clip`, minor 42 a line's or a `say`'s `gesture` and `mood`, minor 45 props on
+ * places and prop states (a room's `props`, a patrol stop's `putDown`, `pickUp` and `propState`,
+ * and the `propState` effect), and minor 46 gate awareness (`notYet` on character triggers).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesNotYet(entries)) return 46;
+    if (usesPropsOnPlaces(entries)) return 45;
     if (usesBodyLanguage(entries)) return 42;
     if (entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => h.interactions.some((i) => i.clip !== undefined)))) return 41;
     if (["door", "via", "enter", "exit"].some((key) => usesRule(entries, key))) return 40;
@@ -171,6 +175,27 @@ function composeSpotPoses(entries: GameObjectEntry[]): string[] {
 
 /** The character and object placements of a room's hotspots. */
 const placements = (room: Room) => room.hotspots.flatMap((h) => ("entity" in h.target ? [h.target] : []));
+
+/** Whether a character's trigger has `notYet` gate-awareness entries (Punland #591, schema 1.46). */
+const usesNotYet = (entries: GameObjectEntry[]) =>
+    entries.some((e) => e.kind === "character" && (e.object.triggers ?? []).some((t) => (t.notYet?.length ?? 0) > 0));
+
+/** Whether a room places props on scene places, a patrol uses putDown/pickUp/propState, or a rule uses propState (Punland #588, schema 1.45). */
+function usesPropsOnPlaces(entries: GameObjectEntry[]): boolean {
+    return (
+        usesRule(entries, "propState") ||
+        entries.some(
+            (e) =>
+                e.kind === "room" &&
+                ((e.object.props?.length ?? 0) > 0 ||
+                    placements(e.object).some((t) =>
+                        (t.patrol?.path ?? []).some(
+                            (p) => isPatrolStop(p) && (p.putDown !== undefined || p.pickUp !== undefined || p.propState !== undefined),
+                        ),
+                    )),
+        )
+    );
+}
 
 /** Whether a line or a say has a gesture or a mood (Punland #518, schema 1.42). */
 function usesBodyLanguage(entries: GameObjectEntry[]): boolean {

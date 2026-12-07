@@ -154,6 +154,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         }
         if ("sit" in effect) return direction(`${names.protagonist} sits down (seat ${effect.sit}).`);
         if ("stand" in effect) return direction(`${names.protagonist} stands up.`);
+        if ("propState" in effect) return direction(`Prop at ${effect.at} changes to ${effect.propState}.`);
         return direction(`Goal reached: ${names.goal(effect.reachGoal)}.`);
     });
 }

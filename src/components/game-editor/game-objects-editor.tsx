@@ -751,6 +751,18 @@ function TriggerList({ value, refs, onChange, field }: { value: CharacterTrigger
                             <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Only while (checked by the game)</span>
                             <ConditionList value={trigger.when ?? []} refs={refs} emptyText="Any time" field={field && `${field}[${i}].when`} onChange={(when) => set(optional(trigger, "when", when, (l) => l.length === 0))} />
                         </div>
+                        <div>
+                            <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Not yet (told while the conditions above do not hold)</span>
+                            <BriefList
+                                value={trigger.notYet ?? []}
+                                refs={refs}
+                                field={field && `${field}[${i}].notYet`}
+                                noun="not-yet line"
+                                textLabel="Why not yet (words, no numbers)"
+                                emptyText="No gate-awareness lines."
+                                onChange={(notYet) => set(optional(trigger, "notYet", notYet, (l) => l.length === 0))}
+                            />
+                        </div>
                         <Field label="Line said as it fires (optional)">
                             <Input className="h-8" value={trigger.line ?? ""} onChange={(e) => set(optional(trigger, "line", e.target.value, (t) => t === ""))} />
                         </Field>

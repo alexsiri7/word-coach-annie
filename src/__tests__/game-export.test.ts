@@ -46,7 +46,7 @@ describe("exportGame", () => {
         expect(improvOnly.bundle.files.map((f) => f.path)).not.toContain("content/conversations/talk.json");
     });
 
-    it("exports an improv node's several outcomes, with their effects, in its conversation and as its character's triggers", () => {
+    it("exports an improv node's several outcomes, with their effects, in its conversation while keeping sheet triggers aligned with characters.json", () => {
         const outcomes = [
             { id: "promised", when: "she promises", requires: [{ goal: "start" }], line: "I promise.", effects: [{ set: "door-open", to: true }], next: null },
             { id: "refused", when: "she refuses", useItem: "map", effects: [], next: null },
@@ -55,10 +55,7 @@ describe("exportGame", () => {
         if ("refused" in result) throw new Error(result.refused.join("\n"));
         const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
         expect(read("content/conversations/talk.json").nodes[0].outcomes).toEqual(outcomes);
-        expect(read("characters/bartender.json").triggers).toEqual([
-            { id: "promised", condition: "she promises", when: [{ goal: "start" }], line: "I promise." },
-            { id: "refused", condition: "she refuses" },
-        ]);
+        expect(read("characters/bartender.json").triggers).toBeUndefined();
     });
 
     it("exports a conversation another conversation goes on to, and lets the protagonist speak a line", () => {
@@ -815,11 +812,19 @@ describe("exportGame", () => {
             { text: "The bar opens at six." },
         ];
         const mustSay = [{ text: "Play me something.", when: [{ goal: "working-guitar" }], unlessHas: "ticket" }, { text: "Evening.", when: [] }];
-        const node = improvNode({ brief: knowsNow, mustSay });
+        const node = improvNode({ brief: knowsNow, mustSay, outcomes: [] });
         const saved = conversation("bartender-talk", [node]);
         expect(saved.object).toMatchObject({ nodes: [{ brief: knowsNow, mustSay }] });
         const sheet = (entry: GameObjectEntry) => {
-            const result = exportGame(playable([bartender, entry]), clean);
+            const result = exportGame(
+                playable([
+                    e("act", { id: "1", name: "One", goals: [{ id: "working-guitar", name: "Working guitar" }] }),
+                    e("item", { id: "ticket", name: "Ticket", noUse: "No." }),
+                    bartender,
+                    entry,
+                ]),
+                clean,
+            );
             if ("refused" in result) throw new Error(result.refused.join("\n"));
             return JSON.parse(String(result.bundle.files.find((f) => f.path === "characters/bartender.json")?.content));
         };
@@ -913,5 +918,101 @@ describe("exportGame", () => {
         if ("refused" in result) throw new Error(result.refused.join("\n"));
         const file = result.bundle.files.find((f) => f.path === "content/acts.json");
         expect(JSON.parse(String(file?.content)).acts.map((a: { id: string }) => a.id)).toEqual(["1", "2", "3", "4-star", "4-band"]);
+    });
+
+    // Punland #588 (schema 1.45) & #591 (schema 1.46): props on places, prop states, and trigger notYet.
+    describe("props on places, prop states and trigger notYet (schema 1.45 to 1.46)", () => {
+        const metres = [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }];
+        const room = (overrides: object = {}) =>
+            e("room", {
+                id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                start: { x: 0, z: -0.5 }, walkable: metres, hotspots: [],
+                ...overrides,
+            });
+        const exported = (entries: GameObjectEntry[]) => {
+            const result = exportGame(
+                [
+                    settings,
+                    e("world", { id: "street", name: "Street", start: "street" }),
+                    e("act", { id: "1", name: "One", goals: [{ id: "g", name: "G" }] }),
+                    e("object", { id: "pint", name: "Pint", model: "object/pint" }),
+                    ...entries,
+                ],
+                clean,
+            );
+            if ("refused" in result) throw new Error(result.refused.join("\n"));
+            return (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        };
+
+        it("emits room props, patrol putDown/pickUp/propState and propState effect, naming schema 1.45", () => {
+            const props = [{ object: "pint", at: "hatch", state: "full" }];
+            const patrolPath = [
+                { at: { x: -1, z: -1 }, pickUp: "hatch" },
+                { at: { x: 1, z: -1 }, putDown: { object: "pint", at: "table-1", state: "full", becomes: "empty", afterMs: 40000 } },
+                { at: { x: 1.5, z: -1 }, propState: { state: "half", at: "table-1" } },
+            ];
+            const waitress = {
+                id: "waitress", verb: "Talk to", walkTo: { x: 0, z: -1 }, interactions: [],
+                target: { entity: "waitress", at: { x: -1.5, z: -1 }, patrol: { path: patrolPath, pauseMs: 500 } },
+            };
+            const read = exported([
+                e("character", { id: "waitress", name: "Waitress", model: "character/c" }),
+                room({ props, hotspots: [waitress], onStart: [{ effects: [{ propState: "empty", at: "table-1" }] }] }),
+            ]);
+            expect(read("manifest.json").schemaVersion).toBe("1.45");
+            expect(read("content/rooms/street.json").props).toEqual(props);
+            expect(read("content/rooms/street.json").hotspots[0].target.patrol.path).toEqual(patrolPath);
+            expect(read("content/rooms/street.json").onStart[0].effects).toEqual([{ propState: "empty", at: "table-1" }]);
+
+            // Each individual 1.45 feature bumps the minor to 1.45.
+            expect(exported([room({ props })])("manifest.json").schemaVersion).toBe("1.45");
+            expect(exported([room({ onStart: [{ effects: [{ propState: "empty", at: "table-1" }] }] })])("manifest.json").schemaVersion).toBe("1.45");
+            expect(
+                exported([
+                    e("character", { id: "waitress", name: "Waitress", model: "character/c" }),
+                    room({ hotspots: [{ ...waitress, target: { entity: "waitress", at: { x: 0, z: -1 }, patrol: { path: [{ at: { x: 0, z: -1 }, pickUp: "hatch" }] } } }] }),
+                ])("manifest.json").schemaVersion,
+            ).toBe("1.45");
+        });
+
+        it("emits trigger notYet in content/characters.json and the character's sheet, naming schema 1.46", () => {
+            const notYet = [
+                { when: [{ not: { flag: "vouched" } }], text: "Nobody at the pub has vouched for him yet." },
+                { text: "He needs more buzz around town first." },
+            ];
+            const keeper = e("character", {
+                id: "bartender",
+                name: "Bartender",
+                model: "character/c",
+                triggers: [
+                    {
+                        id: "join-band",
+                        condition: "you to join his band",
+                        when: [{ flag: "vouched" }],
+                        notYet,
+                        onFire: [{ effects: [{ reachGoal: "g" }] }],
+                    },
+                ],
+            });
+            const read = exported([
+                e("flag", { id: "vouched" }),
+                keeper,
+                room(),
+                conversation("talk", [improvNode({ outcomes: [] })]),
+            ]);
+            expect(read("manifest.json").schemaVersion).toBe("1.46");
+            expect(read("content/characters.json").characters[0].triggers[0].notYet).toEqual(notYet);
+            expect(read("characters/bartender.json").triggers[0].notYet).toEqual(notYet);
+        });
+
+        it("exports old games unchanged without bumping schemaVersion or adding props/notYet", () => {
+            const read = exported([
+                e("character", { id: "bartender", name: "Bartender", model: "character/c" }),
+                room(),
+            ]);
+            expect(read("manifest.json").schemaVersion).toBe("1.6");
+            expect(read("content/rooms/street.json")).not.toHaveProperty("props");
+            expect(read("content/characters.json").characters[0]).not.toHaveProperty("triggers");
+        });
     });
 });

@@ -10,6 +10,7 @@ import { linksOf, modelLinksOf, nodeConditionsOf, nodeEffectsOf, referenceFound,
 import {
     formatPath,
     isEntityHotspot,
+    isPatrolStop,
     type Act,
     type Condition,
     type Effect,
@@ -201,7 +202,13 @@ function conditionsOf(entries: GameObjectEntry[]): Condition[] {
         if (entry.kind === "act") (entry.object.next ?? []).forEach((n) => (n.when ?? []).forEach(walk));
         if (entry.kind === "world") (entry.object.unlockWhen ?? []).forEach(walk);
         if (entry.kind === "question") [...(entry.object.opensWhen ?? []), ...(entry.object.closesWhen ?? [])].forEach(walk);
-        if (entry.kind === "character") [...(entry.object.goals ?? []).flatMap((g) => g.when ?? []), ...(entry.object.stays ?? [])].forEach(walk);
+        if (entry.kind === "character") {
+            [
+                ...(entry.object.goals ?? []).flatMap((g) => g.when ?? []),
+                ...(entry.object.stays ?? []),
+                ...(entry.object.triggers ?? []).flatMap((t) => (t.notYet ?? []).flatMap((ny) => ny.when ?? [])),
+            ].forEach(walk);
+        }
         if (entry.kind === "room") entry.object.hotspots.forEach((h) => (h.presentWhen ?? []).forEach(walk));
         if (entry.kind === "conversation") entry.object.nodes.flatMap(nodeConditionsOf).forEach(({ when }) => (when ?? []).forEach(walk));
         if (entry.kind === "ranking") entry.object.entries.forEach((e) => e.score.forEach((row) => (row.when ?? []).forEach(walk)));
@@ -492,6 +499,62 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             if (!rooms.some((r) => doorsIn(r).has(eff.via))) {
                 error(t.entry, [...path, "via"], `${t.label}: "${eff.via}" is not a door hotspot (door: true)${t.room ? ` of room ${t.room}` : " of any room"}`);
             }
+        });
+    }
+
+    // ── Props on places and prop states (Punland schema 1.45) ─────────────────
+    // Annie knows model files, not the place_<id> or state_<name> nodes inside them (left to the
+    // engine's asset checks), but it checks object references (via referencesOf) and warns when a
+    // room's pickUp or propState names a place that nothing in that room places a prop on.
+    const placedPlacesByRoom = new Map<string, Set<string>>();
+    for (const room of entries) {
+        if (room.kind !== "room") continue;
+        const placedPlaces = new Set<string>();
+        room.object.props?.forEach((p) => placedPlaces.add(p.at));
+        room.object.hotspots.forEach((h) => {
+            if (!isEntityHotspot(h)) return;
+            h.target.patrol?.path.forEach((point) => {
+                if (isPatrolStop(point) && point.putDown !== undefined) placedPlaces.add(point.putDown.at);
+            });
+        });
+        placedPlacesByRoom.set(room.object.id, placedPlaces);
+        room.object.hotspots.forEach((h, hIndex) => {
+            if (!isEntityHotspot(h)) return;
+            h.target.patrol?.path.forEach((point, pIndex) => {
+                if (!isPatrolStop(point)) return;
+                const stopPath: Path = ["hotspots", hIndex, "target", "patrol", "path", pIndex];
+                if (point.pickUp !== undefined && !placedPlaces.has(point.pickUp)) {
+                    warn(room, [...stopPath, "pickUp"], `Room ${room.object.id}: place "${point.pickUp}" has no prop placed on it in this room (neither in room props nor by a patrol putDown)`);
+                }
+                if (point.propState !== undefined && !placedPlaces.has(point.propState.at)) {
+                    warn(room, [...stopPath, "propState", "at"], `Room ${room.object.id}: place "${point.propState.at}" has no prop placed on it in this room (neither in room props nor by a patrol putDown)`);
+                }
+            });
+        });
+    }
+    for (const t of triggers) {
+        t.effects.forEach((eff, i) => {
+            if (!("propState" in eff) || !t.room) return;
+            const placedPlaces = placedPlacesByRoom.get(t.room);
+            if (placedPlaces && !placedPlaces.has(eff.at)) {
+                warn(t.entry, [...effectPath(t, i), "at"], `${t.label}: place "${eff.at}" has no prop placed on it in room ${t.room} (neither in room props nor by a patrol putDown)`);
+            }
+        });
+    }
+
+    // ── Trigger gate awareness: notYet (Punland schema 1.46) ──────────────────
+    // Empty text is refused by the engine; digits warn so hidden scores are described in words.
+    for (const entry of entries) {
+        if (entry.kind !== "character") continue;
+        (entry.object.triggers ?? []).forEach((trigger, tIndex) => {
+            (trigger.notYet ?? []).forEach((ny, nIndex) => {
+                const textPath: Path = ["triggers", tIndex, "notYet", nIndex, "text"];
+                if (!ny.text.trim()) {
+                    error(entry, textPath, `trigger "${trigger.id}": notYet text is empty`);
+                } else if (/\d/.test(ny.text)) {
+                    warn(entry, textPath, "contains digits; describe what is needed in words, never as numbers");
+                }
+            });
         });
     }
 
