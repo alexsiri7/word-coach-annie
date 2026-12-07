@@ -6,9 +6,11 @@ import { isOnFloor, pointLabel } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 import { entityNames, hotspotName } from "@/lib/game/hotspot-names";
 import { canGive } from "@/lib/game/knowledge";
-import { linksOf, modelLinksOf, nodeConditionsOf, nodeEffectsOf, referenceFound, referenceKindText, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
+import { linksOf, modelKindMatches, modelKindText, modelLinksOf, nodeConditionsOf, nodeEffectsOf, referenceFound, referenceKindText, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
 import {
+    CHOICE_TOKEN,
     formatPath,
+    isDirectorPersonality,
     isEntityHotspot,
     isPatrolStop,
     type Act,
@@ -22,6 +24,7 @@ import {
     type Room,
     type Knowledge,
     type Path,
+    type WeekGate,
 } from "@/schemas/game-objects";
 
 /**
@@ -160,7 +163,31 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
                         label: `${entry.object.id} trigger ${trigger.id}`,
                     })),
                 ),
+                ...(entry.object.deals ?? []).flatMap((deal, d): Trigger[] => [
+                    ...(deal.reveal
+                        ? [
+                              {
+                                  object,
+                                  entry,
+                                  path: ["deals", d, "reveal"] as Path,
+                                  when: [...(deal.when ?? []), ...(deal.reveal.when ?? [])],
+                                  effects: deal.reveal.effects,
+                                  label: `${entry.object.id} deal ${deal.id} reveal`,
+                              },
+                          ]
+                        : []),
+                    {
+                        object,
+                        entry,
+                        path: ["deals", d, "gives"] as Path,
+                        when: [...(deal.when ?? []), ...(deal.requires ?? [])],
+                        effects: deal.gives.effects,
+                        label: `${entry.object.id} deal ${deal.id}`,
+                    },
+                ]),
             ];
+        case "weeks":
+            return reactions(entry.object.onClose, ["onClose"], "closing the week");
         case "puzzle":
             // Puzzles are Annie-only planning objects that bundle.ts never emits, so they do not act in the game.
             return [];
@@ -207,7 +234,17 @@ function conditionsOf(entries: GameObjectEntry[]): Condition[] {
                 ...(entry.object.goals ?? []).flatMap((g) => g.when ?? []),
                 ...(entry.object.stays ?? []),
                 ...(entry.object.triggers ?? []).flatMap((t) => (t.notYet ?? []).flatMap((ny) => ny.when ?? [])),
+                ...(entry.object.deals ?? []).flatMap((d) => [
+                    ...(d.when ?? []),
+                    ...(d.reveal?.when ?? []),
+                    ...(d.requires ?? []),
+                    ...(d.notYet ?? []).flatMap((ny) => ny.when ?? []),
+                ]),
+                ...(isDirectorPersonality(entry.object.personality) ? (entry.object.personality.happyWhen ?? []) : []),
             ].forEach(walk);
+        }
+        if (entry.kind === "weeks") {
+            (entry.object.director?.recruitable ?? []).forEach((r) => (r.when ?? []).forEach(walk));
         }
         if (entry.kind === "room") entry.object.hotspots.forEach((h) => (h.presentWhen ?? []).forEach(walk));
         if (entry.kind === "conversation") entry.object.nodes.flatMap(nodeConditionsOf).forEach(({ when }) => (when ?? []).forEach(walk));
@@ -223,7 +260,7 @@ function existing(entries: GameObjectEntry[]): Map<ReferenceKind, Set<string>> {
         ids.get(kind)!.add(id);
     };
     for (const entry of entries) {
-        if (entry.kind !== "game" && entry.kind !== "puzzle") add(entry.kind, entry.object.id);
+        if (entry.kind !== "game" && entry.kind !== "puzzle" && entry.kind !== "weeks") add(entry.kind, entry.object.id);
         if (entry.kind === "act") goalTree(entry.object.goals).forEach(({ goal }) => add("goal", goal.id));
     }
     return ids;
@@ -244,6 +281,52 @@ function sumCycle(start: string, sums: ReadonlyMap<string, readonly string[]>): 
         return null;
     };
     return walk(start, [start]);
+}
+
+/** Whether `when` conditions allow `actId` to be active (Punland #594 `whenAllowsAct`). */
+function whenAllowsAct(when: readonly Condition[] | undefined, actId: string): boolean {
+    const allows = (c: Condition): boolean => {
+        if ("act" in c) return c.act === actId;
+        if ("not" in c) return "act" in c.not ? c.not.act !== actId : true;
+        return true;
+    };
+    return (when ?? []).every(allows);
+}
+
+/** Whether a `repeat: true` deal is gated by `requires` or a non-act condition in `when` (Punland #594). */
+function hasRepeatGate(when: readonly Condition[] | undefined, requires: readonly Condition[] | undefined): boolean {
+    if (requires !== undefined && requires.length > 0) return true;
+    const isActOnly = (c: Condition): boolean => ("act" in c ? true : "not" in c ? isActOnly(c.not) : false);
+    return (when ?? []).some((c) => !isActOnly(c));
+}
+
+/** Item ids positively required via `has` in `conditions` (skipping `not`, matching Punland #594). */
+function requiredHasItems(list: readonly Condition[] | undefined): string[] {
+    if (!list) return [];
+    return list.flatMap((c) => ("has" in c ? [c.has] : []));
+}
+
+/** Case-insensitive whole-phrase match for an item name inside qualities prose (Punland #594). */
+function mentionsName(text: string, name: string): boolean {
+    const escaped = name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, "i").test(text);
+}
+
+/** Whether a condition always holds while weeks are active (Punland #593 `alwaysHoldsDuringWeek`). */
+function alwaysHoldsDuringWeek(when: readonly Condition[] | undefined, from: WeekGate, until?: WeekGate): boolean {
+    const holds = (c: Condition): boolean => {
+        if ("act" in c) return "act" in from && c.act === from.act;
+        if ("flag" in c) return "flag" in from && c.flag === from.flag && (c.is === undefined || c.is === true);
+        if ("week" in c) return (c.week.atLeast ?? 0) <= 1 && c.week.atMost === undefined;
+        if ("not" in c) {
+            if (!until) return false;
+            if ("act" in until && "act" in c.not) return c.not.act === until.act;
+            if ("flag" in until && "flag" in c.not) return c.not.flag === until.flag && (c.not.is === undefined || c.not.is === true);
+            return false;
+        }
+        return false;
+    };
+    return !when || when.length === 0 || when.every(holds);
 }
 
 export interface LintOptions {
@@ -295,7 +378,9 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     for (const entry of entries) {
         for (const use of modelLinksOf(entry)) {
             const kind = modelKinds.get(use.id);
-            if (kind !== undefined && kind !== use.modelKind) error(entry, use.path, `model "${use.id}" is a ${kind} model, not a ${use.modelKind} model`);
+            if (kind !== undefined && !modelKindMatches(use, kind)) {
+                error(entry, use.path, `model "${use.id}" is a ${kind} model, not a ${modelKindText(use)} model`);
+            }
         }
     }
 
@@ -558,6 +643,45 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         });
     }
 
+    // ── Deals (Punland schema 1.47, #594) ─────────────────────────────────────
+    const goalActMap = new Map(
+        entries.flatMap((e) => (e.kind === "act" ? goalTree(e.object.goals).map(({ goal }) => [goal.id, e.object.id] as const) : [])),
+    );
+    const itemNames = new Map(entries.flatMap((e) => (e.kind === "item" ? [[e.object.id, e.object.name] as const] : [])));
+    for (const entry of entries) {
+        if (entry.kind !== "character") continue;
+        (entry.object.deals ?? []).forEach((deal, dIndex) => {
+            if (deal.reaches !== undefined) {
+                const goalAct = goalActMap.get(deal.reaches);
+                if (goalAct !== undefined && !whenAllowsAct(deal.when, goalAct)) {
+                    error(entry, ["deals", dIndex, "reaches"], `is a goal of act "${goalAct}", which this deal's when does not allow`);
+                }
+            }
+            const forbiddenIds = new Set<string>([...(deal.show ?? []), ...requiredHasItems(deal.requires)]);
+            const forbiddenNames = [...forbiddenIds]
+                .map((id) => itemNames.get(id))
+                .filter((name): name is string => name !== undefined && name.trim().length > 0);
+            const checkQualities = (path: Path, text: string) => {
+                if (/\d/.test(text)) {
+                    error(entry, path, "must not contain digits; describe what is needed in qualities, never numbers");
+                }
+                for (const itemName of forbiddenNames) {
+                    if (mentionsName(text, itemName)) {
+                        error(entry, path, `names item "${itemName}"; describe what is needed in qualities, never the item`);
+                    }
+                }
+            };
+            checkQualities(["deals", dIndex, "asks"], deal.asks);
+            (deal.notYet ?? []).forEach((ny, nIndex) => checkQualities(["deals", dIndex, "notYet", nIndex, "text"], ny.text));
+            if (deal.choose !== undefined && !deal.gives.effects.some((eff) => "join" in eff && eff.as === CHOICE_TOKEN)) {
+                warn(entry, ["deals", dIndex, "choose"], `never uses "${CHOICE_TOKEN}" in gives.effects`);
+            }
+            if (deal.repeat === true && !hasRepeatGate(deal.when, deal.requires)) {
+                warn(entry, ["deals", dIndex, "repeat"], "has no gate (requires or a non-act condition in when); it would be given every turn");
+            }
+        });
+    }
+
     // ── Hotspots called the same ──────────────────────────────────────────────
     // The player tells a room's hotspots apart by name: two called the same (as entity hotspots
     // sharing one object are, without names of their own) look like one destination. Two that can
@@ -582,6 +706,9 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         t.effects.forEach((eff, i) => {
             if ("changeStat" in eff && sums.has(eff.changeStat)) {
                 error(t.entry, [...effectPath(t, i), "changeStat"], `${t.label}: stat ${eff.changeStat} is the sum of ${sums.get(eff.changeStat)!.join(", ")}, so only they can change it`);
+            }
+            if ("compose" in eff && eff.quality !== undefined && sums.has(eff.quality)) {
+                error(t.entry, [...effectPath(t, i), "quality"], `"${eff.quality}" is the sum of other stats: raise those instead`);
             }
         });
     }
@@ -630,6 +757,8 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     const worn = new Set<string>();
     for (const eff of allEffects) {
         if ("changeStat" in eff && eff.by > 0) statGain.set(eff.changeStat, (statGain.get(eff.changeStat) ?? 0) + eff.by);
+        // A memories-based compose raises its `quality` stat by up to 5 × 20 = 100 per song (schema 1.48).
+        if ("compose" in eff && eff.memories && eff.quality !== undefined) statGain.set(eff.quality, (statGain.get(eff.quality) ?? 0) + 100);
         if ("set" in eff) flagValues.set(eff.set, [...(flagValues.get(eff.set) ?? []), eff.to]);
         if ("give" in eff) obtainable.add(eff.give);
         if ("pickUp" in eff) obtainable.add(eff.pickUp);
@@ -794,7 +923,17 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     }
 
     // ── Unused and incomplete ─────────────────────────────────────────────────
-    const flagsRead = new Set(conditions.flatMap((c) => ("flag" in c ? [c.flag] : [])));
+    const weeksEntry = entries.find((e): e is Extract<GameObjectEntry, { kind: "weeks" }> => e.kind === "weeks");
+    const weeksGateFlags = weeksEntry
+        ? [
+              ...("flag" in weeksEntry.object.from ? [weeksEntry.object.from.flag] : []),
+              ...(weeksEntry.object.until && "flag" in weeksEntry.object.until ? [weeksEntry.object.until.flag] : []),
+          ]
+        : [];
+    const flagsRead = new Set([
+        ...conditions.flatMap((c) => ("flag" in c ? [c.flag] : "ago" in c && "flag" in c.ago ? [c.ago.flag] : [])),
+        ...weeksGateFlags,
+    ]);
     for (const entry of entries) {
         if (entry.kind === "flag" && flagValues.has(entry.object.id) && !flagsRead.has(entry.object.id)) {
             warn(entry, [], `flag "${entry.object.id}" is set but nothing reads it`);
@@ -803,6 +942,8 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     const itemsNeeded = new Set<string>([
         ...triggers.flatMap((t) => (t.uses ? [t.uses] : [])),
         ...conditions.flatMap((c) => ("has" in c ? [c.has] : "wearing" in c ? [c.wearing] : "pickedUp" in c ? [c.pickedUp] : [])),
+        // Items shown to fulfill a character deal count as used (schema 1.47).
+        ...entries.flatMap((e) => (e.kind === "character" ? (e.object.deals ?? []).flatMap((d) => d.show ?? []) : [])),
         // An item the player puts on changes how they look: that is a use.
         ...worn,
     ]);
@@ -865,7 +1006,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     for (const entry of entries) {
         if (entry.kind !== "question") continue;
         const { id, opensWhen } = entry.object;
-        const answering = knowledge.filter((k) => k.object.answers.includes(id));
+        const answering = knowledge.filter((k) => (k.object.answers ?? []).includes(id));
         if (answering.length === 0) {
             error(entry, [], `question "${id}" has no answer: no knowledge item answers it, so the player would ask around for good`);
         } else if (answering.every((k) => givers(k.object).length === 0)) {
@@ -886,7 +1027,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     for (const entry of entries) {
         if (entry.kind !== "act") continue;
         for (const { goal, path } of goalTree(entry.object.goals)) {
-            if (typeof goal.ask === "string" && !knowledge.some((k) => k.object.answers.includes(goal.id))) {
+            if (typeof goal.ask === "string" && !knowledge.some((k) => (k.object.answers ?? []).includes(goal.id))) {
                 warn(entry, [...path, "ask"], `goal "${goal.id}" is asked about ("${goal.ask}"), but no knowledge item answers it: every character can only shrug`);
             }
         }
@@ -905,9 +1046,11 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         }
     }
     for (const entry of knowledge) {
-        if (entry.object.answers.length === 0) warn(entry, ["answers"], `knowledge item "${entry.object.id}" answers no question or goal`);
+        if (entry.object.memory === undefined) {
+            if ((entry.object.answers ?? []).length === 0) warn(entry, ["answers"], `knowledge item "${entry.object.id}" answers no question or goal`);
+            if (!(entry.object.line ?? "").trim()) warn(entry, ["line"], `knowledge item "${entry.object.id}" has no line to say without the AI`);
+        }
         if (!entry.object.fact.trim()) warn(entry, ["fact"], `knowledge item "${entry.object.id}" has no fact for the AI to tell`);
-        if (!entry.object.line.trim()) warn(entry, ["line"], `knowledge item "${entry.object.id}" has no line to say without the AI`);
     }
 
     // ── Rankings ──────────────────────────────────────────────────────────────
@@ -948,6 +1091,12 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             if ("flag" in c) return [`flag ${c.flag}`];
             if ("stat" in c) return [`stat ${c.stat}`, ...(typeof c.atLeast === "object" ? [`stat ${c.atLeast.stat}`] : [])];
             if ("highest" in c) return c.among.map((id) => `stat ${id}`);
+            if ("ago" in c) {
+                return [
+                    ...("flag" in c.ago ? [`flag ${c.ago.flag}`] : []),
+                    ...(c.of !== undefined && c.of !== "week" ? [`stat ${c.of}`] : []),
+                ];
+            }
             return [];
         }));
         entry.object.effects.forEach((eff, i) => {
@@ -973,6 +1122,53 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         }
         if (entry.kind === "instrument" && !played.has(entry.object.id)) {
             warn(entry, [], `instrument "${entry.object.id}": no character plays it`);
+        }
+    }
+
+    // ── Weeks and week director (Punland schema 1.49, #593) ───────────────────
+    if (weeksEntry) {
+        const weeks = weeksEntry.object;
+        const showRoom = roomsById.get(weeks.show.room);
+        if (showRoom) {
+            const showSpot = showRoom.hotspots.find((h) => h.id === weeks.show.hotspot);
+            if (!showSpot) {
+                error(weeksEntry, ["show", "hotspot"], `"${weeks.show.hotspot}" is not a hotspot of room "${weeks.show.room}"`);
+            } else if (!showSpot.interactions.some((i) => i.item === undefined && alwaysHoldsDuringWeek(i.when, weeks.from, weeks.until))) {
+                warn(
+                    weeksEntry,
+                    ["show", "hotspot"],
+                    'has no interaction whose "when" can always hold during a week; the week could get stuck unable to close',
+                );
+            }
+        }
+        const director = weeks.director;
+        if (director) {
+            if (director.rival !== undefined && director.ranking !== undefined) {
+                const ranking = rankings.get(director.ranking);
+                if (ranking && !ranking.entries.some((e) => e.id === director.rival)) {
+                    error(weeksEntry, ["director", "rival"], `"${director.rival}" is not an entry of the ranking "${director.ranking}"`);
+                }
+            }
+            (director.scores ?? []).forEach((statId, sIndex) => {
+                if (sums.has(statId)) {
+                    error(weeksEntry, ["director", "scores", sIndex], `"${statId}" is the sum of other stats: swing its parts instead`);
+                }
+            });
+            (director.recruitable ?? []).forEach((rec, rIndex) => {
+                const theirs = plays.get(rec.character);
+                if (theirs && has("instrument", rec.instrument) && !theirs.includes(rec.instrument)) {
+                    error(weeksEntry, ["director", "recruitable", rIndex, "instrument"], `is not an instrument "${rec.character}" plays`);
+                }
+            });
+            if (director.news) {
+                for (const key of ["quiet", "leave", "poach", "join", "swingUp", "swingDown"] as const) {
+                    (director.news[key] ?? []).forEach((text, nIndex) => {
+                        if (/\d/.test(text)) {
+                            warn(weeksEntry, ["director", "news", key, nIndex], "contains digits; write week news in words, never as numbers");
+                        }
+                    });
+                }
+            }
         }
     }
 

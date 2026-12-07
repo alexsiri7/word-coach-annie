@@ -695,3 +695,208 @@ describe("project JSON export and import", () => {
         );
     });
 });
+
+describe("Punland Act 2 objects and rules (schemas 1.47 to 1.49)", () => {
+    it("saves character deals (1.47) with choose/$choice and repeat, and refuses invalid deal combinations", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "instrument", { id: "vocals", name: "Vocals" });
+        await game.save(projectId, "instrument", { id: "guitar", name: "Guitar" });
+        await game.save(projectId, "flag", { id: "vouched" });
+        const recruit = {
+            id: "recruit",
+            reaches: "enter-shop",
+            asks: "a band with real buzz and someone to vouch for them",
+            when: [{ act: "1" }],
+            reveal: { when: [{ not: { flag: "vouched" } }], effects: [{ addGoal: "enter-shop" }], line: "Get someone to vouch first." },
+            requires: [{ flag: "vouched" }, { not: { inBand: "bartender" } }],
+            notYet: [{ when: [{ not: { flag: "vouched" } }], text: "Nobody has vouched for you yet." }],
+            judge: "model" as const,
+            say: "Join my band!",
+            choose: { from: "plays" as const },
+            repeat: true,
+            gives: { effects: [{ join: "bartender", as: "$choice" }], line: "Count me in." },
+            done: "Already in the band.",
+        };
+        await game.save(projectId, "character", {
+            id: "bartender",
+            name: "Bartender",
+            model: "character/bartender",
+            plays: [{ instrument: "vocals", skill: 4 }, { instrument: "guitar", skill: 3 }],
+            deals: [recruit],
+        });
+        expect((await game.get(projectId, "character", "bartender")).deals).toEqual([recruit]);
+
+        // Model-judged deal requires say and forbids show; engine-judged needs show or requires.
+        expect(
+            await game.saveRefusal(projectId, "character", {
+                id: "bartender", name: "Bartender", model: "character/bartender",
+                deals: [{ id: "bad", asks: "good vibes", judge: "model", gives: { effects: [], line: "Ok." } }],
+            }),
+        ).toMatch(/say: is required for a model-judged deal/);
+        expect(
+            await game.saveRefusal(projectId, "character", {
+                id: "bartender", name: "Bartender", model: "character/bartender",
+                deals: [{ id: "bad", asks: "good vibes", judge: "model", say: "Please", show: ["map"], gives: { effects: [], line: "Ok." } }],
+            }),
+        ).toMatch(/show: goes only with judge: "engine"/);
+        expect(
+            await game.saveRefusal(projectId, "character", {
+                id: "bartender", name: "Bartender", model: "character/bartender",
+                deals: [{ id: "bad", asks: "good vibes", judge: "engine", gives: { effects: [], line: "Ok." } }],
+            }),
+        ).toMatch(/engine-judged deal must have show items or requires conditions/);
+        // Digits refused in asks and notYet.
+        expect(
+            await game.saveRefusal(projectId, "character", {
+                id: "bartender", name: "Bartender", model: "character/bartender",
+                deals: [{ id: "bad", asks: "at least 200 fans", judge: "model", say: "Please", gives: { effects: [], line: "Ok." } }],
+            }),
+        ).toMatch(/asks: must not contain digits/);
+        // $choice refused outside choose deal or on another character.
+        expect(
+            await game.saveRefusal(projectId, "character", {
+                id: "bartender", name: "Bartender", model: "character/bartender",
+                plays: [{ instrument: "vocals", skill: 4 }],
+                deals: [{ id: "no-choose", asks: "good vibes", judge: "model", say: "Please", gives: { effects: [{ join: "bartender", as: "$choice" }], line: "Ok." } }],
+            }),
+        ).toMatch(/\$choice/);
+        // Deal id cannot collide with trigger id.
+        expect(
+            await game.saveRefusal(projectId, "character", {
+                id: "bartender", name: "Bartender", model: "character/bartender",
+                triggers: [{ id: "same", condition: "asked", onFire: [{ effects: [] }] }],
+                deals: [{ id: "same", asks: "good vibes", judge: "model", say: "Please", gives: { effects: [], line: "Ok." } }],
+            }),
+        ).toMatch(/used by one of the character's triggers/);
+    });
+
+    it("saves memory knowledge items, 3-memory compose, and write verb (1.48), and refuses invalid shapes", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "stat", { id: "lyrics", name: "Lyrics", start: 0, hidden: true });
+        const memoryKnowledge = {
+            id: "mem-flyer",
+            fact: "A soggy flyer fluttered past the pub.",
+            memory: {
+                name: "Soggy flyer",
+                model: "object/flyer",
+                reminisce: "That damp flyer started everything.",
+                line: "Paper wings in the pouring rain",
+                tags: ["street", "rain"],
+            },
+        };
+        await game.save(projectId, "knowledge", memoryKnowledge);
+        expect(await game.get(projectId, "knowledge", "mem-flyer")).toEqual(memoryKnowledge);
+
+        // Memory model cannot be a scene model.
+        expect(
+            await game.saveRefusal(projectId, "knowledge", {
+                ...memoryKnowledge,
+                id: "bad-mem",
+                memory: { ...memoryKnowledge.memory, model: "scene/street" },
+            }),
+        ).toMatch(/memory\.model: model "scene\/street" is a scene model, not a character or object model/);
+
+        // 3-memory compose and write verb save cleanly.
+        const composeEffect = {
+            compose: 3,
+            memories: true as const,
+            quality: "lyrics",
+            needMore: "I need three memories first.",
+            spots: [{ x: 200, y: 600 }, { x: 500, y: 600 }, { x: 800, y: 600 }],
+        };
+        await game.save(projectId, "room", streetWith({ verb: "write", effects: [composeEffect] }));
+        expect((await game.get(projectId, "room", "street")).hotspots.find((h) => h.id === "sign")?.interactions[0]).toEqual({
+            verb: "write",
+            effects: [composeEffect],
+        });
+
+        // Memories compose must be 3 picks and must not carry non-empty essentials; legacy compose refuses quality/needMore.
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "write", effects: [{ ...composeEffect, compose: 2 }] })),
+        ).toMatch(/must be 3 when memories is true/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "write", effects: [{ ...composeEffect, essentials: ["bartender"] }] })),
+        ).toMatch(/is not used when memories is true/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({
+                verb: "look",
+                effects: [{ compose: 1, essentials: ["bartender"], spots: [{ x: 200, y: 600 }], quality: "lyrics" }],
+            })),
+        ).toMatch(/goes only with memories: true/);
+    });
+
+    it("saves weeks config, structured character personality, ago/week conditions, and closeWeek effect (1.49)", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "instrument", { id: "vocals", name: "Vocals" });
+        await game.save(projectId, "ranking", {
+            id: "charts", name: "Charts",
+            entries: [
+                { id: "paws", name: "Paws", player: true, score: [{ value: { stat: "followers" } }] },
+                { id: "dog", name: "Bark Anthony", score: [{ value: 100 }] },
+            ],
+        });
+        await game.save(projectId, "character", {
+            id: "bartender",
+            name: "Bartender",
+            model: "character/bartender",
+            persona: "Dry, unhurried, and quietly proud.",
+            personality: {
+                caresAbout: ["big crowds"],
+                dislikes: ["bartender"],
+                happyWhen: [{ flag: "door-open" }],
+                grumbles: ["Too quiet in here."],
+            },
+            plays: [{ instrument: "vocals", skill: 4 }],
+        });
+        const weeks = {
+            id: "weeks" as const,
+            actions: 6,
+            show: { room: "street", hotspot: "sign" },
+            from: { act: "1" },
+            until: { flag: "door-open" },
+            nudge: "Time for the week's show!",
+            onClose: [{ when: [{ week: { atLeast: 1 } }], effects: [{ changeStat: "followers", by: 5 }] }],
+            director: {
+                ranking: "charts",
+                rival: "dog",
+                scores: ["followers"],
+                maxSwing: 15,
+                maxLeaves: 1,
+                maxJoins: 1,
+                maxMoves: 3,
+                minBand: 1,
+                ignoreSteps: 6,
+                scoreBands: { rising: 200, strong: 500, huge: 900 },
+                recruitable: [{ character: "bartender", instrument: "vocals", when: [{ flag: "door-open" }] }],
+                news: { quiet: ["A steady week."] },
+            },
+        };
+        await game.save(projectId, "weeks", weeks);
+        expect(await game.get(projectId, "weeks", "weeks")).toEqual(weeks);
+
+        // Save ago/week conditions and closeWeek effect.
+        const clockInteraction = {
+            verb: "look" as const,
+            when: [
+                { ago: { flag: "door-open" }, steps: 2 },
+                { ago: { talked: "bartender" }, steps: 1, of: "week" },
+                { ago: { shown: "enter-shop" }, steps: 3, of: "followers" },
+                { week: { atLeast: 1, atMost: 4 } },
+            ],
+            effects: [{ closeWeek: true as const }],
+        };
+        await game.save(projectId, "room", streetWith(clockInteraction));
+        expect((await game.get(projectId, "room", "street")).hotspots.find((h) => h.id === "sign")?.interactions[0]).toEqual(clockInteraction);
+
+        // Refuses invalid weeks director rival without ranking, bad week bounds, and unknown ago stat.
+        expect(
+            await game.saveRefusal(projectId, "weeks", { ...weeks, director: { rival: "dog" } }),
+        ).toMatch(/director\.rival: goes only with ranking/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ week: { atLeast: 5, atMost: 2 } }], effects: [] })),
+        ).toMatch(/atLeast is more than atMost/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ ago: { flag: "door-open" }, steps: 1, of: "ghost-stat" }], effects: [] })),
+        ).toBe('hotspots[sign].interactions[0].when[0].of: there is no stat "ghost-stat" in this game');
+    });
+});

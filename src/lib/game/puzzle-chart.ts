@@ -116,6 +116,15 @@ export function conditionText(c: Condition, goalName: (id: string) => string = b
     if ("inBand" in c) return `${c.inBand} in the band`;
     if ("bandHas" in c) return bandHasText(c);
     if ("bandSize" in c) return bandSizeText(c.bandSize);
+    if ("ago" in c) {
+        const target = "flag" in c.ago ? c.ago.flag : "talked" in c.ago ? `talked ${c.ago.talked}` : `${goalName(c.ago.shown)} shown`;
+        return `${target} ${c.steps} ${c.of ?? "steps"} ago`;
+    }
+    if ("week" in c) {
+        const { atLeast, atMost } = c.week;
+        if (atLeast !== undefined && atMost !== undefined) return `week ${atLeast}–${atMost}`;
+        return atLeast !== undefined ? `week ${atLeast}+` : `week ≤ ${atMost}`;
+    }
     return `in ${c.world}`;
 }
 
@@ -135,7 +144,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("talk" in e) return `talk to ${e.talk}`;
     if ("chat" in e) return `chat with ${e.chat}`;
     if ("hold" in e) return `${e.by ?? "protagonist"} holds ${e.hold}`;
-    if ("compose" in e) return `pick ${e.compose} for a song`;
+    if ("compose" in e) return e.memories ? `weave ${e.compose} memories into a song` : `pick ${e.compose} for a song`;
     if ("sing" in e) return "sing the song";
     if ("putAway" in e) return `${e.by ?? "protagonist"} puts it away`;
     if ("changeStat" in e) return `${e.changeStat} ${e.by >= 0 ? "+" : ""}${e.by}`;
@@ -165,6 +174,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("sit" in e) return `sit on ${e.sit}`;
     if ("stand" in e) return "stand up";
     if ("propState" in e) return `prop at ${e.at}: ${e.propState}`;
+    if ("closeWeek" in e) return "close week";
     return `goal ${e.reachGoal}`;
 }
 

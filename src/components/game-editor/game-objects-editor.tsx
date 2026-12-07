@@ -22,7 +22,7 @@ import {
 } from "@/lib/game/goal-tree";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 import { watchText } from "@/lib/game/watch-text";
-import { formatPath, idProblem, PERFORMANCES, type GameObjectEntry, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type World, type Instrument } from "@/schemas/game-objects";
+import { formatPath, idProblem, isDirectorPersonality, PERFORMANCES, type GameObjectEntry, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type Weeks, type World, type Instrument } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterOverview } from "./character-overview";
@@ -36,13 +36,14 @@ import { RenameId } from "./rename-id";
 
 const AUTOSAVE_MS = 800;
 
-export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "instrument", "object", "model"] as const;
+export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "instrument", "weeks", "object", "model"] as const;
 export type EditableKind = (typeof KINDS)[number];
 const isEditableKind = (kind: string): kind is EditableKind => (KINDS as readonly string[]).includes(kind);
+const isSingletonKind = (kind: EditableKind) => kind === "game" || kind === "weeks";
 
 export const KIND_LABELS: Record<EditableKind, string> = {
     game: "Game", item: "Items", flag: "Flags", stat: "Stats", act: "Acts", world: "Worlds",
-    character: "Characters", question: "Questions", knowledge: "Knowledge", ranking: "Rankings", watch: "Watches", instrument: "Instruments", object: "Props", model: "Models",
+    character: "Characters", question: "Questions", knowledge: "Knowledge", ranking: "Rankings", watch: "Watches", instrument: "Instruments", weeks: "Weeks", object: "Props", model: "Models",
 };
 
 const KIND_HINTS: Record<EditableKind, string> = {
@@ -58,6 +59,7 @@ const KIND_HINTS: Record<EditableKind, string> = {
     ranking: "Charts that order several scores, such as the bands in the charts, and say where each stands.",
     watch: "What happens by itself the moment its conditions come to hold, such as a band member walking out.",
     instrument: "What band members play: each character says which they play, and how well.",
+    weeks: "The weekly cycle, show hotspot, close reactions and week director.",
     object: "Things placed in rooms that are not characters.",
     model: "The 3D model files the engine draws, by their path.",
 };
@@ -67,7 +69,7 @@ type AnyObject = { id: string } & Record<string, unknown>;
 const READ_ONLY_KINDS = ["room", "conversation", "puzzle"] as const;
 type Objects = Record<EditableKind | (typeof READ_ONLY_KINDS)[number], AnyObject[]>;
 
-const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], ranking: [], watch: [], instrument: [], object: [], model: [], room: [], conversation: [], puzzle: [] };
+const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], ranking: [], watch: [], instrument: [], weeks: [], object: [], model: [], room: [], conversation: [], puzzle: [] };
 
 /** Fields a read adds that a write ignores; kept out of the editor's copy so saves send only the object. */
 const DERIVED: Partial<Record<EditableKind, string[]>> = { act: ["final"], model: ["placeholder", "storyObjectId"] };
@@ -96,6 +98,7 @@ export function newObject(kind: EditableKind, id: string, objects: Objects): Any
         case "ranking": return { id, name: id, entries: [{ id: "player", name: "The hero", player: true, score: [{ value: 0 }] }] };
         case "watch": return { id, when: [{ flag: objects.flag[0]?.id ?? "" }], effects: [] };
         case "instrument": return { id, name: id };
+        case "weeks": return { id: "weeks", actions: 6, show: { room: firstRoom, hotspot: "" }, from: { act: objects.act[0]?.id ?? "" } };
         case "object": return { id, name: id, model: firstModel("object") };
         case "model": return { id, kind: "object", file: `models/objects/${id}.glb`, artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "placeholder" };
     }
@@ -103,6 +106,7 @@ export function newObject(kind: EditableKind, id: string, objects: Objects): Any
 
 function objectLabel(kind: EditableKind, object: AnyObject): string {
     if (kind === "game") return String(object.name ?? "Game");
+    if (kind === "weeks") return "Weeks";
     if (kind === "question") return String(object.text ?? object.id);
     if (kind === "watch") return watchText(object as unknown as Watch);
     if (kind === "flag" || kind === "model") return object.id;
@@ -580,14 +584,23 @@ function WorldForm({ value, refs, onChange }: FormProps<World>) {
 }
 
 function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) {
+    const directorPersonality = isDirectorPersonality(value.personality) ? value.personality : undefined;
+    const voice = value.persona ?? (typeof value.personality === "string" ? value.personality : "");
+    const setVoice = (text: string) => {
+        if (directorPersonality) {
+            onChange(optional(value, "persona", text, (t) => t.trim() === ""));
+        } else {
+            onChange(optional(value, "personality", text, (t) => t.trim() === ""));
+        }
+    };
     return (
         <>
             <CharacterPages id={value.id} except="object" />
             <TextField label="Name" field="name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
             <RefField label="Model" field="model" value={value.model} options={modelIds(models, "character")} open="model" onChange={(model) => onChange({ ...value, model })} />
             <Group label="Who they are">
-                <Field label="Personality" field="personality" hint="How they talk, always in their improv: it takes the place of their conversation's persona.">
-                    <Textarea rows={3} value={value.personality ?? ""} onChange={(e) => onChange(optional(value, "personality", e.target.value, (t) => t.trim() === ""))} />
+                <Field label="Personality" field={directorPersonality ? "persona" : "personality"} hint="How they talk, always in their improv: it takes the place of their conversation's persona.">
+                    <Textarea rows={3} value={voice} onChange={(e) => setVoice(e.target.value)} />
                 </Field>
                 <span className="block text-xs font-medium text-text-muted">What they want for themselves</span>
                 <BriefList
@@ -827,11 +840,11 @@ function QuestionForm({ value, refs, onChange }: FormProps<Question>) {
 function KnowledgeForm({ value, refs, onChange }: FormProps<Knowledge>) {
     return (
         <>
-            <IdList label="Answers" field="answers" noun="question or goal" value={value.answers} options={[...refs.questions, ...refs.goals.filter((g) => !refs.questions.includes(g))]} names={{ ...namesOf(refs, "goals"), ...namesOf(refs, "questions") }} onChange={(answers) => onChange({ ...value, answers })} />
+            <IdList label="Answers" field="answers" noun="question or goal" value={value.answers ?? []} options={[...refs.questions, ...refs.goals.filter((g) => !refs.questions.includes(g))]} names={{ ...namesOf(refs, "goals"), ...namesOf(refs, "questions") }} onChange={(answers) => onChange({ ...value, answers })} />
             <Field label="What the AI may say (the fact)" field="fact">
                 <Textarea rows={2} value={value.fact} placeholder="The Mayor's office is off the High Street." onChange={(e) => onChange({ ...value, fact: e.target.value })} />
             </Field>
-            <TextField label="Said without the AI" field="line" value={value.line} hint="In the voice of whoever gives it." onChange={(line) => onChange({ ...value, line })} />
+            <TextField label="Said without the AI" field="line" value={value.line ?? ""} hint="In the voice of whoever gives it." onChange={(line) => onChange({ ...value, line })} />
             <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={value.common === true} onChange={(e) => onChange(optional(value, "common", e.target.checked || undefined))} />
                 Common knowledge: anyone can give it, unless they are a stranger to it
@@ -1134,6 +1147,22 @@ function ModelRenders({ projectId, storyObjectId }: { projectId: string; storyOb
     );
 }
 
+function WeeksForm({ value, refs, onChange }: FormProps<Weeks>) {
+    return (
+        <>
+            <NumberField label="Actions per week" field="actions" value={value.actions} onChange={(actions) => onChange({ ...value, actions: actions ?? 1 })} />
+            <Group label="Show hotspot" field="show">
+                <RefField label="Room" field="show.room" value={value.show.room} options={refs.rooms} names={namesOf(refs, "rooms")} open="room" onChange={(room) => onChange({ ...value, show: { ...value.show, room } })} />
+                <TextField label="Hotspot id" field="show.hotspot" value={value.show.hotspot} onChange={(hotspot) => onChange({ ...value, show: { ...value.show, hotspot } })} />
+            </Group>
+            <TextField label="Show due nudge" field="nudge" value={value.nudge ?? ""} onChange={(nudge) => onChange(optional(value, "nudge", nudge, (t) => t.trim() === ""))} />
+            <Group label="On week close" field="onClose">
+                <ReactionList value={value.onClose ?? []} refs={refs} label="Reaction" field="onClose" onChange={(onClose) => onChange(optional(value, "onClose", onClose, (l) => l.length === 0))} />
+            </Group>
+        </>
+    );
+}
+
 function KindForm({ kind, ...props }: { kind: EditableKind } & FormProps<AnyObject>) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each form narrows the object to its kind
     const p = props as unknown as FormProps<any>;
@@ -1150,6 +1179,7 @@ function KindForm({ kind, ...props }: { kind: EditableKind } & FormProps<AnyObje
         case "ranking": return <RankingForm {...p} />;
         case "watch": return <WatchForm {...p} />;
         case "instrument": return <InstrumentForm {...p} />;
+        case "weeks": return <WeeksForm {...p} />;
         case "object": return <PropForm {...p} />;
         case "model": return <ModelForm {...p} />;
     }
@@ -1317,7 +1347,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
     };
 
     useEffect(() => {
-        showAddress(editorHref(projectId, kind === "game" ? { kind } : { kind, id: selectedId ?? undefined }));
+        showAddress(editorHref(projectId, isSingletonKind(kind) ? { kind } : { kind, id: selectedId ?? undefined }));
     }, [projectId, kind, selectedId]);
 
     const refs = useMemo(() => (objects ? refsFrom(objects as never) : refsFrom({})), [objects]);
@@ -1328,9 +1358,9 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
     const shown = (k: EditableKind, o: AnyObject) => !actFilter || !isTaggableKind(k) || o.id === selectedId || actFilter.shows(k, o.id);
     const listOf = (k: EditableKind) => (objects?.[k] ?? []).filter((o) => shown(k, o));
     const list = listOf(kind);
-    const selected = kind === "game" ? list[0] : list.find((o) => o.id === selectedId) ?? null;
-    useFieldFocus(linkedField, selected !== null && selected !== undefined && kind === initialKind && (kind === "game" || selected.id === initialId));
-    const usedByTarget = useMemo(() => (selected && kind !== "game" ? ({ kind, object: selected } as unknown as GameObjectEntry) : null), [kind, selected]);
+    const selected = isSingletonKind(kind) ? list[0] : list.find((o) => o.id === selectedId) ?? null;
+    useFieldFocus(linkedField, selected !== null && selected !== undefined && kind === initialKind && (isSingletonKind(kind) || selected.id === initialId));
+    const usedByTarget = useMemo(() => (selected && !isSingletonKind(kind) ? ({ kind, object: selected } as unknown as GameObjectEntry) : null), [kind, selected]);
 
     const chooseKind = (k: EditableKind) => {
         setKind(k);
@@ -1366,7 +1396,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
 
     const create = async (id: string) => {
         if (!objects) return;
-        const problem = kind === "game" ? null : idProblem(id) ?? (list.some((o) => o.id === id) ? `There is already a ${kind} "${id}"` : null);
+        const problem = isSingletonKind(kind) ? null : idProblem(id) ?? (list.some((o) => o.id === id) ? `There is already a ${kind} "${id}"` : null);
         if (problem) return setCreateError(problem);
         const object = newObject(kind, id, objects);
         const res = await fetch(objectUrl(projectId, kind, object.id), {
@@ -1433,7 +1463,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                         onChange={(e) => chooseKind(e.target.value as EditableKind)}
                         className="h-9 w-full rounded-md border border-border bg-surface px-2 text-sm"
                     >
-                        {KINDS.map((k) => <option key={k} value={k}>{`${KIND_LABELS[k]} (${k === "game" ? (objects.game.length ? "set" : "not set") : listOf(k).length})`}</option>)}
+                        {KINDS.map((k) => <option key={k} value={k}>{`${KIND_LABELS[k]} (${isSingletonKind(k) ? (objects[k].length ? "set" : "not set") : listOf(k).length})`}</option>)}
                     </select>
                 </div>
                 <ul className="hidden md:block p-2 space-y-0.5">
@@ -1449,7 +1479,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                                 )}
                             >
                                 {KIND_LABELS[k]}
-                                <span className="text-xs tabular-nums text-text-muted">{k === "game" ? (objects.game.length ? "" : "not set") : listOf(k).length}</span>
+                                <span className="text-xs tabular-nums text-text-muted">{isSingletonKind(k) ? (objects[k].length ? "" : "not set") : listOf(k).length}</span>
                             </button>
                         </li>
                     ))}
@@ -1474,7 +1504,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                         />
                     )}
 
-                    {kind !== "game" && (
+                    {!isSingletonKind(kind) && (
                         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
                             <div className="min-w-0 space-y-2">
                                 {list.length === 0 && <p className="text-sm text-text-muted">{objects[kind].length === 0 ? "None yet." : "None in this act."}</p>}
@@ -1550,15 +1580,15 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                         </div>
                     )}
 
-                    {kind === "game" && (
+                    {isSingletonKind(kind) && (
                         selected ? (
                             <div className="space-y-3 max-w-2xl">
-                                <KindForm kind="game" value={selected} refs={refs} models={models} onChange={(o) => edit("game", o)} />
+                                <KindForm kind={kind} value={selected} refs={refs} models={models} onChange={(o) => edit(kind, o)} />
                             </div>
                         ) : (
                             <div className="space-y-2">
-                                <p className="text-sm text-text-muted">This game has no settings yet.</p>
-                                <Button size="sm" onClick={() => void create("game")}>Set up the game</Button>
+                                <p className="text-sm text-text-muted">{kind === "game" ? "This game has no settings yet." : "This game has no weeks config yet."}</p>
+                                <Button size="sm" onClick={() => void create(kind)}>{kind === "game" ? "Set up the game" : "Set up weeks"}</Button>
                                 {createError && <p className="text-xs text-danger">{createError}</p>}
                             </div>
                         )

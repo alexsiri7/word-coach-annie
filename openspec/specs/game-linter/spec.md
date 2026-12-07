@@ -134,6 +134,12 @@ The linter SHALL report as an error a model whose file is not in the list of mod
 - WHEN a patrol pickUp or propState names a place that nothing in the room places a prop on, or a trigger's notYet text contains digits
 - THEN the linter reports a warning on that field
 
+#### Scenario: Deals, memories and songs, and weeks (schemas 1.47 to 1.49)
+- WHEN a deal's reaches goal belongs to an act disallowed by when, its asks or notYet contains digits or names an item from show or requires.has, a memories compose quality stat or a weeks director score stat is a sumOf stat, a memory's model is a scene model, a weeks show hotspot is missing from its room, a director rival is not an entry of its ranking, or a recruitable musician does not play the named instrument
+- THEN the linter reports an error on that field
+- WHEN a choose deal never uses `$choice` in gives.effects, a repeat deal has no gate, a weeks show hotspot has no interaction whose when can always hold during a week, or a week director news template contains digits
+- THEN the linter reports a warning on that field
+
 #### Scenario: The list cannot be read
 - WHEN the game's list of model files cannot be fetched
 - THEN the linter gives one warning that model files were not checked, and reports no error for them

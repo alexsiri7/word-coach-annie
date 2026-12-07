@@ -25,7 +25,7 @@ export interface JumpEntry {
 export const KIND_NOUNS: Record<GameObjectKind, string> = {
     game: "Game settings", item: "Item", flag: "Flag", stat: "Stat", act: "Act", world: "World", puzzle: "Puzzle", character: "Character",
     object: "Prop", model: "Model", room: "Room", conversation: "Conversation", question: "Question", knowledge: "Knowledge", ranking: "Ranking",
-    watch: "Watch", instrument: "Instrument",
+    watch: "Watch", instrument: "Instrument", weeks: "Weeks",
 };
 
 /** A game object as far as the jump box reads it: the game objects API's shape, loosely. */
@@ -54,7 +54,7 @@ export function jumpEntries(byKind: Partial<Record<GameObjectKind, Loose[]>>): J
                 name: objectName(object),
                 id: object.id,
                 what: KIND_NOUNS[kind] ?? kind,
-                target: kind === "game" ? { kind: "game" } : { kind, id: object.id },
+                target: kind === "game" || kind === "weeks" ? { kind } : { kind, id: object.id },
                 ...(kind === "room" ? { play: { room: object.id } } : {}),
             });
         }

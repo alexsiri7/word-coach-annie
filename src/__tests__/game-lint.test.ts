@@ -978,3 +978,137 @@ describe("trigger gate awareness: notYet (schema 1.46)", () => {
         expect(warnings.filter((w) => w.object.kind === "flag" && w.object.id === "vouched")).toEqual([]);
     });
 });
+
+// Punland #594 (1.47), #595 (1.48), #593 (1.49): deals, memories/songs, and clock/weeks.
+describe("deals, memories and songs, and weeks lint (schemas 1.47 to 1.49)", () => {
+    it("checks deal reaches act, qualities item names, choose $choice warning, and ungated repeat warning (1.47)", () => {
+        const key = e("item", { id: "key", name: "Golden Key", noUse: "No." });
+        const flag = e("flag", { id: "vouched" });
+        const inst = e("instrument", { id: "vocals", name: "Vocals" });
+        const act1 = e("act", { id: "1", name: "One", goals: [{ id: "g1", name: "G1" }], next: [{ act: "2" }] });
+        const act2 = e("act", { id: "2", name: "Two", goals: [{ id: "g2", name: "G2" }] });
+        const elvis = e("character", {
+            id: "elvis",
+            name: "Elvis",
+            model: "character/c",
+            plays: [{ instrument: "vocals", skill: 4 }],
+            deals: [
+                {
+                    id: "bad-act-and-item",
+                    reaches: "g1",
+                    when: [{ act: "2" }],
+                    asks: "Bring me the Golden Key.",
+                    show: ["key"],
+                    notYet: [{ text: "Still no Golden Key." }],
+                    judge: "engine",
+                    choose: { from: "plays" },
+                    repeat: true,
+                    gives: { effects: [{ reachGoal: "g2" }], line: "Thanks." },
+                },
+            ],
+        });
+        const { errors, warnings } = lintGame([
+            ...base.filter((x) => x.kind !== "act"),
+            act1, act2, key, flag, inst, elvis,
+            room("street", [{ id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ reachGoal: "g1" }, { give: "key" }] }] }]),
+        ]);
+        expect(errors.map((f) => `${f.field}: ${f.message}`)).toEqual(
+            expect.arrayContaining([
+                'deals[0].reaches: is a goal of act "1", which this deal\'s when does not allow',
+                'deals[0].asks: names item "Golden Key"; describe what is needed in qualities, never the item',
+                'deals[0].notYet[0].text: names item "Golden Key"; describe what is needed in qualities, never the item',
+            ]),
+        );
+        expect(warnings.map((f) => `${f.field}: ${f.message}`)).toEqual(
+            expect.arrayContaining([
+                'deals[0].choose: never uses "$choice" in gives.effects',
+                "deals[0].repeat: has no gate (requires or a non-act condition in when); it would be given every turn",
+            ]),
+        );
+        // Item used in deal.show counts as used.
+        expect(warnings.filter((w) => w.object.kind === "item" && w.object.id === "key")).toEqual([]);
+    });
+
+    it("allows memory knowledge without answers/line, rejects scene model on memory and sumOf stat in compose.quality (1.48)", () => {
+        const a = e("stat", { id: "a", name: "A", start: 0 });
+        const total = e("stat", { id: "total", name: "Total", sumOf: ["a"] });
+        const memOk = e("knowledge", {
+            id: "mem-ok",
+            fact: "Saw three crows.",
+            memory: { name: "Crows", model: "character/c", reminisce: "Loud crows.", line: "Three crows", tags: ["crows"] },
+        });
+        const memBadModel = e("knowledge", {
+            id: "mem-bad",
+            fact: "Saw the street.",
+            memory: { model: "scene/s", reminisce: "Rainy street.", line: "Wet stones", tags: ["street"] },
+        });
+        const dreamRoom = room("street", [{
+            id: "desk", name: "Desk", verb: "Write", target: { node: "desk" }, walkTo: { x: 640, y: 600 },
+            interactions: [{
+                verb: "write",
+                effects: [{
+                    compose: 3, memories: true, quality: "total",
+                    spots: [{ x: 200, y: 600 }, { x: 500, y: 600 }, { x: 800, y: 600 }],
+                }],
+            }],
+        }]);
+        const { errors, warnings } = lintGame([...base, a, total, memOk, memBadModel, dreamRoom]);
+        expect(errors.map((f) => `${f.field}: ${f.message}`)).toEqual(
+            expect.arrayContaining([
+                'memory.model: model "scene/s" is a scene model, not a character or object model',
+                'hotspots[desk].interactions[0].effects[0].quality: "total" is the sum of other stats: raise those instead',
+            ]),
+        );
+        // Memory knowledge item does not warn for missing answers or missing top-level line.
+        expect(warnings.filter((w) => w.object.kind === "knowledge" && w.object.id === "mem-ok")).toEqual([]);
+    });
+
+    it("checks weeks show hotspot, stuck show warning, director rival/scores/recruitable, and news digits (1.49)", () => {
+        const a = e("stat", { id: "a", name: "A", start: 0 });
+        const total = e("stat", { id: "total", name: "Total", sumOf: ["a"] });
+        const inst = e("instrument", { id: "drums", name: "Drums" });
+        const guitar = e("instrument", { id: "guitar", name: "Guitar" });
+        const flag = e("flag", { id: "ready" });
+        const ranking = e("ranking", { id: "charts", name: "Charts", entries: [{ id: "paws", name: "Paws", player: true, score: [{ value: 0 }] }] });
+        const singer = e("character", {
+            id: "singer", name: "Singer", model: "character/c",
+            plays: [{ instrument: "guitar", skill: 4 }],
+        });
+        const gatedStage = room("street", [{
+            id: "stage", name: "Stage", verb: "Play", target: { node: "stage" }, walkTo: { x: 640, y: 600 },
+            interactions: [{ verb: "use", item: "guitar", when: [{ flag: "ready" }], effects: [{ set: "ready", to: true }] }],
+        }]);
+        const badWeeks = e("weeks", {
+            id: "weeks",
+            actions: 6,
+            show: { room: "street", hotspot: "missing-stage" },
+            from: { act: "1" },
+            director: {
+                ranking: "charts",
+                rival: "nobody",
+                scores: ["total"],
+                recruitable: [{ character: "singer", instrument: "drums" }],
+                news: { quiet: ["Only 3 people showed up."] },
+            },
+        });
+        const { errors, warnings } = lintGame([...base, a, total, inst, guitar, flag, ranking, singer, gatedStage, badWeeks]);
+        expect(errors.map((f) => `${f.field}: ${f.message}`)).toEqual(
+            expect.arrayContaining([
+                'show.hotspot: "missing-stage" is not a hotspot of room "street"',
+                'director.rival: "nobody" is not an entry of the ranking "charts"',
+                'director.scores[0]: "total" is the sum of other stats: swing its parts instead',
+                'director.recruitable[0].instrument: is not an instrument "singer" plays',
+            ]),
+        );
+        expect(warnings.map((f) => `${f.field}: ${f.message}`)).toContain(
+            "director.news.quiet[0]: contains digits; write week news in words, never as numbers",
+        );
+
+        // Existing hotspot whose interactions are gated warns that the week could get stuck.
+        const stuckWeeks = e("weeks", { id: "weeks", actions: 6, show: { room: "street", hotspot: "stage" }, from: { act: "1" } });
+        const stuckResult = lintGame([...base, flag, gatedStage, stuckWeeks]);
+        expect(stuckResult.warnings.map((f) => `${f.field}: ${f.message}`)).toContain(
+            'show.hotspot: has no interaction whose "when" can always hold during a week; the week could get stuck unable to close',
+        );
+    });
+});

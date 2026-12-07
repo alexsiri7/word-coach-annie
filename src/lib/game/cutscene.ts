@@ -119,7 +119,13 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             const who = effect.by ? names.character(effect.by) : names.protagonist;
             return direction(`${who} holds ${called(names.object, effect.hold)}, ready to play.`, ...(effect.by ? [named("character", effect.by)] : []));
         }
-        if ("compose" in effect) return direction(`${names.protagonist} picks ${effect.compose} of the people and things met so far, and a song is written from them.`);
+        if ("compose" in effect) {
+            return direction(
+                effect.memories
+                    ? `${names.protagonist} weaves ${effect.compose} memories into a song.`
+                    : `${names.protagonist} picks ${effect.compose} of the people and things met so far, and a song is written from them.`,
+            );
+        }
         if ("sing" in effect) return direction(`${names.protagonist} sings the song.`);
         if ("putAway" in effect) return direction(`${effect.by ? names.character(effect.by) : names.protagonist} puts it away.`);
         if ("show" in effect) {
@@ -155,6 +161,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("sit" in effect) return direction(`${names.protagonist} sits down (seat ${effect.sit}).`);
         if ("stand" in effect) return direction(`${names.protagonist} stands up.`);
         if ("propState" in effect) return direction(`Prop at ${effect.at} changes to ${effect.propState}.`);
+        if ("closeWeek" in effect) return direction("Closes the week and plays the week's results.");
         return direction(`Goal reached: ${names.goal(effect.reachGoal)}.`);
     });
 }
@@ -181,6 +188,16 @@ export function whenSummary(
         if ("inBand" in c) return `${refName("inBand", c.inBand)} is in the band`;
         if ("bandHas" in c) return bandHasText(c);
         if ("bandSize" in c) return bandSizeText(c.bandSize);
+        if ("ago" in c) {
+            const target = "flag" in c.ago ? c.ago.flag : "talked" in c.ago ? `talked to ${refName("inBand", c.ago.talked)}` : `${goalName(c.ago.shown)} shown`;
+            const unit = c.of === "week" ? "weeks" : c.of ? c.of : "steps";
+            return `${target} at least ${c.steps} ${unit} ago`;
+        }
+        if ("week" in c) {
+            const { atLeast, atMost } = c.week;
+            if (atLeast !== undefined && atMost !== undefined) return `week ${atLeast}–${atMost}`;
+            return atLeast !== undefined ? `week ${atLeast}+` : `week ≤ ${atMost}`;
+        }
         return `${name} ${typeof value === "string" ? refName(name, value) : String(value)}`;
     };
     return when.map(one).join(", ");

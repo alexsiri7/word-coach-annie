@@ -1,9 +1,12 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import vm from "node:vm";
-import { transformSync } from "esbuild";
+import { buildSync, transformSync } from "esbuild";
 import { describe, expect, it } from "vitest";
-import { exportGame } from "@/lib/game/export";
+import { bundleFile, bundleFilesOf, conversationFiles, objectsOf } from "@/lib/game/bundle";
+import { exportGame, sheetOf } from "@/lib/game/export";
 import { SUPPORTED_SCHEMA } from "@/lib/game/punland/content/manifest";
 import { PROTAGONIST } from "@/lib/game/punland/content/protagonist";
 import { readSheet, type ReadConditions } from "@/lib/game/punland/content/sheets";
@@ -15,6 +18,7 @@ import {
     GameObjectEntrySchema,
     type GameObjectEntry,
     type GameObjectKind,
+    type ImprovNode,
 } from "@/schemas/game-objects";
 
 /**
@@ -235,6 +239,12 @@ function punlandFilesToEntries(files: ContentFiles): GameObjectEntry[] {
         }
     }
 
+    if (files["content/weeks.json"] !== undefined) {
+        const weeksFile = asRecord("content/weeks.json", files["content/weeks.json"]);
+        seen.add("content/weeks.json");
+        entries.push(parseEntry("content/weeks.json", "weeks", { id: "weeks", ...weeksFile }));
+    }
+
     for (const [path, raw] of Object.entries(files)) {
         if (seen.has(path)) continue;
         const roomMatch = ROOM_FILE.exec(path);
@@ -312,7 +322,7 @@ function collectRuleKeys(files: ContentFiles): { effects: Set<string>; condition
         }
         if (!isRecord(value)) return;
         for (const [k, v] of Object.entries(value)) {
-            if (k === "effects" || k === "onQuit" || k === "onStart") {
+            if (k === "effects" || k === "onQuit" || k === "onStart" || k === "onClose") {
                 if (Array.isArray(v) && v.every((item) => isRecord(item) && !("effects" in item))) {
                     walkEffects(v);
                 } else {
@@ -327,6 +337,7 @@ function collectRuleKeys(files: ContentFiles): { effects: Set<string>; condition
                 k === "requires" ||
                 k === "stays" ||
                 k === "startWith" ||
+                k === "happyWhen" ||
                 k === "if"
             ) {
                 if (Array.isArray(v)) v.forEach(walkCondition);
@@ -438,6 +449,12 @@ function fullFeatureFixture(): ContentFiles {
                     plays: [{ instrument: "drums", skill: 4, raises: [{ stat: "fame", by: 10 }] }],
                     stays: [{ stat: "fame", atLeast: 0 }],
                     onQuit: [{ say: "I'm out.", by: "bartender" }],
+                    personality: {
+                        caresAbout: ["big crowds", "steady rhythm"],
+                        dislikes: ["crow"],
+                        happyWhen: [{ flag: "dream-open" }],
+                        grumbles: ["The room feels a little quiet lately."],
+                    },
                 },
                 {
                     id: "crow",
@@ -577,11 +594,40 @@ function fullFeatureFixture(): ContentFiles {
                         { inBand: "bartender" },
                         { bandHas: "drums", skill: 3 },
                         { bandSize: { atLeast: 1, atMost: 3 } },
+                        { ago: { flag: "dream-open" }, steps: 2 },
+                        { ago: { talked: "bartender" }, steps: 1, of: "week" },
+                        { ago: { shown: "sub-goal" }, steps: 3, of: "fame" },
+                        { week: { atLeast: 1, atMost: 4 } },
                     ],
                     effects: [{ announce: "Band ready!", at: "goals" }, { announce: "Check bag!", at: "bag" }, { announce: "Dream!", at: "dream" }],
                     repeat: true,
                 },
             ],
+        },
+        "content/weeks.json": {
+            actions: 6,
+            show: { room: "pub", hotspot: "bench" },
+            from: { act: "two" },
+            until: { flag: "dream-open" },
+            nudge: "Time to play this week's show, {protagonist}!",
+            onClose: [{ when: [{ week: { atLeast: 1 } }], effects: [{ changeStat: "fame", by: 5 }] }],
+            director: {
+                ranking: "charts",
+                rival: "rivals",
+                scores: ["fame"],
+                maxSwing: 15,
+                maxLeaves: 1,
+                maxJoins: 1,
+                maxMoves: 3,
+                minBand: 1,
+                ignoreSteps: 6,
+                scoreBands: { rising: 200, strong: 500, huge: 900 },
+                recruitable: [{ character: "crow", instrument: "bass", when: [{ flag: "dream-open" }] }],
+                news: {
+                    quiet: ["A quiet week on the circuit."],
+                    leave: ["{character} stepped away from the band."],
+                },
+            },
         },
         "content/conversations/intro.json": {
             id: "intro",
@@ -709,7 +755,7 @@ function fullFeatureFixture(): ContentFiles {
                     interactions: [
                         {
                             verb: "sit",
-                            effects: [{ sit: "bench_1" }, { wait: 250 }, { stand: true }],
+                            effects: [{ sit: "bench_1" }, { wait: 250 }, { stand: true }, { closeWeek: true }],
                         },
                     ],
                 },
@@ -861,7 +907,7 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
     it("round-trips a full-feature Punland bundle exercising every Punland effect and condition", () => {
         const { exported } = roundTrip(fullFeatureFixture());
         const read = (path: string) => JSON.parse(String(exported.files.find((f) => f.path === path)?.content));
-        expect(read("manifest.json").schemaVersion).toBe("1.46");
+        expect(read("manifest.json").schemaVersion).toBe("1.49");
         expect(read("content/rooms/pub.json").props).toEqual([{ object: "plate", at: "hatch", state: "full" }]);
         expect(read("content/rooms/pub.json").hotspots.find((h: { id: string }) => h.id === "bartender").target.patrol.path.slice(3)).toEqual([
             { at: { x: 0.5, z: -1.5 }, pickUp: "hatch" },
@@ -874,11 +920,30 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
         ];
         expect(read("content/characters.json").characters[0].triggers[0].notYet).toEqual(expectedNotYet);
         expect(read("characters/bartender.json").triggers[0].notYet).toEqual(expectedNotYet);
+        expect(read("content/characters.json").characters[0].personality).toEqual({
+            caresAbout: ["big crowds", "steady rhythm"],
+            dislikes: ["crow"],
+            happyWhen: [{ flag: "dream-open" }],
+            grumbles: ["The room feels a little quiet lately."],
+        });
+        expect(read("content/weeks.json")).toMatchObject({
+            actions: 6,
+            show: { room: "pub", hotspot: "bench" },
+            from: { act: "two" },
+            until: { flag: "dream-open" },
+            director: {
+                ranking: "charts",
+                rival: "rivals",
+                scores: ["fame"],
+                recruitable: [{ character: "crow", instrument: "bass", when: [{ flag: "dream-open" }] }],
+            },
+        });
     });
 
     it("preserves band-join character triggers in characters.json and the sheet, and improv outcomes in the conversation file", () => {
-        // Confirm the pinned validator is schema 1.46+ so Punland's sheets.ts validates notYet as well as trigger parity.
-        expect(SUPPORTED_SCHEMA).toEqual({ major: 1, minor: 46 });
+        // Confirm the pinned validator is schema 1.49+ (includes #591 notYet and #593 clock/weeks).
+        expect(SUPPORTED_SCHEMA.major).toBe(1);
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(49);
 
         const joinTrigger = {
             id: "elvis-parsley-joins-vocals",
@@ -1105,5 +1170,301 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
         };
 
         expect(() => punlandFilesToEntries(fixture)).toThrow(/Unmodeled Punland content file: "content\/deals\.json"/);
+    });
+});
+
+/**
+ * Loads an unmerged Punland PR's validator (`readManifest` + `readContent`) by fetching its import
+ * closure into a temp cache via `scripts/punland-validator.mjs` and bundling it in memory with esbuild.
+ *
+ * TODO: Re-pin `scripts/punland-validator.lock` to Punland main and switch the 1.47 (#594) and
+ * 1.48 (#595) round-trip tests below directly to the pinned `exportGame` + `readContent` once
+ * alexsiri7/punland#594 and alexsiri7/punland#595 have merged.
+ */
+interface ExternalValidator {
+    readManifest: (json: unknown) => { manifest: unknown; issues: ContentIssue[] };
+    readContent: (files: ContentFiles) => { content: unknown; issues: ContentIssue[]; warnings: ContentIssue[] };
+    SUPPORTED_SCHEMA: { major: number; minor: number };
+}
+
+function loadPunlandPrValidator(pr: number, commit: string): ExternalValidator {
+    const cacheDir = join(tmpdir(), "annie-punland-pr-validators", `pr-${pr}-${commit.slice(0, 8)}`);
+    const validatePath = join(cacheDir, "content", "validate.ts");
+    const manifestPath = join(cacheDir, "content", "manifest.ts");
+    if (!existsSync(validatePath) || !existsSync(manifestPath)) {
+        mkdirSync(cacheDir, { recursive: true });
+        execFileSync(process.execPath, [join(process.cwd(), "scripts/punland-validator.mjs"), "--bump", commit], {
+            env: {
+                ...process.env,
+                PUNLAND_OUT: cacheDir,
+                PUNLAND_LOCK: join(cacheDir, "validator.lock"),
+            },
+            stdio: "pipe",
+        });
+    }
+    const bundled = buildSync({
+        stdin: {
+            contents: `export { readContent } from "./content/validate.ts"; export { readManifest, SUPPORTED_SCHEMA } from "./content/manifest.ts";`,
+            resolveDir: cacheDir,
+            loader: "ts",
+        },
+        bundle: true,
+        platform: "node",
+        format: "cjs",
+        write: false,
+    });
+    const mod: { exports: Record<string, unknown> } = { exports: {} };
+    vm.runInNewContext(bundled.outputFiles[0].text, { module: mod, exports: mod.exports, structuredClone });
+    return mod.exports as unknown as ExternalValidator;
+}
+
+/** Builds Annie's exported bundle files (content, sheets, conversations, manifest) without running the pinned validator. */
+function buildBundleFiles(entries: GameObjectEntry[]): ContentFiles {
+    const characters = objectsOf(entries, "character");
+    const byId = new Map(characters.map((c) => [c.id, c]));
+    const world = {
+        questions: objectsOf(entries, "question"),
+        knowledge: objectsOf(entries, "knowledge"),
+        instruments: objectsOf(entries, "instrument"),
+    };
+    const sheets = objectsOf(entries, "conversation").flatMap((c) => {
+        const node = c.nodes.find((n): n is ImprovNode => n.type === "improv");
+        if (!node) return [];
+        return [bundleFile(`characters/${c.character}.json`, sheetOf(byId.get(c.character), byId.get(c.character)?.name ?? c.character, node, world))];
+    });
+    const files = bundleFilesOf(entries, [...sheets, ...conversationFiles(entries)]);
+    if (!files) throw new Error("bundleFilesOf returned null");
+    return Object.fromEntries(files.map((f) => [f.path, JSON.parse(f.content)]));
+}
+
+describe("Punland Act 2 PR round-trips: 1.47 deals (#594) and 1.48 memories & songs (#595)", () => {
+    // TODO: Re-pin scripts/punland-validator.lock once alexsiri7/punland#594 merges to main.
+    const PR_594_COMMIT = "fc5c16907a6afe87b0ca2876c6db49ebbf48d05a";
+    // TODO: Re-pin scripts/punland-validator.lock once alexsiri7/punland#595 merges to main.
+    const PR_595_COMMIT = "b2570348d399dca70cdcb7f4859f0c9cfaced34b";
+
+    const metresFloor = [
+        { x: -3, z: -2 },
+        { x: 3, z: -2 },
+        { x: 3, z: 0 },
+        { x: -3, z: 0 },
+    ];
+
+    it("round-trips a RECRUIT deal with choose and repeat (schema 1.47) against Punland PR #594's validator", () => {
+        const pr594 = loadPunlandPrValidator(594, PR_594_COMMIT);
+        expect(pr594.SUPPORTED_SCHEMA).toEqual({ major: 1, minor: 47 });
+
+        const recruitDeal = {
+            id: "recruit",
+            reaches: "recruit-elvis",
+            asks: "a band with real buzz and someone who has vouched for them",
+            when: [{ act: "two" }],
+            reveal: {
+                when: [{ not: { flag: "vouched" } }],
+                effects: [{ addGoal: "recruit-elvis" }],
+                line: "Get somebody around here to vouch for you first, kid.",
+            },
+            requires: [{ flag: "vouched" }, { not: { inBand: "elvis-parsley" } }],
+            notYet: [{ when: [{ not: { flag: "vouched" } }], text: "Nobody at the pub has vouched for you yet." }],
+            judge: "model",
+            say: "Join my band!",
+            choose: { from: "plays" },
+            repeat: true,
+            gives: {
+                effects: [
+                    { join: "elvis-parsley", as: "$choice" },
+                    { reachGoal: "recruit-elvis" },
+                ],
+                line: "Thank ya very much — count me in.",
+            },
+            done: "Already in the band.",
+        };
+
+        const inputFiles: ContentFiles = {
+            "content/worlds.json": { worlds: [{ id: "street", name: "Street", start: "pub" }] },
+            "content/items.json": { start: [], items: {} },
+            "content/objects.json": { objects: [] },
+            "content/stats.json": { stats: [{ id: "fame", name: "Fame", start: 0 }] },
+            "content/instruments.json": {
+                instruments: [
+                    { id: "vocals", name: "Vocals", clip: "sing" },
+                    { id: "guitar", name: "Guitar", clip: "strum" },
+                ],
+            },
+            "content/acts.json": {
+                acts: [
+                    { id: "two", name: "Act Two", goals: [{ id: "recruit-elvis", name: "Recruit Elvis", hidden: true }] },
+                ],
+            },
+            "content/characters.json": {
+                protagonist: { name: "Paws Anka", model: "character/protagonist" },
+                characters: [
+                    {
+                        id: "elvis-parsley",
+                        name: "Elvis Parsley",
+                        model: "character/elvis-parsley",
+                        plays: [
+                            { instrument: "vocals", skill: 5, raises: [{ stat: "fame", by: 10 }] },
+                            { instrument: "guitar", skill: 3 },
+                        ],
+                        deals: [recruitDeal],
+                    },
+                ],
+            },
+            "content/rooms/pub.json": {
+                world: "street",
+                model: "scene/pub",
+                label: "PUB",
+                place: { verb: "In", name: "the pub" },
+                hint: "",
+                start: { x: 0, z: -1 },
+                walkable: metresFloor,
+                hotspots: [
+                    {
+                        id: "elvis-parsley",
+                        name: "Elvis Parsley",
+                        verb: "Talk to",
+                        target: { entity: "elvis-parsley", at: { x: 1, z: -1 } },
+                        walkTo: { x: 0.5, z: -1 },
+                        interactions: [{ verb: "talk", effects: [{ converse: "elvis-talk" }] }],
+                    },
+                ],
+            },
+            "content/conversations/elvis-talk.json": {
+                id: "elvis-talk",
+                character: "elvis-parsley",
+                entry: "improv",
+                nodes: [{ id: "improv", type: "improv", outcomes: [] }],
+            },
+        };
+
+        const inputValidated = pr594.readContent(inputFiles);
+        expect(inputValidated.issues, inputValidated.issues.map(describeIssue).join("\n")).toEqual([]);
+        expect(inputValidated.warnings).toEqual([]);
+
+        const entries = punlandFilesToEntries(inputFiles);
+        const exportedFiles = buildBundleFiles(entries);
+
+        expect((exportedFiles["manifest.json"] as { schemaVersion: string }).schemaVersion).toBe("1.47");
+        const manifestResult = pr594.readManifest(exportedFiles["manifest.json"]);
+        expect(manifestResult.issues, manifestResult.issues.map(describeIssue).join("\n")).toEqual([]);
+
+        // Single-source sheet rule (#594): deals live in content/characters.json and are not repeated on characters/<id>.json.
+        expect((exportedFiles["characters/elvis-parsley.json"] as Record<string, unknown>).deals).toBeUndefined();
+        expect(((exportedFiles["content/characters.json"] as { characters: { deals?: unknown[] }[] }).characters[0]).deals).toEqual([recruitDeal]);
+
+        const outputValidated = pr594.readContent(exportedFiles);
+        expect(outputValidated.issues, outputValidated.issues.map(describeIssue).join("\n")).toEqual([]);
+        expect(outputValidated.warnings).toEqual([]);
+        expect(outputValidated.content).toEqual(inputValidated.content);
+    });
+
+    it("round-trips a memory knowledge item, 3-memory compose, and write verb (schema 1.48) against Punland PR #595's validator", () => {
+        const pr595 = loadPunlandPrValidator(595, PR_595_COMMIT);
+        expect(pr595.SUPPORTED_SCHEMA).toEqual({ major: 1, minor: 48 });
+
+        const memoryItem = {
+            id: "mem-crows",
+            fact: "Three crows jeered outside the pub.",
+            memory: {
+                name: "The three crows",
+                model: "object/crow-feather",
+                reminisce: "Those three crows laughed at my first chord.",
+                line: "Three black birds on a crooked wire",
+                tags: ["crows", "rejection"],
+            },
+        };
+        const memoryCompose = {
+            compose: 3,
+            memories: true,
+            quality: "lyrics",
+            needMore: "I need three memories before a song will come.",
+            spots: [
+                { x: -2, z: -1.5 },
+                { x: 0, z: -1.5, pose: "sit" },
+                { x: 2, z: -1.5 },
+            ],
+        };
+
+        const inputFiles: ContentFiles = {
+            "content/worlds.json": {
+                worlds: [
+                    { id: "street", name: "Street", start: "flat" },
+                    { id: "dream", name: "Dream", start: "dream" },
+                ],
+            },
+            "content/items.json": { start: [], items: {} },
+            "content/characters.json": {
+                protagonist: { name: "Paws Anka", model: "character/protagonist" },
+                characters: [],
+            },
+            "content/objects.json": { objects: [] },
+            "content/stats.json": { stats: [{ id: "lyrics", name: "Lyrics", start: 0, hidden: true }] },
+            "content/acts.json": {
+                acts: [{ id: "two", name: "Act Two", goals: [{ id: "write-song", name: "Write a song" }] }],
+            },
+            "content/knowledge.json": {
+                questions: [],
+                knowledge: [memoryItem],
+            },
+            "content/rooms/flat.json": {
+                world: "street",
+                model: "scene/flat",
+                label: "FLAT",
+                place: { verb: "In", name: "the flat" },
+                hint: "",
+                start: { x: 0, z: -1 },
+                walkable: metresFloor,
+                hotspots: [
+                    {
+                        id: "notebook",
+                        name: "Notebook",
+                        verb: "Write",
+                        target: { node: "notebook" },
+                        walkTo: { x: 0, z: -1 },
+                        interactions: [
+                            {
+                                verb: "write",
+                                when: [{ act: "two" }],
+                                effects: [{ learn: "mem-crows" }, { goTo: "dream" }],
+                            },
+                        ],
+                    },
+                ],
+            },
+            "content/rooms/dream.json": {
+                world: "dream",
+                model: "scene/dream",
+                label: "DREAM",
+                place: { verb: "In", name: "the dream" },
+                hint: "",
+                start: { x: 0, z: -1 },
+                walkable: metresFloor,
+                hotspots: [],
+                onStart: [
+                    {
+                        effects: [memoryCompose, { sing: "Just a hum for now." }, { goBack: true }],
+                    },
+                ],
+            },
+        };
+
+        const inputValidated = pr595.readContent(inputFiles);
+        expect(inputValidated.issues, inputValidated.issues.map(describeIssue).join("\n")).toEqual([]);
+        expect(inputValidated.warnings).toEqual([]);
+
+        const entries = punlandFilesToEntries(inputFiles);
+        const exportedFiles = buildBundleFiles(entries);
+
+        expect((exportedFiles["manifest.json"] as { schemaVersion: string }).schemaVersion).toBe("1.48");
+        const manifestResult = pr595.readManifest(exportedFiles["manifest.json"]);
+        expect(manifestResult.issues, manifestResult.issues.map(describeIssue).join("\n")).toEqual([]);
+        expect((exportedFiles["content/knowledge.json"] as { knowledge: unknown[] }).knowledge).toEqual([memoryItem]);
+        expect((exportedFiles["content/rooms/dream.json"] as { onStart: { effects: unknown[] }[] }).onStart[0].effects[0]).toEqual(memoryCompose);
+
+        const outputValidated = pr595.readContent(exportedFiles);
+        expect(outputValidated.issues, outputValidated.issues.map(describeIssue).join("\n")).toEqual([]);
+        expect(outputValidated.warnings).toEqual([]);
+        expect(outputValidated.content).toEqual(inputValidated.content);
     });
 });

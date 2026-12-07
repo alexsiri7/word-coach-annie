@@ -175,7 +175,7 @@ export function refTarget(kind: RefKind, refs: GameRefs): (id: string) => Editor
 export const CONDITION_LABELS: Record<(typeof CONDITION_NAMES)[number], string> = {
     has: "carries item", wearing: "wears item", pickedUp: "has picked up", gathered: "has gathered", flag: "flag is set",
     stat: "stat at least", highest: "stat is the highest", act: "in act", goal: "goal reached", shown: "goal is shown", visited: "has visited room", world: "is in world", known: "knows", rank: "placed in the top",
-    inBand: "is in the band", bandHas: "band has a player of", bandSize: "band size", not: "NOT",
+    inBand: "is in the band", bandHas: "band has a player of", bandSize: "band size", ago: "time since", week: "week", not: "NOT",
 };
 
 export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
@@ -187,7 +187,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     dollyZoom: "dolly zoom on", expression: "face", announce: "call out", converse: "play conversation",
     ask: "open question", learn: "learn", fade: "fade", sound: "play sound", music: "change music", showRanking: "show ranking", join: "join the band", leave: "leave the band",
     face: "turn to look at", enter: "character comes in by a door", exit: "character goes out by a door",
-    gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", propState: "set prop state",
+    gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", propState: "set prop state", closeWeek: "close week",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -223,6 +223,8 @@ export function defaultCondition(name: (typeof CONDITION_NAMES)[number], refs: G
             return { rank, entry: refs.rankingEntries?.[rank]?.[0] ?? "", atMost: 1 };
         }
         case "bandSize": return { bandSize: { atLeast: 1 } };
+        case "ago": return { ago: { flag: first("flags") }, steps: 1 };
+        case "week": return { week: { atLeast: 1 } };
         case "not": return { not: { has: first("items") } };
         default: return { [name]: first(CONDITION_REF[name]!) } as Condition;
     }
@@ -263,6 +265,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "sit": return { sit: "" };
         case "stand": return { stand: true };
         case "propState": return { propState: "empty", at: "" };
+        case "closeWeek": return { closeWeek: true };
         case "join": {
             const join = first("characters");
             return { join, as: refs.characterInstruments?.[join]?.[0] ?? first("instruments") };
@@ -640,6 +643,58 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
                 <TextInput label={`${label}: what`} value={String(v.gathered ?? "")} onChange={(s) => onChange({ gathered: s })} />
             ) : name === "bandSize" ? (
                 <BandSizeFields label={label} value={(value as { bandSize: BandSize }).bandSize} onChange={(bandSize) => onChange({ bandSize })} />
+            ) : name === "week" ? (
+                <BandSizeFields label={label} value={(value as { week: BandSize }).week} onChange={(week) => onChange({ week })} />
+            ) : name === "ago" ? (
+                (() => {
+                    const c = value as Extract<Condition, { ago: unknown }>;
+                    const targetKind = "flag" in c.ago ? "flag" : "talked" in c.ago ? "talked" : "shown";
+                    const targetRef: RefKind = targetKind === "flag" ? "flags" : targetKind === "talked" ? "characters" : "goals";
+                    const targetId = "flag" in c.ago ? c.ago.flag : "talked" in c.ago ? c.ago.talked : c.ago.shown;
+                    return (
+                        <>
+                            <select
+                                aria-label={`${label}: ago target`}
+                                value={targetKind}
+                                onChange={(e) => {
+                                    const next = e.target.value;
+                                    const ago = next === "flag" ? { flag: refs.flags[0] ?? "" } : next === "talked" ? { talked: refs.characters[0] ?? "" } : { shown: refs.goals[0] ?? "" };
+                                    onChange({ ...c, ago });
+                                }}
+                                className={inputClass}
+                            >
+                                <option value="flag">flag set</option>
+                                <option value="talked">talked to</option>
+                                <option value="shown">goal shown</option>
+                            </select>
+                            <RefSelect
+                                label={`${label}: ${targetKind}`}
+                                value={targetId}
+                                options={refs[targetRef]}
+                                names={namesOf(refs, targetRef)}
+                                depths={targetRef === "goals" ? refs.goalDepths : undefined}
+                                open={refTarget(targetRef, refs)}
+                                onChange={(id) => {
+                                    const ago = targetKind === "flag" ? { flag: id ?? "" } : targetKind === "talked" ? { talked: id ?? "" } : { shown: id ?? "" };
+                                    onChange({ ...c, ago });
+                                }}
+                            />
+                            <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                                at least <NumberInput label={`${label}: steps`} min={0} value={c.steps} onChange={(steps) => onChange({ ...c, steps })} />
+                            </span>
+                            <select
+                                aria-label={`${label}: unit`}
+                                value={c.of ?? ""}
+                                onChange={(e) => onChange(withOptional(c, "of", e.target.value || undefined))}
+                                className={inputClass}
+                            >
+                                <option value="">steps</option>
+                                <option value="week">weeks</option>
+                                {refs.stats.map((s) => <option key={s} value={s}>{optionText(s, namesOf(refs, "stats"))}</option>)}
+                            </select>
+                        </>
+                    );
+                })()
             ) : (
                 <RefSelect label={`${label}: ${name}`} value={v[name] as string} options={refs[ref!]} names={namesOf(refs, ref!)} depths={ref === "goals" ? refs.goalDepths : undefined} open={refTarget(ref!, refs)} onChange={(id) => onChange(withRef(value, name, id ?? ""))} />
             )}
@@ -767,20 +822,45 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 }} />
             )}
             {name === "compose" && (() => {
-                const c = value as { compose: number; essentials: string[]; spots: ComposeSpot[] };
+                const c = value as Extract<Effect, { compose: number }>;
                 const units = refs.units;
                 return (
                     <>
+                        <label className="inline-flex items-center gap-1 text-xs text-text-muted">
+                            <input
+                                type="checkbox"
+                                aria-label={`${label}: memories mode`}
+                                checked={c.memories === true}
+                                onChange={(e) => {
+                                    if (e.target.checked) {
+                                        const { essentials: _e, ...rest } = c;
+                                        onChange({ ...rest, compose: 3, memories: true });
+                                    } else {
+                                        const { memories: _m, quality: _q, needMore: _n, ...rest } = c;
+                                        onChange({ ...rest, essentials: c.essentials ?? [] });
+                                    }
+                                }}
+                            />
+                            memories
+                        </label>
                         <span className="inline-flex items-center gap-1 text-xs text-text-muted">
                             picks <NumberInput label={`${label}: picks`} min={1} value={c.compose} onChange={(compose) => onChange({ ...c, compose })} />
                         </span>
-                        <TextInput
-                            label={`${label}: essentials`}
-                            placeholder="essentials: ids, comma-separated"
-                            wide
-                            value={c.essentials.join(", ")}
-                            onChange={(text) => onChange({ ...c, essentials: text.split(",").map((id) => id.trim()).filter(Boolean) })}
-                        />
+                        {c.memories ? (
+                            <>
+                                <span className="text-xs text-text-muted">quality</span>
+                                <RefSelect label={`${label}: quality stat`} value={c.quality} options={refs.stats} names={namesOf(refs, "stats")} allowNone="(none)" open="stat" onChange={(quality) => onChange(withOptional(c, "quality", quality))} />
+                                <TextInput label={`${label}: needMore`} placeholder="needMore line (optional)" wide value={c.needMore ?? ""} onChange={(needMore) => onChange(withOptional(c, "needMore", needMore.trim() ? needMore : undefined))} />
+                            </>
+                        ) : (
+                            <TextInput
+                                label={`${label}: essentials`}
+                                placeholder="essentials: ids, comma-separated"
+                                wide
+                                value={(c.essentials ?? []).join(", ")}
+                                onChange={(text) => onChange({ ...c, essentials: text.split(",").map((id) => id.trim()).filter(Boolean) })}
+                            />
+                        )}
                         {c.spots.map((spot, i) => {
                             const plane = planeOf(spot);
                             const set = (next: ComposeSpot) => onChange({ ...c, spots: c.spots.map((s, j) => (j === i ? next : s)) });
