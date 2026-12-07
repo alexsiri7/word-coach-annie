@@ -30,6 +30,15 @@ const nextConfig: NextConfig = {
   // @mikro-orm/sqlite, GCS/OTel exporters) for session backends this app doesn't use.
   // Next.js's bundler tries to statically resolve those requires and fails the build.
   serverExternalPackages: ["@prisma/adapter-pg", "isomorphic-dompurify", "ioredis", "@google/adk"],
+  // pdfkit (under @react-pdf/renderer since 4.9) loads its standard fonts lazily with
+  // createRequire(import.meta.url)("#standard-fonts/Helvetica"). Under require, the package's
+  // "imports" map resolves that to js/standard-fonts/*.cjs, but file tracing follows the
+  // import condition and copies only the .mjs fonts into the standalone output, so PDF
+  // export failed in production with "Cannot find module .../Helvetica.cjs" (#1842).
+  // scripts/check-pdf-export.mjs renders a PDF from .next/standalone after every build.
+  outputFileTracingIncludes: {
+    "/api/**/*": ["./node_modules/pdfkit/js/standard-fonts/**/*.cjs"],
+  },
   experimental: {
     // src/proxy.ts makes Next buffer request bodies, silently truncating them past this
     // limit (default 10 MB). Location image uploads allow 20 MB, which is ~26.7 MB as
