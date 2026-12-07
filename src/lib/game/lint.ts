@@ -782,11 +782,12 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             });
         }
         if (entry.kind !== "ranking") continue;
-        // An entry needs a score whatever the state: its last row holds always.
+        // An entry none of whose rows holds is off the chart (#1844): fine while it lasts, such as a
+        // musician who has joined the band, but one that is never on it is likely a mistake.
         entry.object.entries.forEach((e, i) => {
-            const last = e.score.length - 1;
-            if ((e.score[last].when ?? []).length > 0) {
-                error(entry, ["entries", i, "score", last, "when"], `entry "${e.id}" of ranking "${entry.object.id}" has no score when none of its rows' conditions hold: give its last row no condition`);
+            const blocked = e.score.map((row) => (row.when ?? []).map(never).find((r) => r !== null));
+            if (blocked.every((r) => r !== undefined)) {
+                warn(entry, ["entries", i, "score"], `entry "${e.id}" of ranking "${entry.object.id}" is never on the chart: no score row of it can hold (${blocked[0]})`);
             }
         });
     }

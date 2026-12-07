@@ -370,7 +370,7 @@ describe("lintGame", () => {
         ]));
     });
 
-    it("errs on a rank naming an entry its ranking lacks, and on an entry that can be left with no score", () => {
+    it("errs on a rank naming an entry its ranking lacks, and lets an entry be off the chart while no row holds", () => {
         const charts = e("ranking", {
             id: "charts", name: "Charts",
             entries: [
@@ -381,11 +381,25 @@ describe("lintGame", () => {
         const street = e("room", { ...roomObject("street", []), onStart: [
             { when: [{ rank: "charts", entry: "paws", atMost: 1 }], effects: [{ say: "Top!" }] },
             { when: [{ not: { rank: "charts", entry: "cat", atMost: 3 } }], effects: [{ say: "No cat." }] },
+            // #1844: the dog is off the chart until it is fed.
+            { effects: [{ set: "fed", to: true }] },
         ] });
-        const { errors } = lintGame([...base, e("flag", { id: "fed" }), charts, street]);
-        expect(errors.filter((f) => f.message.includes("rank") || f.object.kind === "ranking").map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toEqual([
-            'charts entries[1].score[0].when: entry "dog" of ranking "charts" has no score when none of its rows\' conditions hold: give its last row no condition',
-            'street onStart[1].when[0].not.entry: ranking "charts" has no entry "cat"',
+        const { errors, warnings } = lintGame([...base, e("flag", { id: "fed" }), charts, street]);
+        const findings = (list: { object: { kind: string; id: string }; field: string; message: string }[]) =>
+            list.filter((f) => f.message.includes("rank") || f.object.kind === "ranking").map((f) => `${f.object.id} ${f.field}: ${f.message}`);
+        expect(findings(errors)).toEqual(['street onStart[1].when[0].not.entry: ranking "charts" has no entry "cat"']);
+        expect(findings(warnings)).toEqual([]);
+    });
+
+    // #1844: an entry with only conditional rows is off the chart while none holds; never on it is a slip.
+    it("warns on a ranking entry that is never on the chart, not on one off it for a while", () => {
+        const charts = (score: object[]) => e("ranking", { id: "charts", name: "Charts", entries: [{ id: "paws", name: "Paws", player: true, score: [{ value: 10 }] }, { id: "kurt", name: "Kurt", score }] });
+        const warned = (score: object[], extra: GameObjectEntry[] = []) =>
+            lintGame([...base, room("street", []), charts(score), ...extra]).warnings.filter((f) => f.object.kind === "ranking").map((f) => `${f.field}: ${f.message}`);
+        const kurt = e("character", { id: "kurt", name: "Kurt", model: "character/c" });
+        expect(warned([{ when: [{ not: { inBand: "kurt" } }], value: 40 }], [kurt])).toEqual([]);
+        expect(warned([{ when: [{ flag: "signed" }], value: 40 }], [e("flag", { id: "signed" })])).toEqual([
+            'entries[1].score: entry "kurt" of ranking "charts" is never on the chart: no score row of it can hold (nothing sets flag signed)',
         ]);
     });
 

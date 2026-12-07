@@ -636,7 +636,7 @@ A `GAME` project's world model: the objects an adventure game for the Punland en
 | `character` | `{ id, name, model, onGoal?, personality?, goals?, knows?, doesNotKnow?, playerObjective?, briefs?, triggers?, stays?, onQuit?, plays? }`; `stays` and `onQuit` are a band member's terms (once `stays` stops holding they leave and `onQuit` runs), `plays: [{ instrument, skill: 1-5, raises?: [{ stat, by }] }]` what they can play in the band |
 | `question` | `{ id, text, opensWhen?, closesWhen? }`: something the player asks around about |
 | `knowledge` | `{ id, answers, fact, line, common?, effects?, useItems? }`: what a character can tell the player, closing the questions it answers; `answers` may name goals too (schema 1.31) |
-| `ranking` | `{ id, name, entries: [{ id, name, player?, character?, score: [{ when?, value }] }] }`: a chart ordered by score, highest first |
+| `ranking` | `{ id, name, entries: [{ id, name, player?, character?, score: [{ when?, value }] }] }`: a chart ordered by score, highest first; an entry scores its first row whose `when` holds, and while none holds it is off the chart (not listed or placed) |
 | `watch` | `{ id, when, effects, repeat? }`: runs its effects by itself the moment `when` comes to hold, once unless `repeat` |
 | `instrument` | `{ id, name }`: something a band member plays |
 | `object` | `{ id, name, model }` |

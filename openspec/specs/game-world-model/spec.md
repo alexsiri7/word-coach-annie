@@ -25,6 +25,10 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - WHEN the author makes a ranking of the protagonist, a character and named entries, each scoring a number or a stat plus an offset under conditions
 - THEN its entries are ordered by score, highest first, a tie going to the entry listed first, and Annie refuses two entries with one id or two that are the protagonist
 
+#### Scenario: An entry off the chart
+- WHEN the author gives a ranking entry only score rows with conditions, such as a musician who scores while not in the band
+- THEN while none of them holds the entry is off the chart, not listed or placed, and Annie saves and exports it as it is
+
 #### Scenario: A ranking board
 - WHEN the author makes a hotspot show a ranking, with how many places
 - THEN looking at it opens the chart of places and names, the player's line highlighted, and Annie refuses a board naming a ranking the game does not have, while the linter asks only a rank condition, not a board or a showRanking, for an entry of the ranking
