@@ -105,6 +105,32 @@ const neverBoth = (a: Condition[], b: Condition[]) => a.some((x) => b.some((y) =
 /** The path of a trigger's `i`th effect: a character's onQuit and an act's onStart hold their effects directly. */
 const effectPath = (t: Trigger, i: number): Path => (t.path.at(-1) === "onQuit" || t.path.at(-1) === "onStart" ? [...t.path, i] : [...t.path, "effects", i]);
 
+/** All effects in `effects`, including any nested `compose.onWritten` effects, in execution order. */
+function flatEffects(effects: readonly Effect[]): Effect[] {
+    const out: Effect[] = [];
+    for (const eff of effects) {
+        out.push(eff);
+        if ("compose" in eff && eff.onWritten) out.push(...flatEffects(eff.onWritten));
+    }
+    return out;
+}
+
+/** Each effect in a trigger with its full path, including nested `compose.onWritten` effects. */
+function triggerEffects(t: Trigger): { effect: Effect; path: Path }[] {
+    const out: { effect: Effect; path: Path }[] = [];
+    const walk = (effects: readonly Effect[], pathAt: (i: number) => Path) => {
+        effects.forEach((effect, i) => {
+            const path = pathAt(i);
+            out.push({ effect, path });
+            if ("compose" in effect && effect.onWritten) {
+                walk(effect.onWritten, (j) => [...path, "onWritten", j]);
+            }
+        });
+    };
+    walk(t.effects, (i) => effectPath(t, i));
+    return out;
+}
+
 /** What holds when a band member quits: their one stay condition fails; with several, which one fails is unknown, so nothing is assumed. */
 const quitWhen = (stays: Condition[] | undefined): Condition[] => (stays?.length === 1 ? ["not" in stays[0] ? stays[0].not : { not: stays[0] }] : []);
 
@@ -248,7 +274,10 @@ function conditionsOf(entries: GameObjectEntry[]): Condition[] {
         if (entry.kind === "weeks") {
             (entry.object.director?.recruitable ?? []).forEach((r) => (r.when ?? []).forEach(walk));
         }
-        if (entry.kind === "room") entry.object.hotspots.forEach((h) => (h.presentWhen ?? []).forEach(walk));
+        if (entry.kind === "room") {
+            entry.object.hotspots.forEach((h) => (h.presentWhen ?? []).forEach(walk));
+            (entry.object.hints ?? []).forEach((h) => (h.when ?? []).forEach(walk));
+        }
         if (entry.kind === "conversation") entry.object.nodes.flatMap(nodeConditionsOf).forEach(({ when }) => (when ?? []).forEach(walk));
         if (entry.kind === "ranking") entry.object.entries.forEach((e) => e.score.forEach((row) => (row.when ?? []).forEach(walk)));
     }
@@ -349,7 +378,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     const game = entries.find((e) => e.kind === "game");
     const triggers = entries.flatMap(triggersOf);
     const goals = new Map(entries.flatMap((e) => (e.kind === "act" ? goalTree(e.object.goals).map((p) => [p.goal.id, p.goal] as const) : [])));
-    const allEffects = triggers.flatMap((t) => t.effects);
+    const allEffects = triggers.flatMap((t) => flatEffects(t.effects));
     const conditions = conditionsOf(entries);
 
     // ── Schema and references ─────────────────────────────────────────────────
@@ -427,9 +456,8 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     }
     const floorOf = (id: string) => entries.find((e): e is Extract<GameObjectEntry, { kind: "room" }> => e.kind === "room" && e.object.id === id)?.object.walkable;
     for (const t of triggers) {
-        t.effects.forEach((eff, i) => {
-            if (!("move" in eff)) return;
-            const path = effectPath(t, i);
+        for (const { effect: eff, path } of triggerEffects(t)) {
+            if (!("move" in eff)) continue;
             if (eff.move !== "player") {
                 const inRooms = entityRooms.get(eff.move);
                 if (!inRooms) {
@@ -437,12 +465,12 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
                 } else if (t.room && !inRooms.includes(t.room)) {
                     warn(t.entry, [...path, "move"], `${t.label}: "${eff.move}" is not in room ${t.room}, so this move happens out of sight`);
                 }
-                return;
+                continue;
             }
             const floor = t.room ? floorOf(t.room) : undefined;
             if (!floor) {
                 warn(t.entry, path, `${t.label}: a move of the player outside a room's cutscene cannot be checked against a floor`);
-                return;
+                continue;
             }
             for (const key of ["from", "to"] as const) {
                 const point = eff[key];
@@ -450,63 +478,63 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
                     error(t.entry, [...path, key], `${t.label}: the player cannot move to ${pointLabel(point)}: it is off room ${t.room}'s floor`);
                 }
             }
-        });
+        }
     }
 
     // ── Hiding the player ─────────────────────────────────────────────────────
     for (const t of triggers) {
-        let hiddenAt: number | null = null;
-        t.effects.forEach((eff, i) => {
-            if ("hide" in eff) hiddenAt = i;
-            if (!("show" in eff)) return;
+        let hiddenAt: Path | null = null;
+        for (const { effect: eff, path } of triggerEffects(t)) {
+            if ("hide" in eff) hiddenAt = path;
+            if (!("show" in eff)) continue;
             hiddenAt = null;
             const floor = t.room ? floorOf(t.room) : undefined;
             if (eff.at && floor && !isOnFloor(eff.at, floor)) {
-                error(t.entry, [...effectPath(t, i), "at"], `${t.label}: the player cannot appear at ${pointLabel(eff.at)}: it is off room ${t.room}'s floor`);
+                error(t.entry, [...path, "at"], `${t.label}: the player cannot appear at ${pointLabel(eff.at)}: it is off room ${t.room}'s floor`);
             }
-        });
+        }
         if (hiddenAt !== null) {
-            error(t.entry, effectPath(t, hiddenAt), `${t.label}: hides the player with no "show" after it, so the player would be left out of the scene`);
+            error(t.entry, hiddenAt, `${t.label}: hides the player with no "show" after it, so the player would be left out of the scene`);
         }
     }
 
     // ── Zooming the camera ────────────────────────────────────────────────────
     for (const t of triggers) {
-        let zoomedAt: number | null = null;
-        t.effects.forEach((eff, i) => {
+        let zoomedAt: Path | null = null;
+        for (const { effect: eff, path } of triggerEffects(t)) {
             if ("zoomOut" in eff) zoomedAt = null;
-            if (!("zoom" in eff) && !("dollyZoom" in eff)) return;
-            zoomedAt = i;
+            if (!("zoom" in eff) && !("dollyZoom" in eff)) continue;
+            zoomedAt = path;
             const [field, on] = "zoom" in eff ? ["zoom", eff.zoom] : ["dollyZoom", eff.dollyZoom];
             // The protagonist ("player") is always there to zoom on.
-            if (on === "player") return;
+            if (on === "player") continue;
             const room = t.room ? entries.find((e): e is Extract<GameObjectEntry, { kind: "room" }> => e.kind === "room" && e.object.id === t.room) : undefined;
             if (room && !room.object.hotspots.some((h) => h.id === on)) {
-                error(t.entry, [...effectPath(t, i), field], `${t.label}: zooms on "${on}", which is neither a hotspot of room ${t.room} nor the protagonist`);
+                error(t.entry, [...path, field], `${t.label}: zooms on "${on}", which is neither a hotspot of room ${t.room} nor the protagonist`);
             }
-        });
+        }
         if (zoomedAt !== null) {
-            error(t.entry, effectPath(t, zoomedAt), `${t.label}: zooms in with no "zoom out" after it, so the camera would stay in`);
+            error(t.entry, zoomedAt, `${t.label}: zooms in with no "zoom out" after it, so the camera would stay in`);
         }
     }
 
     // ── Fading the screen ─────────────────────────────────────────────────────
     for (const t of triggers) {
-        let fadedAt: number | null = null;
-        t.effects.forEach((eff, i) => {
-            if ("fade" in eff) fadedAt = eff.fade === "out" ? i : null;
-        });
+        let fadedAt: Path | null = null;
+        for (const { effect: eff, path } of triggerEffects(t)) {
+            if ("fade" in eff) fadedAt = eff.fade === "out" ? path : null;
+        }
         if (fadedAt !== null) {
-            warn(t.entry, effectPath(t, fadedAt), `${t.label}: fades out with no "fade in" after it, so the screen would stay dark`);
+            warn(t.entry, fadedAt, `${t.label}: fades out with no "fade in" after it, so the screen would stay dark`);
         }
     }
 
     // ── Goals ─────────────────────────────────────────────────────────────────
     for (const t of triggers) {
-        t.effects.forEach((eff, i) => {
-            if (!("reachGoal" in eff) || !goals.get(eff.reachGoal)?.goals?.length) return;
-            warn(t.entry, [...effectPath(t, i), "reachGoal"], `${t.label}: reaches goal ${eff.reachGoal} itself, though it holds goals and is reached once they all are: was this meant for one of them?`);
-        });
+        for (const { effect: eff, path } of triggerEffects(t)) {
+            if (!("reachGoal" in eff) || !goals.get(eff.reachGoal)?.goals?.length) continue;
+            warn(t.entry, [...path, "reachGoal"], `${t.label}: reaches goal ${eff.reachGoal} itself, though it holds goals and is reached once they all are: was this meant for one of them?`);
+        }
     }
 
     // ── Placed entities off the walkable floor ────────────────────────────────
@@ -569,13 +597,12 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         });
     }
     for (const t of triggers) {
-        t.effects.forEach((eff, i) => {
-            const path = effectPath(t, i);
+        for (const { effect: eff, path } of triggerEffects(t)) {
             if ("goTo" in eff && eff.via !== undefined) {
                 const to = roomsById.get(eff.goTo);
                 if (to && !doorsIn(to).has(eff.via)) error(t.entry, [...path, "via"], `${t.label}: "${eff.via}" is not a door hotspot (door: true) of room ${eff.goTo}`);
             }
-            if (!("enter" in eff) && !("exit" in eff)) return;
+            if (!("enter" in eff) && !("exit" in eff)) continue;
             const [field, id] = "enter" in eff ? ["enter", eff.enter] : ["exit", eff.exit];
             // In a room, its own placements and doors; elsewhere, any room's.
             const rooms = t.room ? [roomsById.get(t.room)].filter((r) => r !== undefined) : [...roomsById.values()];
@@ -586,7 +613,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             if (!rooms.some((r) => doorsIn(r).has(eff.via))) {
                 error(t.entry, [...path, "via"], `${t.label}: "${eff.via}" is not a door hotspot (door: true)${t.room ? ` of room ${t.room}` : " of any room"}`);
             }
-        });
+        }
     }
 
     // ── Props on places and prop states (Punland schema 1.45) ─────────────────
@@ -620,12 +647,20 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         });
     }
     for (const t of triggers) {
-        t.effects.forEach((eff, i) => {
-            if (!("propState" in eff) || !t.room) return;
+        for (const { effect: eff, path } of triggerEffects(t)) {
+            if (!("propState" in eff) || !t.room) continue;
             const placedPlaces = placedPlacesByRoom.get(t.room);
             if (placedPlaces && !placedPlaces.has(eff.at)) {
-                warn(t.entry, [...effectPath(t, i), "at"], `${t.label}: place "${eff.at}" has no prop placed on it in room ${t.room} (neither in room props nor by a patrol putDown)`);
+                warn(t.entry, [...path, "at"], `${t.label}: place "${eff.at}" has no prop placed on it in room ${t.room} (neither in room props nor by a patrol putDown)`);
             }
+        }
+    }
+
+    // ── Room conditional hints (Punland schema 1.50) ──────────────────────────
+    for (const room of entries) {
+        if (room.kind !== "room") continue;
+        (room.object.hints ?? []).forEach((hint, i) => {
+            if (!hint.text.trim()) error(room, ["hints", i, "text"], `Room ${room.object.id}: conditional hint is empty`);
         });
     }
 
@@ -718,14 +753,14 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     // A stat that is the sum of others (sumOf) changes only with them, and can't add itself up.
     const sums = new Map(entries.flatMap((e) => (e.kind === "stat" && e.object.sumOf ? [[e.object.id, e.object.sumOf] as const] : [])));
     for (const t of triggers) {
-        t.effects.forEach((eff, i) => {
+        for (const { effect: eff, path } of triggerEffects(t)) {
             if ("changeStat" in eff && sums.has(eff.changeStat)) {
-                error(t.entry, [...effectPath(t, i), "changeStat"], `${t.label}: stat ${eff.changeStat} is the sum of ${sums.get(eff.changeStat)!.join(", ")}, so only they can change it`);
+                error(t.entry, [...path, "changeStat"], `${t.label}: stat ${eff.changeStat} is the sum of ${sums.get(eff.changeStat)!.join(", ")}, so only they can change it`);
             }
             if ("compose" in eff && eff.quality !== undefined && sums.has(eff.quality)) {
-                error(t.entry, [...effectPath(t, i), "quality"], `"${eff.quality}" is the sum of other stats: raise those instead`);
+                error(t.entry, [...path, "quality"], `"${eff.quality}" is the sum of other stats: raise those instead`);
             }
-        });
+        }
     }
     for (const stat of entries) {
         if (stat.kind !== "stat" || !stat.object.sumOf) continue;
@@ -746,10 +781,10 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     if (game?.kind === "game") visit(game.object.start.room);
     for (const e of entries) if (e.kind === "world") visit(e.object.start);
     // Effects outside rooms (items, characters, conversations, acts, watches, knowledge) can run from anywhere.
-    for (const t of triggers) if (!t.room) t.effects.forEach((eff) => "goTo" in eff && visit(eff.goTo));
+    for (const t of triggers) if (!t.room) flatEffects(t.effects).forEach((eff) => "goTo" in eff && visit(eff.goTo));
     while (queue.length) {
         const id = queue.shift()!;
-        for (const t of triggers) if (t.room === id) t.effects.forEach((eff) => "goTo" in eff && visit(eff.goTo));
+        for (const t of triggers) if (t.room === id) flatEffects(t.effects).forEach((eff) => "goTo" in eff && visit(eff.goTo));
     }
     for (const room of rooms) {
         if (!reached.has(room.object.id)) error(room, [], `room "${room.object.id}" can never be reached: no exit or effect leads to it from the start`);
@@ -916,7 +951,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     const needs = (t: Trigger, item: string) => t.uses === item || t.when.some((c) => ("has" in c && c.has === item) || ("wearing" in c && c.wearing === item));
     const after = (later: Trigger, earlier: Trigger) =>
         later.when.some((c) =>
-            earlier.effects.some(
+            flatEffects(earlier.effects).some(
                 (e) =>
                     ("goal" in c && "reachGoal" in e && within(c.goal, e.reachGoal)) ||
                     ("shown" in c && showsGoal(e, c.shown)) ||
@@ -924,21 +959,21 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             ),
         );
     for (const taker of triggers) {
-        taker.effects.forEach((eff, k) => {
-            if (!("take" in eff) || regained(eff.take)) return;
+        for (const { effect: eff, path } of triggerEffects(taker)) {
+            if (!("take" in eff) || regained(eff.take)) continue;
             const item = eff.take;
             // An item combination consumes its own parts: that is its last use.
-            if (taker.entry.kind === "item" && (taker.uses === item || taker.entry.object.id === item)) return;
+            if (taker.entry.kind === "item" && (taker.uses === item || taker.entry.object.id === item)) continue;
             for (const other of triggers) {
                 if (other === taker || !needs(other, item) || after(taker, other)) continue;
                 error(
                     taker.entry,
-                    [...effectPath(taker, k), "take"],
+                    [...path, "take"],
                     `"${taker.label}" takes ${item}, and can run before "${other.label}" needs it`,
                     [{ object: other.object, field: formatPath(other.path, other.entry.object) }],
                 );
             }
-        });
+        }
     }
 
     // ── Unused and incomplete ─────────────────────────────────────────────────
@@ -970,14 +1005,14 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     // one nothing puts on, does nothing. Annie does not know the player model's nodes, so whether
     // it has a worn_<item> node to draw is not checked here.
     for (const t of triggers) {
-        t.effects.forEach((eff, k) => {
+        for (const { effect: eff, path } of triggerEffects(t)) {
             if ("wear" in eff && !obtainable.has(eff.wear)) {
-                warn(t.entry, [...effectPath(t, k), "wear"], `"${t.label}" puts on ${eff.wear}, which the player can never get, so it does nothing`);
+                warn(t.entry, [...path, "wear"], `"${t.label}" puts on ${eff.wear}, which the player can never get, so it does nothing`);
             }
             if ("takeOff" in eff && !worn.has(eff.takeOff)) {
-                warn(t.entry, [...effectPath(t, k), "takeOff"], `"${t.label}" takes off ${eff.takeOff}, which nothing puts on, so it does nothing`);
+                warn(t.entry, [...path, "takeOff"], `"${t.label}" takes off ${eff.takeOff}, which nothing puts on, so it does nothing`);
             }
-        });
+        }
     }
     for (const entry of entries) {
         if (entry.kind !== "item") continue;

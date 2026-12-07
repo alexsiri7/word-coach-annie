@@ -323,6 +323,7 @@ function collectRuleKeys(files: ContentFiles): { effects: Set<string>; condition
                 if (k === "gesture" && "say" in item) continue;
                 effects.add(k);
             }
+            if (Array.isArray(item.onWritten)) walkEffects(item.onWritten);
         }
     };
     const walk = (value: unknown) => {
@@ -704,6 +705,9 @@ function fullFeatureFixture(): ContentFiles {
             label: "THE PUB",
             place: { verb: "In", name: "the pub" },
             hint: "Look around, {protagonist}.",
+            hints: [
+                { when: [{ bandNamed: true }, { songs: { atLeast: 1, atMost: 3 } }], text: "{band} already has a song ready." },
+            ],
             music: "music/pub-jukebox",
             ambience: "ambience/pub-murmur",
             camera: { follow: true, bounds: { minX: -2, maxX: 2, minZ: -1.5, maxZ: 0 } },
@@ -765,7 +769,7 @@ function fullFeatureFixture(): ContentFiles {
                     interactions: [
                         {
                             verb: "sit",
-                            effects: [{ sit: "bench_1" }, { wait: 250 }, { stand: true }, { closeWeek: true }],
+                            effects: [{ sit: "bench_1" }, { wait: 250 }, { stand: true }, { nameBand: true }, { closeWeek: true }],
                         },
                     ],
                 },
@@ -840,7 +844,12 @@ function fullFeatureFixture(): ContentFiles {
                         {
                             verb: "look",
                             effects: [
-                                { compose: 2, essentials: ["crow", "flyer"], spots: [{ x: -1, z: -1, pose: "sit" }, { x: 1, z: -1, pose: "play" }] },
+                                {
+                                    compose: 2,
+                                    essentials: ["crow", "flyer"],
+                                    spots: [{ x: -1, z: -1, pose: "sit" }, { x: 1, z: -1, pose: "play" }],
+                                    onWritten: [{ set: "dream-open", to: true }, { say: "{band} wrote a hit!" }],
+                                },
                                 { sing: "La la la." },
                             ],
                         },
@@ -927,7 +936,10 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
     it("round-trips a full-feature Punland bundle exercising every Punland effect and condition", () => {
         const { exported } = roundTrip(fullFeatureFixture());
         const read = (path: string) => JSON.parse(String(exported.files.find((f) => f.path === path)?.content));
-        expect(read("manifest.json").schemaVersion).toBe("1.49");
+        expect(read("manifest.json").schemaVersion).toBe("1.50");
+        expect(read("content/rooms/pub.json").hints).toEqual([
+            { when: [{ bandNamed: true }, { songs: { atLeast: 1, atMost: 3 } }], text: "{band} already has a song ready." },
+        ]);
         expect(read("content/rooms/pub.json").props).toEqual([{ object: "plate", at: "hatch", state: "full" }]);
         expect(read("content/rooms/pub.json").hotspots.find((h: { id: string }) => h.id === "bartender").target.patrol.path.slice(3)).toEqual([
             { at: { x: 0.5, z: -1.5 }, pickUp: "hatch" },
@@ -961,9 +973,9 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
     });
 
     it("preserves band-join character triggers in characters.json and the sheet, and improv outcomes in the conversation file", () => {
-        // Confirm the pinned validator is schema 1.49+ (includes #591 notYet and #593 clock/weeks).
+        // Confirm the pinned validator is schema 1.50+ (includes #603 band name and songs written).
         expect(SUPPORTED_SCHEMA.major).toBe(1);
-        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(49);
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(50);
 
         const joinTrigger = {
             id: "elvis-parsley-joins-vocals",

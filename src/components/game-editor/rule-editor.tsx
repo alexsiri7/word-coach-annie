@@ -175,7 +175,7 @@ export function refTarget(kind: RefKind, refs: GameRefs): (id: string) => Editor
 export const CONDITION_LABELS: Record<(typeof CONDITION_NAMES)[number], string> = {
     has: "carries item", wearing: "wears item", pickedUp: "has picked up", gathered: "has gathered", flag: "flag is set",
     stat: "stat at least", highest: "stat is the highest", act: "in act", goal: "goal reached", shown: "goal is shown", visited: "has visited room", world: "is in world", known: "knows", talked: "has talked to", rank: "placed in the top",
-    inBand: "is in the band", bandHas: "band has a player of", bandSize: "band size", ago: "time since", week: "week", any: "any of", not: "NOT",
+    inBand: "is in the band", bandHas: "band has a player of", bandSize: "band size", bandNamed: "band is named", songs: "songs written", ago: "time since", week: "week", any: "any of", not: "NOT",
 };
 
 export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
@@ -187,7 +187,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     dollyZoom: "dolly zoom on", expression: "face", announce: "call out", converse: "play conversation",
     ask: "open question", learn: "learn", fade: "fade", sound: "play sound", music: "change music", showRanking: "show ranking", join: "join the band", leave: "leave the band",
     face: "turn to look at", enter: "character comes in by a door", exit: "character goes out by a door",
-    gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", propState: "set prop state", closeWeek: "close week",
+    gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", propState: "set prop state", closeWeek: "close week", nameBand: "name the band",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -223,6 +223,8 @@ export function defaultCondition(name: (typeof CONDITION_NAMES)[number], refs: G
             return { rank, entry: refs.rankingEntries?.[rank]?.[0] ?? "", atMost: 1 };
         }
         case "bandSize": return { bandSize: { atLeast: 1 } };
+        case "bandNamed": return { bandNamed: true };
+        case "songs": return { songs: { atLeast: 1 } };
         case "ago": return { ago: { flag: first("flags") }, steps: 1 };
         case "week": return { week: { atLeast: 1 } };
         case "any": return { any: [{ has: first("items") }] };
@@ -267,6 +269,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "stand": return { stand: true };
         case "propState": return { propState: "empty", at: "" };
         case "closeWeek": return { closeWeek: true };
+        case "nameBand": return { nameBand: true };
         case "join": {
             const join = first("characters");
             return { join, as: refs.characterInstruments?.[join]?.[0] ?? first("instruments") };
@@ -596,8 +599,8 @@ export function SkillSelect({ label, value, none, onChange }: { label: string; v
     );
 }
 
-/** A band size: at least and at most, each optional, never both left out. */
-function BandSizeFields({ label, value, onChange }: { label: string; value: BandSize; onChange: (b: BandSize) => void }) {
+/** A non-negative range (band size, songs written, or week): at least and at most, each optional, never both left out. */
+function BandSizeFields({ label, value, onChange, unit = "members" }: { label: string; value: BandSize; onChange: (b: BandSize) => void; unit?: string }) {
     const bound = (key: keyof BandSize, other: keyof BandSize) => (
         <label className="inline-flex items-center gap-1 text-xs text-text-muted">
             <input
@@ -618,7 +621,7 @@ function BandSizeFields({ label, value, onChange }: { label: string; value: Band
         <>
             {bound("atLeast", "atMost")}
             {bound("atMost", "atLeast")}
-            <span className="text-xs text-text-muted">members</span>
+            {unit && <span className="text-xs text-text-muted">{unit}</span>}
         </>
     );
 }
@@ -655,8 +658,12 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
                 <TextInput label={`${label}: what`} value={String(v.gathered ?? "")} onChange={(s) => onChange({ gathered: s })} />
             ) : name === "bandSize" ? (
                 <BandSizeFields label={label} value={(value as { bandSize: BandSize }).bandSize} onChange={(bandSize) => onChange({ bandSize })} />
+            ) : name === "bandNamed" ? (
+                null
+            ) : name === "songs" ? (
+                <BandSizeFields label={label} unit="songs" value={(value as { songs: BandSize }).songs} onChange={(songs) => onChange({ songs })} />
             ) : name === "week" ? (
-                <BandSizeFields label={label} value={(value as { week: BandSize }).week} onChange={(week) => onChange({ week })} />
+                <BandSizeFields label={label} unit="" value={(value as { week: BandSize }).week} onChange={(week) => onChange({ week })} />
             ) : name === "ago" ? (
                 (() => {
                     const c = value as Extract<Condition, { ago: unknown }>;
@@ -889,6 +896,15 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                             );
                         })}
                         <button type="button" className="text-xs text-text-muted" onClick={() => onChange({ ...c, spots: [...c.spots, newPoint(units)] })}>+ spot</button>
+                        <div className="w-full basis-full border-l-2 border-border pl-2 pt-1">
+                            <div className="text-[11px] uppercase tracking-wide text-text-muted">When a song is written</div>
+                            <EffectList
+                                value={c.onWritten ?? []}
+                                refs={refs}
+                                label={`${label} onWritten`}
+                                onChange={(onWritten) => onChange(withOptional(c, "onWritten", onWritten.length > 0 ? onWritten : undefined))}
+                            />
+                        </div>
                     </>
                 );
             })()}

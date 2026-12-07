@@ -272,3 +272,10 @@ A room MAY list initial props standing on scene place_<id> nodes, with optional 
 #### Scenario: Place and state nodes are not checked
 - WHEN a place or state names a node the scene or object model may not have
 - THEN Annie does not check the model's internals: the engine's asset checks verify place_<id> and state_<name> nodes
+
+### Requirement: Conditional room hints
+A room MAY list conditional `hints` (`[{ when?, text }]`), where the first entry whose conditions hold overrides `hint`. Annie SHALL validate every condition reference in `hints` and report empty hint text as a lint error.
+
+#### Scenario: Changing a room's hint after naming the band
+- WHEN a room has a conditional hint gated by `{ "bandNamed": true }` containing `{band}`
+- THEN Annie saves, edits and exports the room's `hints` as authored and names schema 1.50

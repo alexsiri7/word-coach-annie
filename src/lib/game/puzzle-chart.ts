@@ -1,6 +1,6 @@
 import type { Condition, Effect, Puzzle } from "@/schemas/game-objects";
 import { rankText } from "@/lib/game/rank-text";
-import { bandHasText, bandSizeText } from "@/lib/game/band-text";
+import { bandHasText, bandSizeText, songsText } from "@/lib/game/band-text";
 import { highestText } from "@/lib/game/highest-text";
 import { statConditionText } from "@/lib/game/stat-condition";
 import { puzzleDependencies } from "@/lib/game/references";
@@ -118,6 +118,8 @@ export function conditionText(c: Condition, goalName: (id: string) => string = b
     if ("inBand" in c) return `${c.inBand} in the band`;
     if ("bandHas" in c) return bandHasText(c);
     if ("bandSize" in c) return bandSizeText(c.bandSize);
+    if ("bandNamed" in c) return "band is named";
+    if ("songs" in c) return songsText(c.songs);
     if ("ago" in c) {
         const target = "flag" in c.ago ? c.ago.flag : "talked" in c.ago ? `talked ${c.ago.talked}` : `${goalName(c.ago.shown)} shown`;
         return `${target} ${c.steps} ${c.of ?? "steps"} ago`;
@@ -177,6 +179,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("stand" in e) return "stand up";
     if ("propState" in e) return `prop at ${e.at}: ${e.propState}`;
     if ("closeWeek" in e) return "close week";
+    if ("nameBand" in e) return "name the band";
     return `goal ${e.reachGoal}`;
 }
 

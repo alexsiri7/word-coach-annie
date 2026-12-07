@@ -565,6 +565,57 @@ export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: Room
                     </Button>
                 </div>
             </Section>
+            <Section title="Conditional hints">
+                <div className="space-y-2" {...fieldProps("hints")}>
+                    {(room.hints ?? []).length === 0 && (
+                        <p className="text-xs italic text-text-muted">No conditional hints; the room shows its default hint.</p>
+                    )}
+                    {(room.hints ?? []).map((entry, i) => (
+                        <div key={i} className="space-y-1.5 rounded-md border border-border p-2" {...fieldProps(`hints[${i}]`)}>
+                            <div className="flex items-start gap-1">
+                                <Textarea
+                                    aria-label={`Conditional hint ${i + 1}`}
+                                    rows={2}
+                                    value={entry.text}
+                                    placeholder="Overrides the room hint when its conditions hold ({band} and {protagonist} supported)"
+                                    onChange={(e) => onChange({ ...room, hints: replaceAt(room.hints ?? [], i, { ...entry, text: e.target.value }) })}
+                                />
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 text-danger shrink-0"
+                                    aria-label={`Remove conditional hint ${i + 1}`}
+                                    onClick={() => {
+                                        const next = (room.hints ?? []).filter((_, j) => j !== i);
+                                        const { hints: _old, ...rest } = room;
+                                        onChange(next.length ? { ...rest, hints: next } : rest);
+                                    }}
+                                >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                            </div>
+                            <ConditionList
+                                value={entry.when ?? []}
+                                refs={refs}
+                                field={`hints[${i}].when`}
+                                emptyText="Always"
+                                onChange={(when) => {
+                                    const updated = when.length ? { ...entry, when } : { text: entry.text };
+                                    onChange({ ...room, hints: replaceAt(room.hints ?? [], i, updated) });
+                                }}
+                            />
+                        </div>
+                    ))}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs gap-1"
+                        onClick={() => onChange({ ...room, hints: [...(room.hints ?? []), { text: "" }] })}
+                    >
+                        <Plus className="h-3.5 w-3.5" /> Add conditional hint
+                    </Button>
+                </div>
+            </Section>
             <Section title="On entering (cutscene)">
                 <ReactionList
                     label="Cutscene"

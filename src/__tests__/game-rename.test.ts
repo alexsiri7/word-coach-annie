@@ -408,6 +408,42 @@ describe("renameInGame", () => {
         const weeksAfterRanking = rRanking.changed.find((c) => c.after.kind === "weeks")?.after.object as { director?: { ranking?: string } };
         expect(weeksAfterRanking.director?.ranking).toBe("top-charts");
     });
+
+    it("renames references inside compose.onWritten and room.hints (schema 1.50)", () => {
+        const game: GameObjectEntry[] = [
+            entry("flag", { id: "wrote-song" }),
+            entry("act", { id: "one", name: "Act One", goals: [{ id: "first-song", name: "Write first song" }] }),
+            entry("room", room("dream", [], {
+                hints: [{ when: [{ flag: "wrote-song" }], text: "{band} wrote a song." }],
+                onStart: [
+                    {
+                        effects: [
+                            {
+                                compose: 3,
+                                memories: true,
+                                spots: [{ x: 100, y: 600 }, { x: 200, y: 600 }, { x: 300, y: 600 }],
+                                onWritten: [{ set: "wrote-song", to: true }, { reachGoal: "first-song" }],
+                            },
+                        ],
+                    },
+                ],
+            })),
+        ];
+
+        const rFlag = renameInGame(game, "flag", "wrote-song", "song-done");
+        const dreamAfterFlag = rFlag.changed.find((c) => c.after.kind === "room")?.after.object as {
+            hints?: { when?: unknown[] }[];
+            onStart?: { effects?: { onWritten?: unknown[] }[] }[];
+        };
+        expect(dreamAfterFlag.hints?.[0].when).toEqual([{ flag: "song-done" }]);
+        expect(dreamAfterFlag.onStart?.[0].effects?.[0].onWritten?.[0]).toEqual({ set: "song-done", to: true });
+
+        const rGoal = renameInGame(game, "goal", "first-song", "debut-song");
+        const dreamAfterGoal = rGoal.changed.find((c) => c.after.kind === "room")?.after.object as {
+            onStart?: { effects?: { onWritten?: unknown[] }[] }[];
+        };
+        expect(dreamAfterGoal.onStart?.[0].effects?.[0].onWritten?.[1]).toEqual({ reachGoal: "debut-song" });
+    });
 });
 
 describe("POST /api/projects/[id]/game/objects/[kind]/[objectId]/rename", () => {

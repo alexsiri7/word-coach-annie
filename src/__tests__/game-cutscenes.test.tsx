@@ -67,6 +67,20 @@ describe("screenplay", () => {
         expect(whenSummary(undefined)).toBe("always");
         expect(whenSummary([{ act: "1" }, { not: { goal: "lives-here" } }, { stat: "followers", atLeast: 5 }])).toBe("act 1, not goal lives-here, followers ≥ 5");
         expect(whenSummary([{ shown: "crows" }], (id) => (id === "crows" ? "Feed the crows" : id))).toBe("Feed the crows is shown");
+        expect(whenSummary([{ bandNamed: true }, { songs: { atLeast: 1 } }])).toBe("band is named, at least 1 song written");
+    });
+
+    it("reads nameBand and substitutes {band} in screenplay lines (1.50)", () => {
+        expect(screenplay([
+            { nameBand: true },
+            { say: "Welcome {band} to the stage!", by: "third-crow" },
+        ], names)).toEqual([
+            { type: "direction", text: "Prompts the player to name the band." },
+            { type: "line", speaker: "Third crow", text: "Welcome the band to the stage!", by: "third-crow" },
+        ]);
+        expect(screenplay([{ say: "{band} rocks!" }], { ...names, bandName: "The Alley Cats" })).toEqual([
+            { type: "line", speaker: "Paws", text: "The Alley Cats rocks!" },
+        ]);
     });
 });
 

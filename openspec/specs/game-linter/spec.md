@@ -150,6 +150,13 @@ The linter SHALL report as an error a model whose file is not in the list of mod
 - WHEN the game's list of model files cannot be fetched
 - THEN the linter gives one warning that model files were not checked, and reports no error for them
 
+### Requirement: Compose onWritten and room hints
+The linter SHALL inspect effects inside `compose.onWritten` and conditions inside room `hints` as part of the game's rules, so flags set or read, items given or taken, goals reached, stats changed and rooms reached there are never missed or falsely flagged.
+
+#### Scenario: Flags and goals inside compose onWritten and room hints
+- WHEN `compose.onWritten` sets a flag that a room's conditional hint reads, or reaches a goal
+- THEN the linter counts the flag as both set and read, counts the goal as reached, and reports no false unused-flag or unreachable-goal findings
+
 ### Requirement: Fades
 The linter SHALL warn about a rule's effects that fade the screen out with no fade in after it, since the screen would stay dark.
 

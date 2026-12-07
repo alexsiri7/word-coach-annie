@@ -7,7 +7,7 @@ import {
 } from "@/components/game-editor/rule-editor";
 import type { Condition, DialogueNode, Effect, Hotspot, Room } from "@/schemas/game-objects";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
-import { HotspotFields } from "@/components/room-editor/room-panel";
+import { HotspotFields, RoomFields } from "@/components/room-editor/room-panel";
 import { NodePanel } from "@/components/conversation-editor/node-panel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -472,6 +472,64 @@ describe("rule editor", () => {
         const c = render(<ReactionList value={reactions} refs={refs} onChange={onChange} />);
         act(() => c.querySelector<HTMLButtonElement>('button[aria-label="Remove condition 1"]')!.click());
         expect(onChange).toHaveBeenLastCalledWith([{ effects: [] }]);
+    });
+
+    // Punland #603 (schema 1.50): bandNamed, songs, nameBand, compose.onWritten, room.hints.
+    it("authors bandNamed, songs, nameBand, compose.onWritten, and conditional room hints (1.50)", () => {
+        const onCondition = vi.fn();
+        const c = render(<ConditionList value={[{ has: "map" }]} refs={refs} onChange={onCondition} />);
+        pick(c, "Condition 1: kind", "bandNamed");
+        expect(onCondition).toHaveBeenLastCalledWith([{ bandNamed: true }]);
+        pick(c, "Condition 1: kind", "songs");
+        expect(onCondition).toHaveBeenLastCalledWith([{ songs: { atLeast: 1 } }]);
+        act(() => root?.unmount());
+
+        const s = render(<ConditionList value={[{ songs: { atLeast: 1 } }]} refs={refs} onChange={onCondition} />);
+        type(s, "Condition 1: at least", "2");
+        expect(onCondition).toHaveBeenLastCalledWith([{ songs: { atLeast: 2 } }]);
+        act(() => root?.unmount());
+
+        const onEffect = vi.fn();
+        const e = render(<EffectList value={[{ say: "" }]} refs={refs} onChange={onEffect} />);
+        pick(e, "Effect 1: kind", "nameBand");
+        expect(onEffect).toHaveBeenLastCalledWith([{ nameBand: true }]);
+        act(() => root?.unmount());
+
+        const comp = render(
+            <EffectList
+                value={[{ compose: 3, memories: true, spots: [{ x: -1, z: -1 }, { x: 0, z: -1 }, { x: 1, z: -1 }] }]}
+                refs={refs}
+                onChange={onEffect}
+            />,
+        );
+        const addOnWritten = [...comp.querySelectorAll("button")].find((b) => b.textContent?.includes("Add effect 1 onwritten"))!;
+        act(() => addOnWritten.click());
+        expect(onEffect).toHaveBeenLastCalledWith([
+            {
+                compose: 3,
+                memories: true,
+                spots: [{ x: -1, z: -1 }, { x: 0, z: -1 }, { x: 1, z: -1 }],
+                onWritten: [{ say: "" }],
+            },
+        ]);
+        act(() => root?.unmount());
+
+        const onRoom = vi.fn();
+        const roomObj: Room = {
+            id: "feed",
+            world: "street",
+            model: "scene/feed",
+            label: "FEED",
+            place: { verb: "On", name: "the feed" },
+            hint: "Name the band.",
+            start: { x: 0, z: -1 },
+            walkable: [{ x: -2, z: -2 }, { x: 2, z: -2 }, { x: 2, z: 0 }, { x: -2, z: 0 }],
+            hotspots: [],
+        };
+        const r = render(<RoomFields room={roomObj} refs={refs} sceneModels={["scene/feed"]} onChange={onRoom} />);
+        const addHint = [...r.querySelectorAll("button")].find((b) => b.textContent?.includes("Add conditional hint"))!;
+        act(() => addHint.click());
+        expect(onRoom).toHaveBeenLastCalledWith({ ...roomObj, hints: [{ text: "" }] });
     });
 });
 

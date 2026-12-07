@@ -65,11 +65,14 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * act-scoped common knowledge `acts`), minor 47 character deals (`deals` in
  * `content/characters.json`, `choose: { from: "plays" }` with `$choice`, `repeat`), minor 48
  * memories and scored songs (`Knowledge.memory`, `compose` with `memories: true`, `quality`,
- * `needMore`, and the `write` verb), and minor 49 the story-step clock, weeks and week director
+ * `needMore`, and the `write` verb), minor 49 the story-step clock, weeks and week director
  * (`ago` and `week` conditions, `closeWeek` effect, `content/weeks.json`, and character
- * `personality` objects).
+ * `personality` objects), and minor 50 band name and songs written (`bandNamed` and `songs`
+ * conditions, `nameBand` effect, `compose.onWritten`, conditional room `hints`, and `{band}`
+ * text substitution).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesBandNameAndSongs(entries)) return 50;
     if (usesWeeks(entries)) return 49;
     if (usesMemoriesAndSongs(entries)) return 48;
     if (usesDeals(entries)) return 47;
@@ -188,6 +191,41 @@ function composeSpotPoses(entries: GameObjectEntry[]): string[] {
 
 /** The character and object placements of a room's hotspots. */
 const placements = (room: Room) => room.hotspots.flatMap((h) => ("entity" in h.target ? [h.target] : []));
+
+/** Whether any `compose` effect has `onWritten` effects (Punland #603, schema 1.50). */
+function usesComposeOnWritten(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean => {
+        if (Array.isArray(value)) return value.some(has);
+        if (typeof value !== "object" || value === null) return false;
+        const eff = value as { compose?: unknown; onWritten?: unknown };
+        if (typeof eff.compose === "number" && eff.onWritten !== undefined) return true;
+        return Object.values(value).some(has);
+    };
+    return entries.some((e) => has(e.object));
+}
+
+/** Whether any authored text uses `{band}` substitution (Punland #603, schema 1.50). */
+function usesBandPlaceholder(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean =>
+        typeof value === "string"
+            ? value.includes("{band}")
+            : Array.isArray(value)
+              ? value.some(has)
+              : typeof value === "object" && value !== null && Object.values(value).some(has);
+    return entries.some((e) => has(e.object));
+}
+
+/** Whether the game uses band-name, songs-written, compose.onWritten, room hints or `{band}` (Punland #603, schema 1.50). */
+function usesBandNameAndSongs(entries: GameObjectEntry[]): boolean {
+    return (
+        usesRule(entries, "bandNamed") ||
+        usesRule(entries, "songs") ||
+        usesRule(entries, "nameBand") ||
+        usesComposeOnWritten(entries) ||
+        entries.some((e) => e.kind === "room" && (e.object.hints?.length ?? 0) > 0) ||
+        usesBandPlaceholder(entries)
+    );
+}
 
 /** Whether the game uses clock/weeks/week-director features (Punland #593, schema 1.49). */
 function usesWeeks(entries: GameObjectEntry[]): boolean {

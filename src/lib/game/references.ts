@@ -83,7 +83,7 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
     }
     if ("any" in condition) return condition.any.flatMap((c, i) => conditionRefs(c, [...path, "any", i]));
     if ("not" in condition) return conditionRefs(condition.not, [...path, "not"]);
-    // `gathered`, `bandSize`, and `week` name no objects.
+    // `gathered`, `bandSize`, `bandNamed`, `songs`, and `week` name no objects.
     return [];
 }
 
@@ -116,7 +116,12 @@ function effectRefs(effect: Effect, path: Path, allowChoice = false): Reference[
     if ("leave" in effect) return ref("character", effect.leave, "leave");
     if ("hold" in effect) return [...ref("object", effect.hold, "hold"), ...(effect.by === undefined ? [] : ref("character", effect.by, "by"))];
     if ("putAway" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
-    if ("compose" in effect) return effect.quality === undefined ? [] : ref("stat", effect.quality, "quality");
+    if ("compose" in effect) {
+        return [
+            ...(effect.quality === undefined ? [] : ref("stat", effect.quality, "quality")),
+            ...(effect.onWritten === undefined ? [] : effectsRefs(effect.onWritten, [...path, "onWritten"], allowChoice)),
+        ];
+    }
     if ("expression" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
     if ("face" in effect) return ref("character", effect.by, "by");
     if ("gesture" in effect || "perform" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
@@ -302,6 +307,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
             ]);
         case "room":
             return [
+                ...(object.hints ?? []).flatMap((hint, i) => conditionsRefs(hint.when, ["hints", i, "when"])),
                 ...(object.props ?? []).map((prop, i) => ({ kind: "object" as const, id: prop.object, path: ["props", i, "object"] })),
                 ...object.hotspots.flatMap((hotspot, h) => [
                     ...hotspot.interactions.flatMap((interaction, i) => {
