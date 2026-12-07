@@ -101,6 +101,7 @@ const byId = (id: string) => id;
 export function conditionText(c: Condition, goalName: (id: string) => string = byId): string {
     if ("not" in c) return `not ${conditionText(c.not, goalName)}`;
     if ("has" in c) return `has ${c.has}`;
+    if ("wearing" in c) return `wears ${c.wearing}`;
     if ("pickedUp" in c) return `picked up ${c.pickedUp}`;
     if ("gathered" in c) return `gathered ${c.gathered}`;
     if ("flag" in c) return c.is === undefined || c.is === true ? c.flag : `${c.flag} = ${String(c.is)}`;
@@ -127,6 +128,8 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("pickUp" in e) return `pick up ${e.pickUp}`;
     if ("give" in e) return `give ${e.give}`;
     if ("take" in e) return `take ${e.take}`;
+    if ("wear" in e) return `wear ${e.wear}`;
+    if ("takeOff" in e) return `take off ${e.takeOff}`;
     if ("gather" in e) return `gather ${e.gather}`;
     if ("set" in e) return e.to === true ? `set ${e.set}` : `${e.set} = ${String(e.to)}`;
     if ("talk" in e) return `talk to ${e.talk}`;

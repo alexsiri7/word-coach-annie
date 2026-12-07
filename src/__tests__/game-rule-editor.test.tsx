@@ -64,6 +64,23 @@ describe("rule editor", () => {
         });
     });
 
+    // Punland #483/#490 (schema 1.36): putting on and taking off a carried item, and whether it is worn.
+    it("edits wear and takeOff effects and a wearing condition, each naming an item", () => {
+        const onEffect = vi.fn();
+        const c = render(<EffectList value={[{ say: "" }]} refs={refs} onChange={onEffect} />);
+        pick(c, "Effect 1: kind", "wear");
+        expect(onEffect).toHaveBeenLastCalledWith([{ wear: "map" }]);
+        act(() => root?.unmount());
+        const d = render(<EffectList value={[{ takeOff: "map" }]} refs={refs} onChange={onEffect} />);
+        pick(d, "Effect 1: takeOff", "guitar");
+        expect(onEffect).toHaveBeenLastCalledWith([{ takeOff: "guitar" }]);
+        act(() => root?.unmount());
+        const onCondition = vi.fn();
+        const f = render(<ConditionList value={[{ has: "map" }]} refs={refs} onChange={onCondition} />);
+        pick(f, "Condition 1: kind", "wearing");
+        expect(onCondition).toHaveBeenLastCalledWith([{ wearing: "map" }]);
+    });
+
     it("lists goals indented under their parents for addGoal and shown", () => {
         const onEffect = vi.fn();
         const c = render(<EffectList value={[{ addGoal: "own-song" }]} refs={refs} onChange={onEffect} />);

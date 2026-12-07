@@ -84,6 +84,8 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("pickUp" in effect) return direction(`Picks up ${names.item(effect.pickUp)}.`, named("item", effect.pickUp));
         if ("give" in effect) return direction(`Gets ${names.item(effect.give)}.`, named("item", effect.give));
         if ("take" in effect) return direction(`Loses ${names.item(effect.take)}.`, named("item", effect.take));
+        if ("wear" in effect) return direction(`${names.protagonist} puts on ${names.item(effect.wear)}.`, named("item", effect.wear));
+        if ("takeOff" in effect) return direction(`${names.protagonist} takes off ${names.item(effect.takeOff)}.`, named("item", effect.takeOff));
         if ("gather" in effect) return direction(`Gathers ${effect.gather}.`);
         if ("set" in effect) return direction(`(Flag ${effect.set} is now ${String(effect.to)}.)`);
         if ("talk" in effect) return direction(`Starts talking to ${names.character(effect.talk)}.`, named("character", effect.talk));

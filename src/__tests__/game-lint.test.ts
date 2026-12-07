@@ -389,6 +389,54 @@ describe("lintGame", () => {
         ]);
     });
 
+    // Punland #483/#490 (schema 1.36): wearing an item, linted as has is.
+    describe("wearing an item", () => {
+        const disguise = (extra: object = {}) => e("item", { id: "disguise", name: "Cap and glasses", noUse: "No.", ...extra });
+        const settings = (items: string[]) => e("game", { id: "game", name: "G", start: { room: "street", items }, protagonist: { name: "P", model: "character/c" } });
+        const world = base.filter((entry) => entry.kind !== "game");
+        const lint = (items: string[], onStart: object[], extra: GameObjectEntry[] = []) =>
+            lintGame([...world, settings(items), disguise(), ...extra, e("room", { ...roomObject("street", []), onStart })]);
+        const at = (findings: { field: string; message: string }[], word: string) => findings.filter((f) => f.message.includes(word)).map((f) => `${f.field}: ${f.message}`);
+
+        it("checks the item a wear, takeOff or wearing names", () => {
+            const { errors } = lint(["disguise"], [{ when: [{ wearing: "hat" }], effects: [{ wear: "hat" }, { takeOff: "hat" }] }]);
+            expect(errors.map((f) => f.field)).toEqual(expect.arrayContaining(["onStart[0].when[0].wearing", "onStart[0].effects[0].wear", "onStart[0].effects[1].takeOff"]));
+        });
+
+        it("lets a carried item be worn and taken off, and counts that as a use", () => {
+            const { errors, warnings } = lint(["disguise"], [
+                { when: [{ wearing: "disguise" }], effects: [{ takeOff: "disguise" }] },
+                { effects: [{ wear: "disguise" }] },
+            ]);
+            expect(at(errors, "disguise")).toEqual([]);
+            expect(at(warnings, "disguise")).toEqual([]);
+        });
+
+        it("warns on a wear of an item the player can never get, and on a takeOff nothing puts on", () => {
+            const { warnings } = lint([], [{ effects: [{ wear: "disguise" }] }, { effects: [{ say: "Hm." }] }]);
+            expect(at(warnings, "puts on")).toEqual(['onStart[0].effects[0].wear: "street on entering" puts on disguise, which the player can never get, so it does nothing']);
+            const off = lint(["disguise"], [{ effects: [{ takeOff: "disguise" }] }]).warnings;
+            expect(at(off, "takes off")).toEqual(['onStart[0].effects[0].takeOff: "street on entering" takes off disguise, which nothing puts on, so it does nothing']);
+        });
+
+        it("reports a wearing condition that can never hold", () => {
+            const puzzle = (solvedWhen: Condition) => e("puzzle", { id: "p", name: "P", requires: [], solvedWhen, grants: [] });
+            const never = (items: string[], onStart: object[]) =>
+                lint(items, onStart, [puzzle({ wearing: "disguise" })]).errors.filter((f) => f.object.kind === "puzzle").map((f) => f.message);
+            expect(never([], [])).toEqual(['puzzle "p" can never be solved: the player can never get disguise']);
+            expect(never(["disguise"], [])).toEqual(['puzzle "p" can never be solved: nothing puts on disguise']);
+            expect(never(["disguise"], [{ effects: [{ wear: "disguise" }] }])).toEqual([]);
+        });
+
+        it("errs on a take that can run before a wearing condition needs the item", () => {
+            const { errors } = lint(["disguise"], [
+                { when: [{ wearing: "disguise" }], effects: [{ say: "Nice hat." }] },
+                { effects: [{ wear: "disguise" }, { take: "disguise" }] },
+            ]);
+            expect(at(errors, "takes disguise")).toHaveLength(1);
+        });
+    });
+
     it("reads a character's quitting as running once its stay condition fails, not while it holds", () => {
         // The drummer quits once the band is not booked: that is not after the rule that books it, so it can take the sticks first.
         const drummer = e("character", { id: "drummer", name: "Drummer", model: "character/c", stays: [{ flag: "booked" }], onQuit: [{ take: "sticks" }] });
