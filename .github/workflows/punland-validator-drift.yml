@@ -1,0 +1,259 @@
+name: Nightly Punland Validator Check
+
+# Exports the live GAME project from Annie and runs Punland main's content validator against it
+# (scripts/punland-validator-drift.ts). Annie pins Punland's validator in
+# scripts/punland-validator.lock and bumps the pin inside feature PRs (`npm run punland:bump`);
+# this nightly check catches any drift between the live game export and Punland main early,
+# opening a deduplicated `validator-drift` issue (and optional ntfy alert) until resolved.
+#
+# Required repository secrets:
+#   ANNIE_EXPORT_TOKEN     Personal API token with scope `game-export` (read-only export route)
+#   ANNIE_GAME_PROJECT_ID  Live GAME project ID on https://annie.interstellarai.net
+# Optional repository secrets:
+#   NTFY_URL               ntfy topic URL for push notifications on drift
+
+on:
+  schedule:
+    - cron: '17 6 * * *' # Nightly at 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      punland_ref:
+        description: "Punland branch, tag, or commit to validate against (default: main)"
+        required: false
+        default: "main"
+      project_id:
+        description: "Override ANNIE_GAME_PROJECT_ID for this manual run"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: punland-validator-drift
+  cancel-in-progress: false
+
+jobs:
+  check-drift:
+    name: Validate live GAME export against Punland main
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check configuration
+        id: config
+        env:
+          ANNIE_EXPORT_TOKEN: ${{ secrets.ANNIE_EXPORT_TOKEN }}
+          ANNIE_GAME_PROJECT_ID: ${{ inputs.project_id || secrets.ANNIE_GAME_PROJECT_ID }}
+        run: |
+          if [ -z "$ANNIE_EXPORT_TOKEN" ] || [ -z "$ANNIE_GAME_PROJECT_ID" ]; then
+            echo "::warning::ANNIE_EXPORT_TOKEN or ANNIE_GAME_PROJECT_ID secret not configured — skipping nightly Punland validator check"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node 22
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Cache node_modules
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-node-
+
+      - name: Install dependencies
+        if: steps.config.outputs.configured == 'true'
+        run: npm ci --ignore-scripts
+
+      - name: Run Punland main validator against live GAME export
+        id: drift
+        if: steps.config.outputs.configured == 'true'
+        env:
+          ANNIE_URL: https://annie.interstellarai.net
+          ANNIE_EXPORT_TOKEN: ${{ secrets.ANNIE_EXPORT_TOKEN }}
+          ANNIE_GAME_PROJECT_ID: ${{ inputs.project_id || secrets.ANNIE_GAME_PROJECT_ID }}
+          PUNLAND_REF: ${{ inputs.punland_ref || 'main' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REPORT_PATH="${RUNNER_TEMP}/punland-validator-drift.json"
+          set +e
+          npx --no-install tsx scripts/punland-validator-drift.ts --json-out "$REPORT_PATH"
+          EXIT_CODE=$?
+          set -e
+
+          STATUS="error"
+          if [ -f "$REPORT_PATH" ]; then
+            STATUS=$(jq -r '.status // "error"' "$REPORT_PATH" 2>/dev/null || echo "error")
+            PIN_BEHIND=$(jq -r '.pinBehind // false' "$REPORT_PATH" 2>/dev/null || echo "false")
+            MAIN_SHA=$(jq -r '.mainCommit // ""' "$REPORT_PATH" 2>/dev/null || echo "")
+            PINNED_SHA=$(jq -r '.pinnedCommit // ""' "$REPORT_PATH" 2>/dev/null || echo "")
+            if [ "$STATUS" = "ok" ] && [ "$PIN_BEHIND" = "true" ]; then
+              echo "::notice::Punland validator moved from ${PINNED_SHA:0:7} to ${MAIN_SHA:0:7}, and the live GAME export still passes."
+            fi
+          fi
+
+          echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          echo "report_path=$REPORT_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Alert or resolve validator drift
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          REPORT_PATH: ${{ steps.drift.outputs.report_path }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const reportPath = process.env.REPORT_PATH;
+            if (!reportPath || !fs.existsSync(reportPath)) {
+              console.log('No drift report written — skipping issue update.');
+              return;
+            }
+
+            const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+            const label = 'validator-drift';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+            if (report.status === 'error') {
+              console.log(`Transient/config error (${report.summary}) — not opening or closing drift issues.`);
+              return;
+            }
+
+            // Ensure the validator-drift label exists (self-bootstrapping)
+            try {
+              await github.rest.issues.getLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: label,
+              });
+            } catch (e) {
+              if (e.status === 404) {
+                await github.rest.issues.createLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  name: label,
+                  color: 'd93f0b',
+                  description: 'Nightly Punland main validator drift alert',
+                });
+              } else {
+                throw e;
+              }
+            }
+
+            const existing = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              labels: label,
+              state: 'open',
+              per_page: 100,
+            });
+            const openIssues = existing.data.filter((i) => !i.pull_request);
+
+            if (report.status === 'ok') {
+              for (const issue of openIssues) {
+                const shortMain = report.mainCommit ? report.mainCommit.slice(0, 7) : report.punlandRef;
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  body: [
+                    `✅ Nightly Punland validator check passed against \`alexsiri7/punland@${shortMain}\` — auto-closing.`,
+                    '',
+                    `Triggered by workflow run: ${runUrl}`,
+                  ].join('\n'),
+                });
+                await github.rest.issues.update({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  state: 'closed',
+                  state_reason: 'completed',
+                });
+                console.log(`Closed resolved validator-drift issue #${issue.number}`);
+              }
+              return;
+            }
+
+            if (openIssues.length > 0) {
+              console.log(`Validator drift still present — issue #${openIssues[0].number} already open, skipping duplicate.`);
+              return;
+            }
+
+            const shortMain = report.mainCommit ? report.mainCommit.slice(0, 7) : report.punlandRef;
+            const shortPinned = report.pinnedCommit ? report.pinnedCommit.slice(0, 7) : 'unknown';
+            const maxListed = 50;
+            const listed = (report.issues || []).slice(0, maxListed);
+            const more = (report.issues || []).length - listed.length;
+
+            const safeLines = listed.map((line) => line.replace(/```/g, '` ` `'));
+            const body = [
+              '## Nightly Punland Validator Drift Detected',
+              '',
+              `**Status**: \`${report.status}\``,
+              `**Summary**: ${report.summary}`,
+              `**Pinned validator** (\`scripts/punland-validator.lock\`): \`${shortPinned}\``,
+              `**Punland \`${report.punlandRef}\`**: \`${shortMain}\``,
+              '',
+              '### Problems Reported',
+              '```text',
+              ...safeLines,
+              ...(more > 0 ? [`...and ${more} more (see workflow run logs)`] : []),
+              '```',
+              '',
+              '### Next Steps',
+              '1. Inspect the Punland validator changes between the pinned commit and `main`.',
+              '2. Update Annie schema/export or live GAME content as needed, and run `npm run punland:bump` inside the feature PR.',
+              '3. This issue will close automatically once the nightly check passes again.',
+              '',
+              `Triggered by workflow run: ${runUrl}`,
+            ].join('\n');
+
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `Punland validator drift (${shortMain}): ${report.status}`,
+              body,
+              labels: ['bug', label],
+            });
+            console.log('Created validator-drift issue');
+
+      - name: Notify on drift
+        if: >-
+          steps.config.outputs.configured == 'true' &&
+          (steps.drift.outputs.status == 'drift' ||
+           steps.drift.outputs.status == 'export-refused' ||
+           steps.drift.outputs.status == 'validator-broken')
+        continue-on-error: true
+        env:
+          NTFY_URL: ${{ secrets.NTFY_URL }}
+          STATUS: ${{ steps.drift.outputs.status }}
+        run: |
+          if [ -z "$NTFY_URL" ]; then exit 0; fi
+          curl -s \
+            -H "Priority: high" \
+            -H "Tags: warning" \
+            -H "Title: Annie Punland Validator Drift (${STATUS})" \
+            -d "Nightly Punland main validator check detected ${STATUS}. https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            "$NTFY_URL"
+
+      - name: Fail if check did not pass
+        if: steps.config.outputs.configured == 'true' && steps.drift.outputs.exit_code != '0'
+        env:
+          EXIT_CODE: ${{ steps.drift.outputs.exit_code }}
+          STATUS: ${{ steps.drift.outputs.status }}
+        run: |
+          echo "::error::Nightly Punland validator check failed (status: ${STATUS}, exit code: ${EXIT_CODE})"
+          exit "$EXIT_CODE"

@@ -9,10 +9,10 @@
 //
 // It fetches the Punland commit pinned in scripts/punland-validator.lock and checks the files
 // against the sha256 recorded there, so every build, test and deploy runs the same, reviewed
-// validator. A new Punland validator reaches Annie only through a pull request that bumps the
-// lock: `npm run punland:bump` (Punland main), or `npm run punland:bump -- <commit>`. Punland's
-// .github/workflows/redeploy-annie.yml dispatches .github/workflows/punland-redeploy.yml here when
-// its validator changes, and that workflow opens the bump pull request.
+// validator. A new Punland validator reaches Annie only through a feature pull request that bumps
+// the lock: `npm run punland:bump` (Punland main), or `npm run punland:bump -- <commit>`. A
+// nightly workflow (.github/workflows/punland-validator-drift.yml) validates the live GAME project
+// export against Punland main's validator and alerts on drift.
 //
 // It runs from npm's prebuild, predev*, pretypecheck and prelint hooks and from vitest's global
 // setup (src/__tests__/globalSetup.ts). A copy already there that matches the lock is kept as it
