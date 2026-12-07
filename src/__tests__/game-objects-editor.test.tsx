@@ -531,6 +531,19 @@ describe("GameObjectsEditor", () => {
         expect(container.querySelector<HTMLOptionElement>('select[aria-label="Entry 2: who"] option[value="player"]')!.disabled).toBe(true);
     });
 
+    // #1844: an entry may leave the chart, such as a musician who joins the band.
+    it("says an entry whose rows all have conditions is otherwise off the chart", async () => {
+        await mount();
+        act(() => button("Rankings").click());
+        act(() => button("Charts").click());
+        const offChart = () => [...container.querySelectorAll("p")].some((p) => p.textContent === "Otherwise off the chart.");
+        expect(offChart()).toBe(false);
+        act(() => button("Add condition").click());
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect((puts.at(-1)!.body.entries as { score: unknown }[])[0].score).toEqual([{ when: [expect.objectContaining({})], value: 0 }]);
+        expect(offChart()).toBe(true);
+    });
+
     it("creates an object from its id", async () => {
         await mount();
         act(() => button("Flags").click());

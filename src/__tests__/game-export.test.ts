@@ -591,6 +591,20 @@ describe("exportGame", () => {
         expect(read("content/rankings.json")).toEqual({ rankings: [charts] });
     });
 
+    // #1844: Punland places an entry by its first row that holds, and leaves it off the chart while none does.
+    it("exports an entry that is off the chart while none of its rows holds, which the engine accepts", () => {
+        const charts = {
+            id: "charts", name: "Charts",
+            entries: [
+                { id: "paws", name: "Paws", player: true, score: [{ value: 10 }] },
+                { id: "kurt", name: "Kurt", character: "kurt", score: [{ when: [{ not: { inBand: "kurt" } }], value: 40 }] },
+            ],
+        };
+        const result = exportGame(playable([e("character", { id: "kurt", name: "Kurt", model: "character/c" }), e("ranking", charts)]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        expect(JSON.parse(String(result.bundle.files.find((f) => f.path === "content/rankings.json")?.content))).toEqual({ rankings: [charts] });
+    });
+
     it("names schema 1.28 and writes a room's sound and the sound effects as authored", () => {
         const sounds = [{ sound: "sfx/crowd-cheer" }, { music: "music/stolen-song", ms: 500 }, { music: null }];
         const files = bundleFilesOf([

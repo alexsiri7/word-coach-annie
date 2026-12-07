@@ -691,8 +691,9 @@ const ScoreValue = z.union([z.number(), z.strictObject({ stat: Id, plus: z.numbe
 
 /**
  * A chart of several scores (Punland rankings): its entries are ordered by score, highest first, and
- * a tie goes to the entry listed first. An entry's score is its first row whose `when` holds; an
- * entry is the protagonist (`player`), a character, or just a name.
+ * a tie goes to the entry listed first. An entry's score is its first row whose `when` holds, and
+ * while none holds it is off the chart: not listed, not placed, and no rank condition holds for it.
+ * An entry is the protagonist (`player`), a character, or just a name.
  */
 const Ranking = z
   .strictObject({

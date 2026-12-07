@@ -136,15 +136,19 @@ The linter SHALL warn about a rule's effects that fade the screen out with no fa
 - THEN the linter reports nothing about the fade
 
 ### Requirement: Rankings
-The linter SHALL report, as errors, a rank condition naming an entry its ranking does not have, and a ranking entry whose last score row has conditions, which would leave it with no score when none holds.
+The linter SHALL report, as an error, a rank condition naming an entry its ranking does not have. A ranking entry whose score rows all have conditions is off the chart while none holds, which the engine allows (an entry that has left the chart); the linter SHALL warn only when none of its rows can ever hold, so it is never on the chart.
 
 #### Scenario: An entry the ranking lacks
 - WHEN a rule's rank condition names an entry its ranking does not have
 - THEN the linter reports an error on the condition's entry
 
-#### Scenario: An entry that can be left with no score
-- WHEN every score row of a ranking entry has conditions
-- THEN the linter reports an error on its last row
+#### Scenario: An entry off the chart for a while
+- WHEN every score row of a ranking entry has conditions, and one of them can hold
+- THEN the linter reports nothing about it
+
+#### Scenario: An entry never on the chart
+- WHEN no score row of a ranking entry can ever hold
+- THEN the linter warns on the entry's score
 
 ### Requirement: Watches
 The linter SHALL check a watch's and a character's quitting effects as it checks any rule's, and SHALL warn about a repeating watch whose effects change a flag or a stat its own conditions read, since it may fire again and again.

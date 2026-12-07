@@ -889,7 +889,7 @@ function RankingForm({ value, refs, onChange }: FormProps<Ranking>) {
         <>
             <TextField label="Name" field="name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
             <Group label="Entries" field="entries">
-                <p className="text-[11px] text-text-muted">Ordered by score, highest first; a tie goes to the entry listed first. Each entry scores its first row whose conditions hold, so its last row has none.</p>
+                <p className="text-[11px] text-text-muted">Ordered by score, highest first; a tie goes to the entry listed first. Each entry scores its first row whose conditions hold; while none holds it is off the chart, not listed or placed, as a musician who has joined the band.</p>
                 {value.entries.map((entry, i) => {
                     const who = entry.player ? "player" : entry.character !== undefined ? "character" : "name";
                     return (
@@ -941,6 +941,9 @@ function RankingForm({ value, refs, onChange }: FormProps<Ranking>) {
                                     />
                                 </div>
                             ))}
+                            {(entry.score.at(-1)!.when ?? []).length > 0 && (
+                                <p className="text-[11px] text-text-muted">Otherwise off the chart.</p>
+                            )}
                             <AddRow label="Add score row" onClick={() => setEntry(i, { ...entry, score: [{ when: [], value: entry.score[0].value }, ...entry.score] })} />
                         </section>
                     );
