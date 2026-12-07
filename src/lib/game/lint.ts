@@ -212,7 +212,12 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
                 ]),
             ];
         case "weeks":
-            return reactions(entry.object.onClose, ["onClose"], "closing the week");
+            return [
+                ...reactions(entry.object.onClose, ["onClose"], "closing the week"),
+                ...reactions(entry.object.day?.onEnd, ["day", "onEnd"], "ending the day"),
+                ...reactions(entry.object.day?.onMorning, ["day", "onMorning"], "next morning"),
+                ...reactions(entry.object.day?.startWith, ["day", "startWith"], "starting day 1"),
+            ];
         case "puzzle":
             // Puzzles are Annie-only planning objects that bundle.ts never emits, so they do not act in the game.
             return [];
@@ -327,7 +332,7 @@ function whenAllowsAct(when: readonly Condition[] | undefined, actId: string): b
 /** Whether a `repeat: true` deal is gated by `requires` or a non-act condition in `when` (Punland #594). */
 function hasRepeatGate(when: readonly Condition[] | undefined, requires: readonly Condition[] | undefined): boolean {
     if (requires !== undefined && requires.length > 0) return true;
-    const isActOnly = (c: Condition): boolean => ("act" in c ? true : "not" in c ? isActOnly(c.not) : false);
+    const isActOnly = (c: Condition): boolean => ("act" in c ? true : "not" in c ? isActOnly(c.not) : "any" in c ? c.any.every(isActOnly) : false);
     return (when ?? []).some((c) => !isActOnly(c));
 }
 
@@ -343,18 +348,20 @@ function mentionsName(text: string, name: string): boolean {
     return new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, "i").test(text);
 }
 
-/** Whether a condition always holds while weeks are active (Punland #593 `alwaysHoldsDuringWeek`). */
+/** Whether a condition always holds while weeks are active (Punland #593 / #605 `alwaysHoldsDuringWeek`). */
 function alwaysHoldsDuringWeek(when: readonly Condition[] | undefined, from: WeekGate, until?: WeekGate): boolean {
     const holds = (c: Condition): boolean => {
         if ("act" in c) return "act" in from && c.act === from.act;
         if ("flag" in c) return "flag" in from && c.flag === from.flag && (c.is === undefined || c.is === true);
         if ("week" in c) return (c.week.atLeast ?? 0) <= 1 && c.week.atMost === undefined;
+        if ("day" in c) return (c.day.atLeast ?? 0) === 0 && c.day.atMost === undefined;
         if ("not" in c) {
             if (!until) return false;
             if ("act" in until && "act" in c.not) return c.not.act === until.act;
             if ("flag" in until && "flag" in c.not) return c.not.flag === until.flag && (c.not.is === undefined || c.not.is === true);
             return false;
         }
+        if ("any" in c) return c.any.some(holds);
         return false;
     };
     return !when || when.length === 0 || when.every(holds);
@@ -780,6 +787,9 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     };
     if (game?.kind === "game") visit(game.object.start.room);
     for (const e of entries) if (e.kind === "world") visit(e.object.start);
+    // Sleeping at the end of a day or starting day 1 moves the player to weeks.day.sleep.room (schema 1.51).
+    const weeksSleepRoom = entries.find((e): e is Extract<GameObjectEntry, { kind: "weeks" }> => e.kind === "weeks")?.object.day?.sleep?.room;
+    if (weeksSleepRoom && allEffects.some((eff) => "endDay" in eff || "startDay" in eff)) visit(weeksSleepRoom);
     // Effects outside rooms (items, characters, conversations, acts, watches, knowledge) can run from anywhere.
     for (const t of triggers) if (!t.room) flatEffects(t.effects).forEach((eff) => "goTo" in eff && visit(eff.goTo));
     while (queue.length) {
@@ -1158,7 +1168,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             if ("ago" in c) {
                 return [
                     ...("flag" in c.ago ? [`flag ${c.ago.flag}`] : []),
-                    ...(c.of !== undefined && c.of !== "week" ? [`stat ${c.of}`] : []),
+                    ...(c.of !== undefined && c.of !== "week" && c.of !== "day" ? [`stat ${c.of}`] : []),
                 ];
             }
             return [];
@@ -1189,7 +1199,23 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         }
     }
 
-    // ── Weeks and week director (Punland schema 1.49, #593) ───────────────────
+    // ── Weeks, days in a week, and week director (Punland schema 1.49, 1.51) ─
+    const knowledgeById = new Map(knowledge.map((k) => [k.object.id, k.object] as const));
+    const hasEndDayEffect = (effects: readonly Effect[]): boolean => {
+        const seen = new Set<string>();
+        const check = (list: readonly Effect[]): boolean => {
+            for (const e of flatEffects(list)) {
+                if ("endDay" in e) return true;
+                if ("learn" in e && !seen.has(e.learn)) {
+                    seen.add(e.learn);
+                    const k = knowledgeById.get(e.learn);
+                    if (k?.effects && check(k.effects)) return true;
+                }
+            }
+            return false;
+        };
+        return check(effects);
+    };
     if (weeksEntry) {
         const weeks = weeksEntry.object;
         const showRoom = roomsById.get(weeks.show.room);
@@ -1197,13 +1223,29 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             const showSpot = showRoom.hotspots.find((h) => h.id === weeks.show.hotspot);
             if (!showSpot) {
                 error(weeksEntry, ["show", "hotspot"], `"${weeks.show.hotspot}" is not a hotspot of room "${weeks.show.room}"`);
-            } else if (!showSpot.interactions.some((i) => i.item === undefined && alwaysHoldsDuringWeek(i.when, weeks.from, weeks.until))) {
-                warn(
-                    weeksEntry,
-                    ["show", "hotspot"],
-                    'has no interaction whose "when" can always hold during a week; the week could get stuck unable to close',
-                );
+            } else {
+                const alwaysHolding = showSpot.interactions.filter((i) => i.item === undefined && alwaysHoldsDuringWeek(i.when, weeks.from, weeks.until));
+                if (alwaysHolding.length === 0) {
+                    warn(
+                        weeksEntry,
+                        ["show", "hotspot"],
+                        'has no interaction whose "when" can always hold during a week; the week could get stuck unable to close',
+                    );
+                } else if (alwaysHolding.every((i) => hasEndDayEffect(i.effects))) {
+                    warn(
+                        weeksEntry,
+                        ["show", "hotspot"],
+                        'every interaction that can always hold during a week has endDay, which is blocked on show night, so the week could get stuck unable to close',
+                    );
+                }
             }
+        }
+        if (weeks.unit === "days" && !allEffects.some((eff) => "endDay" in eff)) {
+            warn(
+                weeksEntry,
+                ["unit"],
+                'weeks uses unit "days", but nothing in the game has an endDay effect, so days will never advance toward the show',
+            );
         }
         const director = weeks.director;
         if (director) {
@@ -1231,6 +1273,14 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
                             warn(weeksEntry, ["director", "news", key, nIndex], "contains digits; write week news in words, never as numbers");
                         }
                     });
+                }
+            }
+        }
+    } else {
+        for (const t of triggers) {
+            for (const { effect: eff, path } of triggerEffects(t)) {
+                if ("endDay" in eff || "startDay" in eff) {
+                    warn(t.entry, path, `${t.label}: ${"endDay" in eff ? "endDay" : "startDay"} does nothing without a weeks config`);
                 }
             }
         }

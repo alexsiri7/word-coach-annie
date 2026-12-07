@@ -531,6 +531,36 @@ describe("rule editor", () => {
         act(() => addHint.click());
         expect(onRoom).toHaveBeenLastCalledWith({ ...roomObj, hints: [{ text: "" }] });
     });
+
+    // Punland #605 (schema 1.51): day, showNight, dayOver, ago of day, startDay, endDay.
+    it("authors day, showNight, dayOver, ago of day, startDay, and endDay (1.51)", () => {
+        const onCondition = vi.fn();
+        const c = render(<ConditionList value={[{ has: "map" }]} refs={refs} onChange={onCondition} />);
+        pick(c, "Condition 1: kind", "day");
+        expect(onCondition).toHaveBeenLastCalledWith([{ day: { atLeast: 1 } }]);
+        pick(c, "Condition 1: kind", "showNight");
+        expect(onCondition).toHaveBeenLastCalledWith([{ showNight: true }]);
+        pick(c, "Condition 1: kind", "dayOver");
+        expect(onCondition).toHaveBeenLastCalledWith([{ dayOver: true }]);
+        act(() => root?.unmount());
+
+        const d = render(<ConditionList value={[{ day: { atLeast: 1 } }]} refs={refs} onChange={onCondition} />);
+        type(d, "Condition 1: at least", "3");
+        expect(onCondition).toHaveBeenLastCalledWith([{ day: { atLeast: 3 } }]);
+        act(() => root?.unmount());
+
+        const a = render(<ConditionList value={[{ ago: { flag: "door-open" }, steps: 2 }]} refs={refs} onChange={onCondition} />);
+        pick(a, "Condition 1: unit", "day");
+        expect(onCondition).toHaveBeenLastCalledWith([{ ago: { flag: "door-open" }, steps: 2, of: "day" }]);
+        act(() => root?.unmount());
+
+        const onEffect = vi.fn();
+        const e = render(<EffectList value={[{ say: "" }]} refs={refs} onChange={onEffect} />);
+        pick(e, "Effect 1: kind", "startDay");
+        expect(onEffect).toHaveBeenLastCalledWith([{ startDay: true }]);
+        pick(e, "Effect 1: kind", "endDay");
+        expect(onEffect).toHaveBeenLastCalledWith([{ endDay: true }]);
+    });
 });
 
 describe("links to the referenced objects' editors (issue 1698)", () => {

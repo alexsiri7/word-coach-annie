@@ -175,7 +175,7 @@ export function refTarget(kind: RefKind, refs: GameRefs): (id: string) => Editor
 export const CONDITION_LABELS: Record<(typeof CONDITION_NAMES)[number], string> = {
     has: "carries item", wearing: "wears item", pickedUp: "has picked up", gathered: "has gathered", flag: "flag is set",
     stat: "stat at least", highest: "stat is the highest", act: "in act", goal: "goal reached", shown: "goal is shown", visited: "has visited room", world: "is in world", known: "knows", talked: "has talked to", rank: "placed in the top",
-    inBand: "is in the band", bandHas: "band has a player of", bandSize: "band size", bandNamed: "band is named", songs: "songs written", ago: "time since", week: "week", any: "any of", not: "NOT",
+    inBand: "is in the band", bandHas: "band has a player of", bandSize: "band size", bandNamed: "band is named", songs: "songs written", ago: "time since", week: "week", day: "day", showNight: "show night", dayOver: "day is over", any: "any of", not: "NOT",
 };
 
 export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
@@ -187,7 +187,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     dollyZoom: "dolly zoom on", expression: "face", announce: "call out", converse: "play conversation",
     ask: "open question", learn: "learn", fade: "fade", sound: "play sound", music: "change music", showRanking: "show ranking", join: "join the band", leave: "leave the band",
     face: "turn to look at", enter: "character comes in by a door", exit: "character goes out by a door",
-    gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", propState: "set prop state", closeWeek: "close week", nameBand: "name the band",
+    gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", propState: "set prop state", closeWeek: "close week", nameBand: "name the band", startDay: "start day 1", endDay: "end the day",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -227,6 +227,9 @@ export function defaultCondition(name: (typeof CONDITION_NAMES)[number], refs: G
         case "songs": return { songs: { atLeast: 1 } };
         case "ago": return { ago: { flag: first("flags") }, steps: 1 };
         case "week": return { week: { atLeast: 1 } };
+        case "day": return { day: { atLeast: 1 } };
+        case "showNight": return { showNight: true };
+        case "dayOver": return { dayOver: true };
         case "any": return { any: [{ has: first("items") }] };
         case "not": return { not: { has: first("items") } };
         default: return { [name]: first(CONDITION_REF[name]!) } as Condition;
@@ -270,6 +273,8 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "propState": return { propState: "empty", at: "" };
         case "closeWeek": return { closeWeek: true };
         case "nameBand": return { nameBand: true };
+        case "startDay": return { startDay: true };
+        case "endDay": return { endDay: true };
         case "join": {
             const join = first("characters");
             return { join, as: refs.characterInstruments?.[join]?.[0] ?? first("instruments") };
@@ -658,12 +663,14 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
                 <TextInput label={`${label}: what`} value={String(v.gathered ?? "")} onChange={(s) => onChange({ gathered: s })} />
             ) : name === "bandSize" ? (
                 <BandSizeFields label={label} value={(value as { bandSize: BandSize }).bandSize} onChange={(bandSize) => onChange({ bandSize })} />
-            ) : name === "bandNamed" ? (
+            ) : name === "bandNamed" || name === "showNight" || name === "dayOver" ? (
                 null
             ) : name === "songs" ? (
                 <BandSizeFields label={label} unit="songs" value={(value as { songs: BandSize }).songs} onChange={(songs) => onChange({ songs })} />
             ) : name === "week" ? (
                 <BandSizeFields label={label} unit="" value={(value as { week: BandSize }).week} onChange={(week) => onChange({ week })} />
+            ) : name === "day" ? (
+                <BandSizeFields label={label} unit="" value={(value as { day: BandSize }).day} onChange={(day) => onChange({ day })} />
             ) : name === "ago" ? (
                 (() => {
                     const c = value as Extract<Condition, { ago: unknown }>;
@@ -709,6 +716,7 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
                             >
                                 <option value="">steps</option>
                                 <option value="week">weeks</option>
+                                <option value="day">days</option>
                                 {refs.stats.map((s) => <option key={s} value={s}>{optionText(s, namesOf(refs, "stats"))}</option>)}
                             </select>
                         </>

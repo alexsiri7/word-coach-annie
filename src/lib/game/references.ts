@@ -76,14 +76,14 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
                   ? [{ kind: "character" as const, id: condition.ago.talked, path: [...path, "ago", "talked"] }]
                   : [{ kind: "goal" as const, id: condition.ago.shown, path: [...path, "ago", "shown"] }];
         const ofRef =
-            condition.of !== undefined && condition.of !== "week"
+            condition.of !== undefined && condition.of !== "week" && condition.of !== "day"
                 ? [{ kind: "stat" as const, id: condition.of, path: [...path, "of"] }]
                 : [];
         return [...target, ...ofRef];
     }
     if ("any" in condition) return condition.any.flatMap((c, i) => conditionRefs(c, [...path, "any", i]));
     if ("not" in condition) return conditionRefs(condition.not, [...path, "not"]);
-    // `gathered`, `bandSize`, `bandNamed`, `songs`, and `week` name no objects.
+    // `gathered`, `bandSize`, `bandNamed`, `songs`, `week`, `day`, `showNight`, and `dayOver` name no objects.
     return [];
 }
 
@@ -280,6 +280,19 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                 ...weekGateRefs(object.from, ["from"]),
                 ...weekGateRefs(object.until, ["until"]),
                 ...reactionsRefs(object.onClose, ["onClose"]),
+                ...(object.day?.sleep
+                    ? [
+                          {
+                              kind: "room" as const,
+                              id: object.day.sleep.room,
+                              path: ["day", "sleep", "room"],
+                              ...(object.day.sleep.at && { arrival: { point: object.day.sleep.at, path: ["day", "sleep", "at"] } }),
+                          },
+                      ]
+                    : []),
+                ...reactionsRefs(object.day?.onEnd, ["day", "onEnd"]),
+                ...reactionsRefs(object.day?.onMorning, ["day", "onMorning"]),
+                ...reactionsRefs(object.day?.startWith, ["day", "startWith"]),
                 ...(object.director?.ranking === undefined ? [] : [{ kind: "ranking" as const, id: object.director.ranking, path: ["director", "ranking"] }]),
                 ...(object.director?.scores ?? []).map((id, i) => ({ kind: "stat" as const, id, path: ["director", "scores", i] })),
                 ...(object.director?.recruitable ?? []).flatMap((r, i) => [

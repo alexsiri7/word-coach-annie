@@ -82,6 +82,21 @@ describe("screenplay", () => {
             { type: "line", speaker: "Paws", text: "The Alley Cats rocks!" },
         ]);
     });
+
+    it("reads startDay/endDay and summarizes day, showNight, dayOver and ago of day (1.51)", () => {
+        expect(screenplay([{ startDay: true }, { endDay: true }], names)).toEqual([
+            { type: "direction", text: "Starts day 1 and plays the first sleep sequence." },
+            { type: "direction", text: "Ends the day and plays the sleep sequence." },
+        ]);
+        expect(
+            whenSummary([
+                { day: { atLeast: 2, atMost: 5 } },
+                { showNight: true },
+                { dayOver: true },
+                { ago: { flag: "rehearsed" }, steps: 2, of: "day" },
+            ]),
+        ).toBe("day 2–5, show night, day is over, rehearsed at least 2 days ago");
+    });
 });
 
 describe("CutsceneEditor", () => {

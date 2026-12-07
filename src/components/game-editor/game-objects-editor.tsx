@@ -1187,9 +1187,32 @@ function ModelRenders({ projectId, storyObjectId }: { projectId: string; storyOb
 }
 
 function WeeksForm({ value, refs, onChange }: FormProps<Weeks>) {
+    const day = value.day;
+    const setDay = (next: Weeks["day"]) => {
+        const cleaned = next && Object.keys(next).length > 0 ? next : undefined;
+        onChange(optional(value, "day", cleaned));
+    };
+    const updateDay = <K extends keyof NonNullable<Weeks["day"]>>(key: K, v: NonNullable<Weeks["day"]>[K] | undefined) => {
+        const current = { ...(day ?? {}) };
+        if (v === undefined) delete current[key];
+        else current[key] = v;
+        setDay(current);
+    };
     return (
         <>
-            <NumberField label="Actions per week" field="actions" value={value.actions} onChange={(actions) => onChange({ ...value, actions: actions ?? 1 })} />
+            <NumberField label={value.unit === "days" ? "Days per week" : "Actions per week"} field="actions" value={value.actions} onChange={(actions) => onChange({ ...value, actions: actions ?? 1 })} />
+            <Field label="Week unit" field="unit" hint='Count a week in story steps (default) or in days ended by endDay effects (schema 1.51).'>
+                <select
+                    aria-label="Week unit"
+                    className="h-8 rounded-md border border-border bg-surface-raised px-2 text-sm text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+                    value={value.unit ?? ""}
+                    onChange={(e) => onChange(optional(value, "unit", (e.target.value || undefined) as Weeks["unit"]))}
+                >
+                    <option value="">steps (default)</option>
+                    <option value="steps">steps</option>
+                    <option value="days">days</option>
+                </select>
+            </Field>
             <Group label="Show hotspot" field="show">
                 <RefField label="Room" field="show.room" value={value.show.room} options={refs.rooms} names={namesOf(refs, "rooms")} open="room" onChange={(room) => onChange({ ...value, show: { ...value.show, room } })} />
                 <TextField label="Hotspot id" field="show.hotspot" value={value.show.hotspot} onChange={(hotspot) => onChange({ ...value, show: { ...value.show, hotspot } })} />
@@ -1197,6 +1220,40 @@ function WeeksForm({ value, refs, onChange }: FormProps<Weeks>) {
             <TextField label="Show due nudge" field="nudge" value={value.nudge ?? ""} onChange={(nudge) => onChange(optional(value, "nudge", nudge, (t) => t.trim() === ""))} />
             <Group label="On week close" field="onClose">
                 <ReactionList value={value.onClose ?? []} refs={refs} label="Reaction" field="onClose" onChange={(onClose) => onChange(optional(value, "onClose", onClose, (l) => l.length === 0))} />
+            </Group>
+            <Group label="Day-end & sleep" field="day">
+                <TextField label="End of day line" field="day.endLine" value={day?.endLine ?? ""} onChange={(endLine) => updateDay("endLine", endLine.trim() === "" ? undefined : endLine)} />
+                <Field label="Sleep room" field="day.sleep.room" hint="Where the protagonist wakes up after sleeping; left out, stays in the current room.">
+                    <RefSelect
+                        label="Sleep room"
+                        value={day?.sleep?.room}
+                        options={refs.rooms}
+                        names={namesOf(refs, "rooms")}
+                        allowNone="(stay in room)"
+                        open="room"
+                        onChange={(room) => updateDay("sleep", room === undefined ? undefined : { room })}
+                    />
+                </Field>
+                {day?.sleep && (
+                    <PointInputs
+                        label="Wake up at"
+                        value={day.sleep.at}
+                        checkboxText="at a point (the room's start when left out)"
+                        units={refs.roomUnits?.[day.sleep.room]}
+                        onChange={(at) => updateDay("sleep", at === undefined ? { room: day.sleep!.room } : { room: day.sleep!.room, at })}
+                    />
+                )}
+                <TextField label="Morning line" field="day.morningLine" value={day?.morningLine ?? ""} onChange={(morningLine) => updateDay("morningLine", morningLine.trim() === "" ? undefined : morningLine)} />
+                <NumberField label="Sleep fade (ms)" field="day.fadeMs" value={day?.fadeMs} onChange={(fadeMs) => updateDay("fadeMs", fadeMs)} />
+                <Group label="On day end" field="day.onEnd">
+                    <ReactionList value={day?.onEnd ?? []} refs={refs} label="End reaction" field="day.onEnd" onChange={(onEnd) => updateDay("onEnd", onEnd.length === 0 ? undefined : onEnd)} />
+                </Group>
+                <Group label="On morning" field="day.onMorning">
+                    <ReactionList value={day?.onMorning ?? []} refs={refs} label="Morning reaction" field="day.onMorning" onChange={(onMorning) => updateDay("onMorning", onMorning.length === 0 ? undefined : onMorning)} />
+                </Group>
+                <Group label="First sleep (startDay)" field="day.startWith">
+                    <ReactionList value={day?.startWith ?? []} refs={refs} label="Start reaction" field="day.startWith" onChange={(startWith) => updateDay("startWith", startWith.length === 0 ? undefined : startWith)} />
+                </Group>
             </Group>
         </>
     );

@@ -607,8 +607,12 @@ function fullFeatureFixture(): ContentFiles {
                         { bandSize: { atLeast: 1, atMost: 3 } },
                         { ago: { flag: "dream-open" }, steps: 2 },
                         { ago: { talked: "bartender" }, steps: 1, of: "week" },
+                        { ago: { flag: "dream-open" }, steps: 2, of: "day" },
                         { ago: { shown: "sub-goal" }, steps: 3, of: "fame" },
                         { week: { atLeast: 1, atMost: 4 } },
+                        { day: { atLeast: 1, atMost: 6 } },
+                        { showNight: true },
+                        { dayOver: true },
                     ],
                     effects: [{ announce: "Band ready!", at: "goals" }, { announce: "Check bag!", at: "bag" }, { announce: "Dream!", at: "dream" }],
                     repeat: true,
@@ -617,11 +621,21 @@ function fullFeatureFixture(): ContentFiles {
         },
         "content/weeks.json": {
             actions: 6,
+            unit: "days",
             show: { room: "pub", hotspot: "bench" },
             from: { act: "two" },
             until: { flag: "dream-open" },
             nudge: "Time to play this week's show, {protagonist}!",
             onClose: [{ when: [{ week: { atLeast: 1 } }], effects: [{ changeStat: "fame", by: 5 }] }],
+            day: {
+                endLine: "Long day, {protagonist}. Time to sleep.",
+                sleep: { room: "pub", at: { x: 0, z: -1 } },
+                morningLine: "A brand new morning.",
+                fadeMs: 500,
+                onEnd: [{ when: [{ day: { atLeast: 1 } }], effects: [{ changeStat: "fame", by: 1 }] }],
+                onMorning: [{ when: [{ flag: "dream-open" }], effects: [{ say: "Ready for the day." }] }],
+                startWith: [{ effects: [{ say: "Day one begins." }] }],
+            },
             director: {
                 ranking: "charts",
                 rival: "rivals",
@@ -667,7 +681,7 @@ function fullFeatureFixture(): ContentFiles {
                 {
                     id: "act-node",
                     type: "action",
-                    effects: [{ join: "bartender", as: "drums" }, { leave: "bartender" }],
+                    effects: [{ join: "bartender", as: "drums" }, { leave: "bartender" }, { startDay: true }, { endDay: true }],
                     next: "check",
                 },
                 {
@@ -936,7 +950,7 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
     it("round-trips a full-feature Punland bundle exercising every Punland effect and condition", () => {
         const { exported } = roundTrip(fullFeatureFixture());
         const read = (path: string) => JSON.parse(String(exported.files.find((f) => f.path === path)?.content));
-        expect(read("manifest.json").schemaVersion).toBe("1.50");
+        expect(read("manifest.json").schemaVersion).toBe("1.51");
         expect(read("content/rooms/pub.json").hints).toEqual([
             { when: [{ bandNamed: true }, { songs: { atLeast: 1, atMost: 3 } }], text: "{band} already has a song ready." },
         ]);
@@ -960,9 +974,16 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
         });
         expect(read("content/weeks.json")).toMatchObject({
             actions: 6,
+            unit: "days",
             show: { room: "pub", hotspot: "bench" },
             from: { act: "two" },
             until: { flag: "dream-open" },
+            day: {
+                endLine: "Long day, {protagonist}. Time to sleep.",
+                sleep: { room: "pub", at: { x: 0, z: -1 } },
+                morningLine: "A brand new morning.",
+                fadeMs: 500,
+            },
             director: {
                 ranking: "charts",
                 rival: "rivals",
@@ -973,9 +994,9 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
     });
 
     it("preserves band-join character triggers in characters.json and the sheet, and improv outcomes in the conversation file", () => {
-        // Confirm the pinned validator is schema 1.50+ (includes #603 band name and songs written).
+        // Confirm the pinned validator is schema 1.51+ (includes #605 days in a week).
         expect(SUPPORTED_SCHEMA.major).toBe(1);
-        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(50);
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(51);
 
         const joinTrigger = {
             id: "elvis-parsley-joins-vocals",

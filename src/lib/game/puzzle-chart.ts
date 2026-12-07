@@ -122,13 +122,21 @@ export function conditionText(c: Condition, goalName: (id: string) => string = b
     if ("songs" in c) return songsText(c.songs);
     if ("ago" in c) {
         const target = "flag" in c.ago ? c.ago.flag : "talked" in c.ago ? `talked ${c.ago.talked}` : `${goalName(c.ago.shown)} shown`;
-        return `${target} ${c.steps} ${c.of ?? "steps"} ago`;
+        const unit = c.of === "week" ? "weeks" : c.of === "day" ? "days" : c.of ?? "steps";
+        return `${target} ${c.steps} ${unit} ago`;
     }
     if ("week" in c) {
         const { atLeast, atMost } = c.week;
         if (atLeast !== undefined && atMost !== undefined) return `week ${atLeast}–${atMost}`;
         return atLeast !== undefined ? `week ${atLeast}+` : `week ≤ ${atMost}`;
     }
+    if ("day" in c) {
+        const { atLeast, atMost } = c.day;
+        if (atLeast !== undefined && atMost !== undefined) return `day ${atLeast}–${atMost}`;
+        return atLeast !== undefined ? `day ${atLeast}+` : `day ≤ ${atMost}`;
+    }
+    if ("showNight" in c) return "show night";
+    if ("dayOver" in c) return "day is over";
     return `in ${c.world}`;
 }
 
@@ -180,6 +188,8 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("propState" in e) return `prop at ${e.at}: ${e.propState}`;
     if ("closeWeek" in e) return "close week";
     if ("nameBand" in e) return "name the band";
+    if ("startDay" in e) return "start day";
+    if ("endDay" in e) return "end day";
     return `goal ${e.reachGoal}`;
 }
 

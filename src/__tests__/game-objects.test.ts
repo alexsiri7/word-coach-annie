@@ -988,4 +988,91 @@ describe("Punland Act 2 objects and rules (schemas 1.47 to 1.49)", () => {
             awaiting: { nodeId: "b", kind: "choice", options: [{ index: 0, text: "the band is ready!" }] },
         });
     });
+
+    it("saves weeks.unit, weeks.day, startDay/endDay, day/showNight/dayOver, and ago of day (1.51)", async () => {
+        const { game, projectId } = await seededGame();
+        const weeks151 = {
+            id: "weeks" as const,
+            actions: 6,
+            unit: "days" as const,
+            show: { room: "street", hotspot: "sign" },
+            from: { act: "1" },
+            day: {
+                endLine: "Long day. Time to turn in.",
+                sleep: { room: "street", at: { x: 640, y: 600 } },
+                morningLine: "Morning already.",
+                fadeMs: 400,
+                onEnd: [{ when: [{ day: { atLeast: 1 } }], effects: [{ set: "door-open", to: true }] }],
+                onMorning: [{ when: [{ flag: "door-open" }], effects: [{ say: "New day." }] }],
+                startWith: [{ effects: [{ say: "Day one." }] }],
+            },
+        };
+        await game.save(projectId, "weeks", weeks151);
+        expect(await game.get(projectId, "weeks", "weeks")).toEqual(weeks151);
+
+        const room151 = streetWith({
+            verb: "look",
+            when: [
+                { day: { atLeast: 1, atMost: 6 } },
+                { showNight: true as const },
+                { not: { dayOver: true as const } },
+                { ago: { flag: "door-open" }, steps: 2, of: "day" },
+            ],
+            effects: [{ startDay: true as const }, { endDay: true as const }],
+        });
+        await game.save(projectId, "room", room151);
+        expect((await game.get(projectId, "room", "street")).hotspots.find((h) => h.id === "sign")?.interactions[0]).toMatchObject({
+            when: [
+                { day: { atLeast: 1, atMost: 6 } },
+                { showNight: true },
+                { not: { dayOver: true } },
+                { ago: { flag: "door-open" }, steps: 2, of: "day" },
+            ],
+            effects: [{ startDay: true }, { endDay: true }],
+        });
+
+        // Refuses invalid 1.51 shapes.
+        expect(
+            await game.saveRefusal(projectId, "weeks", { ...weeks151, unit: "hours" as unknown as "days" }),
+        ).toMatch(/must be "steps" or "days"/);
+        expect(
+            await game.saveRefusal(projectId, "weeks", { ...weeks151, day: { endLine: "   " } }),
+        ).toMatch(/cannot be empty/);
+        expect(
+            await game.saveRefusal(projectId, "weeks", { ...weeks151, day: { fadeMs: -1 } }),
+        ).toMatch(/must be 0 or more/);
+        expect(
+            await game.saveRefusal(projectId, "weeks", { ...weeks151, day: { sleep: { room: "ghost-room" } } }),
+        ).toMatch(/there is no room "ghost-room"/);
+        expect(
+            await game.saveRefusal(projectId, "weeks", { ...weeks151, day: { sleep: { room: "street", at: { x: 10, y: 10 } } } }),
+        ).toMatch(/off the floor of room "street"/);
+        expect(
+            await game.saveRefusal(projectId, "weeks", { ...weeks151, day: { onEnd: [{ effects: [{ endDay: true }] }] } }),
+        ).toMatch(/cannot be used inside weeks\.day reactions/);
+        expect(
+            await game.saveRefusal(projectId, "weeks", { ...weeks151, day: { startWith: [{ effects: [{ startDay: true }] }] } }),
+        ).toMatch(/cannot be used inside weeks\.day reactions/);
+        expect(
+            await game.saveRefusal(projectId, "weeks", { ...weeks151, day: { onMorning: [{ effects: [{ pickUp: "map" }] }] } }),
+        ).toMatch(/goes only in a hotspot's interactions/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ day: {} }], effects: [] })),
+        ).toMatch(/must give atLeast, atMost or both/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ day: { atLeast: 4, atMost: 2 } }], effects: [] })),
+        ).toMatch(/atLeast is more than atMost/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ showNight: false as unknown as true }], effects: [] })),
+        ).toMatch(/must be true/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ dayOver: false as unknown as true }], effects: [] })),
+        ).toMatch(/must be true/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "look", effects: [{ startDay: false as unknown as true }] })),
+        ).toMatch(/must be true/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "look", effects: [{ endDay: false as unknown as true }] })),
+        ).toMatch(/must be true/);
+    });
 });

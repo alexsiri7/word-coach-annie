@@ -1261,4 +1261,136 @@ describe("deals, memories and songs, and weeks lint (schemas 1.47 to 1.49)", () 
         const emptyHintLint = lintGame([...base, emptyHintRoom]);
         expect(emptyHintLint.errors.map((f) => `${f.field}: ${f.message}`)).toContain("hints[0].text: Room street: conditional hint is empty");
     });
+
+    it("lints weeks.unit days, big day actions with endDay, weeks.day reactions and sleep room reachability (1.51)", () => {
+        const sleptFlag = e("flag", { id: "slept" });
+        const unusedDayFlag = e("flag", { id: "unused-day-flag" });
+        const bedroom = room("bedroom", []);
+        const street = room("street", [
+            {
+                id: "stage",
+                name: "Stage",
+                verb: "Play",
+                target: { node: "stage" },
+                walkTo: { x: 640, y: 600 },
+                interactions: [{ verb: "look", when: [{ act: "1" }], effects: [{ closeWeek: true }, { reachGoal: "g" }] }],
+            },
+            {
+                id: "gig",
+                name: "Gig",
+                verb: "Play",
+                target: { node: "gig" },
+                walkTo: { x: 640, y: 600 },
+                interactions: [
+                    {
+                        verb: "look",
+                        when: [{ day: { atLeast: 1 } }, { not: { showNight: true } }, { not: { dayOver: true } }, { ago: { flag: "slept" }, steps: 1, of: "day" }],
+                        effects: [{ startDay: true }, { endDay: true }],
+                    },
+                ],
+            },
+        ]);
+
+        const weeks = e("weeks", {
+            id: "weeks",
+            actions: 6,
+            unit: "days",
+            show: { room: "street", hotspot: "stage" },
+            from: { act: "1" },
+            day: {
+                endLine: "Time for bed.",
+                sleep: { room: "bedroom", at: { x: 640, y: 600 } },
+                morningLine: "Morning.",
+                onEnd: [{ effects: [{ set: "slept", to: true }, { set: "unused-day-flag", to: true }] }],
+                onMorning: [{ when: [{ flag: "slept" }], effects: [{ say: "Slept well." }] }],
+                startWith: [{ effects: [{ say: "First night." }] }],
+            },
+        });
+        const watch = e("watch", {
+            id: "day-watch",
+            when: [{ ago: { flag: "slept" }, steps: 1, of: "day" }],
+            effects: [{ say: "A day passed." }],
+            repeat: true,
+        });
+        const act = e("act", { id: "1", name: "Act 1", goals: [{ id: "g", name: "Play show" }] });
+        const { errors, warnings } = lintGame([
+            ...base.filter((x) => x.kind !== "act"),
+            act,
+            sleptFlag,
+            unusedDayFlag,
+            street,
+            bedroom,
+            weeks,
+            watch,
+        ]);
+        // bedroom is reachable via weeks.day.sleep, slept is read in onMorning, ago of "day" is not treated as a missing stat.
+        expect(errors).toEqual([]);
+        expect(warnings.map((w) => `${w.object.kind}/${w.object.id}/${w.field}: ${w.message}`)).toEqual([
+            'flag/unused-day-flag/: flag "unused-day-flag" is set but nothing reads it',
+        ]);
+
+        // Warn when weeks.unit is "days" and nothing in the game has endDay.
+        const noEndDayStreet = room("street", [
+            {
+                id: "stage",
+                name: "Stage",
+                verb: "Play",
+                target: { node: "stage" },
+                walkTo: { x: 640, y: 600 },
+                interactions: [{ verb: "look", when: [{ act: "1" }], effects: [{ closeWeek: true }, { reachGoal: "g" }] }],
+            },
+        ]);
+        const noEndDay = lintGame([
+            ...base.filter((x) => x.kind !== "act"),
+            act,
+            noEndDayStreet,
+            e("weeks", { id: "weeks", actions: 6, unit: "days", show: { room: "street", hotspot: "stage" }, from: { act: "1" } }),
+        ]);
+        expect(noEndDay.warnings.map((w) => `${w.field}: ${w.message}`)).toContain(
+            'unit: weeks uses unit "days", but nothing in the game has an endDay effect, so days will never advance toward the show',
+        );
+
+        // Warn when startDay/endDay is used without a weeks config.
+        const noWeeks = lintGame([
+            ...base.filter((x) => x.kind !== "act"),
+            act,
+            room("street", [
+                {
+                    id: "gig",
+                    name: "Gig",
+                    verb: "Play",
+                    target: { node: "gig" },
+                    walkTo: { x: 640, y: 600 },
+                    interactions: [{ verb: "look", effects: [{ startDay: true }, { endDay: true }, { reachGoal: "g" }] }],
+                },
+            ]),
+        ]);
+        expect(noWeeks.warnings.map((w) => w.message)).toEqual(
+            expect.arrayContaining([
+                "gig: startDay does nothing without a weeks config",
+                "gig: endDay does nothing without a weeks config",
+            ]),
+        );
+
+        // Warn when every always-holding interaction on the show hotspot has endDay (blocked on show night).
+        const endDayShowStreet = room("street", [
+            {
+                id: "stage",
+                name: "Stage",
+                verb: "Play",
+                target: { node: "stage" },
+                walkTo: { x: 640, y: 600 },
+                interactions: [{ verb: "look", when: [{ act: "1" }], effects: [{ endDay: true }, { closeWeek: true }, { reachGoal: "g" }] }],
+            },
+        ]);
+        const blockedShow = lintGame([
+            ...base.filter((x) => x.kind !== "act"),
+            act,
+            endDayShowStreet,
+            e("weeks", { id: "weeks", actions: 6, unit: "days", show: { room: "street", hotspot: "stage" }, from: { act: "1" } }),
+        ]);
+        expect(blockedShow.warnings.map((w) => `${w.field}: ${w.message}`)).toContain(
+            "show.hotspot: every interaction that can always hold during a week has endDay, which is blocked on show night, so the week could get stuck unable to close",
+        );
+    });
 });

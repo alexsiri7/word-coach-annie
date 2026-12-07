@@ -46,7 +46,7 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - THEN Annie lists where it is used and does not delete it until the author confirms
 
 ### Requirement: Conditions
-Rules SHALL be written only from the engine's vocabulary: has, wearing, pickedUp, gathered, flag (optional is), stat (against a number or another stat plus offset), highest (among), act, goal, shown, visited, world, known, talked, rank, inBand, bandHas, bandSize, bandNamed, songs, ago, week, any (non-empty OR list) and not. Annie MUST refuse a condition outside that vocabulary or naming an object that does not exist.
+Rules SHALL be written only from the engine's vocabulary: has, wearing, pickedUp, gathered, flag (optional is), stat (against a number or another stat plus offset), highest (among), act, goal, shown, visited, world, known, talked, rank, inBand, bandHas, bandSize, bandNamed, songs, ago, week, day, showNight, dayOver, any (non-empty OR list) and not. Annie MUST refuse a condition outside that vocabulary or naming an object that does not exist.
 
 #### Scenario: Building a rule
 - WHEN the author gives an interaction the condition 'has the map' and the effect 'say a line'
@@ -90,7 +90,7 @@ Annie SHALL let the author give a character a personality, act-aware situation l
 A rule's effects SHALL come only from the engine's vocabulary, the effects listed below. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
 
 #### Scenario: The vocabulary
-- WHEN a rule names one of say, goTo, goBack, enter, exit, wait, pickUp, give, take, wear, takeOff, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, showRanking, sound, music, join, leave, face, gesture, perform, sit, stand, propState, closeWeek or nameBand
+- WHEN a rule names one of say, goTo, goBack, enter, exit, wait, pickUp, give, take, wear, takeOff, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, showRanking, sound, music, join, leave, face, gesture, perform, sit, stand, propState, closeWeek, nameBand, startDay or endDay
 - THEN Annie accepts it with the fields the engine gives it
 
 #### Scenario: Deals, memories and songs, and weeks (schemas 1.47 to 1.49)
@@ -145,6 +145,13 @@ A `compose` effect MAY include `onWritten` effects that run only when a song is 
 #### Scenario: Running effects only when a song is written
 - WHEN a `compose` effect includes `onWritten` effects such as setting a flag or reaching a goal
 - THEN Annie saves and exports them, and refuses a nested `compose` or `pickUp` inside `onWritten`
+
+### Requirement: Days in a week
+When `weeks` sets `unit` (`"steps"` or `"days"`) or `day` (`endLine`, `sleep`, `morningLine`, `fadeMs`, `onEnd`, `onMorning`, `startWith`), Annie SHALL validate references, sleep arrival points and forbidden reaction effects (`pickUp`, `talk`, `compose`, `startDay`, `endDay`). Rules SHALL accept `{ "startDay": true }`, `{ "endDay": true }`, `{ "day": { "atLeast"?, "atMost"? } }`, `{ "showNight": true }`, `{ "dayOver": true }`, and `ago` with `of: "day"`.
+
+#### Scenario: Configuring days in a week
+- WHEN the author sets `weeks.unit` to `"days"` with `weeks.day` sleep config and uses `startDay`, `endDay`, `day`, `showNight`, `dayOver` and `ago` with `of: "day"`
+- THEN Annie accepts them in the schema, editors and MCP tools, and refuses nested `startDay` or `endDay` inside `weeks.day` reactions
 
 ### Requirement: Sound
 A room MAY name its music and its ambience, a sound effect SHALL play a one-shot, and a music effect SHALL change the music until the room changes, or stop it with null. Each sound SHALL be named by the engine's sound registry as `<kind>/<name>`, of the kind its place needs.
