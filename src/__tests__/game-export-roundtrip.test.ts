@@ -1,0 +1,886 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import vm from "node:vm";
+import { transformSync } from "esbuild";
+import { describe, expect, it } from "vitest";
+import { exportGame } from "@/lib/game/export";
+import { PROTAGONIST } from "@/lib/game/punland/content/protagonist";
+import { readContent, type ContentFiles, type ContentIssue } from "@/lib/game/punland/content/validate";
+import {
+    CONDITION_NAMES,
+    EFFECT_NAMES,
+    GameObjectEntrySchema,
+    type GameObjectEntry,
+    type GameObjectKind,
+} from "@/schemas/game-objects";
+
+/**
+ * Round-trip tests: Punland content -> Annie's GameObjectEntrySchema -> exportGame -> Punland's
+ * readContent (#1868). Guards against silent drift between Punland's content validator and Annie's
+ * hand-mirrored schemas/game-objects.ts: every field Punland accepts must survive parsing and
+ * export untouched, and nothing valid in Punland may be refused or dropped.
+ */
+
+const ROOM_FILE = /^content\/rooms\/([^/]+)\.json$/;
+const CONVERSATION_FILE = /^content\/conversations\/([^/]+)\.json$/;
+
+const describeIssue = ({ file, field, message }: ContentIssue) => `${file}${field ? ` ${field}` : ""}: ${message}`;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+
+const FIXTURE_DIR = process.env.PUNLAND_FIXTURES_OUT || join(process.cwd(), "src/__tests__/punland-fixtures");
+const FIXTURE_PATH = join(FIXTURE_DIR, "content.ts.raw");
+
+/** Loads Punland's pinned unit-test content fixture fetched by scripts/punland-validator.mjs --with-fixtures. */
+function loadPunlandFixtureFiles(fixturePath = FIXTURE_PATH): ContentFiles {
+    let source: string;
+    try {
+        source = readFileSync(fixturePath, "utf8");
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+            throw new Error(
+                `Punland test fixture not found at ${fixturePath}. ` +
+                    `Run "node scripts/punland-validator.mjs --with-fixtures" to fetch it ` +
+                    `(or check whether alexsiri7/punland moved frontend/tests/unit/fixtures/content.ts).`,
+            );
+        }
+        throw error;
+    }
+    const { code } = transformSync(source, { loader: "ts", format: "cjs" });
+    const mod: { exports: Record<string, unknown> } = { exports: {} };
+    const loadContent = (files: ContentFiles) => {
+        const result = readContent(files);
+        if (!result.content) throw new Error(result.issues.map(describeIssue).join("\n"));
+        return result.content;
+    };
+    const fakeRequire = (id: string) => {
+        if (id.endsWith("/src/content")) return { loadContent };
+        throw new Error(`Unexpected runtime import "${id}" in Punland fixture`);
+    };
+    vm.runInNewContext(code, { module: mod, exports: mod.exports, require: fakeRequire, structuredClone });
+    const files = mod.exports.files;
+    if (!isRecord(files)) throw new Error("Punland fixture did not export a `files` record");
+    return files as ContentFiles;
+}
+
+/** Reads the compile-time-checked EFFECTS or CONDITIONS table from Punland's pinned validate.ts. */
+function punlandValidatorKinds(table: "EFFECTS" | "CONDITIONS"): string[] {
+    const source = readFileSync(join(process.cwd(), "src/lib/game/punland/content/validate.ts"), "utf8");
+    const match = new RegExp(`const\\s+${table}\\s*=\\s*kindsOf<[^>]+>\\(\\)\\(\\[([\\s\\S]*?)\\]\\)`).exec(source);
+    if (!match) throw new Error(`Could not find ${table} table in Punland validate.ts`);
+    return [...match[1].matchAll(/['"]([A-Za-z0-9_]+)['"]/g)].map((m) => m[1]);
+}
+
+function asRecord(file: string, value: unknown): Record<string, unknown> {
+    if (!isRecord(value)) throw new Error(`${file}: expected a JSON object`);
+    return value;
+}
+
+function asArray(file: string, key: string, value: unknown): unknown[] {
+    if (!Array.isArray(value)) throw new Error(`${file} ${key}: expected an array`);
+    return value;
+}
+
+function assertOnlyKeys(file: string, obj: Record<string, unknown>, allowed: readonly string[]): void {
+    const unexpected = Object.keys(obj).filter((k) => !allowed.includes(k));
+    if (unexpected.length > 0) {
+        throw new Error(`${file}: unmodeled top-level field(s): ${unexpected.join(", ")}`);
+    }
+}
+
+/**
+ * Parses one raw object through Annie's GameObjectEntrySchema; any field Annie does not model
+ * throws with its exact file, kind, id and field path.
+ */
+function parseEntry(file: string, kind: GameObjectKind, object: unknown): GameObjectEntry {
+    const parsed = GameObjectEntrySchema.safeParse({ kind, object });
+    if (parsed.success) return parsed.data;
+    const id = isRecord(object) && typeof object.id === "string" ? ` "${object.id}"` : "";
+    const problems = parsed.error.issues.map((issue) => {
+        const path = issue.path
+            .slice(1)
+            .map((seg) => (typeof seg === "number" ? `[${seg}]` : seg))
+            .join(".")
+            .replace(/\.\[/g, "[");
+        return `${file} (${kind}${id})${path ? ` at ${path}` : ""}: ${issue.message}`;
+    });
+    throw new Error(problems.join("\n"));
+}
+
+/**
+ * Fills Annie's sheet-only defaults on a Punland improv node only when those fields are absent,
+ * preserving every field Punland wrote (including any unknown field, so strictObject refuses it).
+ */
+function withImprovSheetDefaults(node: unknown): unknown {
+    if (!isRecord(node) || node.type !== "improv") return node;
+    return {
+        persona: "",
+        knows: "",
+        mustNotReveal: "",
+        mustSay: [],
+        goal: "",
+        escalation: [],
+        outcomes: [],
+        canned: "",
+        ...node,
+    };
+}
+
+/**
+ * Turns a Punland ContentFiles map into Annie GameObjectEntrys, strictly validating every file,
+ * top-level key and object through GameObjectEntrySchema.
+ */
+function punlandFilesToEntries(files: ContentFiles): GameObjectEntry[] {
+    const entries: GameObjectEntry[] = [];
+    const seen = new Set<string>();
+
+    const worldsFile = asRecord("content/worlds.json", files["content/worlds.json"]);
+    assertOnlyKeys("content/worlds.json", worldsFile, ["worlds"]);
+    seen.add("content/worlds.json");
+    const worlds = asArray("content/worlds.json", "worlds", worldsFile.worlds);
+    for (const world of worlds) entries.push(parseEntry("content/worlds.json", "world", world));
+
+    const itemsFile = asRecord("content/items.json", files["content/items.json"]);
+    assertOnlyKeys("content/items.json", itemsFile, ["start", "items"]);
+    seen.add("content/items.json");
+    const startItems = asArray("content/items.json", "start", itemsFile.start);
+    const itemsRecord = asRecord("content/items.json items", itemsFile.items);
+    for (const [id, item] of Object.entries(itemsRecord)) {
+        entries.push(parseEntry("content/items.json", "item", { id, ...asRecord(`content/items.json items.${id}`, item) }));
+    }
+
+    const charactersFile = asRecord("content/characters.json", files["content/characters.json"]);
+    assertOnlyKeys("content/characters.json", charactersFile, ["protagonist", "characters"]);
+    seen.add("content/characters.json");
+    const rawProtagonist = asRecord("content/characters.json protagonist", charactersFile.protagonist);
+    assertOnlyKeys("content/characters.json protagonist", rawProtagonist, ["name", "model"]);
+    for (const character of asArray("content/characters.json", "characters", charactersFile.characters)) {
+        entries.push(parseEntry("content/characters.json", "character", character));
+    }
+
+    const firstWorld = worlds[0];
+    const startRoom = isRecord(firstWorld) ? firstWorld.start : undefined;
+    entries.push(
+        parseEntry("manifest.json", "game", {
+            id: "game",
+            name: "Punland Roundtrip",
+            start: { room: startRoom, items: startItems },
+            protagonist: { name: PROTAGONIST.name, ...rawProtagonist },
+        }),
+    );
+
+    const objectsFile = asRecord("content/objects.json", files["content/objects.json"]);
+    assertOnlyKeys("content/objects.json", objectsFile, ["objects"]);
+    seen.add("content/objects.json");
+    for (const prop of asArray("content/objects.json", "objects", objectsFile.objects)) {
+        entries.push(parseEntry("content/objects.json", "object", prop));
+    }
+
+    const statsFile = asRecord("content/stats.json", files["content/stats.json"]);
+    assertOnlyKeys("content/stats.json", statsFile, ["stats"]);
+    seen.add("content/stats.json");
+    for (const stat of asArray("content/stats.json", "stats", statsFile.stats)) {
+        entries.push(parseEntry("content/stats.json", "stat", stat));
+    }
+
+    const actsFile = asRecord("content/acts.json", files["content/acts.json"]);
+    assertOnlyKeys("content/acts.json", actsFile, ["acts"]);
+    seen.add("content/acts.json");
+    for (const act of asArray("content/acts.json", "acts", actsFile.acts)) {
+        entries.push(parseEntry("content/acts.json", "act", act));
+    }
+
+    if (files["content/knowledge.json"] !== undefined) {
+        const knowledgeFile = asRecord("content/knowledge.json", files["content/knowledge.json"]);
+        assertOnlyKeys("content/knowledge.json", knowledgeFile, ["questions", "knowledge"]);
+        seen.add("content/knowledge.json");
+        for (const question of asArray("content/knowledge.json", "questions", knowledgeFile.questions)) {
+            entries.push(parseEntry("content/knowledge.json", "question", question));
+        }
+        for (const knowledge of asArray("content/knowledge.json", "knowledge", knowledgeFile.knowledge)) {
+            entries.push(parseEntry("content/knowledge.json", "knowledge", knowledge));
+        }
+    }
+
+    if (files["content/instruments.json"] !== undefined) {
+        const instrumentsFile = asRecord("content/instruments.json", files["content/instruments.json"]);
+        assertOnlyKeys("content/instruments.json", instrumentsFile, ["instruments"]);
+        seen.add("content/instruments.json");
+        for (const instrument of asArray("content/instruments.json", "instruments", instrumentsFile.instruments)) {
+            entries.push(parseEntry("content/instruments.json", "instrument", instrument));
+        }
+    }
+
+    if (files["content/rankings.json"] !== undefined) {
+        const rankingsFile = asRecord("content/rankings.json", files["content/rankings.json"]);
+        assertOnlyKeys("content/rankings.json", rankingsFile, ["rankings"]);
+        seen.add("content/rankings.json");
+        for (const ranking of asArray("content/rankings.json", "rankings", rankingsFile.rankings)) {
+            entries.push(parseEntry("content/rankings.json", "ranking", ranking));
+        }
+    }
+
+    if (files["content/watches.json"] !== undefined) {
+        const watchesFile = asRecord("content/watches.json", files["content/watches.json"]);
+        assertOnlyKeys("content/watches.json", watchesFile, ["watches"]);
+        seen.add("content/watches.json");
+        for (const watch of asArray("content/watches.json", "watches", watchesFile.watches)) {
+            entries.push(parseEntry("content/watches.json", "watch", watch));
+        }
+    }
+
+    for (const [path, raw] of Object.entries(files)) {
+        if (seen.has(path)) continue;
+        const roomMatch = ROOM_FILE.exec(path);
+        if (roomMatch) {
+            seen.add(path);
+            entries.push(parseEntry(path, "room", { id: roomMatch[1], ...asRecord(path, raw) }));
+            continue;
+        }
+        const convMatch = CONVERSATION_FILE.exec(path);
+        if (convMatch) {
+            seen.add(path);
+            const conv = asRecord(path, raw);
+            const nodes = Array.isArray(conv.nodes) ? conv.nodes.map(withImprovSheetDefaults) : conv.nodes;
+            entries.push(parseEntry(path, "conversation", { id: convMatch[1], ...conv, nodes }));
+            continue;
+        }
+        if (path.startsWith("content/")) {
+            throw new Error(`Unmodeled Punland content file: "${path}"`);
+        }
+    }
+
+    return entries;
+}
+
+/** Runs Punland input -> Annie schema -> exportGame -> Punland readContent and checks equality. */
+function roundTrip(files: ContentFiles) {
+    const input = readContent(files);
+    expect(input.issues, `Punland refused input:\n${input.issues.map(describeIssue).join("\n")}`).toEqual([]);
+    expect(input.content).not.toBeNull();
+
+    const entries = punlandFilesToEntries(files);
+
+    const exported = exportGame(entries, { errors: [], warnings: [] });
+    if ("refused" in exported) {
+        throw new Error(`Annie exportGame refused Punland content:\n${exported.refused.join("\n")}`);
+    }
+
+    const exportedFiles: ContentFiles = Object.fromEntries(
+        exported.bundle.files.map((f) => [f.path, JSON.parse(f.content)]),
+    );
+    const output = readContent(exportedFiles);
+    expect(output.issues, `Punland refused exported bundle:\n${output.issues.map(describeIssue).join("\n")}`).toEqual([]);
+    expect(output.content).not.toBeNull();
+
+    expect(output.content).toEqual(input.content);
+    return { entries, exported: exported.bundle, input: input.content!, output: output.content! };
+}
+
+/** Collects every effect and condition object key used anywhere inside `files`. */
+function collectRuleKeys(files: ContentFiles): { effects: Set<string>; conditions: Set<string> } {
+    const effects = new Set<string>();
+    const conditions = new Set<string>();
+
+    const walkCondition = (cond: unknown) => {
+        if (!isRecord(cond)) return;
+        for (const [k, v] of Object.entries(cond)) {
+            conditions.add(k);
+            if (k === "not") walkCondition(v);
+        }
+    };
+    const walkEffects = (list: unknown) => {
+        if (!Array.isArray(list)) return;
+        for (const item of list) {
+            if (!isRecord(item)) continue;
+            for (const k of Object.keys(item)) {
+                if (k === "gesture" && "say" in item) continue;
+                effects.add(k);
+            }
+        }
+    };
+    const walk = (value: unknown) => {
+        if (Array.isArray(value)) {
+            value.forEach(walk);
+            return;
+        }
+        if (!isRecord(value)) return;
+        for (const [k, v] of Object.entries(value)) {
+            if (k === "effects" || k === "onQuit" || k === "onStart") {
+                if (Array.isArray(v) && v.every((item) => isRecord(item) && !("effects" in item))) {
+                    walkEffects(v);
+                } else {
+                    walk(v);
+                }
+            } else if (
+                k === "when" ||
+                k === "presentWhen" ||
+                k === "unlockWhen" ||
+                k === "opensWhen" ||
+                k === "closesWhen" ||
+                k === "requires" ||
+                k === "stays" ||
+                k === "startWith" ||
+                k === "if"
+            ) {
+                if (Array.isArray(v)) v.forEach(walkCondition);
+            } else {
+                walk(v);
+            }
+        }
+    };
+    walk(files);
+    return { effects, conditions };
+}
+
+/**
+ * Valid Punland content exercising every effect, condition, content file, room feature, and
+ * dialogue node type that Punland's validator accepts at the pinned commit.
+ */
+function fullFeatureFixture(): ContentFiles {
+    const metresFloor = [
+        { x: -3, z: -2 },
+        { x: 3, z: -2 },
+        { x: 3, z: 0 },
+        { x: -3, z: 0 },
+    ];
+    const sceneFloor = [
+        { x: 0, y: 500 },
+        { x: 1000, y: 500 },
+        { x: 1000, y: 600 },
+        { x: 0, y: 600 },
+    ];
+
+    return {
+        "content/worlds.json": {
+            worlds: [
+                { id: "street", name: "Street", start: "pub" },
+                {
+                    id: "dream",
+                    name: "Dream",
+                    start: "dream",
+                    locked: "Not yet.",
+                    unlockWhen: [{ flag: "dream-open", is: true }, { not: { flag: "dream-blocked" } }],
+                },
+            ],
+        },
+        "content/items.json": {
+            start: ["guitar"],
+            items: {
+                guitar: {
+                    name: "Guitar",
+                    noUse: "Not here.",
+                    model: "object/guitar",
+                    uses: [
+                        {
+                            item: "hat",
+                            when: [{ has: "guitar" }, { pickedUp: "hat" }],
+                            effects: [{ say: "Fits the case." }, { give: "badge" }],
+                        },
+                    ],
+                    onUse: [
+                        {
+                            when: [{ world: "street" }, { not: { wearing: "hat" } }],
+                            effects: [{ wear: "hat" }, { takeOff: "hat" }, { goTo: "alley", at: { x: 0, z: -1 }, via: "alley-door" }],
+                        },
+                        {
+                            when: [{ world: "dream" }],
+                            effects: [{ goBack: true }],
+                        },
+                    ],
+                },
+                hat: { name: "Hat", noUse: "Not the hat." },
+                badge: { name: "Badge", noUse: "Not the badge." },
+            },
+        },
+        "content/characters.json": {
+            protagonist: { name: "Paws Anka", model: "character/protagonist" },
+            characters: [
+                {
+                    id: "bartender",
+                    name: "Bartender",
+                    model: "character/bartender",
+                    knows: ["pub-secret"],
+                    doesNotKnow: ["common-rumour"],
+                    playerObjective: "Win a slot on the stage.",
+                    briefs: [
+                        { text: "Keep it brief." },
+                        { when: [{ act: "one" }, { shown: "sub-goal" }], text: "Mention the back alley." },
+                    ],
+                    triggers: [
+                        {
+                            id: "shown-guitar",
+                            condition: "the player showed their guitar",
+                            when: [{ has: "guitar" }, { known: "pub-secret" }],
+                            onFire: [
+                                {
+                                    effects: [
+                                        { say: "Nice axe.", by: "bartender", gesture: "nod", mood: "smug" },
+                                        { set: "dream-open", to: true },
+                                    ],
+                                },
+                            ],
+                            line: "Nice axe.",
+                            useItem: "guitar",
+                        },
+                    ],
+                    onGoal: [{ when: [{ goal: "sub-goal" }], effects: [{ changeStat: "fame", by: 5 }] }],
+                    plays: [{ instrument: "drums", skill: 4, raises: [{ stat: "fame", by: 10 }] }],
+                    stays: [{ stat: "fame", atLeast: 0 }],
+                    onQuit: [{ say: "I'm out.", by: "bartender" }],
+                },
+                {
+                    id: "crow",
+                    name: "Sheryl Caw",
+                    model: "character/crow",
+                    plays: [{ instrument: "bass", skill: 5 }],
+                },
+            ],
+        },
+        "content/objects.json": {
+            objects: [
+                { id: "plate", name: "Plate", model: "object/plate" },
+                { id: "flyer", name: "Flyer", model: "object/flyer" },
+            ],
+        },
+        "content/stats.json": {
+            stats: [
+                { id: "fame", name: "Fame", start: 10 },
+                { id: "style", name: "Style", start: 5, hidden: true },
+                { id: "total", name: "Total", sumOf: ["fame", "style"] },
+            ],
+        },
+        "content/acts.json": {
+            acts: [
+                {
+                    id: "one",
+                    name: "Act One",
+                    goals: [
+                        {
+                            id: "main-goal",
+                            name: "Play the pub",
+                            ask: "How do I play here?",
+                            goals: [
+                                {
+                                    id: "sub-goal",
+                                    name: "Talk to the bartender",
+                                    hidden: true,
+                                    opens: ["encore-goal"],
+                                    ask: false,
+                                    onReach: [
+                                        {
+                                            when: [{ stat: "fame", atLeast: { stat: "style", plus: 1 } }],
+                                            effects: [{ addGoal: "encore-goal" }, { ask: "where-stage" }, { learn: "pub-secret" }],
+                                        },
+                                    ],
+                                },
+                                { id: "encore-goal", name: "Play an encore", hidden: true },
+                            ],
+                        },
+                    ],
+                    next: [
+                        {
+                            act: "two",
+                            when: [
+                                { highest: "fame", among: ["fame", "style"] },
+                                { rank: "charts", entry: "paws", atMost: 2 },
+                            ],
+                        },
+                        { act: "two" },
+                    ],
+                },
+                {
+                    id: "two",
+                    name: "Act Two",
+                    goals: [{ id: "finale", name: "Headline" }],
+                    startWith: [
+                        { has: "guitar" },
+                        { flag: "dream-open" },
+                        { stat: "fame", atLeast: 10 },
+                        { visited: "pub" },
+                        { known: "pub-secret" },
+                    ],
+                    start: { room: "alley", at: { x: 0, z: -1 } },
+                    onStart: [{ say: "Act two begins.", mood: "curious" }, { converse: "intro", at: "start", play: "cutscene" }],
+                },
+            ],
+        },
+        "content/knowledge.json": {
+            questions: [
+                {
+                    id: "where-stage",
+                    text: "Where is the stage?",
+                    opensWhen: [{ visited: "pub" }],
+                    closesWhen: [{ flag: "stage-found" }],
+                },
+            ],
+            knowledge: [
+                {
+                    id: "pub-secret",
+                    answers: ["where-stage", "main-goal"],
+                    fact: "The stage is downstairs.",
+                    line: "Downstairs, {protagonist}.",
+                    effects: [{ set: "stage-found", to: true }],
+                    useItems: ["guitar"],
+                },
+                {
+                    id: "common-rumour",
+                    answers: ["where-stage"],
+                    fact: "Everyone plays the pub.",
+                    line: "Everyone plays the pub.",
+                    common: true,
+                },
+            ],
+        },
+        "content/instruments.json": {
+            instruments: [
+                { id: "drums", name: "Drums", clip: "drum" },
+                { id: "bass", name: "Bass", clip: "bass" },
+            ],
+        },
+        "content/rankings.json": {
+            rankings: [
+                {
+                    id: "charts",
+                    name: "Top Charts",
+                    entries: [
+                        { id: "paws", name: "Paws Anka", player: true, score: [{ value: { stat: "total", plus: 5 } }] },
+                        {
+                            id: "crow-band",
+                            name: "The Crows",
+                            character: "crow",
+                            score: [
+                                { when: [{ flag: "dream-open" }], value: 50 },
+                                { value: { stat: "fame" } },
+                            ],
+                        },
+                        { id: "rivals", name: "The Rivals", score: [{ value: 25 }] },
+                    ],
+                },
+            ],
+        },
+        "content/watches.json": {
+            watches: [
+                {
+                    id: "band-ready",
+                    when: [
+                        { inBand: "bartender" },
+                        { bandHas: "drums", skill: 3 },
+                        { bandSize: { atLeast: 1, atMost: 3 } },
+                    ],
+                    effects: [{ announce: "Band ready!", at: "goals" }, { announce: "Check bag!", at: "bag" }, { announce: "Dream!", at: "dream" }],
+                    repeat: true,
+                },
+            ],
+        },
+        "content/conversations/intro.json": {
+            id: "intro",
+            character: "bartender",
+            entry: "start",
+            play: "chat",
+            nodes: [
+                {
+                    id: "start",
+                    type: "line",
+                    speaker: "bartender",
+                    text: "Welcome, {protagonist}.",
+                    next: "reply",
+                    play: "room",
+                    gesture: "wave",
+                    mood: "curious",
+                },
+                {
+                    id: "reply",
+                    type: "choice",
+                    options: [
+                        { text: "Join my band.", when: [{ not: { inBand: "bartender" } }], next: "act-node" },
+                        { text: "See you.", next: null },
+                    ],
+                },
+                {
+                    id: "act-node",
+                    type: "action",
+                    effects: [{ join: "bartender", as: "drums" }, { leave: "bartender" }],
+                    next: "check",
+                },
+                {
+                    id: "check",
+                    type: "branch",
+                    if: [{ flag: "dream-open" }],
+                    then: "chat-improv",
+                    else: null,
+                },
+                {
+                    id: "chat-improv",
+                    type: "improv",
+                    outcomes: [
+                        {
+                            id: "agreed",
+                            when: "the bartender agrees",
+                            requires: [{ has: "guitar" }],
+                            line: "Deal.",
+                            useItem: "badge",
+                            effects: [{ reachGoal: "sub-goal" }],
+                            next: null,
+                        },
+                    ],
+                    fallback: {
+                        line: "Busy night.",
+                        effects: [{ say: "Later." }],
+                        next: null,
+                    },
+                },
+            ],
+        },
+        "content/rooms/pub.json": {
+            world: "street",
+            model: "scene/pub",
+            label: "THE PUB",
+            place: { verb: "In", name: "the pub" },
+            hint: "Look around, {protagonist}.",
+            music: "music/pub-jukebox",
+            ambience: "ambience/pub-murmur",
+            camera: { follow: true, bounds: { minX: -2, maxX: 2, minZ: -1.5, maxZ: 0 } },
+            start: { x: 0, z: -1 },
+            walkable: metresFloor,
+            onStart: [
+                {
+                    effects: [
+                        { fade: "out", ms: 400, colour: "black" },
+                        { hide: "player" },
+                        { show: "player", at: { x: 0, z: -1 } },
+                        { fade: "in", ms: 400, colour: "white" },
+                        { sound: "sfx/crowd-cheer" },
+                        { music: "music/pub-theme", ms: 500 },
+                        { music: null },
+                    ],
+                },
+            ],
+            hotspots: [
+                {
+                    id: "pub-door",
+                    name: "Alley door",
+                    verb: "Go out",
+                    target: { node: "pub_door" },
+                    walkTo: { x: -2, z: -1 },
+                    door: true,
+                    interactions: [
+                        {
+                            verb: "go",
+                            clip: "open_door",
+                            effects: [{ goTo: "alley", at: { x: 0, z: -1 }, via: "alley-door" }],
+                        },
+                    ],
+                },
+                {
+                    id: "chart-board",
+                    name: "Chart board",
+                    verb: "Check",
+                    target: { node: "chart_board" },
+                    walkTo: { x: -1, z: -1 },
+                    board: "charts",
+                    size: 5,
+                    interactions: [
+                        {
+                            verb: "look",
+                            clip: "look",
+                            effects: [{ showRanking: "charts" }],
+                        },
+                    ],
+                },
+                {
+                    id: "bench",
+                    name: "Bench",
+                    verb: "Sit on",
+                    target: { node: "bench" },
+                    walkTo: { x: 0, z: -1.5 },
+                    interactions: [
+                        {
+                            verb: "sit",
+                            effects: [{ sit: "bench_1" }, { wait: 250 }, { stand: true }],
+                        },
+                    ],
+                },
+                {
+                    id: "bartender",
+                    name: "Bartender",
+                    verb: "Talk to",
+                    target: {
+                        entity: "bartender",
+                        at: { x: 1, z: -1 },
+                        faces: { x: 0, z: -1 },
+                        via: "pub-door",
+                        patrol: {
+                            path: [
+                                { x: 1.5, z: -1 },
+                                { at: { x: 2, z: -1 }, clip: "pickup", faces: "camera", hold: "plate" },
+                                { at: { x: 1, z: -1.5 }, seat: "stool_1", putAway: true },
+                            ],
+                            pauseMs: 1200,
+                            clip: "lean",
+                        },
+                    },
+                    walkTo: { x: 0.5, z: -1 },
+                    interactions: [
+                        {
+                            verb: "talk",
+                            effects: [
+                                { chat: "bartender" },
+                                { expression: "surprised", by: "bartender" },
+                                { expression: "neutral" },
+                                { face: "player", by: "bartender" },
+                                { face: "camera", by: "bartender" },
+                                { face: { x: 0, z: -1 }, by: "bartender" },
+                                { gesture: "clap", by: "bartender" },
+                                { perform: "drum", by: "bartender" },
+                                { perform: null, by: "bartender" },
+                                { hold: "plate", by: "bartender" },
+                                { putAway: true, by: "bartender" },
+                                { zoom: "bartender" },
+                                { zoomOut: true },
+                                { dollyZoom: "player", ms: 1500 },
+                                { zoomOut: true },
+                                { move: "player", from: { x: 0, z: -1 }, to: { x: 0.5, z: -1 } },
+                                { exit: "bartender", via: "pub-door" },
+                                { enter: "bartender", via: "pub-door", to: { x: 1, z: -1 } },
+                                { talk: "bartender" },
+                            ],
+                        },
+                    ],
+                },
+                {
+                    id: "crow",
+                    name: "Sheryl Caw",
+                    verb: "Talk to",
+                    target: {
+                        entity: "crow",
+                        at: { x: 2, z: -1.5 },
+                        pose: "sit",
+                        seat: "crow_stool",
+                        faces: "camera",
+                        visit: { via: "pub-door", stayMs: 10000, awayMs: 5000 },
+                    },
+                    walkTo: { x: 1.5, z: -1.5 },
+                    presentWhen: [{ gathered: "melody" }],
+                    interactions: [
+                        {
+                            verb: "look",
+                            effects: [
+                                { compose: 2, essentials: ["crow", "flyer"], spots: [{ x: -1, z: -1, pose: "sit" }, { x: 1, z: -1, pose: "play" }] },
+                                { sing: "La la la." },
+                            ],
+                        },
+                    ],
+                },
+                {
+                    id: "flyer",
+                    name: "Flyer",
+                    verb: "Pick up",
+                    target: { entity: "flyer", at: { x: -1.5, z: -1.5 } },
+                    walkTo: { x: -1.5, z: -1 },
+                    interactions: [
+                        {
+                            verb: "pickup",
+                            clip: "pickup",
+                            effects: [{ gather: "melody" }, { pickUp: "hat" }, { take: "hat" }],
+                        },
+                    ],
+                },
+            ],
+        },
+        "content/rooms/alley.json": {
+            world: "street",
+            model: "scene/alley",
+            label: "ALLEY",
+            place: { verb: "In", name: "the alley" },
+            hint: "",
+            start: { x: 0, z: -1 },
+            walkable: metresFloor,
+            hotspots: [
+                {
+                    id: "alley-door",
+                    name: "Pub door",
+                    verb: "Go in",
+                    target: { node: "alley_door" },
+                    walkTo: { x: 0, z: -1 },
+                    door: true,
+                    interactions: [{ verb: "go", effects: [{ goTo: "pub", via: "pub-door" }] }],
+                },
+                {
+                    id: "busker-crow",
+                    name: "Crow",
+                    verb: "Watch",
+                    target: {
+                        entity: "crow",
+                        at: { x: 1, z: -1 },
+                        pose: "lean",
+                        visit: { from: { x: -2, z: -1 }, stayMs: 5000, awayMs: 3000 },
+                    },
+                    walkTo: { x: 0.5, z: -1 },
+                    interactions: [],
+                },
+            ],
+        },
+        "content/rooms/dream.json": {
+            world: "dream",
+            model: "scene/dream",
+            label: "DREAM",
+            place: { verb: "In", name: "the dream" },
+            hint: "",
+            start: { x: 500, y: 550 },
+            walkable: sceneFloor,
+            hotspots: [],
+        },
+    };
+}
+
+describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> Punland readContent", () => {
+    it("round-trips Punland's pinned content fixture with nothing refused and no field dropped", () => {
+        const fixtureFiles = loadPunlandFixtureFiles();
+        roundTrip(fixtureFiles);
+    });
+
+    it("round-trips a full-feature Punland bundle exercising every Punland effect and condition", () => {
+        roundTrip(fullFeatureFixture());
+    });
+
+    it("covers every effect and condition in Punland's pinned validator tables", () => {
+        const { effects, conditions } = collectRuleKeys(fullFeatureFixture());
+        const punlandEffects = punlandValidatorKinds("EFFECTS");
+        const punlandConditions = punlandValidatorKinds("CONDITIONS");
+
+        const missingFixtureEffects = punlandEffects.filter((k) => !effects.has(k));
+        expect(missingFixtureEffects, `Punland effects not exercised in round-trip fixture: ${missingFixtureEffects.join(", ")}`).toEqual([]);
+
+        const missingFixtureConditions = punlandConditions.filter((k) => !conditions.has(k));
+        expect(missingFixtureConditions, `Punland conditions not exercised in round-trip fixture: ${missingFixtureConditions.join(", ")}`).toEqual([]);
+
+        const annieEffects = new Set<string>(EFFECT_NAMES);
+        const annieConditions = new Set<string>(CONDITION_NAMES);
+        expect(punlandEffects.filter((k) => !annieEffects.has(k))).toEqual([]);
+        expect(punlandConditions.filter((k) => !annieConditions.has(k))).toEqual([]);
+    });
+
+    it("fails with a clear message when Punland's test fixture has not been fetched", () => {
+        const missing = join(FIXTURE_DIR, "does-not-exist.ts.raw");
+        expect(() => loadPunlandFixtureFiles(missing)).toThrow(/Punland test fixture not found.*--with-fixtures/);
+    });
+
+    it("fails with the exact path when Punland content has a field Annie does not model", () => {
+        const fixture = structuredClone(fullFeatureFixture()) as Record<string, Record<string, unknown>>;
+        const worlds = fixture["content/worlds.json"].worlds as Record<string, unknown>[];
+        worlds[0].unmodeledField = "surprise";
+
+        expect(() => punlandFilesToEntries(fixture)).toThrow(/content\/worlds\.json \(world "street"\).*unmodeledField/);
+    });
+
+    it("fails naming the file when Punland adds an unmodeled content file", () => {
+        const fixture: ContentFiles = {
+            ...fullFeatureFixture(),
+            "content/deals.json": { deals: [] },
+        };
+
+        expect(() => punlandFilesToEntries(fixture)).toThrow(/Unmodeled Punland content file: "content\/deals\.json"/);
+    });
+});

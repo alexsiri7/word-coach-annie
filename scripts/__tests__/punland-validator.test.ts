@@ -7,26 +7,26 @@ const SCRIPT = join(__dirname, '..', 'punland-validator.mjs');
 
 const COMMIT = 'a'.repeat(40);
 
-/** The fetch, into `out`, with the environment given (PUNLAND_SRC, PUNLAND_RAW_BASE, CI, ...). */
-const fetchInto = (out: string, env: Record<string, string>, args: string[] = []) => {
-  const base = { ...process.env, PUNLAND_OUT: out };
+/** The fetch, into `out` (and `fixturesOut` when --with-fixtures is used), with the environment given. */
+const fetchInto = (out: string, env: Record<string, string>, args: string[] = [], fixturesOut = `${out}-fixtures`) => {
+  const base = { ...process.env, PUNLAND_OUT: out, PUNLAND_FIXTURES_OUT: fixturesOut };
   for (const name of ['PUNLAND_SRC', 'PUNLAND_RAW_BASE', 'PUNLAND_API_BASE', 'PUNLAND_LOCK', 'CI', 'GITHUB_TOKEN']) delete base[name];
   return spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...base, ...env }, encoding: 'utf8' });
 };
 
 /**
- * A stand-in for GitHub in another process: raw files of `src` at COMMIT, and main naming COMMIT.
+ * A stand-in for GitHub in another process: raw files of `frontend` at COMMIT, and main naming COMMIT.
  * Resolves to its base URL.
  */
-function fakeGitHub(src: string): Promise<{ base: string; server: ChildProcess }> {
+function fakeGitHub(frontend: string): Promise<{ base: string; server: ChildProcess }> {
   const code = `
     const http = require('http'), fs = require('fs'), path = require('path');
-    const src = ${JSON.stringify(src)}, commit = ${JSON.stringify(COMMIT)};
-    const raw = '/alexsiri7/punland/' + commit + '/frontend/src/';
+    const frontend = ${JSON.stringify(frontend)}, commit = ${JSON.stringify(COMMIT)};
+    const raw = '/alexsiri7/punland/' + commit + '/frontend/';
     http.createServer((req, res) => {
       if (req.url === '/repos/alexsiri7/punland/commits/main') return res.end(commit);
       if (req.url.startsWith(raw)) {
-        const file = path.join(src, req.url.slice(raw.length));
+        const file = path.join(frontend, req.url.slice(raw.length));
         if (fs.existsSync(file)) return res.end(fs.readFileSync(file));
       }
       res.statusCode = 404;
@@ -40,42 +40,77 @@ function fakeGitHub(src: string): Promise<{ base: string; server: ChildProcess }
 }
 
 describe('punland-validator.mjs', () => {
+  let root: string;
   let src: string;
   let out: string;
+  let fixturesOut: string;
   beforeEach(() => {
-    const root = mkdtempSync(join(tmpdir(), 'punland-'));
+    root = mkdtempSync(join(tmpdir(), 'punland-'));
     src = join(root, 'src');
     out = join(root, 'out');
+    fixturesOut = join(root, 'fixtures-out');
     mkdirSync(join(src, 'content'), { recursive: true });
     mkdirSync(join(src, 'domain'));
+    mkdirSync(join(root, 'tests', 'unit', 'fixtures'), { recursive: true });
     writeFileSync(join(src, 'content', 'manifest.ts'), "import type { ContentIssue } from './validate';\n");
     writeFileSync(join(src, 'content', 'validate.ts'), "import { VERBS } from '../domain';\n");
     writeFileSync(join(src, 'domain', 'index.ts'), "export * from './verbs';\n");
     writeFileSync(join(src, 'domain', 'verbs.ts'), 'export const VERBS = [];\n');
     writeFileSync(join(src, 'domain', 'render.ts'), 'not imported\n');
+    writeFileSync(join(root, 'tests', 'unit', 'fixtures', 'content.ts'), 'export const files = {};\n');
   });
-  afterEach(() => rmSync(join(src, '..'), { recursive: true, force: true }));
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-  it('writes the entry points and every file they import, and nothing else', () => {
-    const result = fetchInto(out, { PUNLAND_SRC: src });
+  it('writes the entry points and every file they import, and nothing else (no test fixtures by default)', () => {
+    const result = fetchInto(out, { PUNLAND_SRC: src }, [], fixturesOut);
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
     for (const path of ['content/manifest.ts', 'content/validate.ts', 'domain/index.ts', 'domain/verbs.ts']) {
       expect(readFileSync(join(out, path), 'utf8')).toBe(readFileSync(join(src, path), 'utf8'));
     }
     expect(existsSync(join(out, 'domain', 'render.ts'))).toBe(false);
+    expect(existsSync(join(out, 'fixtures'))).toBe(false);
+    expect(existsSync(fixturesOut)).toBe(false);
+  });
+
+  it('succeeds without --with-fixtures even when Punland test fixtures are missing', () => {
+    rmSync(join(root, 'tests', 'unit', 'fixtures', 'content.ts'));
+    const result = fetchInto(out, { PUNLAND_SRC: src }, [], fixturesOut);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(existsSync(join(out, 'content', 'validate.ts'))).toBe(true);
+    expect(existsSync(fixturesOut)).toBe(false);
+  });
+
+  it('writes the test fixture to its own directory only when --with-fixtures is passed', () => {
+    const result = fetchInto(out, { PUNLAND_SRC: src }, ['--with-fixtures'], fixturesOut);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(readFileSync(join(fixturesOut, 'content.ts.raw'), 'utf8')).toBe('export const files = {};\n');
+    expect(existsSync(join(out, 'fixtures'))).toBe(false);
+  });
+
+  it('fails with --with-fixtures when the fixture is missing and clears any stale fixture copy', () => {
+    expect(fetchInto(out, { PUNLAND_SRC: src }, ['--with-fixtures'], fixturesOut).status).toBe(0);
+    expect(existsSync(join(fixturesOut, 'content.ts.raw'))).toBe(true);
+
+    rmSync(join(root, 'tests', 'unit', 'fixtures', 'content.ts'));
+    const result = fetchInto(out, { PUNLAND_SRC: src }, ['--with-fixtures'], fixturesOut);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('frontend/tests/unit/fixtures/content.ts');
+    expect(existsSync(join(fixturesOut, 'content.ts.raw'))).toBe(false);
   });
 
   it('removes files the validator no longer imports', () => {
     mkdirSync(join(out, 'domain'), { recursive: true });
     writeFileSync(join(out, 'domain', 'geometry.ts'), 'old\n');
-    expect(fetchInto(out, { PUNLAND_SRC: src }).status).toBe(0);
+    expect(fetchInto(out, { PUNLAND_SRC: src }, [], fixturesOut).status).toBe(0);
     expect(existsSync(join(out, 'domain', 'geometry.ts'))).toBe(false);
   });
 
   it('fails when the validator imports a package, which would bring it into Annie', () => {
     writeFileSync(join(src, 'content', 'validate.ts'), "import { Vector3 } from 'three';\nimport { VERBS } from '../domain';\n");
-    const result = fetchInto(out, { PUNLAND_SRC: src });
+    const result = fetchInto(out, { PUNLAND_SRC: src }, [], fixturesOut);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('content/validate.ts: imports "three", a package');
     expect(existsSync(out)).toBe(false);
@@ -83,14 +118,14 @@ describe('punland-validator.mjs', () => {
 
   it('fails when the validator imports app code outside content/ and domain/', () => {
     writeFileSync(join(src, 'content', 'validate.ts'), "import { scene } from '../render/scene';\n");
-    const result = fetchInto(out, { PUNLAND_SRC: src });
+    const result = fetchInto(out, { PUNLAND_SRC: src }, [], fixturesOut);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('outside content/ and domain/');
   });
 
   it('fails when the validator uses import.meta', () => {
     writeFileSync(join(src, 'content', 'validate.ts'), 'export const url = import.meta.url;\n');
-    const result = fetchInto(out, { PUNLAND_SRC: src });
+    const result = fetchInto(out, { PUNLAND_SRC: src }, [], fixturesOut);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('uses import.meta');
   });
@@ -105,23 +140,23 @@ describe('punland-validator.mjs', () => {
     });
 
     it('fails, naming the URL, when there is no copy yet', () => {
-      const result = fetchInto(out, OFFLINE);
+      const result = fetchInto(out, OFFLINE, [], fixturesOut);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain("can't fetch Punland's content validator from GitHub");
       expect(result.stderr).toContain(`http://127.0.0.1:9/alexsiri7/punland/${COMMIT}/frontend/src/content/validate.ts`);
     }, 20_000);
 
     it('keeps an existing copy with a warning in local dev', () => {
-      expect(fetchInto(out, { PUNLAND_SRC: src }).status).toBe(0);
-      const result = fetchInto(out, OFFLINE);
+      expect(fetchInto(out, { PUNLAND_SRC: src }, [], fixturesOut).status).toBe(0);
+      const result = fetchInto(out, OFFLINE, [], fixturesOut);
       expect(result.status).toBe(0);
       expect(result.stderr).toContain('may not be the pinned Punland');
       expect(existsSync(join(out, 'content', 'validate.ts'))).toBe(true);
     }, 20_000);
 
     it('fails in CI even with an existing copy', () => {
-      expect(fetchInto(out, { PUNLAND_SRC: src }).status).toBe(0);
-      const result = fetchInto(out, { ...OFFLINE, CI: 'true' });
+      expect(fetchInto(out, { PUNLAND_SRC: src }, [], fixturesOut).status).toBe(0);
+      const result = fetchInto(out, { ...OFFLINE, CI: 'true' }, [], fixturesOut);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain("can't fetch Punland's content validator from GitHub");
     }, 20_000);
@@ -132,53 +167,103 @@ describe('punland-validator.mjs', () => {
     let lock: string;
     let env: Record<string, string>;
     beforeEach(async () => {
-      github = await fakeGitHub(src);
-      lock = join(src, '..', 'test.lock');
+      github = await fakeGitHub(root);
+      lock = join(root, 'test.lock');
       env = { PUNLAND_RAW_BASE: github.base, PUNLAND_API_BASE: github.base, PUNLAND_LOCK: lock };
     });
     afterEach(() => github.server.kill());
 
-    it('pins main with --bump, then fetches that commit and checks it against the lock', () => {
-      const bumped = fetchInto(out, env, ['--bump']);
+    it('pins main with --bump (without touching fixtures), then fetches that commit and checks it against the lock', () => {
+      rmSync(join(root, 'tests', 'unit', 'fixtures', 'content.ts'));
+      const bumped = fetchInto(out, env, ['--bump'], fixturesOut);
       expect(bumped.stderr).toBe('');
       expect(bumped.status).toBe(0);
       const pinned = JSON.parse(readFileSync(lock, 'utf8'));
       expect(pinned.commit).toBe(COMMIT);
       expect(pinned.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(pinned.fixturesSha256).toBeUndefined();
+      expect(existsSync(fixturesOut)).toBe(false);
 
       rmSync(out, { recursive: true });
-      const fetched = fetchInto(out, { ...env, CI: 'true' });
+      const fetched = fetchInto(out, { ...env, CI: 'true' }, [], fixturesOut);
       expect(fetched.stderr).toBe('');
       expect(fetched.status).toBe(0);
       expect(readFileSync(join(out, 'domain', 'verbs.ts'), 'utf8')).toBe('export const VERBS = [];\n');
+      expect(existsSync(fixturesOut)).toBe(false);
+    }, 20_000);
+
+    it('fetches fixtures at the pinned commit with --with-fixtures even when the lock was created by --bump without fixturesSha256', () => {
+      expect(fetchInto(out, env, ['--bump'], fixturesOut).status).toBe(0);
+      expect(existsSync(fixturesOut)).toBe(false);
+
+      const fetched = fetchInto(out, { ...env, CI: 'true' }, ['--with-fixtures'], fixturesOut);
+      expect(fetched.stderr).toBe('');
+      expect(fetched.status).toBe(0);
+      expect(readFileSync(join(fixturesOut, 'content.ts.raw'), 'utf8')).toBe('export const files = {};\n');
+    }, 20_000);
+
+    it('pins and verifies fixtures separately with --bump --with-fixtures without changing the validator sha256', () => {
+      expect(fetchInto(out, env, ['--bump'], fixturesOut).status).toBe(0);
+      const validatorOnlySha = JSON.parse(readFileSync(lock, 'utf8')).sha256;
+
+      const bumped = fetchInto(out, env, ['--bump', '--with-fixtures'], fixturesOut);
+      expect(bumped.stderr).toBe('');
+      expect(bumped.status).toBe(0);
+      const pinned = JSON.parse(readFileSync(lock, 'utf8'));
+      expect(pinned.sha256).toBe(validatorOnlySha);
+      expect(pinned.fixturesSha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(pinned.fixturesSha256).not.toBe(pinned.sha256);
+
+      // Cached copy matching both hashes needs no network.
+      const cached = fetchInto(out, { ...env, PUNLAND_RAW_BASE: 'http://127.0.0.1:9', CI: 'true' }, ['--with-fixtures'], fixturesOut);
+      expect(cached.status).toBe(0);
+      expect(cached.stderr).toBe('');
+
+      // Default fetch (without --with-fixtures) never requires or writes fixtures even if fixturesSha256 is in lock.
+      rmSync(fixturesOut, { recursive: true });
+      rmSync(join(root, 'tests', 'unit', 'fixtures', 'content.ts'));
+      const buildFetch = fetchInto(out, { ...env, CI: 'true' }, [], fixturesOut);
+      expect(buildFetch.status).toBe(0);
+      expect(existsSync(fixturesOut)).toBe(false);
+    }, 20_000);
+
+    it('refuses fixtures that do not match fixturesSha256 and writes nothing', () => {
+      expect(fetchInto(out, env, ['--bump', '--with-fixtures'], fixturesOut).status).toBe(0);
+      rmSync(fixturesOut, { recursive: true });
+      writeFileSync(join(root, 'tests', 'unit', 'fixtures', 'content.ts'), 'export const files = { tampered: true };\n');
+
+      const result = fetchInto(out, { ...env, CI: 'true' }, ['--with-fixtures'], fixturesOut);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('fixtures do not match');
+      expect(existsSync(fixturesOut)).toBe(false);
     }, 20_000);
 
     it('refuses files that do not match the lock and writes nothing', () => {
-      expect(fetchInto(out, env, ['--bump']).status).toBe(0);
+      expect(fetchInto(out, env, ['--bump'], fixturesOut).status).toBe(0);
       rmSync(out, { recursive: true });
       writeFileSync(join(src, 'domain', 'verbs.ts'), 'export const VERBS = ["changed"];\n');
-      const result = fetchInto(out, { ...env, CI: 'true' });
+      const result = fetchInto(out, { ...env, CI: 'true' }, [], fixturesOut);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain('does not match');
       expect(existsSync(out)).toBe(false);
     }, 20_000);
 
     it('keeps a copy that matches the lock without reaching GitHub', () => {
-      expect(fetchInto(out, env, ['--bump']).status).toBe(0);
-      const result = fetchInto(out, { ...env, PUNLAND_RAW_BASE: 'http://127.0.0.1:9', CI: 'true' });
+      expect(fetchInto(out, env, ['--bump'], fixturesOut).status).toBe(0);
+      const result = fetchInto(out, { ...env, PUNLAND_RAW_BASE: 'http://127.0.0.1:9', CI: 'true' }, [], fixturesOut);
       expect(result.status).toBe(0);
       expect(result.stderr).toBe('');
     }, 20_000);
 
     it('replaces a copy that does not match the lock', () => {
-      expect(fetchInto(out, env, ['--bump']).status).toBe(0);
+      expect(fetchInto(out, env, ['--bump'], fixturesOut).status).toBe(0);
       writeFileSync(join(out, 'domain', 'verbs.ts'), 'tampered\n');
-      expect(fetchInto(out, { ...env, CI: 'true' }).status).toBe(0);
+      expect(fetchInto(out, { ...env, CI: 'true' }, [], fixturesOut).status).toBe(0);
       expect(readFileSync(join(out, 'domain', 'verbs.ts'), 'utf8')).toBe('export const VERBS = [];\n');
     }, 20_000);
 
     it('fails without a lock', () => {
-      const result = fetchInto(out, { ...env, PUNLAND_LOCK: join(src, '..', 'missing.lock') });
+      const result = fetchInto(out, { ...env, PUNLAND_LOCK: join(src, '..', 'missing.lock') }, [], fixturesOut);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain('punland:bump');
     });
