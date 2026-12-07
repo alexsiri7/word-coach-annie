@@ -27,6 +27,10 @@ import {
  * The game linter (openspec/specs/game-linter): checks a whole game's data and reports what a
  * player would trip over. A pure function of the game's objects, so the app, the MCP tools and
  * the export all report the same findings.
+ *
+ * Rule: lint reasons only about objects the export emits. Annie-only planning objects such as
+ * puzzles never appear in the exported bundle (bundle.ts), so they do not act as triggers and do
+ * not count toward reachability, softlocks, or whether a flag or item is used.
  */
 
 export interface ObjectRef {
@@ -94,8 +98,8 @@ const contradicts = (a: Condition, b: Condition): boolean =>
 /** Whether two lists of conditions, each true when all of its conditions are, can never both be true. */
 const neverBoth = (a: Condition[], b: Condition[]) => a.some((x) => b.some((y) => contradicts(x, y)));
 
-/** The path of a trigger's `i`th effect: a puzzle's effects are its grants themselves, and a character's onQuit is its effects. */
-const effectPath = (t: Trigger, i: number): Path => (t.entry.kind === "puzzle" || t.path.at(-1) === "onQuit" || t.path.at(-1) === "onStart" ? [...t.path, i] : [...t.path, "effects", i]);
+/** The path of a trigger's `i`th effect: a character's onQuit and an act's onStart hold their effects directly. */
+const effectPath = (t: Trigger, i: number): Path => (t.path.at(-1) === "onQuit" || t.path.at(-1) === "onStart" ? [...t.path, i] : [...t.path, "effects", i]);
 
 /** What holds when a band member quits: their one stay condition fails; with several, which one fails is unknown, so nothing is assumed. */
 const quitWhen = (stays: Condition[] | undefined): Condition[] => (stays?.length === 1 ? ["not" in stays[0] ? stays[0].not : { not: stays[0] }] : []);
@@ -157,7 +161,8 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
                 ),
             ];
         case "puzzle":
-            return [{ object, entry, path: ["grants"], when: entry.object.requires, effects: entry.object.grants, label: entry.object.id }];
+            // Puzzles are Annie-only planning objects that bundle.ts never emits, so they do not act in the game.
+            return [];
         case "act":
             // What reaching a goal does runs once the goal is reached, wherever that happens; what
             // starting the act does, once the act begins.
@@ -184,7 +189,7 @@ function valueAt(object: unknown, path: Path): unknown {
     return path.reduce<unknown>((at, key) => (at !== null && typeof at === "object" ? (at as Record<string | number, unknown>)[key] : undefined), object);
 }
 
-/** Every condition in the game, with where it is. */
+/** Every condition in objects the export emits. */
 function conditionsOf(entries: GameObjectEntry[]): Condition[] {
     const out: Condition[] = [];
     const walk = (c: Condition) => {
@@ -198,7 +203,6 @@ function conditionsOf(entries: GameObjectEntry[]): Condition[] {
         if (entry.kind === "question") [...(entry.object.opensWhen ?? []), ...(entry.object.closesWhen ?? [])].forEach(walk);
         if (entry.kind === "character") [...(entry.object.goals ?? []).flatMap((g) => g.when ?? []), ...(entry.object.stays ?? [])].forEach(walk);
         if (entry.kind === "room") entry.object.hotspots.forEach((h) => (h.presentWhen ?? []).forEach(walk));
-        if (entry.kind === "puzzle") walk(entry.object.solvedWhen);
         if (entry.kind === "conversation") entry.object.nodes.flatMap(nodeConditionsOf).forEach(({ when }) => (when ?? []).forEach(walk));
         if (entry.kind === "ranking") entry.object.entries.forEach((e) => e.score.forEach((row) => (row.when ?? []).forEach(walk)));
     }
@@ -536,7 +540,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     };
     if (game?.kind === "game") visit(game.object.start.room);
     for (const e of entries) if (e.kind === "world") visit(e.object.start);
-    // Effects outside rooms (items, characters, conversations, puzzles) can run from anywhere.
+    // Effects outside rooms (items, characters, conversations, acts, watches, knowledge) can run from anywhere.
     for (const t of triggers) if (!t.room) t.effects.forEach((eff) => "goTo" in eff && visit(eff.goTo));
     while (queue.length) {
         const id = queue.shift()!;

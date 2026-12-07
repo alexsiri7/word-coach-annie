@@ -303,17 +303,110 @@ describe("lintGame", () => {
         expect(takes([{ shown: "h" }])).toEqual([]);
     });
 
-    it("points a puzzle's goal warning at its grant", () => {
-        const act = e("act", { id: "1", name: "One", goals: [{ id: "show", name: "Show", goals: [{ id: "song", name: "Song" }] }] });
-        const puzzle = e("puzzle", { id: "fame", name: "Fame", requires: [], solvedWhen: { flag: "f" }, grants: [{ reachGoal: "song" }, { reachGoal: "show" }] });
-        const { warnings } = lintGame([...base, e("flag", { id: "f" }), act, puzzle]);
-        expect(warnings.filter((f) => f.object.id === "fame" && f.message.includes("reaches goal")).map((f) => f.field)).toEqual(["grants[1].reachGoal"]);
+    // #1867: lint reasons only about objects the export emits; puzzles are Annie-only planning charts.
+    it("does not count a puzzle's grants toward reaching goals, acts, rooms, flags, stats or items", () => {
+        const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ reachGoal: "done" }, { set: "secret", to: true }] }] };
+        const acts = [
+            e("act", { id: "1", name: "One", goals: [{ id: "done", name: "Done" }, { id: "by-puzzle", name: "By puzzle" }], next: [{ act: "2" }] }),
+            e("act", { id: "2", name: "Two", goals: [{ id: "fin", name: "Fin" }] }),
+        ];
+        const puzzle = e("puzzle", {
+            id: "plan",
+            name: "Plan",
+            requires: [{ flag: "secret" }, { has: "badge" }],
+            solvedWhen: { flag: "secret" },
+            grants: [{ reachGoal: "by-puzzle" }, { goTo: "cellar" }, { set: "unlocked", to: true }, { give: "badge" }],
+        });
+        const second = e("puzzle", { id: "after", name: "After", requires: [{ flag: "unlocked" }], solvedWhen: { flag: "unlocked" }, grants: [] });
+        const { errors, warnings } = lintGame([
+            ...base,
+            e("flag", { id: "secret" }),
+            e("flag", { id: "unlocked" }),
+            e("item", { id: "badge", name: "Badge", noUse: "No." }),
+            ...acts,
+            puzzle,
+            second,
+            room("street", [bell]),
+            room("cellar", []),
+        ]);
+        expect(errors.map((f) => `${f.object.id} ${f.field}: ${f.message}`)).toEqual(
+            expect.arrayContaining([
+                '1 goals[1]: act "1" can never end: nothing reaches its goal by-puzzle',
+                '2 : ending "2" can never be reached: act "1" never ends (goal by-puzzle)',
+                'cellar : room "cellar" can never be reached: no exit or effect leads to it from the start',
+                'after solvedWhen: puzzle "after" can never be solved: nothing sets flag unlocked',
+            ]),
+        );
+        // Puzzle conditions do not count as reading flags or using items in the exported game.
+        expect(warnings.map((f) => `${f.object.id}: ${f.message}`)).toEqual(
+            expect.arrayContaining([
+                'secret: flag "secret" is set but nothing reads it',
+                'badge: item "badge" has no use: nothing needs it and it does nothing',
+            ]),
+        );
     });
 
-    it("points a puzzle's move and hide errors at its grants", () => {
-        const puzzle = e("puzzle", { id: "fame", name: "Fame", requires: [], solvedWhen: { flag: "f" }, grants: [{ move: "ghost", to: { x: 640, y: 600 } }, { hide: "player" }] });
-        const { errors } = lintGame([...base, e("flag", { id: "f" }), puzzle]);
-        expect(errors.filter((f) => f.object.id === "fame" && f.field.startsWith("grants")).map((f) => f.field)).toEqual(["grants[0].move", "grants[1]"]);
+    it("does not count a puzzle's grants as reaching a sole goal, an ending condition, or softlock recovery", () => {
+        const bell = (effects: object[]) => ({ id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects }] });
+
+        // Sole goal granted only by a puzzle: act is still not written yet (warning, not clean).
+        const soleGoal = lintGame([
+            ...base,
+            e("flag", { id: "f" }),
+            e("act", { id: "1", name: "One", goals: [{ id: "only", name: "Only" }], next: [{ act: "end" }] }),
+            e("act", { id: "end", name: "End", goals: [{ id: "fin", name: "Fin" }] }),
+            e("puzzle", { id: "p", name: "P", requires: [], solvedWhen: { flag: "f" }, grants: [{ reachGoal: "only" }] }),
+            room("street", [bell([{ set: "f", to: true }])]),
+        ]);
+        expect(soleGoal.warnings.filter((f) => f.object.kind === "act").map((f) => `${f.object.id}: ${f.message}`)).toEqual([
+            '1: act "1" is not written yet: nothing reaches any of its goals',
+            'end: ending "end" waits for an act that is not written yet',
+        ]);
+
+        // Transition condition granted only by a puzzle: ending is unreachable (error).
+        const gatedEnding = lintGame([
+            ...base,
+            e("flag", { id: "f" }),
+            e("flag", { id: "deal" }),
+            e("act", { id: "1", name: "One", goals: [{ id: "done", name: "Done" }], next: [{ act: "ending-a", when: [{ flag: "deal" }] }, { act: "ending-b" }] }),
+            e("act", { id: "ending-a", name: "A", goals: [{ id: "fin-a", name: "Fin A" }] }),
+            e("act", { id: "ending-b", name: "B", goals: [{ id: "fin-b", name: "Fin B" }] }),
+            e("puzzle", { id: "p", name: "P", requires: [], solvedWhen: { flag: "f" }, grants: [{ set: "deal", to: true }] }),
+            room("street", [bell([{ reachGoal: "done" }, { set: "f", to: true }])]),
+        ]);
+        expect(gatedEnding.errors.filter((f) => f.object.kind === "act").map((f) => `${f.object.id}: ${f.message}`)).toEqual([
+            'ending-a: ending "ending-a" can never be reached: nothing sets flag deal',
+        ]);
+
+        // Softlocks: a puzzle's give does not mask an early take, and a puzzle's take does not cause one.
+        const hotspot = (id: string, interaction: object) => ({ id, name: id, verb: "Use", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [interaction] });
+        const softlock = lintGame([
+            ...base,
+            e("flag", { id: "f" }),
+            e("item", { id: "key", name: "Key", noUse: "No." }),
+            e("item", { id: "coin", name: "Coin", noUse: "No." }),
+            e("puzzle", { id: "p", name: "P", requires: [], solvedWhen: { flag: "f" }, grants: [{ give: "key" }, { take: "coin" }] }),
+            room("street", [
+                bell([{ set: "f", to: true }]),
+                hotspot("gate", { verb: "use", item: "key", effects: [{ take: "key" }] }),
+                hotspot("door", { verb: "use", item: "key", effects: [{ say: "Open." }] }),
+                hotspot("slot", { verb: "use", item: "coin", effects: [{ say: "Clink." }] }),
+            ]),
+        ]);
+        expect(softlock.errors.filter((f) => f.message.includes("takes key"))).toHaveLength(1);
+        expect(softlock.errors.filter((f) => f.message.includes("takes coin"))).toEqual([]);
+    });
+
+    it("points an act's onStart goal warning and move/hide errors at its onStart entries", () => {
+        const act = e("act", {
+            id: "1",
+            name: "One",
+            goals: [{ id: "show", name: "Show", goals: [{ id: "song", name: "Song" }] }],
+            onStart: [{ reachGoal: "song" }, { reachGoal: "show" }, { move: "ghost", to: { x: 640, y: 600 } }, { hide: "player" }],
+        });
+        const { errors, warnings } = lintGame([...base, room("street", []), act]);
+        expect(warnings.filter((f) => f.object.id === "1" && f.message.includes("reaches goal")).map((f) => f.field)).toEqual(["onStart[1].reachGoal"]);
+        expect(errors.filter((f) => f.object.id === "1" && f.field.startsWith("onStart")).map((f) => f.field)).toEqual(["onStart[2].move", "onStart[3]"]);
     });
 
     it("checks a call-out's button: the bag, the goals or a world of the game", () => {
