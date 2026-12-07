@@ -73,8 +73,16 @@ The linter SHALL report an act whose goals can never all be reached: a leaf goal
 The linter SHALL report states from which the game can no longer be finished, such as an item that is used up before its last use, or a flag that only an interaction the player has already spent can set.
 
 #### Scenario: An item used up too early
-- WHEN an item is taken by an interaction that can run before another interaction that needs it
+- WHEN an item is taken by an interaction that can run before another interaction that needs it (uses it, or has a has or wearing condition on it)
 - THEN the linter reports an error naming both interactions
+
+#### Scenario: Wearing an item
+- WHEN a wearing condition names an item the player can never get, or one no wear effect puts on
+- THEN the linter reports that the condition can never hold, as for has
+- WHEN a wear effect names an item the player can never get, or a takeOff one that no wear puts on
+- THEN the linter warns at the effect that it does nothing
+- AND an item that a wear puts on, or a wearing condition names, counts as used
+- AND the linter does not check the player model for a worn_<item> node: Annie knows which model files the game has, not the nodes inside them
 
 ### Requirement: Unused and incomplete
 The linter SHALL warn about flags that are set but never read, items nothing uses, models still marked as placeholders, improv nodes without a fallback outcome, and an improv node's blank brief or must-say line. It SHALL warn when two hotspots in one room are called the same name, which the player could not tell apart, unless their present-when conditions can never both hold.

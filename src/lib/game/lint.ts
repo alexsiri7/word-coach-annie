@@ -502,6 +502,8 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     const obtainable = new Set<string>(game?.kind === "game" ? game.object.start.items : []);
     const goalsReached = new Set<string>();
     const gathered = new Set<string>();
+    /** The items some `wear` puts on (Punland schema 1.36). */
+    const worn = new Set<string>();
     for (const eff of allEffects) {
         if ("changeStat" in eff && eff.by > 0) statGain.set(eff.changeStat, (statGain.get(eff.changeStat) ?? 0) + eff.by);
         if ("set" in eff) flagValues.set(eff.set, [...(flagValues.get(eff.set) ?? []), eff.to]);
@@ -509,6 +511,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         if ("pickUp" in eff) obtainable.add(eff.pickUp);
         if ("reachGoal" in eff) goalsReached.add(eff.reachGoal);
         if ("gather" in eff) gathered.add(eff.gather);
+        if ("wear" in eff) worn.add(eff.wear);
     }
 
     const acts = entries.filter((e): e is Extract<GameObjectEntry, { kind: "act" }> => e.kind === "act");
@@ -548,6 +551,10 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             return null;
         }
         if ("has" in c) return obtainable.has(c.has) ? null : `the player can never get ${c.has}`;
+        if ("wearing" in c) {
+            if (!obtainable.has(c.wearing)) return `the player can never get ${c.wearing}`;
+            return worn.has(c.wearing) ? null : `nothing puts on ${c.wearing}`;
+        }
         if ("pickedUp" in c) return obtainable.has(c.pickedUp) ? null : `the player can never pick up ${c.pickedUp}`;
         if ("goal" in c) {
             const goal = goals.get(c.goal);
@@ -633,7 +640,8 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
 
     // ── Softlocks ─────────────────────────────────────────────────────────────
     const regained = (item: string) => allEffects.some((e) => ("give" in e && e.give === item) || ("pickUp" in e && e.pickUp === item));
-    const needs = (t: Trigger, item: string) => t.uses === item || t.when.some((c) => "has" in c && c.has === item);
+    // Wearing an item needs it carried: a take takes it off first.
+    const needs = (t: Trigger, item: string) => t.uses === item || t.when.some((c) => ("has" in c && c.has === item) || ("wearing" in c && c.wearing === item));
     const after = (later: Trigger, earlier: Trigger) =>
         later.when.some((c) =>
             earlier.effects.some(
@@ -670,8 +678,23 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     }
     const itemsNeeded = new Set<string>([
         ...triggers.flatMap((t) => (t.uses ? [t.uses] : [])),
-        ...conditions.flatMap((c) => ("has" in c ? [c.has] : "pickedUp" in c ? [c.pickedUp] : [])),
+        ...conditions.flatMap((c) => ("has" in c ? [c.has] : "wearing" in c ? [c.wearing] : "pickedUp" in c ? [c.pickedUp] : [])),
+        // An item the player puts on changes how they look: that is a use.
+        ...worn,
     ]);
+    // Wearing (Punland schema 1.36): a wear of an item the player never carries, or a takeOff of
+    // one nothing puts on, does nothing. Annie does not know the player model's nodes, so whether
+    // it has a worn_<item> node to draw is not checked here.
+    for (const t of triggers) {
+        t.effects.forEach((eff, k) => {
+            if ("wear" in eff && !obtainable.has(eff.wear)) {
+                warn(t.entry, [...effectPath(t, k), "wear"], `"${t.label}" puts on ${eff.wear}, which the player can never get, so it does nothing`);
+            }
+            if ("takeOff" in eff && !worn.has(eff.takeOff)) {
+                warn(t.entry, [...effectPath(t, k), "takeOff"], `"${t.label}" takes off ${eff.takeOff}, which nothing puts on, so it does nothing`);
+            }
+        });
+    }
     for (const entry of entries) {
         if (entry.kind !== "item") continue;
         const usable = (entry.object.uses?.length ?? 0) > 0 || (entry.object.onUse?.length ?? 0) > 0;

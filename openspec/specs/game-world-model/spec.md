@@ -46,11 +46,15 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - THEN Annie lists where it is used and does not delete it until the author confirms
 
 ### Requirement: Conditions
-Rules SHALL be written only from the engine's vocabulary. Conditions are has, pickedUp, gathered, flag (with an optional value), stat (at least a number, or at least another stat plus an offset), highest (a stat at least every other of a list, a tie going to the one listed first), act, goal, shown, visited, world, known (a knowledge item), rank (a ranking's entry placed n or better) and not. Annie MUST refuse a condition outside that vocabulary, and one that names an object that does not exist.
+Rules SHALL be written only from the engine's vocabulary. Conditions are has, wearing, pickedUp, gathered, flag (with an optional value), stat (at least a number, or at least another stat plus an offset), highest (a stat at least every other of a list, ties to the first listed), act, goal, shown, visited, world, known (a knowledge item), rank (a ranking's entry placed n or better) and not. Annie MUST refuse a condition outside that vocabulary, and one that names an object that does not exist.
 
 #### Scenario: Building a rule
 - WHEN the author gives an interaction the condition 'has the map' and the effect 'say a line'
 - THEN the rule is saved and shows in the interaction
+
+#### Scenario: Wearing an item
+- WHEN the author gives a rule the condition 'wears the cap and glasses'
+- THEN it holds while the player wears that item: a wear effect put it on, and no takeOff or take has taken it off
 
 #### Scenario: One score ahead of another
 - WHEN a condition says stat paws is at least stat dog plus 1
@@ -83,11 +87,15 @@ Annie SHALL let the author give a character a personality, goals of its own (eac
 - THEN the linter reports it as an error
 
 ### Requirement: Effects
-A rule's effects SHALL come only from the engine's vocabulary: say, goTo, goBack, wait, pickUp, give, take, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, showRanking, sound and music. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
+A rule's effects SHALL come only from the engine's vocabulary: say, goTo, goBack, wait, pickUp, give, take, wear, takeOff, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, showRanking, sound and music. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
 
 #### Scenario: An unknown effect
 - WHEN a rule names an effect the engine does not have
 - THEN Annie refuses it and lists the effects it does accept
+
+#### Scenario: Putting on and taking off an item
+- WHEN a rule's effects wear an item and later take it off
+- THEN the wear puts on the item if the player carries it, drawing the player model's worn_<item> nodes, and the takeOff takes it off; a take of a worn item takes it off first
 
 #### Scenario: A fade
 - WHEN a rule fades the screen out or in over 0 ms, or to a colour other than black or white
