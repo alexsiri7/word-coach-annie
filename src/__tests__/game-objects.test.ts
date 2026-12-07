@@ -899,4 +899,93 @@ describe("Punland Act 2 objects and rules (schemas 1.47 to 1.49)", () => {
             await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ ago: { flag: "door-open" }, steps: 1, of: "ghost-stat" }], effects: [] })),
         ).toBe('hotspots[sign].interactions[0].when[0].of: there is no stat "ghost-stat" in this game');
     });
+
+    it("saves bandNamed, songs, nameBand, compose.onWritten, room.hints, and previews {band} (1.50)", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "stat", { id: "lyrics", name: "Lyrics", start: 0, hidden: true });
+
+        const composeWithOnWritten = {
+            compose: 3,
+            memories: true as const,
+            quality: "lyrics",
+            needMore: "Need three memories for {band}.",
+            spots: [{ x: 200, y: 600 }, { x: 500, y: 600 }, { x: 800, y: 600 }],
+            onWritten: [
+                { set: "door-open", to: true },
+                { reachGoal: "enter-shop" },
+                { say: "{band} has a brand new song!" },
+            ],
+        };
+        const room150 = {
+            ...streetWith({
+                verb: "write",
+                when: [{ bandNamed: true as const }, { songs: { atLeast: 0, atMost: 5 } }],
+                effects: [{ nameBand: true as const }, composeWithOnWritten],
+            }),
+            hints: [
+                { when: [{ not: { bandNamed: true as const } }], text: "Click to name {band}." },
+                { when: [{ songs: { atLeast: 1 } }], text: "{band} has songs on the setlist." },
+            ],
+        };
+        await game.save(projectId, "room", room150);
+        const saved = await game.get(projectId, "room", "street");
+        expect(saved.hints).toEqual(room150.hints);
+        expect(saved.hotspots.find((h) => h.id === "sign")?.interactions[0].effects).toEqual([{ nameBand: true }, composeWithOnWritten]);
+
+        // Refuses invalid 1.50 shapes: non-true bandNamed/nameBand, empty/inverted songs bounds, nested compose or pickUp in onWritten, missing ref in onWritten or hints.
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ bandNamed: false as unknown as true }], effects: [] })),
+        ).toMatch(/must be true/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ songs: {} }], effects: [] })),
+        ).toMatch(/must give atLeast, atMost or both/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ songs: { atLeast: 3, atMost: 1 } }], effects: [] })),
+        ).toMatch(/atLeast is more than atMost/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "look", effects: [{ nameBand: false as unknown as true }] })),
+        ).toMatch(/must be true/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({
+                verb: "write",
+                effects: [{
+                    ...composeWithOnWritten,
+                    onWritten: [{ compose: 3, memories: true, spots: [{ x: 200, y: 600 }, { x: 500, y: 600 }, { x: 800, y: 600 }] }],
+                }],
+            })),
+        ).toMatch(/cannot nest a compose inside onWritten/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({
+                verb: "write",
+                effects: [{ ...composeWithOnWritten, onWritten: [{ pickUp: "map" }] }],
+            })),
+        ).toMatch(/goes only in a hotspot's interactions/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({
+                verb: "write",
+                effects: [{ ...composeWithOnWritten, onWritten: [{ set: "ghost-flag", to: true }] }],
+            })),
+        ).toMatch(/there is no flag "ghost-flag"/);
+        expect(
+            await game.saveRefusal(projectId, "room", {
+                ...streetWith({ verb: "look", effects: [] }),
+                hints: [{ when: [{ flag: "ghost-flag" }], text: "Nope." }],
+            }),
+        ).toMatch(/there is no flag "ghost-flag"/);
+
+        // Conversation preview substitutes {band} with "the band" while unnamed.
+        await game.save(projectId, "conversation", {
+            id: "band-chat",
+            character: "bartender",
+            entry: "a",
+            nodes: [
+                { id: "a", type: "line", speaker: "bartender", text: "Ready to book {band}, {protagonist}?", next: "b" },
+                { id: "b", type: "choice", options: [{ text: "{band} is ready!", next: null }] },
+            ],
+        });
+        expect(await game.call("preview_conversation", { projectId, conversationId: "band-chat", steps: [] })).toMatchObject({
+            transcript: [{ speaker: "bartender", text: `Ready to book the band, ${PROTAGONIST}?` }],
+            awaiting: { nodeId: "b", kind: "choice", options: [{ index: 0, text: "the band is ready!" }] },
+        });
+    });
 });

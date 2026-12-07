@@ -398,7 +398,7 @@ export function NodePanel({ node, nodeIds, characterIds, refs = EMPTY_REFS, isEn
                         </Field>
                         <Field label="Text">
                             <Textarea rows={3} value={node.text} onChange={(e) => onChange({ ...node, text: e.target.value })} />
-                            <span className="block mt-1 text-[11px] text-text-muted">{"{protagonist}"} stands for the protagonist&apos;s name.</span>
+                            <span className="block mt-1 text-[11px] text-text-muted">{"{protagonist}"} stands for the protagonist&apos;s name; {"{band}"} stands for the band&apos;s name (or &ldquo;the band&rdquo;).</span>
                         </Field>
                         <NextField label="Next" value={node.next} nodeIds={nodeIds} onChange={(next) => onChange({ ...node, next })} />
                         <div className="flex gap-2">

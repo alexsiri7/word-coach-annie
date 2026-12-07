@@ -1196,4 +1196,69 @@ describe("deals, memories and songs, and weeks lint (schemas 1.47 to 1.49)", () 
             'show.hotspot: has no interaction whose "when" can always hold during a week; the week could get stuck unable to close',
         );
     });
+
+    it("inspects compose.onWritten, room.hints, bandNamed, songs, nameBand and {band} without false findings (1.50)", () => {
+        const wroteFlag = e("flag", { id: "wrote-song" });
+        const unusedInOnWritten = e("flag", { id: "unused-song-flag" });
+        const lyrics = e("stat", { id: "lyrics", name: "Lyrics", start: 0, hidden: true });
+        const studio = room("studio", []);
+        const street = e("room", {
+            ...roomObject("street", [
+                {
+                    id: "notebook",
+                    name: "Notebook",
+                    verb: "Write",
+                    target: { node: "notebook" },
+                    walkTo: { x: 640, y: 600 },
+                    interactions: [
+                        {
+                            verb: "write",
+                            when: [{ bandNamed: true }, { songs: { atLeast: 0, atMost: 3 } }],
+                            effects: [
+                                { nameBand: true },
+                                {
+                                    compose: 3,
+                                    memories: true,
+                                    quality: "lyrics",
+                                    needMore: "Need three memories for {band}.",
+                                    spots: [{ x: 200, y: 600 }, { x: 500, y: 600 }, { x: 800, y: 600 }],
+                                    onWritten: [
+                                        { set: "wrote-song", to: true },
+                                        { set: "unused-song-flag", to: true },
+                                        { reachGoal: "g" },
+                                        { goTo: "studio" },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ]),
+            hints: [
+                { when: [{ flag: "wrote-song" }], text: "{band} wrote its first song!" },
+                { when: [{ not: { bandNamed: true } }], text: "Name {band} first." },
+            ],
+        });
+        const act = e("act", { id: "1", name: "Act 1", goals: [{ id: "g", name: "Write a song" }] });
+        const { errors, warnings } = lintGame([
+            ...base.filter((x) => x.kind !== "act"),
+            act,
+            wroteFlag,
+            unusedInOnWritten,
+            lyrics,
+            street,
+            studio,
+        ]);
+        // Goal reached and room reached inside compose.onWritten count; wrote-song read in room.hints has no false warning.
+        expect(errors).toEqual([]);
+        expect(warnings.filter((w) => w.object.kind === "flag").map((w) => w.object.id)).toEqual(["unused-song-flag"]);
+
+        // Empty conditional room hint text is reported as an error.
+        const emptyHintRoom = e("room", {
+            ...roomObject("street", []),
+            hints: [{ when: [{ bandNamed: true }], text: "   " }],
+        });
+        const emptyHintLint = lintGame([...base, emptyHintRoom]);
+        expect(emptyHintLint.errors.map((f) => `${f.field}: ${f.message}`)).toContain("hints[0].text: Room street: conditional hint is empty");
+    });
 });

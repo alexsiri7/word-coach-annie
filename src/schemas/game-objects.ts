@@ -8,9 +8,9 @@ import { goalTree } from "@/lib/game/goal-tree";
  * are limited to the engine's vocabulary, listed here in the engine's order.
  */
 
-export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "rank", "inBand", "bandHas", "bandSize", "ago", "week", "any", "not"] as const;
+export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "any", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "propState", "closeWeek",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "propState", "closeWeek", "nameBand",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go", "sit", "write"] as const;
 
@@ -132,6 +132,10 @@ export type Condition =
   | { bandHas: string; skill?: number }
   /** How many are in the band, the protagonist not counted: at least and at most, either or both. */
   | { bandSize: { atLeast?: number; atMost?: number } }
+  /** The player has named the band (Punland schema 1.50). */
+  | { bandNamed: true }
+  /** At least `atLeast` and/or at most `atMost` songs have been written (Punland schema 1.50). */
+  | { songs: { atLeast?: number; atMost?: number } }
   /**
    * That event (`flag` set, `talked` to character, or `shown` goal) happened at least `steps` ago,
    * counted in story steps (actions), or on `of` (a counter stat or `"week"`, Punland schema 1.49).
@@ -234,7 +238,7 @@ export type Effect =
    *   `needMore` if fewer than 3 memories are known.
    * Only in a room's interactions or cutscenes.
    */
-  | { compose: number; essentials?: string[]; spots: ComposeSpot[]; memories?: true; quality?: string; needMore?: string }
+  | { compose: number; essentials?: string[]; spots: ComposeSpot[]; memories?: true; quality?: string; needMore?: string; onWritten?: Effect[] }
   /** The protagonist sings the composed song, two lines at a time; `sing` is said instead when no song was composed. */
   | { sing: string }
   /**
@@ -273,7 +277,9 @@ export type Effect =
   /** Sets the state of the prop standing on the room scene's `place_<at>` node (schema 1.45): shows its `state_<propState>` variant. */
   | { propState: string; at: string }
   /** Closes the current week right away: runs `onClose` reactions and the week director, saves and shows news, and advances the week (schema 1.49). */
-  | { closeWeek: true };
+  | { closeWeek: true }
+  /** Opens the band-name prompt; effects after it wait until the player saves a valid band name or cancels (schema 1.50). */
+  | { nameBand: true };
 
 /**
  * How a conversation plays (Punland's PLAY_MODES, docs/CONVERSATIONS.md "Play modes", schema 1.17):
@@ -444,6 +450,15 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
         .refine((b) => b.atLeast !== undefined || b.atMost !== undefined, "say at least, at most, or both")
         .refine((b) => b.atLeast === undefined || b.atMost === undefined || b.atLeast <= b.atMost, "at least is more than at most, so it never holds"),
     }),
+    bandNamed: z.strictObject({
+      bandNamed: z.literal(true, { error: () => 'must be true: use { "not": { "bandNamed": true } } for unnamed' }),
+    }),
+    songs: z.strictObject({
+      songs: z
+        .strictObject({ atLeast: z.number().int().min(0).optional(), atMost: z.number().int().min(0).optional() })
+        .refine((s) => s.atLeast !== undefined || s.atMost !== undefined, "must give atLeast, atMost or both")
+        .refine((s) => s.atLeast === undefined || s.atMost === undefined || s.atLeast <= s.atMost, "atLeast is more than atMost, so it never holds"),
+    }),
     ago: z.strictObject({
       ago: AgoTargetSchema,
       steps: z.number().int("must be a whole number, 0 or more").min(0, "must be a whole number, 0 or more"),
@@ -460,90 +475,102 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
   }),
 );
 
-export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAMES)[number]>("effect", EFFECT_NAMES, {
-  say: z.strictObject({ say: z.string(), by: Id.optional(), gesture: GestureName.optional(), mood: MoodName.optional() }),
-  goTo: z.strictObject({ goTo: Id, at: FloorPoint.optional(), via: Id.optional() }),
-  goBack: z.strictObject({ goBack: z.literal(true) }),
-  enter: z.strictObject({ enter: Id, via: Id, to: FloorPoint.optional() }),
-  exit: z.strictObject({ exit: Id, via: Id }),
-  wait: z.strictObject({ wait: z.number().min(0) }),
-  pickUp: z.strictObject({ pickUp: Id }),
-  give: z.strictObject({ give: Id }),
-  take: z.strictObject({ take: Id }),
-  wear: z.strictObject({ wear: Id }),
-  takeOff: z.strictObject({ takeOff: Id }),
-  gather: z.strictObject({ gather: Name }),
-  set: z.strictObject({ set: Id, to: FlagValue }),
-  talk: z.strictObject({ talk: Id }),
-  changeStat: z.strictObject({ changeStat: Id, by: z.number() }),
-  reachGoal: z.strictObject({ reachGoal: Id }),
-  addGoal: z.strictObject({ addGoal: Id }),
-  move: z.strictObject({ move: Id, to: FloorPoint, from: FloorPoint.optional() }),
-  hide: z.strictObject({ hide: z.literal("player") }),
-  show: z.strictObject({ show: z.literal("player"), at: FloorPoint.optional() }),
-  zoom: z.strictObject({ zoom: Id }),
-  zoomOut: z.strictObject({ zoomOut: z.literal(true) }),
-  sound: z.strictObject({ sound: SoundId("sfx") }),
-  music: z.strictObject({ music: SoundId("music").nullable(), ms: z.number().min(0, "A cross-fade takes 0 ms or more").optional() }),
-  showRanking: z.strictObject({ showRanking: Id }),
-  fade: z.strictObject({ fade: z.enum(["out", "in"]), ms: z.number().positive("A fade takes more than 0 ms").optional(), colour: z.enum(["black", "white"]).optional() }),
-  chat: z.strictObject({ chat: Id }),
-  face: z.strictObject({ face: z.union([FloorPoint, z.literal("player"), z.literal("camera")]), by: Id }),
-  hold: z.strictObject({ hold: Id, by: Id.optional() }),
-  putAway: z.strictObject({ putAway: z.literal(true), by: Id.optional() }),
-  compose: z
-    .strictObject({
-      compose: z.number().int().min(1),
-      essentials: z.array(Id).optional(),
-      spots: z.array(ComposeSpot),
-      memories: z.literal(true, { error: () => "must be true: leave memories out for a met-based compose" }).optional(),
-      quality: Id.optional(),
-      needMore: NonEmptyText.optional(),
-    })
-    .superRefine((c, ctx) => {
-      if (c.memories) {
-        if (c.compose !== MEMORIES_PER_SONG) {
-          ctx.addIssue({ code: "custom", message: `must be ${MEMORIES_PER_SONG} when memories is true`, path: ["compose"] });
-        }
-        if (c.essentials && c.essentials.length > 0) {
-          ctx.addIssue({ code: "custom", message: "is not used when memories is true", path: ["essentials"] });
-        }
-      } else {
-        if (c.essentials === undefined) {
-          ctx.addIssue({ code: "custom", message: `name at least ${c.compose} essentials, one for each pick`, path: ["essentials"] });
+export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
+  named<Effect, (typeof EFFECT_NAMES)[number]>("effect", EFFECT_NAMES, {
+    say: z.strictObject({ say: z.string(), by: Id.optional(), gesture: GestureName.optional(), mood: MoodName.optional() }),
+    goTo: z.strictObject({ goTo: Id, at: FloorPoint.optional(), via: Id.optional() }),
+    goBack: z.strictObject({ goBack: z.literal(true) }),
+    enter: z.strictObject({ enter: Id, via: Id, to: FloorPoint.optional() }),
+    exit: z.strictObject({ exit: Id, via: Id }),
+    wait: z.strictObject({ wait: z.number().min(0) }),
+    pickUp: z.strictObject({ pickUp: Id }),
+    give: z.strictObject({ give: Id }),
+    take: z.strictObject({ take: Id }),
+    wear: z.strictObject({ wear: Id }),
+    takeOff: z.strictObject({ takeOff: Id }),
+    gather: z.strictObject({ gather: Name }),
+    set: z.strictObject({ set: Id, to: FlagValue }),
+    talk: z.strictObject({ talk: Id }),
+    changeStat: z.strictObject({ changeStat: Id, by: z.number() }),
+    reachGoal: z.strictObject({ reachGoal: Id }),
+    addGoal: z.strictObject({ addGoal: Id }),
+    move: z.strictObject({ move: Id, to: FloorPoint, from: FloorPoint.optional() }),
+    hide: z.strictObject({ hide: z.literal("player") }),
+    show: z.strictObject({ show: z.literal("player"), at: FloorPoint.optional() }),
+    zoom: z.strictObject({ zoom: Id }),
+    zoomOut: z.strictObject({ zoomOut: z.literal(true) }),
+    sound: z.strictObject({ sound: SoundId("sfx") }),
+    music: z.strictObject({ music: SoundId("music").nullable(), ms: z.number().min(0, "A cross-fade takes 0 ms or more").optional() }),
+    showRanking: z.strictObject({ showRanking: Id }),
+    fade: z.strictObject({ fade: z.enum(["out", "in"]), ms: z.number().positive("A fade takes more than 0 ms").optional(), colour: z.enum(["black", "white"]).optional() }),
+    chat: z.strictObject({ chat: Id }),
+    face: z.strictObject({ face: z.union([FloorPoint, z.literal("player"), z.literal("camera")]), by: Id }),
+    hold: z.strictObject({ hold: Id, by: Id.optional() }),
+    putAway: z.strictObject({ putAway: z.literal(true), by: Id.optional() }),
+    compose: z
+      .strictObject({
+        compose: z.number().int().min(1),
+        essentials: z.array(Id).optional(),
+        spots: z.array(ComposeSpot),
+        memories: z.literal(true, { error: () => "must be true: leave memories out for a met-based compose" }).optional(),
+        quality: Id.optional(),
+        needMore: NonEmptyText.optional(),
+        onWritten: z.array(EffectSchema).optional(),
+      })
+      .superRefine((c, ctx) => {
+        if (c.memories) {
+          if (c.compose !== MEMORIES_PER_SONG) {
+            ctx.addIssue({ code: "custom", message: `must be ${MEMORIES_PER_SONG} when memories is true`, path: ["compose"] });
+          }
+          if (c.essentials && c.essentials.length > 0) {
+            ctx.addIssue({ code: "custom", message: "is not used when memories is true", path: ["essentials"] });
+          }
         } else {
-          if (new Set(c.essentials).size !== c.essentials.length) {
-            ctx.addIssue({ code: "custom", message: "names a character or object twice", path: ["essentials"] });
-          }
-          if (c.essentials.length < c.compose) {
+          if (c.essentials === undefined) {
             ctx.addIssue({ code: "custom", message: `name at least ${c.compose} essentials, one for each pick`, path: ["essentials"] });
+          } else {
+            if (new Set(c.essentials).size !== c.essentials.length) {
+              ctx.addIssue({ code: "custom", message: "names a character or object twice", path: ["essentials"] });
+            }
+            if (c.essentials.length < c.compose) {
+              ctx.addIssue({ code: "custom", message: `name at least ${c.compose} essentials, one for each pick`, path: ["essentials"] });
+            }
+          }
+          if (c.quality !== undefined) {
+            ctx.addIssue({ code: "custom", message: "goes only with memories: true", path: ["quality"] });
+          }
+          if (c.needMore !== undefined) {
+            ctx.addIssue({ code: "custom", message: "goes only with memories: true", path: ["needMore"] });
           }
         }
-        if (c.quality !== undefined) {
-          ctx.addIssue({ code: "custom", message: "goes only with memories: true", path: ["quality"] });
-        }
-        if (c.needMore !== undefined) {
-          ctx.addIssue({ code: "custom", message: "goes only with memories: true", path: ["needMore"] });
-        }
-      }
-      if (c.spots.length < c.compose) ctx.addIssue({ code: "custom", message: `give at least ${c.compose} spots, one for each pick`, path: ["spots"] });
-    }),
-  sing: z.strictObject({ sing: z.string() }),
-  dollyZoom: z.strictObject({ dollyZoom: Id, ms: z.number().positive("A dolly zoom takes more than 0 ms").optional() }),
-  expression: z.strictObject({ expression: z.enum(EXPRESSIONS), by: Id.optional() }),
-  announce: z.strictObject({ announce: z.string().trim().min(1, "A call-out says something"), at: Id }),
-  converse: z.strictObject({ converse: Id, at: Id.optional(), play: Play }),
-  ask: z.strictObject({ ask: Id }),
-  learn: z.strictObject({ learn: Id }),
-  join: z.strictObject({ join: Id, as: Id }),
-  leave: z.strictObject({ leave: Id }),
-  gesture: z.strictObject({ gesture: GestureName, by: Id.optional() }),
-  perform: z.strictObject({ perform: oneOf(PERFORMANCES).nullable(), by: Id.optional() }),
-  sit: z.strictObject({ sit: SeatId }),
-  stand: z.strictObject({ stand: z.literal(true) }),
-  propState: z.strictObject({ propState: PropState, at: PlaceId }),
-  closeWeek: z.strictObject({ closeWeek: z.literal(true) }),
-});
+        if (c.spots.length < c.compose) ctx.addIssue({ code: "custom", message: `give at least ${c.compose} spots, one for each pick`, path: ["spots"] });
+        c.onWritten?.forEach((eff, i) => {
+          if ("compose" in eff) {
+            ctx.addIssue({ code: "custom", message: "cannot nest a compose inside onWritten", path: ["onWritten", i] });
+          }
+          if ("pickUp" in eff) {
+            ctx.addIssue({ code: "custom", message: "goes only in a hotspot's interactions", path: ["onWritten", i] });
+          }
+        });
+      }),
+    sing: z.strictObject({ sing: z.string() }),
+    dollyZoom: z.strictObject({ dollyZoom: Id, ms: z.number().positive("A dolly zoom takes more than 0 ms").optional() }),
+    expression: z.strictObject({ expression: z.enum(EXPRESSIONS), by: Id.optional() }),
+    announce: z.strictObject({ announce: z.string().trim().min(1, "A call-out says something"), at: Id }),
+    converse: z.strictObject({ converse: Id, at: Id.optional(), play: Play }),
+    ask: z.strictObject({ ask: Id }),
+    learn: z.strictObject({ learn: Id }),
+    join: z.strictObject({ join: Id, as: Id }),
+    leave: z.strictObject({ leave: Id }),
+    gesture: z.strictObject({ gesture: GestureName, by: Id.optional() }),
+    perform: z.strictObject({ perform: oneOf(PERFORMANCES).nullable(), by: Id.optional() }),
+    sit: z.strictObject({ sit: SeatId }),
+    stand: z.strictObject({ stand: z.literal(true) }),
+    propState: z.strictObject({ propState: PropState, at: PlaceId }),
+    closeWeek: z.strictObject({ closeWeek: z.literal(true) }),
+    nameBand: z.strictObject({ nameBand: z.literal(true, { error: () => "must be true" }) }),
+  }),
+);
 
 const Conditions = z.array(ConditionSchema);
 const Effects = z.array(EffectSchema);
@@ -1342,6 +1369,8 @@ const Room = z
     label: z.string(),
     place: z.strictObject({ verb: z.string(), name: z.string() }),
     hint: z.string(),
+    /** Conditional hints; the first whose `when` holds overrides `hint` (Punland schema 1.50). */
+    hints: z.array(ConditionalText).optional(),
     start: FloorPoint,
     /** The floor: a polygon whose edges don't cross; it may have dents, which the player walks round. */
     walkable: z.array(FloorPoint),
@@ -1392,7 +1421,10 @@ const Room = z
         } else if ("show" in effect) written(effect.at, [...path, k, "at"]);
         else if ("enter" in effect) written(effect.to, [...path, k, "to"]);
         else if ("face" in effect && typeof effect.face === "object") written(effect.face, [...path, k, "face"]);
-        else if ("compose" in effect) effect.spots.forEach((spot, s) => written(spot, [...path, k, "spots", s]));
+        else if ("compose" in effect) {
+          effect.spots.forEach((spot, s) => written(spot, [...path, k, "spots", s]));
+          if (effect.onWritten) roomPoints(effect.onWritten, [...path, k, "onWritten"]);
+        }
       });
     }
     if (room.camera) {

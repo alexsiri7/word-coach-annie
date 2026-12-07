@@ -1,4 +1,5 @@
 import { UserFacingError } from "@/lib/controllers/errors";
+import { withBandName } from "@/lib/game/band-text";
 import { FALLBACK, type Condition, type Conversation, type DialogueNode, type Effect } from "@/schemas/game-objects";
 
 /** A pick at the node the preview waits at: an option's index at a choice, an outcome's id (or "fallback") at an improv node. */
@@ -9,6 +10,8 @@ export interface PreviewState {
     items: string[];
     /** The protagonist's name, for {protagonist}; the token stays when the game has none. */
     protagonist?: string;
+    /** The band's name, for {band}; falls back to "the band" while unnamed. */
+    bandName?: string;
 }
 
 export interface PreviewResult {
@@ -53,7 +56,7 @@ export function previewConversation(conversation: Conversation, steps: PreviewSt
         let next: string | null;
         switch (node.type) {
             case "line":
-                result.transcript.push({ speaker: node.speaker, text: protagonistIn(node.text, state.protagonist) });
+                result.transcript.push({ speaker: node.speaker, text: withBandName(protagonistIn(node.text, state.protagonist), state.bandName) });
                 next = node.next;
                 break;
             case "action":
@@ -64,7 +67,9 @@ export function previewConversation(conversation: Conversation, steps: PreviewSt
                 next = allHold(node.if, items) ? node.then : node.else;
                 break;
             case "choice": {
-                const offered = node.options.flatMap((option, index) => (allHold(option.when, items) ? [{ index, text: option.text, next: option.next }] : []));
+                const offered = node.options.flatMap((option, index) =>
+                    allHold(option.when, items) ? [{ index, text: withBandName(protagonistIn(option.text, state.protagonist), state.bandName), next: option.next }] : [],
+                );
                 const step = pending.shift();
                 if (!step) {
                     result.awaiting = { nodeId: node.id, kind: "choice", options: offered.map(({ index, text }) => ({ index, text })) };

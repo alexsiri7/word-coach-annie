@@ -1334,5 +1334,48 @@ describe("exportGame", () => {
             expect(read("content/conversations/talk.json").nodes[0]).not.toHaveProperty("goal");
             expect(read("characters/bartender.json")).not.toHaveProperty("goal");
         });
+
+        it("exports bandNamed, songs, nameBand, compose.onWritten, room.hints and {band} as schema 1.50", () => {
+            const schemaOf = (entries: GameObjectEntry[]) => {
+                const result = exportGame(entries, clean);
+                if ("refused" in result) throw new Error(result.refused.join("\n"));
+                const manifest = JSON.parse(String(result.bundle.files.find((f) => f.path === "manifest.json")?.content));
+                return { schemaVersion: manifest.schemaVersion, files: result.bundle.files };
+            };
+            const streetWith = (effects: object[], when?: object[], hints?: { when?: object[]; text: string }[]) => [
+                ...playable([]).filter((entry) => entry.kind !== "room"),
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "STREET", place: { verb: "On", name: "the street" }, hint: "",
+                    ...(hints ? { hints } : {}),
+                    start: { x: 640, y: 600 }, walkable: [{ x: 100, y: 560 }, { x: 1180, y: 560 }, { x: 1180, y: 630 }, { x: 100, y: 630 }],
+                    hotspots: [{
+                        id: "spot", name: "Spot", verb: "Look at", target: { node: "spot" }, walkTo: { x: 640, y: 600 },
+                        interactions: [{ verb: "look", ...(when ? { when } : {}), effects }],
+                    }],
+                }),
+            ];
+
+            expect(schemaOf(streetWith([{ say: "Hi." }], [{ bandNamed: true }])).schemaVersion).toBe("1.50");
+            expect(schemaOf(streetWith([{ say: "Hi." }], [{ songs: { atLeast: 1 } }])).schemaVersion).toBe("1.50");
+            expect(schemaOf(streetWith([{ nameBand: true }])).schemaVersion).toBe("1.50");
+            expect(schemaOf(streetWith([{ say: "Welcome {band}!" }])).schemaVersion).toBe("1.50");
+
+            const withHints = schemaOf(streetWith([{ say: "Hi." }], undefined, [{ when: [{ bandNamed: true }], text: "{band}'s street." }]));
+            expect(withHints.schemaVersion).toBe("1.50");
+            const roomJson = JSON.parse(String(withHints.files.find((f) => f.path === "content/rooms/street.json")?.content));
+            expect(roomJson.hints).toEqual([{ when: [{ bandNamed: true }], text: "{band}'s street." }]);
+
+            const withOnWritten = schemaOf([
+                ...streetWith([{
+                    compose: 3, memories: true,
+                    spots: [{ x: 200, y: 600 }, { x: 500, y: 600 }, { x: 800, y: 600 }],
+                    onWritten: [{ set: "wrote", to: true }],
+                }]),
+                e("flag", { id: "wrote" }),
+            ]);
+            expect(withOnWritten.schemaVersion).toBe("1.50");
+            const composeRoom = JSON.parse(String(withOnWritten.files.find((f) => f.path === "content/rooms/street.json")?.content));
+            expect(composeRoom.hotspots[0].interactions[0].effects[0].onWritten).toEqual([{ set: "wrote", to: true }]);
+        });
     });
 });

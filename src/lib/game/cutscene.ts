@@ -1,6 +1,6 @@
 import { pointLabel } from "@/lib/game/floor";
 import { rankText } from "@/lib/game/rank-text";
-import { bandHasText, bandSizeText } from "@/lib/game/band-text";
+import { bandHasText, bandSizeText, songsText, withBandName } from "@/lib/game/band-text";
 import { highestText } from "@/lib/game/highest-text";
 import { statConditionText } from "@/lib/game/stat-condition";
 import { isAnnounceButton, type Condition, type Effect, type FloorPoint } from "@/schemas/game-objects";
@@ -39,6 +39,8 @@ export type ScreenplayStep =
 
 export interface ScreenplayNames {
     protagonist: string;
+    /** Optional band name for `{band}` substitution; falls back to "the band" when unset. */
+    bandName?: string;
     character: (id: string) => string;
     room: (id: string) => string;
     item: (id: string) => string;
@@ -71,7 +73,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         const called = (lookup: ((id: string) => string) | undefined, id: string) => lookup?.(id) ?? id;
         if ("say" in effect) {
             const speaker = effect.by ? names.character(effect.by) : names.protagonist;
-            const text = effect.say.replaceAll("{protagonist}", names.protagonist);
+            const text = withBandName(effect.say.replaceAll("{protagonist}", names.protagonist), names.bandName);
             return effect.by ? { type: "line", speaker, text, by: effect.by } : { type: "line", speaker, text };
         }
         if ("goTo" in effect) {
@@ -161,6 +163,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("stand" in effect) return direction(`${names.protagonist} stands up.`);
         if ("propState" in effect) return direction(`Prop at ${effect.at} changes to ${effect.propState}.`);
         if ("closeWeek" in effect) return direction("Closes the week and plays the week's results.");
+        if ("nameBand" in effect) return direction("Prompts the player to name the band.");
         return direction(`Goal reached: ${names.goal(effect.reachGoal)}.`);
     });
 }
@@ -189,6 +192,8 @@ export function whenSummary(
         if ("inBand" in c) return `${refName("inBand", c.inBand)} is in the band`;
         if ("bandHas" in c) return bandHasText(c);
         if ("bandSize" in c) return bandSizeText(c.bandSize);
+        if ("bandNamed" in c) return "band is named";
+        if ("songs" in c) return songsText(c.songs);
         if ("ago" in c) {
             const target = "flag" in c.ago ? c.ago.flag : "talked" in c.ago ? `talked to ${refName("inBand", c.ago.talked)}` : `${goalName(c.ago.shown)} shown`;
             const unit = c.of === "week" ? "weeks" : c.of ? c.of : "steps";
