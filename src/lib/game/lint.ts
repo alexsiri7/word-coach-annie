@@ -768,8 +768,8 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     for (const entry of entries) {
         // A rank condition's entry is one of its ranking's.
         for (const ref of referencesOf(entry)) {
-            // A board hotspot's board and a showRanking name only the ranking, with no entry.
-            if (ref.kind !== "ranking" || ref.path.at(-1) !== "rank") continue;
+            // A board hotspot or a showRanking effect names a ranking too, but has no entry (#1840).
+            if (ref.kind !== "ranking" || ref.path[ref.path.length - 1] !== "rank") continue;
             const ranking = rankings.get(ref.id);
             const condition = valueAt(entry.object, ref.path.slice(0, -1)) as { entry: string } | undefined;
             if (ranking && condition && !ranking.entries.some((e) => e.id === condition.entry)) {
