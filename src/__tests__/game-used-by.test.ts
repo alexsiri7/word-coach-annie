@@ -23,7 +23,7 @@ const shop = entry("room", {
     ],
     onStart: [{ effects: [{ say: "Hello." }] }, { when: [{ flag: "door-open" }], effects: [{ say: "Open." }] }],
 });
-const cop = entry("character", { id: "cop", name: "Cop", model: "character/cop", onGoal: [{ effects: [{ set: "door-open" }] }] });
+const cop = entry("character", { id: "cop", name: "Cop", model: "character/cop", onQuit: [{ set: "door-open", to: false }] });
 const talk = entry("conversation", {
     id: "cop-talk",
     character: "cop",
@@ -38,17 +38,17 @@ describe("usesOf", () => {
             { kind: "room", id: "shop", field: "hotspots[door].interactions[0].effects[1].set", role: "set" },
             { kind: "room", id: "shop", field: "hotspots[door].presentWhen[0].not.flag", role: "read" },
             { kind: "room", id: "shop", field: "onStart[1].when[0].flag", role: "read" },
-            { kind: "character", id: "cop", field: "onGoal[0].effects[0].set", role: "set" },
+            { kind: "character", id: "cop", field: "onQuit[0].set", role: "set" },
             { kind: "conversation", id: "cop-talk", field: "nodes[ask].if[0].flag", role: "read" },
         ]);
     });
 
-    it("links each use to the editor that shows it: a room's opening and a character's goal reaction are cutscenes", () => {
+    it("links each use to the editor that shows it: a room's opening is a cutscene", () => {
         expect(usesOf(flag, game).map((u) => u.target)).toEqual([
             { kind: "room", id: "shop" },
             { kind: "room", id: "shop" },
             { kind: "cutscene", owner: { kind: "room", id: "shop" }, scene: 1 },
-            { kind: "cutscene", owner: { kind: "character", id: "cop" }, scene: 0 },
+            { kind: "character", id: "cop" },
             { kind: "conversation", id: "cop-talk" },
         ]);
     });
@@ -60,7 +60,7 @@ describe("usesOf", () => {
     });
 
     it("counts links outside rules, and not the object's own references", () => {
-        const self = entry("character", { id: "cop", name: "Cop", model: "character/cop", onGoal: [{ effects: [{ talk: "cop" }] }] });
+        const self = entry("character", { id: "cop", name: "Cop", model: "character/cop", onQuit: [{ talk: "cop" }] });
         expect(usesOf(self, [self, talk]).map(({ kind, field, role }) => ({ kind, field, role }))).toEqual([
             { kind: "conversation", field: "character", role: "names" },
         ]);

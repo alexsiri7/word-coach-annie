@@ -977,6 +977,91 @@ describe("trigger gate awareness: notYet (schema 1.46)", () => {
         );
         expect(warnings.filter((w) => w.object.kind === "flag" && w.object.id === "vouched")).toEqual([]);
     });
+
+    it("lints game-wide says lines: warns on digits, errs on empty text and missing condition refs, and counts flags as read", () => {
+        const gameWithSays = e("game", {
+            id: "game",
+            name: "G",
+            start: { room: "street", items: [] },
+            protagonist: { name: "P", model: "character/c" },
+            says: [
+                { when: [{ flag: "vouched" }], text: "The cat has earned 50 followers." },
+                { when: [{ flag: "missing-flag" }], text: "   " },
+            ],
+        });
+        const entries = [
+            ...base.filter((entry) => entry.kind !== "game"),
+            gameWithSays,
+            e("flag", { id: "vouched" }),
+            e("item", { id: "flyer", name: "Flyer", noUse: "No.", onUse: [{ effects: [{ set: "vouched", to: true }] }] }),
+        ];
+        const { errors, warnings } = lintGame(entries);
+        expect(errors.map((f) => `${f.field}: ${f.message}`)).toEqual(
+            expect.arrayContaining([
+                'says[1].when[0].flag: no flag "missing-flag" exists',
+                "says[1].text: says line is empty",
+            ]),
+        );
+        expect(warnings.map((f) => `${f.field}: ${f.message}`)).toContain(
+            "says[0].text: contains digits; describe stats and scores in words, never as numbers",
+        );
+        expect(warnings.filter((w) => w.object.kind === "flag" && w.object.id === "vouched")).toEqual([]);
+    });
+
+    it("lints talked and any conditions, act-aware sheet references, and common knowledge acts", () => {
+        const entries = [
+            ...base,
+            e("flag", { id: "a" }),
+            e("flag", { id: "b" }),
+            e("character", {
+                id: "bartender",
+                name: "Bartender",
+                model: "character/c",
+                situation: [{ when: [{ talked: "ghost" }], text: "At the bar." }],
+            }),
+            e("knowledge", {
+                id: "gossip",
+                answers: [],
+                fact: "Fact.",
+                line: "Line.",
+                common: true,
+                acts: ["no-act"],
+            }),
+            e("watch", {
+                id: "loop",
+                repeat: true,
+                when: [{ any: [{ flag: "a" }, { flag: "b" }] }],
+                effects: [{ set: "a", to: true }],
+            }),
+            e("conversation", {
+                id: "talk",
+                character: "bartender",
+                entry: "improv",
+                nodes: [
+                    improvNode({
+                        situation: [{ text: " " }],
+                        knows: [{ when: [{ any: [{ talked: "missing-char" }] }], text: "A fact." }],
+                        mustNotReveal: [{ text: "" }],
+                    }),
+                ],
+            }),
+        ];
+        const { errors, warnings } = lintGame(entries);
+        expect(errors.map((f) => `${f.object.kind} ${f.object.id} ${f.field}: ${f.message}`)).toEqual(
+            expect.arrayContaining([
+                'character bartender situation[0].when[0].talked: no character "ghost" exists',
+                'knowledge gossip acts[0]: no act "no-act" exists',
+                'conversation talk nodes[improv].knows[0].when[0].any[0].talked: no character "missing-char" exists',
+            ]),
+        );
+        expect(warnings.map((f) => `${f.object.kind} ${f.object.id} ${f.field}: ${f.message}`)).toEqual(
+            expect.arrayContaining([
+                "watch loop effects[0]: watch loop repeats and changes flag a, which its own condition reads, so it may fire again and again",
+                'conversation talk nodes[improv].situation[0].text: improv node "improv" has a blank situation line',
+                'conversation talk nodes[improv].mustNotReveal[0].text: improv node "improv" has a blank must-not-reveal line',
+            ]),
+        );
+    });
 });
 
 // Punland #594 (1.47), #595 (1.48), #593 (1.49): deals, memories/songs, and clock/weeks.

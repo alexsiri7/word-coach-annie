@@ -16,14 +16,19 @@ export type { ContentIssue } from "@/lib/game/punland/content/validate";
 /** A problem as the game lists it when it refuses a bundle: the file, the field in it, and what is wrong. */
 export const describeEngineIssue = ({ file, field, message }: ContentIssue) => `${file}${field ? ` ${field}` : ""}: ${message}`;
 
-/** Every problem the engine finds in a bundle's files, read from their bytes as the game reads them. */
-export function engineIssues(files: BundleFile[]): ContentIssue[] {
+/** Every problem and warning the engine finds in a bundle's files, read from their bytes as the game reads them. */
+export function engineCheck(files: BundleFile[]): { issues: ContentIssue[]; warnings: ContentIssue[] } {
     const parsed: Record<string, unknown> = Object.fromEntries(files.map((f) => [f.path, JSON.parse(f.content)]));
     const { issues } = readManifest(parsed[MANIFEST_FILE]);
     const content = readContent(parsed);
     // The engine refuses content it cannot read, even should its validator name no problem.
     const unread = content.content === null && content.issues.length === 0 ? [{ file: "", field: "", message: "the game cannot read the content" }] : [];
-    return [...issues, ...content.issues, ...unread];
+    return { issues: [...issues, ...content.issues, ...unread], warnings: content.warnings };
+}
+
+/** Every problem the engine finds in a bundle's files, read from their bytes as the game reads them. */
+export function engineIssues(files: BundleFile[]): ContentIssue[] {
+    return engineCheck(files).issues;
 }
 
 /** An engine field path (`hotspots[0].target.at`, `items.key.uses[0]`) as segments. */
@@ -67,6 +72,8 @@ function locate(entries: GameObjectEntry[], { file, field }: ContentIssue): { en
             const weeks = entries.find((e) => e.kind === "weeks");
             return weeks ? { entry: weeks, path: pathOf(field) } : settings([]);
         }
+        case `${CONTENT}/says.json`:
+            return settings(pathOf(field));
         case `${CONTENT}/items.json`: {
             if (field.startsWith("start")) return settings(["start", "items", ...pathOf(field).slice(1)]);
             // Items are keyed by id, and an id may hold a dot: the longest id the field starts with.
@@ -92,13 +99,18 @@ export function engineFindings(entries: GameObjectEntry[]): Finding[] {
     // The conversations the engine plays from their own files are part of what it checks.
     const files = bundleFilesOf(entries, conversationFiles(entries));
     if (!files) return [];
-    return engineIssues(files).map((issue) => {
+    const { issues, warnings } = engineCheck(files);
+    const toFinding = (severity: Finding["severity"], prefix: string) => (issue: ContentIssue): Finding => {
         const at = locate(entries, issue);
         return {
-            severity: "error",
-            message: `the game refuses ${describeEngineIssue(issue)}`,
+            severity,
+            message: `${prefix}${describeEngineIssue(issue)}`,
             object: at ? refOf(at.entry) : { kind: "game", id: "game" },
             field: at ? formatPath(at.path, at.entry.object) : "",
         };
-    });
+    };
+    return [
+        ...issues.map(toFinding("error", "the game refuses ")),
+        ...warnings.map(toFinding("warning", "")),
+    ];
 }

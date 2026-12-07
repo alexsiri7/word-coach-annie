@@ -57,21 +57,26 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * clips from content (`gesture` and `perform`, the poses `lean` and the stage loops, a patrol's
  * gestures and `lean`, a stop's `faces`), minor 39 seats (a placement's or stop's `seat`, `sit`,
  * `stand`, the verb `sit`), minor 40 doors (a hotspot's `door`, `via`, `enter`, `exit`), minor 41 an
- * interaction's `clip`, minor 42 a line's or a `say`'s `gesture` and `mood`, minor 45 props on
+ * interaction's `clip`, minor 42 a line's or a `say`'s `gesture` and `mood`, minor 43 the `talked`
+ * and `any` conditions, minor 44 game-wide `says` lines (content/says.json), minor 45 props on
  * places and prop states (a room's `props`, a patrol stop's `putDown`, `pickUp` and `propState`,
- * and the `propState` effect), minor 46 gate awareness (`notYet` on character triggers), minor 47
- * character deals (`deals` in `content/characters.json`, `choose: { from: "plays" }` with `$choice`,
- * `repeat`), minor 48 memories and scored songs (`Knowledge.memory`, `compose` with `memories: true`,
- * `quality`, `needMore`, and the `write` verb), and minor 49 the story-step clock, weeks and week
- * director (`ago` and `week` conditions, `closeWeek` effect, `content/weeks.json`, and character
+ * and the `propState` effect), minor 46 gate awareness (`notYet` on character triggers) and
+ * act-aware character sheets (`situation`, conditional/multi-part `knows`/`mustNotReveal`, and
+ * act-scoped common knowledge `acts`), minor 47 character deals (`deals` in
+ * `content/characters.json`, `choose: { from: "plays" }` with `$choice`, `repeat`), minor 48
+ * memories and scored songs (`Knowledge.memory`, `compose` with `memories: true`, `quality`,
+ * `needMore`, and the `write` verb), and minor 49 the story-step clock, weeks and week director
+ * (`ago` and `week` conditions, `closeWeek` effect, `content/weeks.json`, and character
  * `personality` objects).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
     if (usesWeeks(entries)) return 49;
     if (usesMemoriesAndSongs(entries)) return 48;
     if (usesDeals(entries)) return 47;
-    if (usesNotYet(entries)) return 46;
+    if (usesNotYet(entries) || usesStructuredSheet(entries) || usesCommonActs(entries)) return 46;
     if (usesPropsOnPlaces(entries)) return 45;
+    if (usesSays(entries)) return 44;
+    if (usesRule(entries, "talked") || usesRule(entries, "any")) return 43;
     if (usesBodyLanguage(entries)) return 42;
     if (entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => h.interactions.some((i) => i.clip !== undefined)))) return 41;
     if (["door", "via", "enter", "exit"].some((key) => usesRule(entries, key))) return 40;
@@ -218,6 +223,35 @@ function usesMemoriesAndSongs(entries: GameObjectEntry[]): boolean {
 /** Whether any character defines `deals` (Punland #594, schema 1.47). */
 const usesDeals = (entries: GameObjectEntry[]) =>
     entries.some((e) => e.kind === "character" && (e.object.deals?.length ?? 0) > 0);
+
+/** Whether a sheet part list uses structured/act-aware features (more than a single unconditional line). */
+export function isStructuredParts(parts: readonly { when?: unknown[]; text: string }[] | undefined): boolean {
+    const nonEmpty = (parts ?? []).filter((p) => p.text.trim() !== "");
+    return nonEmpty.length > 1 || nonEmpty.some((p) => (p.when?.length ?? 0) > 0);
+}
+
+/** Whether any character or improv node uses act-aware sheet parts (Punland #532, schema 1.46). */
+function usesStructuredSheet(entries: GameObjectEntry[]): boolean {
+    return entries.some((e) => {
+        if (e.kind === "character") return (e.object.situation ?? []).some((p) => p.text.trim() !== "");
+        if (e.kind === "conversation") {
+            return e.object.nodes.some(
+                (n) =>
+                    n.type === "improv" &&
+                    (n.situation.some((p) => p.text.trim() !== "") || isStructuredParts(n.knows) || isStructuredParts(n.mustNotReveal)),
+            );
+        }
+        return false;
+    });
+}
+
+/** Whether any common knowledge item limits itself to specific acts (Punland #532, schema 1.46). */
+const usesCommonActs = (entries: GameObjectEntry[]) =>
+    entries.some((e) => e.kind === "knowledge" && (e.object.acts?.length ?? 0) > 0);
+
+/** Whether the game has game-wide `says` lines (Punland #577, schema 1.44). */
+const usesSays = (entries: GameObjectEntry[]) =>
+    entries.some((e) => e.kind === "game" && (e.object.says?.length ?? 0) > 0);
 
 /** Whether a character's trigger has `notYet` gate-awareness entries (Punland #591, schema 1.46). */
 const usesNotYet = (entries: GameObjectEntry[]) =>
@@ -405,12 +439,12 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
             start: game.start.items,
             items: Object.fromEntries(objectsOf(entries, "item").map((item) => [item.id, withoutId(item)])),
         }),
-        // A character's improv voice (`persona`, or legacy string `personality`) and `goals` are its
-        // improv sheet's (characters/<id>.json); a structured `personality` object (schema 1.49) and
-        // `deals` (schema 1.47) live in content/characters.json.
+        // A character's improv voice (`persona`, or legacy string `personality`), `situation` and
+        // `goals` are its improv sheet's (characters/<id>.json); a structured `personality` object
+        // (schema 1.49) and `deals` (schema 1.47) live in content/characters.json.
         bundleFile(`${CONTENT}/characters.json`, {
             protagonist: game.protagonist,
-            characters: objectsOf(entries, "character").map(({ persona: _persona, personality, goals: _g, ...character }) => ({
+            characters: objectsOf(entries, "character").map(({ persona: _persona, personality, situation: _s, goals: _g, ...character }) => ({
                 ...character,
                 ...(isDirectorPersonality(personality) && { personality }),
             })),
@@ -420,6 +454,9 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
             : []),
         ...(objectsOf(entries, "ranking").length > 0 ? [bundleFile(`${CONTENT}/rankings.json`, { rankings: objectsOf(entries, "ranking") })] : []),
         ...(objectsOf(entries, "watch").length > 0 ? [bundleFile(`${CONTENT}/watches.json`, { watches: objectsOf(entries, "watch") })] : []),
+        ...((game.says?.length ?? 0) > 0
+            ? [bundleFile(`${CONTENT}/says.json`, { says: game.says!.map(({ text, when }) => ({ ...(when && when.length > 0 && { when }), text })) })]
+            : []),
         ...(objectsOf(entries, "instrument").length > 0 ? [bundleFile(`${CONTENT}/instruments.json`, { instruments: objectsOf(entries, "instrument") })] : []),
         ...(weeks ? [bundleFile(`${CONTENT}/weeks.json`, withoutId(weeks))] : []),
         bundleFile(`${CONTENT}/objects.json`, { objects: objectsOf(entries, "object") }),

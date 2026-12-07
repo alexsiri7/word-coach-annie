@@ -18,7 +18,7 @@ A conversation SHALL belong to a character and be a graph of nodes with an entry
 - THEN the player is not offered that option
 
 ### Requirement: Improv nodes
-An improv node SHALL hold the character's persona, what the character knows and must not reveal, lines it knows only while their conditions hold, any lines it must say (optionally only while conditions hold, and only unless the player carries an item), the player's goal, an escalation ladder that shapes the three suggested replies, one or more outcomes (each with when it applies, its effects and the node that follows), a canned line for when the AI cannot be reached, and a limit on turns.
+An improv node SHALL hold the character's persona, act-aware lists for its situation, what it knows and what it must not reveal (with optional conditions; legacy strings accepted), conditional brief and must-say lines, an escalation ladder, outcomes, a canned line and a turn limit. Legacy goal values SHALL be dropped silently.
 
 #### Scenario: Defining an improv goal
 - WHEN the author gives a bartender an improv node with the goal 'convince her I am staying' and one outcome that sets a flag

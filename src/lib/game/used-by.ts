@@ -22,7 +22,7 @@ export interface Use {
     role: UseRole;
     /** The act's goal it names, when the object used is an act. */
     goal?: string;
-    /** The editor that shows this place: the object's, or its cutscene's for a room's opening or a character's goal reaction. */
+    /** The editor that shows this place: the object's, or its cutscene's for a room's opening. */
     target: EditorTarget;
 }
 
@@ -50,12 +50,11 @@ export function readablePath(path: Path, object: unknown): string {
     return parts.join(" › ");
 }
 
-/** The editor that shows a place in an object: a room's `onStart` and a character's `onGoal` are cutscenes. */
+/** The editor that shows a place in an object: a room's `onStart` is a cutscene. */
 function targetOf(entry: GameObjectEntry, path: Path): EditorTarget {
     const { kind, object } = entry;
     const scene = typeof path[1] === "number" ? path[1] : undefined;
     if (kind === "room" && path[0] === "onStart") return { kind: "cutscene", owner: { kind, id: object.id }, scene };
-    if (kind === "character" && path[0] === "onGoal") return { kind: "cutscene", owner: { kind, id: object.id }, scene };
     return kind === "game" || kind === "weeks" ? { kind } : { kind, id: object.id };
 }
 

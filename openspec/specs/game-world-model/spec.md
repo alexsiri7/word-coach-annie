@@ -46,7 +46,7 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - THEN Annie lists where it is used and does not delete it until the author confirms
 
 ### Requirement: Conditions
-Rules SHALL be written only from the engine's vocabulary: has, wearing, pickedUp, gathered, flag, stat (against a number or another stat plus offset), highest, act, goal, shown, visited, world, known, rank, inBand, bandHas, bandSize, ago, week and not. Annie MUST refuse a condition outside that vocabulary or naming an object that does not exist.
+Rules SHALL be written only from the engine's vocabulary: has, wearing, pickedUp, gathered, flag (optional is), stat (against a number or another stat plus offset), highest (among), act, goal, shown, visited, world, known, talked, rank, inBand, bandHas, bandSize, ago, week, any (non-empty OR list) and not. Annie MUST refuse a condition outside that vocabulary or naming an object that does not exist.
 
 #### Scenario: Building a rule
 - WHEN the author gives an interaction the condition 'has the map' and the effect 'say a line'
@@ -76,7 +76,7 @@ Annie SHALL let a character play instruments, each with a skill from 1 to 5 and 
 - THEN Annie refuses it and names the instrument
 
 ### Requirement: The NPC model and the player's questions
-Annie SHALL let the author give a character a personality, goals of its own (each with conditions), the knowledge items it knows and the common ones it does not; and write the player's questions (words, when each opens and closes) and knowledge items (the questions each answers, the fact the AI may say, the line without it, whether it is common, its effects and items that give it).
+Annie SHALL let the author give a character a personality, act-aware situation lines, goals, knows and doesNotKnow; write questions and knowledge items (with optional common and act-limiting acts, effects and useItems); and add game-wide says lines to game settings. Legacy empty character onGoal values SHALL be dropped silently.
 
 #### Scenario: Who knows what
 - WHEN the author ticks a character against a knowledge item in the who-knows-what table

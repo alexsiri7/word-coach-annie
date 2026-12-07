@@ -53,7 +53,7 @@ const KIND_HINTS: Record<EditableKind, string> = {
     stat: "Numbers that grow as the player plays, such as followers.",
     act: "The acts, their goals, and which act comes next.",
     world: "The worlds rooms belong to, and when a locked one opens.",
-    character: "Who the player meets: how they talk, what they want, what they know, and what happens when their goal is reached.",
+    character: "Who the player meets: how they talk, their situation, what they want, what they know, and their triggers.",
     question: "What the player asks around about, and when each question opens and closes.",
     knowledge: "What characters can tell the player: the questions and goals it answers, and who knows it.",
     ranking: "Charts that order several scores, such as the bands in the charts, and say where each stands.",
@@ -236,6 +236,20 @@ function GameForm({ value, refs, models, onChange }: FormProps<GameSettings>) {
             <Group label="Protagonist">
                 <TextField label="Protagonist name" field="protagonist.name" value={value.protagonist.name} onChange={(name) => onChange({ ...value, protagonist: { ...value.protagonist, name } })} />
                 <RefField label="Protagonist model" field="protagonist.model" value={value.protagonist.model} options={modelIds(models, "character")} onChange={(model) => onChange({ ...value, protagonist: { ...value.protagonist, model } })} />
+            </Group>
+            <Group label="Says" field="says">
+                <p className="text-[11px] text-text-muted">
+                    Game-wide facts told to every character in dialogue while their conditions hold. Describe stats and scores in words, never as numbers.
+                </p>
+                <BriefList
+                    value={value.says ?? []}
+                    refs={refs}
+                    field="says"
+                    noun="says line"
+                    textLabel="What characters are told (words, no numbers)"
+                    emptyText="No game-wide says lines."
+                    onChange={(says) => onChange(optional(value, "says", says, (l) => l.length === 0))}
+                />
             </Group>
         </>
     );
@@ -602,6 +616,16 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
                 <Field label="Personality" field={directorPersonality ? "persona" : "personality"} hint="How they talk, always in their improv: it takes the place of their conversation's persona.">
                     <Textarea rows={3} value={voice} onChange={(e) => setVoice(e.target.value)} />
                 </Field>
+                <span className="block text-xs font-medium text-text-muted">Situation (by act or story state)</span>
+                <BriefList
+                    field="situation"
+                    value={value.situation ?? []}
+                    refs={refs}
+                    noun="situation"
+                    textLabel="Where they are and what they are doing"
+                    emptyText="No act-aware situation lines."
+                    onChange={(situation) => onChange(optional(value, "situation", situation, (l) => l.length === 0))}
+                />
                 <span className="block text-xs font-medium text-text-muted">What they want for themselves</span>
                 <BriefList
                     field="goals"
@@ -643,9 +667,6 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
             </Group>
             <Group label="Triggers the character can set off">
                 <TriggerList value={value.triggers ?? []} refs={refs} field="triggers" onChange={(triggers) => onChange(optional(value, "triggers", triggers, (l) => l.length === 0))} />
-            </Group>
-            <Group label="When their conversation's goal is reached">
-                <ReactionList value={value.onGoal ?? []} refs={refs} label="Reaction" field="onGoal" onChange={(onGoal) => onChange(optional(value, "onGoal", onGoal, (l) => l.length === 0))} />
             </Group>
             <Group label="In a band: what they play" field="plays">
                 <p className="text-[11px] text-text-muted">They can join the band on any of these. While they are in it, what they play raises these stats; leaving takes it back.</p>
@@ -846,9 +867,27 @@ function KnowledgeForm({ value, refs, onChange }: FormProps<Knowledge>) {
             </Field>
             <TextField label="Said without the AI" field="line" value={value.line ?? ""} hint="In the voice of whoever gives it." onChange={(line) => onChange({ ...value, line })} />
             <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={value.common === true} onChange={(e) => onChange(optional(value, "common", e.target.checked || undefined))} />
+                <input
+                    type="checkbox"
+                    checked={value.common === true}
+                    onChange={(e) => {
+                        const next = optional(value, "common", e.target.checked || undefined);
+                        onChange(e.target.checked ? next : optional(next, "acts", undefined));
+                    }}
+                />
                 Common knowledge: anyone can give it, unless they are a stranger to it
             </label>
+            {value.common === true && (
+                <IdList
+                    field="acts"
+                    label="Only in these acts (leave empty for all acts)"
+                    noun="act"
+                    value={value.acts ?? []}
+                    options={refs.acts}
+                    names={namesOf(refs, "acts")}
+                    onChange={(acts) => onChange(optional(value, "acts", acts, (l) => l.length === 0))}
+                />
+            )}
             <IdList
                 field="useItems"
                 label="Without the AI, using one of these items on someone who knows it gives it"
