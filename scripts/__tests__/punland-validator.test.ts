@@ -15,18 +15,18 @@ const fetchInto = (out: string, env: Record<string, string>, args: string[] = []
 };
 
 /**
- * A stand-in for GitHub in another process: raw files of `src` at COMMIT, and main naming COMMIT.
+ * A stand-in for GitHub in another process: raw files of `frontend` at COMMIT, and main naming COMMIT.
  * Resolves to its base URL.
  */
-function fakeGitHub(src: string): Promise<{ base: string; server: ChildProcess }> {
+function fakeGitHub(frontend: string): Promise<{ base: string; server: ChildProcess }> {
   const code = `
     const http = require('http'), fs = require('fs'), path = require('path');
-    const src = ${JSON.stringify(src)}, commit = ${JSON.stringify(COMMIT)};
-    const raw = '/alexsiri7/punland/' + commit + '/frontend/src/';
+    const frontend = ${JSON.stringify(frontend)}, commit = ${JSON.stringify(COMMIT)};
+    const raw = '/alexsiri7/punland/' + commit + '/frontend/';
     http.createServer((req, res) => {
       if (req.url === '/repos/alexsiri7/punland/commits/main') return res.end(commit);
       if (req.url.startsWith(raw)) {
-        const file = path.join(src, req.url.slice(raw.length));
+        const file = path.join(frontend, req.url.slice(raw.length));
         if (fs.existsSync(file)) return res.end(fs.readFileSync(file));
       }
       res.statusCode = 404;
@@ -40,30 +40,42 @@ function fakeGitHub(src: string): Promise<{ base: string; server: ChildProcess }
 }
 
 describe('punland-validator.mjs', () => {
+  let root: string;
   let src: string;
   let out: string;
   beforeEach(() => {
-    const root = mkdtempSync(join(tmpdir(), 'punland-'));
+    root = mkdtempSync(join(tmpdir(), 'punland-'));
     src = join(root, 'src');
     out = join(root, 'out');
     mkdirSync(join(src, 'content'), { recursive: true });
     mkdirSync(join(src, 'domain'));
+    mkdirSync(join(root, 'tests', 'unit', 'fixtures'), { recursive: true });
     writeFileSync(join(src, 'content', 'manifest.ts'), "import type { ContentIssue } from './validate';\n");
     writeFileSync(join(src, 'content', 'validate.ts'), "import { VERBS } from '../domain';\n");
     writeFileSync(join(src, 'domain', 'index.ts'), "export * from './verbs';\n");
     writeFileSync(join(src, 'domain', 'verbs.ts'), 'export const VERBS = [];\n');
     writeFileSync(join(src, 'domain', 'render.ts'), 'not imported\n');
+    writeFileSync(join(root, 'tests', 'unit', 'fixtures', 'content.ts'), 'export const files = {};\n');
   });
-  afterEach(() => rmSync(join(src, '..'), { recursive: true, force: true }));
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-  it('writes the entry points and every file they import, and nothing else', () => {
+  it('writes the entry points, every file they import, and the pinned fixture, and nothing else', () => {
     const result = fetchInto(out, { PUNLAND_SRC: src });
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
     for (const path of ['content/manifest.ts', 'content/validate.ts', 'domain/index.ts', 'domain/verbs.ts']) {
       expect(readFileSync(join(out, path), 'utf8')).toBe(readFileSync(join(src, path), 'utf8'));
     }
+    expect(readFileSync(join(out, 'fixtures', 'content.ts.raw'), 'utf8')).toBe('export const files = {};\n');
     expect(existsSync(join(out, 'domain', 'render.ts'))).toBe(false);
+  });
+
+  it('fails when the pinned fixture is missing', () => {
+    rmSync(join(root, 'tests', 'unit', 'fixtures', 'content.ts'));
+    const result = fetchInto(out, { PUNLAND_SRC: src });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('frontend/tests/unit/fixtures/content.ts');
+    expect(existsSync(out)).toBe(false);
   });
 
   it('removes files the validator no longer imports', () => {
@@ -132,8 +144,8 @@ describe('punland-validator.mjs', () => {
     let lock: string;
     let env: Record<string, string>;
     beforeEach(async () => {
-      github = await fakeGitHub(src);
-      lock = join(src, '..', 'test.lock');
+      github = await fakeGitHub(root);
+      lock = join(root, 'test.lock');
       env = { PUNLAND_RAW_BASE: github.base, PUNLAND_API_BASE: github.base, PUNLAND_LOCK: lock };
     });
     afterEach(() => github.server.kill());

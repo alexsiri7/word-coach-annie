@@ -3,9 +3,10 @@
 //
 // Annie runs the game engine's own content validator (alexsiri7/punland
 // frontend/src/content/validate.ts and manifest.ts) over every game it lints and exports, so an
-// export Annie allows is never refused by the game (openspec/specs/game-export). Those files are
-// not kept in this repo: this script downloads them, with every file they import, before anything
-// compiles. src/lib/game/punland/ is git- and docker-ignored.
+// export Annie allows is never refused by the game (openspec/specs/game-export), and round-trips
+// Punland's pinned content fixture (frontend/tests/unit/fixtures/content.ts) through Annie's schema
+// and export. Those files are not kept in this repo: this script downloads them, with every file
+// the validator imports, before anything compiles. src/lib/game/punland/ is git- and docker-ignored.
 //
 // It fetches the Punland commit pinned in scripts/punland-validator.lock and checks the files
 // against the sha256 recorded there, so every build, test and deploy runs the same, reviewed
@@ -47,6 +48,12 @@ const REPO = "alexsiri7/punland";
 const SOURCE_DIR = "frontend/src";
 const ENTRY_POINTS = ["content/validate.ts", "content/manifest.ts"];
 const ALLOWED_DIRS = ["content/", "domain/"];
+/**
+ * Punland's pinned content fixture, fetched alongside the validator for the export round-trip test
+ * (#1868). Written with a `.raw` suffix so `tsc` and Next.js do not compile its Punland-relative
+ * test imports directly; the round-trip test loads its `files` export.
+ */
+const FIXTURES = [{ repoPath: "frontend/tests/unit/fixtures/content.ts", outPath: "fixtures/content.ts.raw" }];
 const TARGET = process.env.PUNLAND_OUT || join(dirname(fileURLToPath(import.meta.url)), "..", "src", "lib", "game", "punland");
 const RAW_BASE = process.env.PUNLAND_RAW_BASE || "https://raw.githubusercontent.com";
 const API_BASE = process.env.PUNLAND_API_BASE || "https://api.github.com";
@@ -60,22 +67,30 @@ class Unreachable extends Error {}
 
 const cache = new Map();
 
-/** A file of Punland's frontend/src at `commit` by its path there, or null when there is none. */
-function fetchSource(commit, path) {
-    if (!cache.has(path)) cache.set(path, load(commit, path));
-    return cache.get(path);
+/** A file of Punland at `commit` by its path in the repo, or null when there is none. */
+function fetchRepoFile(commit, repoPath) {
+    if (!cache.has(repoPath)) cache.set(repoPath, load(commit, repoPath));
+    return cache.get(repoPath);
 }
 
-async function load(commit, path) {
+/** A file of Punland's frontend/src at `commit` by its path there, or null when there is none. */
+function fetchSource(commit, path) {
+    return fetchRepoFile(commit, `${SOURCE_DIR}/${path}`);
+}
+
+async function load(commit, repoPath) {
     if (local) {
+        const localPath = repoPath.startsWith(`${SOURCE_DIR}/`)
+            ? join(local, repoPath.slice(SOURCE_DIR.length + 1))
+            : join(local, "..", repoPath.replace(/^frontend\//, ""));
         try {
-            return await readFile(join(local, path), "utf8");
+            return await readFile(localPath, "utf8");
         } catch (error) {
             if (error.code === "ENOENT") return null;
             throw error;
         }
     }
-    const url = `${RAW_BASE}/${REPO}/${commit}/${SOURCE_DIR}/${path}`;
+    const url = `${RAW_BASE}/${REPO}/${commit}/${repoPath}`;
     return retrying(url, async () => {
         const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
         if (response.status === 404) return null;
@@ -140,6 +155,14 @@ async function closure(commit) {
             else queue.push(found);
         }
     }
+    for (const { repoPath, outPath } of FIXTURES) {
+        const source = await fetchRepoFile(commit, repoPath);
+        if (source === null) {
+            problems.push(`${repoPath}: is not in ${commit ? `${REPO} ${commit}` : local}`);
+            continue;
+        }
+        files.set(outPath, source);
+    }
     return { files, problems };
 }
 
@@ -161,10 +184,10 @@ async function listed(dir = TARGET) {
     return out;
 }
 
-/** Whether a copy with both entry points is already there. */
+/** Whether a copy with all entry points and fixtures is already there. */
 async function haveCopy() {
     const present = new Set(await listed());
-    return ENTRY_POINTS.every((path) => present.has(path));
+    return [...ENTRY_POINTS, ...FIXTURES.map((f) => f.outPath)].every((path) => present.has(path));
 }
 
 /** The sha256 of a set of files: each path, its length in bytes and its text, in path order. */
