@@ -4,8 +4,11 @@ import vm from "node:vm";
 import { transformSync } from "esbuild";
 import { describe, expect, it } from "vitest";
 import { exportGame } from "@/lib/game/export";
+import { SUPPORTED_SCHEMA } from "@/lib/game/punland/content/manifest";
 import { PROTAGONIST } from "@/lib/game/punland/content/protagonist";
-import { readContent, type ContentFiles, type ContentIssue } from "@/lib/game/punland/content/validate";
+import { readSheet, type ReadConditions } from "@/lib/game/punland/content/sheets";
+import { Field, readContent, type ContentFiles, type ContentIssue, type Known } from "@/lib/game/punland/content/validate";
+import type { Condition } from "@/lib/game/punland/domain";
 import {
     CONDITION_NAMES,
     EFFECT_NAMES,
@@ -111,6 +114,8 @@ function parseEntry(file: string, kind: GameObjectKind, object: unknown): GameOb
 /**
  * Fills Annie's sheet-only defaults on a Punland improv node only when those fields are absent,
  * preserving every field Punland wrote (including any unknown field, so strictObject refuses it).
+ * `persona` and `canned` must be non-empty because Punland's `sheets.ts` (#524), run by
+ * `readContent` over exported `characters/<id>.json` sheets, requires non-empty `sheet` and `canned`.
  */
 function withImprovSheetDefaults(node: unknown): unknown {
     if (!isRecord(node) || node.type !== "improv") return node;
@@ -869,6 +874,196 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
         ];
         expect(read("content/characters.json").characters[0].triggers[0].notYet).toEqual(expectedNotYet);
         expect(read("characters/bartender.json").triggers[0].notYet).toEqual(expectedNotYet);
+    });
+
+    it("preserves band-join character triggers in characters.json and the sheet, and improv outcomes in the conversation file", () => {
+        // Confirm the pinned validator is schema 1.46+ so Punland's sheets.ts validates notYet as well as trigger parity.
+        expect(SUPPORTED_SCHEMA).toEqual({ major: 1, minor: 46 });
+
+        const joinTrigger = {
+            id: "elvis-parsley-joins-vocals",
+            condition: "the player convinces Elvis Parsley to join the band on vocals",
+            when: [{ flag: "vouched" }, { not: { inBand: "elvis-parsley" } }],
+            notYet: [{ when: [{ not: { flag: "vouched" } }], text: "Nobody at the pub has vouched for him yet." }],
+            onFire: [
+                {
+                    effects: [
+                        { join: "elvis-parsley", as: "vocals" },
+                        { say: "You got yourself a singer.", by: "elvis-parsley" },
+                    ],
+                },
+            ],
+            line: "You got yourself a singer.",
+        };
+        const improvOutcome = {
+            id: "elvis-brushes-off",
+            when: "the player insults his hair",
+            requires: [{ not: { inBand: "elvis-parsley" } }],
+            effects: [{ say: "Watch the pompadour, kid.", by: "elvis-parsley" }],
+            next: null,
+        };
+        const entries: GameObjectEntry[] = [
+            parseEntry("manifest.json", "game", {
+                id: "game",
+                name: "Tune Story Check",
+                start: { room: "pub", items: [] },
+                protagonist: { name: "Paws Anka", model: "character/protagonist" },
+            }),
+            parseEntry("content/worlds.json", "world", { id: "street", name: "Street", start: "pub" }),
+            parseEntry("content/rooms/pub.json", "room", {
+                id: "pub",
+                world: "street",
+                model: "scene/pub",
+                label: "PUB",
+                place: { verb: "In", name: "the pub" },
+                hint: "",
+                start: { x: 0, z: -1 },
+                walkable: [
+                    { x: -3, z: -2 },
+                    { x: 3, z: -2 },
+                    { x: 3, z: 0 },
+                    { x: -3, z: 0 },
+                ],
+                hotspots: [
+                    {
+                        id: "elvis-parsley",
+                        name: "Elvis Parsley",
+                        verb: "Talk to",
+                        target: { entity: "elvis-parsley", at: { x: 1, z: -1 } },
+                        walkTo: { x: 0.5, z: -1 },
+                        interactions: [{ verb: "talk", effects: [{ converse: "elvis-parsley-talk" }] }],
+                    },
+                ],
+            }),
+            parseEntry("content/acts.json", "act", { id: "one", name: "Act One", goals: [{ id: "form-band", name: "Form a band" }] }),
+            parseEntry("content/stats.json", "stat", { id: "fame", name: "Fame", start: 0 }),
+            parseEntry("content/instruments.json", "instrument", { id: "vocals", name: "Vocals" }),
+            parseEntry("flag", "flag", { id: "vouched" }),
+            parseEntry("content/characters.json", "character", {
+                id: "elvis-parsley",
+                name: "Elvis Parsley",
+                model: "character/elvis-parsley",
+                personality: "Smooth, velvet-voiced and picky about who he shares a bill with.",
+                plays: [{ instrument: "vocals", skill: 4, raises: [{ stat: "fame", by: 10 }] }],
+                triggers: [joinTrigger],
+            }),
+            parseEntry("content/conversations/elvis-parsley-talk.json", "conversation", {
+                id: "elvis-parsley-talk",
+                character: "elvis-parsley",
+                entry: "improv",
+                nodes: [
+                    {
+                        id: "improv",
+                        type: "improv",
+                        persona: "Fallback persona.",
+                        knows: "",
+                        mustNotReveal: "",
+                        brief: [],
+                        mustSay: [],
+                        goal: "",
+                        escalation: [],
+                        outcomes: [improvOutcome],
+                        canned: "Thank ya very much.",
+                        turnLimit: 8,
+                    },
+                ],
+            }),
+        ];
+
+        const exported = exportGame(entries, { errors: [], warnings: [] });
+        if ("refused" in exported) {
+            throw new Error(`Annie exportGame refused band-join musician:\n${exported.refused.join("\n")}`);
+        }
+
+        const exportedFiles: ContentFiles = Object.fromEntries(
+            exported.bundle.files.map((f) => [f.path, JSON.parse(f.content)]),
+        );
+
+        // 1. Run Punland's content validator (which also validates characters/<id>.json via sheets.ts).
+        const validated = readContent(exportedFiles);
+        expect(validated.issues, `Punland refused exported bundle:\n${validated.issues.map(describeIssue).join("\n")}`).toEqual([]);
+        expect(validated.warnings).toEqual([]);
+        expect(validated.content).not.toBeNull();
+
+        // 2. Assert the band-join trigger is intact in content/characters.json where Punland reads onFire join effects.
+        const character = validated.content!.characters["elvis-parsley"];
+        expect(character.triggers).toEqual([joinTrigger]);
+
+        // 3. Assert the improv-node outcome is intact in content/conversations/elvis-parsley-talk.json.
+        const improvNode = validated.content!.conversations["elvis-parsley-talk"].nodes.improv;
+        expect(improvNode).toMatchObject({ type: "improv", outcomes: [improvOutcome] });
+
+        // 4. Run Punland's sheet reader (src/lib/game/punland/content/sheets.ts) directly on characters/elvis-parsley.json
+        //    and assert the band-join trigger (including when and notYet) is present on the sheet with nothing lost.
+        const sheetPath = "characters/elvis-parsley.json";
+        const sheetIssues: ContentIssue[] = [];
+        const sheetWarnings: ContentIssue[] = [];
+        const known: Known = {
+            protagonist: "Paws Anka",
+            room: new Set(["pub"]),
+            item: new Set(),
+            world: new Set(["street"]),
+            character: new Set(["elvis-parsley"]),
+            object: new Set(),
+            stat: new Set(["fame"]),
+            sum: new Set(),
+            act: new Set(["one"]),
+            question: new Set(),
+            knowledge: new Set(),
+            instrument: new Set(["vocals"]),
+            ranking: new Set(),
+            entries: new Map(),
+            goal: new Set(["form-band"]),
+            mover: new Set(["player", "elvis-parsley"]),
+            door: new Set(),
+            triggers: new Map([["elvis-parsley", ["elvis-parsley-joins-vocals"]]]),
+            plays: new Map([["elvis-parsley", new Set(["vocals"])]]),
+            conversation: new Map([["elvis-parsley-talk", new Set(["improv"])]]),
+        };
+        const readSheetConditions: ReadConditions = (list) => list.list((entry) => entry.value as Condition);
+        const sheet = readSheet(
+            new Field(sheetIssues, sheetPath, "", exportedFiles[sheetPath], sheetWarnings),
+            "elvis-parsley",
+            character,
+            known,
+            readSheetConditions,
+        );
+        expect(sheetIssues).toEqual([]);
+        expect(sheetWarnings).toEqual([]);
+        expect(sheet.triggers).toEqual([
+            {
+                id: joinTrigger.id,
+                condition: joinTrigger.condition,
+                when: joinTrigger.when,
+                notYet: joinTrigger.notYet,
+                line: joinTrigger.line,
+            },
+        ]);
+
+        // 5. Prove Punland's sheets.ts actively enforces both rules:
+        //    (a) copying an improv-node outcome into characters/<id>.json triggers is refused, and
+        //    (b) notYet drift between characters/<id>.json and content/characters.json is refused.
+        const withOutcomeInSheet: ContentFiles = {
+            ...exportedFiles,
+            [sheetPath]: {
+                ...(exportedFiles[sheetPath] as Record<string, unknown>),
+                triggers: [...(sheet.triggers ?? []), { id: improvOutcome.id, condition: improvOutcome.when, when: improvOutcome.requires }],
+            },
+        };
+        expect(readContent(withOutcomeInSheet).issues.map(describeIssue)).toContain(
+            'characters/elvis-parsley.json triggers[1].id: "elvis-brushes-off" is not a trigger of "elvis-parsley" in content/characters.json',
+        );
+
+        const withDriftedNotYet: ContentFiles = {
+            ...exportedFiles,
+            [sheetPath]: {
+                ...(exportedFiles[sheetPath] as Record<string, unknown>),
+                triggers: [{ ...sheet.triggers![0], notYet: [{ text: "Different gate reason." }] }],
+            },
+        };
+        expect(readContent(withDriftedNotYet).issues.map(describeIssue)).toContain(
+            'characters/elvis-parsley.json triggers[0].notYet: does not match trigger "elvis-parsley-joins-vocals" in content/characters.json',
+        );
     });
 
     it("covers every effect and condition in Punland's pinned validator tables", () => {
