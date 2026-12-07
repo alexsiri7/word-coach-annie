@@ -26,6 +26,14 @@ export const PERFORMANCES = ["strum", "sing", "drum", "keys", "trumpet", "bass",
 export type Performance = (typeof PERFORMANCES)[number];
 
 /**
+ * How a character may rest instead of standing idle (Punland's POSES, scenes spec "Sitting and
+ * poses", schema 1.12): `sit`; `play` (1.37), the clip of the instrument it plays in the band;
+ * `lean` on a counter, or a stage loop (1.38).
+ */
+export const POSES = ["sit", "play", "lean", ...PERFORMANCES] as const;
+export type Pose = (typeof POSES)[number];
+
+/**
  * How a character feels as it says a line (Punland's MOODS, schema 1.42): bored, curious, smug
  * and panicked play their clip once as the line starts, surprised shows on its face, neutral shows nothing.
  */
@@ -70,6 +78,7 @@ const FloorPoint = z.union([z.strictObject({ x: z.number(), y: z.number() }), z.
 const FlagValue = z.union([z.boolean(), z.number(), z.string()]);
 
 export type FloorPoint = z.infer<typeof FloorPoint>;
+export type ComposeSpot = FloorPoint & { pose?: Pose };
 export type FlagValue = z.infer<typeof FlagValue>;
 
 /** Another stat's value plus an offset: { stat: "dog", plus: 1 } is one more than the dog's score. */
@@ -191,10 +200,11 @@ export type Effect =
   /**
    * The protagonist writes a song (Punland worlds spec, "A song from the dream"): the characters and
    * objects they came across stand at `spots`, strongest encounters first, and they pick `compose`
-   * of them, `essentials` filling up when fewer were met; the effects after it wait for the song,
+   * of them, `essentials` filling up when fewer were met (a spot may have a `pose`, such as `sit`,
+   * schema 1.34); the effects after it wait for the song,
    * composed by the AI or, without it, by the game. Only in a room's interactions or cutscenes.
    */
-  | { compose: number; essentials: string[]; spots: FloorPoint[] }
+  | { compose: number; essentials: string[]; spots: ComposeSpot[] }
   /** The protagonist sings the composed song, two lines at a time; `sing` is said instead when no song was composed. */
   | { sing: string }
   /**
@@ -290,6 +300,16 @@ const oneOf = <T extends string>(names: readonly [T, ...T[]]) =>
   z.enum(names, { error: () => `must be one of ${names.map((n) => `"${n}"`).join(", ")}` });
 const GestureName = oneOf(GESTURES);
 const MoodName = oneOf(MOODS);
+/**
+ * A spot where a song candidate turns up during a `compose` (Punland's ComposeSpot): a floor point,
+ * optionally resting in a pose there, such as `sit` (schema 1.34; `play` 1.37, `lean` and the stage loops 1.38).
+ */
+const ComposeSpot = z
+  .strictObject({ x: z.number(), y: z.number().optional(), z: z.number().optional(), pose: oneOf(POSES).optional() })
+  .superRefine((spot, ctx) => {
+    // One object, not a union of the two point forms, so a bad pose is refused in the engine's words.
+    if ((spot.y === undefined) === (spot.z === undefined)) ctx.addIssue({ code: "custom", message: "a spot is { x, z } in metres or { x, y } in scene pixels" });
+  }) as unknown as z.ZodType<ComposeSpot>;
 
 /** A seat of the room's scene: the `<id>` of its `seat_<id>` node (Punland schema 1.39). */
 const SeatId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, "must be the id of a seat of the scene: the <id> of its seat_<id> node");
@@ -364,7 +384,7 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   hold: z.strictObject({ hold: Id, by: Id.optional() }),
   putAway: z.strictObject({ putAway: z.literal(true), by: Id.optional() }),
   compose: z
-    .strictObject({ compose: z.number().int().min(1), essentials: z.array(Id), spots: z.array(FloorPoint) })
+    .strictObject({ compose: z.number().int().min(1), essentials: z.array(Id), spots: z.array(ComposeSpot) })
     .superRefine((c, ctx) => {
       if (c.essentials.length < c.compose) ctx.addIssue({ code: "custom", message: `name at least ${c.compose} essentials, one for each pick`, path: ["essentials"] });
       if (c.spots.length < c.compose) ctx.addIssue({ code: "custom", message: `give at least ${c.compose} spots, one for each pick`, path: ["spots"] });
@@ -482,13 +502,6 @@ const Visit = z
     if (visit.from === undefined && visit.via === undefined) ctx.addIssue({ code: "custom", message: "say where it comes in: a floor point (from) or a door (via)", path: ["from"] });
   });
 export type Visit = z.infer<typeof Visit>;
-
-/**
- * How a character may rest instead of standing idle (Punland's POSES, scenes spec "Sitting and
- * poses", schema 1.12): `sit`; `play` (1.37), the clip of the instrument it plays in the band;
- * `lean` on a counter, or a stage loop (1.38).
- */
-export const POSES = ["sit", "play", "lean", ...PERFORMANCES] as const;
 
 const EntityHotspot = z.strictObject({
   id: Id,
