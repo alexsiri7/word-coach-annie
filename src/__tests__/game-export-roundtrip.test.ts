@@ -29,9 +29,24 @@ const describeIssue = ({ file, field, message }: ContentIssue) => `${file}${fiel
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Loads Punland's pinned unit-test content fixture fetched by scripts/punland-validator.mjs. */
-function loadPunlandFixtureFiles(): ContentFiles {
-    const source = readFileSync(join(process.cwd(), "src/lib/game/punland/fixtures/content.ts.raw"), "utf8");
+const FIXTURE_DIR = process.env.PUNLAND_FIXTURES_OUT || join(process.cwd(), "src/__tests__/punland-fixtures");
+const FIXTURE_PATH = join(FIXTURE_DIR, "content.ts.raw");
+
+/** Loads Punland's pinned unit-test content fixture fetched by scripts/punland-validator.mjs --with-fixtures. */
+function loadPunlandFixtureFiles(fixturePath = FIXTURE_PATH): ContentFiles {
+    let source: string;
+    try {
+        source = readFileSync(fixturePath, "utf8");
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+            throw new Error(
+                `Punland test fixture not found at ${fixturePath}. ` +
+                    `Run "node scripts/punland-validator.mjs --with-fixtures" to fetch it ` +
+                    `(or check whether alexsiri7/punland moved frontend/tests/unit/fixtures/content.ts).`,
+            );
+        }
+        throw error;
+    }
     const { code } = transformSync(source, { loader: "ts", format: "cjs" });
     const mod: { exports: Record<string, unknown> } = { exports: {} };
     const loadContent = (files: ContentFiles) => {
@@ -847,8 +862,13 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
         expect(punlandConditions.filter((k) => !annieConditions.has(k))).toEqual([]);
     });
 
+    it("fails with a clear message when Punland's test fixture has not been fetched", () => {
+        const missing = join(FIXTURE_DIR, "does-not-exist.ts.raw");
+        expect(() => loadPunlandFixtureFiles(missing)).toThrow(/Punland test fixture not found.*--with-fixtures/);
+    });
+
     it("fails with the exact path when Punland content has a field Annie does not model", () => {
-        const fixture = structuredClone(loadPunlandFixtureFiles()) as Record<string, Record<string, unknown>>;
+        const fixture = structuredClone(fullFeatureFixture()) as Record<string, Record<string, unknown>>;
         const worlds = fixture["content/worlds.json"].worlds as Record<string, unknown>[];
         worlds[0].unmodeledField = "surprise";
 
@@ -857,7 +877,7 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
 
     it("fails naming the file when Punland adds an unmodeled content file", () => {
         const fixture: ContentFiles = {
-            ...loadPunlandFixtureFiles(),
+            ...fullFeatureFixture(),
             "content/deals.json": { deals: [] },
         };
 

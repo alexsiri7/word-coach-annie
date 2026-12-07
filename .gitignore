@@ -81,3 +81,5 @@ state.json
 
 # Punland's content validator, fetched at the pinned commit before builds and tests (scripts/punland-validator.mjs)
 /src/lib/game/punland/
+# Punland's test fixtures, fetched only for tests via scripts/punland-validator.mjs --with-fixtures
+/src/__tests__/punland-fixtures/
