@@ -37,7 +37,7 @@ A stat that is the sum of other stats changes only with them. The linter SHALL r
 - THEN the linter reports an error on each, naming the stats the sum runs through
 
 ### Requirement: Reachability
-The linter SHALL report rooms the player can never reach, puzzles that can never be solved and endings that can never be reached, working from the starting state and following exits, interactions and unlock conditions.
+The linter SHALL reason only about objects the export emits: Annie-only planning objects such as puzzles do not act in the exported game and SHALL NOT count toward reachability, softlocks or whether a flag or item is used. Working from the starting state and following exported exits, interactions, watches, conversations, acts, items, knowledge and unlock conditions, the linter SHALL report rooms the player can never reach, puzzles that can never be solved and endings that can never be reached.
 
 #### Scenario: An unreachable room
 - WHEN no exit and no effect leads to a room
@@ -47,6 +47,10 @@ The linter SHALL report rooms the player can never reach, puzzles that can never
 - WHEN the conditions of an ending can never all hold
 - THEN the linter reports an error naming the ending and the condition that cannot be met
 
+#### Scenario: An act reachable only through a puzzle
+- WHEN an act's goal or transition condition is granted only by a puzzle, which the export does not emit
+- THEN the linter does not count the puzzle's grants as reaching the goal or satisfying the condition, and reports the goal or act as unreachable (or the act as not written yet if nothing exported reaches any of its goals)
+
 ### Requirement: Acts not written yet
 An act for which nothing reaches any of its goals SHALL count as not written yet: the linter SHALL report it, and every act and ending reachable only through it, as a warning, not an error, so an unfinished story can still be exported. An act with some goals reached and some never reached SHALL stay an error.
 
@@ -55,8 +59,8 @@ An act for which nothing reaches any of its goals SHALL count as not written yet
 - THEN the linter warns that act 2 is not written yet and that act 3 and the ending wait for it, and reports no error for them
 
 #### Scenario: A half-written act
-- WHEN an act has one goal a puzzle reaches and another goal nothing reaches
-- THEN the linter reports an error naming the act and the goal nothing reaches
+- WHEN an act has one goal an interaction reaches and another goal nothing exported reaches, even if a puzzle grants it
+- THEN the linter reports an error naming the act and the goal nothing exported reaches
 
 ### Requirement: Objectives
 The linter SHALL report an act whose goals can never all be reached: a leaf goal that nothing reaches, and a hidden goal that nothing adds or reaches, each at its field in the act's goal tree. An addGoal, reachGoal, goal or shown naming a goal that does not exist is a missing reference. A reachGoal aimed straight at a goal that holds goals SHALL be a warning, in case it was meant for one of them.
