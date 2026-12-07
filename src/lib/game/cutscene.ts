@@ -164,6 +164,8 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("propState" in effect) return direction(`Prop at ${effect.at} changes to ${effect.propState}.`);
         if ("closeWeek" in effect) return direction("Closes the week and plays the week's results.");
         if ("nameBand" in effect) return direction("Prompts the player to name the band.");
+        if ("startDay" in effect) return direction("Starts day 1 and plays the first sleep sequence.");
+        if ("endDay" in effect) return direction("Ends the day and plays the sleep sequence.");
         return direction(`Goal reached: ${names.goal(effect.reachGoal)}.`);
     });
 }
@@ -196,7 +198,7 @@ export function whenSummary(
         if ("songs" in c) return songsText(c.songs);
         if ("ago" in c) {
             const target = "flag" in c.ago ? c.ago.flag : "talked" in c.ago ? `talked to ${refName("inBand", c.ago.talked)}` : `${goalName(c.ago.shown)} shown`;
-            const unit = c.of === "week" ? "weeks" : c.of ? c.of : "steps";
+            const unit = c.of === "week" ? "weeks" : c.of === "day" ? "days" : c.of ? c.of : "steps";
             return `${target} at least ${c.steps} ${unit} ago`;
         }
         if ("week" in c) {
@@ -204,6 +206,13 @@ export function whenSummary(
             if (atLeast !== undefined && atMost !== undefined) return `week ${atLeast}–${atMost}`;
             return atLeast !== undefined ? `week ${atLeast}+` : `week ≤ ${atMost}`;
         }
+        if ("day" in c) {
+            const { atLeast, atMost } = c.day;
+            if (atLeast !== undefined && atMost !== undefined) return `day ${atLeast}–${atMost}`;
+            return atLeast !== undefined ? `day ${atLeast}+` : `day ≤ ${atMost}`;
+        }
+        if ("showNight" in c) return "show night";
+        if ("dayOver" in c) return "day is over";
         return `${name} ${typeof value === "string" ? refName(name, value) : String(value)}`;
     };
     return when.map(one).join(", ");

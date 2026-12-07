@@ -8,9 +8,9 @@ import { goalTree } from "@/lib/game/goal-tree";
  * are limited to the engine's vocabulary, listed here in the engine's order.
  */
 
-export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "any", "not"] as const;
+export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "any", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "propState", "closeWeek", "nameBand",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "propState", "closeWeek", "nameBand", "startDay", "endDay",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go", "sit", "write"] as const;
 
@@ -26,6 +26,10 @@ export const MEMORIES_PER_SONG = 3;
 
 /** Default qualitative score-band thresholds for the week director (Punland schema 1.49). */
 export const DEFAULT_SCORE_BANDS = { rising: 200, strong: 500, huge: 900 } as const;
+
+/** What a week counts toward its show: story `steps` (default) or `days` ended by `endDay` (Punland schema 1.51). */
+export const WEEK_UNITS = ["steps", "days"] as const;
+export type WeekUnit = (typeof WEEK_UNITS)[number];
 
 /**
  * The gestures a `gesture` effect plays once with the upper body (Punland's GESTURES, schema
@@ -138,11 +142,17 @@ export type Condition =
   | { songs: { atLeast?: number; atMost?: number } }
   /**
    * That event (`flag` set, `talked` to character, or `shown` goal) happened at least `steps` ago,
-   * counted in story steps (actions), or on `of` (a counter stat or `"week"`, Punland schema 1.49).
+   * counted in story steps (actions), or on `of` (a counter stat, `"week"`, or `"day"`, Punland schema 1.49 / 1.51).
    */
   | { ago: AgoTarget; steps: number; of?: string }
   /** The current week is at least `atLeast` and/or at most `atMost` (Punland schema 1.49). */
   | { week: { atLeast?: number; atMost?: number } }
+  /** The cumulative day counter is at least `atLeast` and/or at most `atMost` (Punland schema 1.51). */
+  | { day: { atLeast?: number; atMost?: number } }
+  /** True when the week's actions/days are used up and the show is due, until the show closes the week (Punland schema 1.51). */
+  | { showNight: true }
+  /** True while a day end is pending (the day's action has been taken; Punland schema 1.51). */
+  | { dayOver: true }
   /** At least one of the conditions holds (OR, Punland schema 1.43). */
   | { any: Condition[] }
   | { not: Condition };
@@ -279,7 +289,11 @@ export type Effect =
   /** Closes the current week right away: runs `onClose` reactions and the week director, saves and shows news, and advances the week (schema 1.49). */
   | { closeWeek: true }
   /** Opens the band-name prompt; effects after it wait until the player saves a valid band name or cancels (schema 1.50). */
-  | { nameBand: true };
+  | { nameBand: true }
+  /** Begins day 1 after the current reaction or conversation finishes (while weeks are active and day is 0), playing `weeks.day` without counting toward the week (schema 1.51). */
+  | { startDay: true }
+  /** Ends the current day after the current reaction or conversation finishes (while weeks are active), incrementing `day` and playing `weeks.day` (schema 1.51). */
+  | { endDay: true };
 
 /**
  * How a conversation plays (Punland's PLAY_MODES, docs/CONVERSATIONS.md "Play modes", schema 1.17):
@@ -470,6 +484,18 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
         .refine((w) => w.atLeast !== undefined || w.atMost !== undefined, "must give atLeast, atMost or both")
         .refine((w) => w.atLeast === undefined || w.atMost === undefined || w.atLeast <= w.atMost, "atLeast is more than atMost, so it never holds"),
     }),
+    day: z.strictObject({
+      day: z
+        .strictObject({ atLeast: z.number().int().min(0).optional(), atMost: z.number().int().min(0).optional() })
+        .refine((d) => d.atLeast !== undefined || d.atMost !== undefined, "must give atLeast, atMost or both")
+        .refine((d) => d.atLeast === undefined || d.atMost === undefined || d.atLeast <= d.atMost, "atLeast is more than atMost, so it never holds"),
+    }),
+    showNight: z.strictObject({
+      showNight: z.literal(true, { error: () => "must be true" }),
+    }),
+    dayOver: z.strictObject({
+      dayOver: z.literal(true, { error: () => "must be true" }),
+    }),
     any: z.strictObject({ any: z.array(ConditionSchema).min(1, "must list at least one condition") }),
     not: z.strictObject({ not: ConditionSchema }),
   }),
@@ -569,6 +595,8 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     propState: z.strictObject({ propState: PropState, at: PlaceId }),
     closeWeek: z.strictObject({ closeWeek: z.literal(true) }),
     nameBand: z.strictObject({ nameBand: z.literal(true, { error: () => "must be true" }) }),
+    startDay: z.strictObject({ startDay: z.literal(true, { error: () => "must be true" }) }),
+    endDay: z.strictObject({ endDay: z.literal(true, { error: () => "must be true" }) }),
   }),
 );
 
@@ -1323,19 +1351,40 @@ const WeekDirectorConfig = z
   });
 export type WeekDirectorConfig = z.infer<typeof WeekDirectorConfig>;
 
-/** `onClose` reactions allow `goTo`, `goBack` and `converse`, forbidding `pickUp`, `talk` and `compose`. */
+/** Where the protagonist wakes up after sleeping at the end of a day (Punland schema 1.51). */
+const WeekDaySleep = z.strictObject({
+  room: Id,
+  at: FloorPoint.optional(),
+});
+export type WeekDaySleep = z.infer<typeof WeekDaySleep>;
+
+/** Day-end and first-sleep sequence configuration (content/weeks.json `day`, Punland schema 1.51). */
+const WeekDayConfig = z.strictObject({
+  endLine: NonEmptyText.optional(),
+  sleep: WeekDaySleep.optional(),
+  morningLine: NonEmptyText.optional(),
+  fadeMs: z.number().min(0, "must be 0 or more").optional(),
+  onEnd: z.array(Reaction).optional(),
+  onMorning: z.array(Reaction).optional(),
+  startWith: z.array(Reaction).optional(),
+});
+export type WeekDayConfig = z.infer<typeof WeekDayConfig>;
+
+/** `onClose` and `day` reactions allow `goTo`, `goBack` and `converse`, forbidding `pickUp`, `talk` and `compose`. */
 const WEEKS_ON_CLOSE_FORBIDDEN = ["pickUp", "talk", "compose"] as const;
 
-/** The project's optional single `weeks` object: exported as `content/weeks.json` (Punland schema 1.49). */
+/** The project's optional single `weeks` object: exported as `content/weeks.json` (Punland schema 1.49, 1.51). */
 const Weeks = z
   .strictObject({
     id: z.literal("weeks"),
     actions: z.number().int("must be a whole number, 1 or more").min(1, "must be a whole number, 1 or more"),
+    unit: z.enum(WEEK_UNITS, { error: () => 'must be "steps" or "days"' }).optional(),
     show: z.strictObject({ room: Id, hotspot: Id }),
     from: WeekGate,
     until: WeekGate.optional(),
     nudge: NonEmptyText.optional(),
     onClose: z.array(Reaction).optional(),
+    day: WeekDayConfig.optional(),
     director: WeekDirectorConfig.optional(),
   })
   .superRefine((weeks, ctx) => {
@@ -1346,6 +1395,18 @@ const Weeks = z
         }
       });
     });
+    for (const key of ["onEnd", "onMorning", "startWith"] as const) {
+      weeks.day?.[key]?.forEach((reaction, rIndex) => {
+        reaction.effects.forEach((eff, eIndex) => {
+          if (WEEKS_ON_CLOSE_FORBIDDEN.some((k) => k in eff)) {
+            ctx.addIssue({ code: "custom", message: "goes only in a hotspot's interactions", path: ["day", key, rIndex, "effects", eIndex] });
+          }
+          if ("endDay" in eff || "startDay" in eff) {
+            ctx.addIssue({ code: "custom", message: "cannot be used inside weeks.day reactions", path: ["day", key, rIndex, "effects", eIndex] });
+          }
+        });
+      });
+    }
   });
 
 const Model = z.strictObject({

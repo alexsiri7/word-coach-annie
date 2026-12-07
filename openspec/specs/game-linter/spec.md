@@ -157,6 +157,17 @@ The linter SHALL inspect effects inside `compose.onWritten` and conditions insid
 - WHEN `compose.onWritten` sets a flag that a room's conditional hint reads, or reaches a goal
 - THEN the linter counts the flag as both set and read, counts the goal as reached, and reports no false unused-flag or unreachable-goal findings
 
+### Requirement: Days in a week
+The linter SHALL inspect `weeks.day` reactions (`onEnd`, `onMorning`, `startWith`) as rules and count `weeks.day.sleep.room` as reachable when `startDay` or `endDay` exists. It SHALL warn when `weeks.unit` is `"days"` and nothing has `endDay`, when `startDay` or `endDay` is used without a `weeks` config, or when every always-holding interaction on the show hotspot has `endDay`.
+
+#### Scenario: Weeks in days without endDay
+- WHEN `weeks.unit` is `"days"` and no rule or effect in the game has `endDay`
+- THEN the linter warns on `weeks.unit` that days will never advance toward the show
+
+#### Scenario: Big day action with endDay and day reactions
+- WHEN a hotspot, deal, trigger or `compose.onWritten` runs `endDay` and `weeks.day` reactions set or read flags and wake up in `weeks.day.sleep.room`
+- THEN the linter accepts them with no false unused-flag, unreachable-room or missing-endDay findings, and warns if every always-holding show hotspot interaction has `endDay`
+
 ### Requirement: Fades
 The linter SHALL warn about a rule's effects that fade the screen out with no fade in after it, since the screen would stay dark.
 

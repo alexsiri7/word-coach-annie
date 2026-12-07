@@ -67,11 +67,13 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * memories and scored songs (`Knowledge.memory`, `compose` with `memories: true`, `quality`,
  * `needMore`, and the `write` verb), minor 49 the story-step clock, weeks and week director
  * (`ago` and `week` conditions, `closeWeek` effect, `content/weeks.json`, and character
- * `personality` objects), and minor 50 band name and songs written (`bandNamed` and `songs`
+ * `personality` objects), minor 50 band name and songs written (`bandNamed` and `songs`
  * conditions, `nameBand` effect, `compose.onWritten`, conditional room `hints`, and `{band}`
- * text substitution).
+ * text substitution), and minor 51 days in a week (`weeks.unit`, `weeks.day`, `startDay` and
+ * `endDay` effects, `day`, `showNight` and `dayOver` conditions, and `ago` with `of: "day"`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesDaysInWeek(entries)) return 51;
     if (usesBandNameAndSongs(entries)) return 50;
     if (usesWeeks(entries)) return 49;
     if (usesMemoriesAndSongs(entries)) return 48;
@@ -191,6 +193,31 @@ function composeSpotPoses(entries: GameObjectEntry[]): string[] {
 
 /** The character and object placements of a room's hotspots. */
 const placements = (room: Room) => room.hotspots.flatMap((h) => ("entity" in h.target ? [h.target] : []));
+
+/** Whether any `ago` condition measures time in `"day"` (Punland #605, schema 1.51). */
+function usesAgoOfDay(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean => {
+        if (Array.isArray(value)) return value.some(has);
+        if (typeof value !== "object" || value === null) return false;
+        const cond = value as { ago?: unknown; of?: unknown };
+        if (cond.ago !== undefined && cond.of === "day") return true;
+        return Object.values(value).some(has);
+    };
+    return entries.some((e) => has(e.object));
+}
+
+/** Whether the game uses days-in-a-week features: `weeks.unit`, `weeks.day`, `startDay`/`endDay`, `day`/`showNight`/`dayOver`, or `ago` with `of: "day"` (Punland #605, schema 1.51). */
+function usesDaysInWeek(entries: GameObjectEntry[]): boolean {
+    return (
+        entries.some((e) => e.kind === "weeks" && (e.object.unit !== undefined || e.object.day !== undefined)) ||
+        usesRule(entries, "startDay") ||
+        usesRule(entries, "endDay") ||
+        usesRule(entries, "day") ||
+        usesRule(entries, "showNight") ||
+        usesRule(entries, "dayOver") ||
+        usesAgoOfDay(entries)
+    );
+}
 
 /** Whether any `compose` effect has `onWritten` effects (Punland #603, schema 1.50). */
 function usesComposeOnWritten(entries: GameObjectEntry[]): boolean {

@@ -444,6 +444,48 @@ describe("renameInGame", () => {
         };
         expect(dreamAfterGoal.onStart?.[0].effects?.[0].onWritten?.[1]).toEqual({ reachGoal: "debut-song" });
     });
+
+    it("renames references inside weeks.day (sleep.room, onEnd, onMorning, startWith) and ago of day (schema 1.51)", () => {
+        const game: GameObjectEntry[] = [
+            entry("flag", { id: "slept" }),
+            entry("act", { id: "two", name: "Act Two", goals: [{ id: "g", name: "Goal" }] }),
+            entry("room", room("pub", [])),
+            entry("room", room("flat", [], {
+                onStart: [{ when: [{ ago: { flag: "slept" }, steps: 2, of: "day" }], effects: [{ endDay: true }] }],
+            })),
+            entry("weeks", {
+                id: "weeks",
+                actions: 6,
+                unit: "days",
+                show: { room: "pub", hotspot: "stage" },
+                from: { act: "two" },
+                day: {
+                    sleep: { room: "flat", at: { x: 640, y: 600 } },
+                    onEnd: [{ when: [{ flag: "slept" }], effects: [{ set: "slept", to: true }] }],
+                    onMorning: [{ when: [{ flag: "slept" }], effects: [{ say: "Morning." }] }],
+                    startWith: [{ effects: [{ set: "slept", to: false }] }],
+                },
+            }),
+        ];
+
+        const rRoom = renameInGame(game, "room", "flat", "bedroom");
+        const weeksAfterRoom = rRoom.changed.find((c) => c.after.kind === "weeks")?.after.object as {
+            day?: { sleep?: { room: string; at?: unknown } };
+        };
+        expect(weeksAfterRoom.day?.sleep).toEqual({ room: "bedroom", at: { x: 640, y: 600 } });
+
+        const rFlag = renameInGame(game, "flag", "slept", "rested");
+        const weeksAfterFlag = rFlag.changed.find((c) => c.after.kind === "weeks")?.after.object as {
+            day?: { onEnd?: unknown[]; onMorning?: unknown[]; startWith?: unknown[] };
+        };
+        expect(weeksAfterFlag.day?.onEnd).toEqual([{ when: [{ flag: "rested" }], effects: [{ set: "rested", to: true }] }]);
+        expect(weeksAfterFlag.day?.onMorning).toEqual([{ when: [{ flag: "rested" }], effects: [{ say: "Morning." }] }]);
+        expect(weeksAfterFlag.day?.startWith).toEqual([{ effects: [{ set: "rested", to: false }] }]);
+        const flatAfterFlag = rFlag.changed.find((c) => c.after.kind === "room")?.after.object as {
+            onStart?: { when?: unknown[] }[];
+        };
+        expect(flatAfterFlag.onStart?.[0].when).toEqual([{ ago: { flag: "rested" }, steps: 2, of: "day" }]);
+    });
 });
 
 describe("POST /api/projects/[id]/game/objects/[kind]/[objectId]/rename", () => {

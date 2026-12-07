@@ -1377,5 +1377,53 @@ describe("exportGame", () => {
             const composeRoom = JSON.parse(String(withOnWritten.files.find((f) => f.path === "content/rooms/street.json")?.content));
             expect(composeRoom.hotspots[0].interactions[0].effects[0].onWritten).toEqual([{ set: "wrote", to: true }]);
         });
+
+        it("exports weeks.unit, weeks.day, startDay/endDay, day/showNight/dayOver and ago of day as schema 1.51", () => {
+            const schemaOf = (entries: GameObjectEntry[]) => {
+                const result = exportGame(entries, clean);
+                if ("refused" in result) throw new Error(result.refused.join("\n"));
+                const manifest = JSON.parse(String(result.bundle.files.find((f) => f.path === "manifest.json")?.content));
+                return { schemaVersion: manifest.schemaVersion, files: result.bundle.files };
+            };
+            const streetWith = (effects: object[], when?: object[]) => [
+                ...playable([]).filter((entry) => entry.kind !== "room"),
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "STREET", place: { verb: "On", name: "the street" }, hint: "",
+                    start: { x: 640, y: 600 }, walkable: [{ x: 100, y: 560 }, { x: 1180, y: 560 }, { x: 1180, y: 630 }, { x: 100, y: 630 }],
+                    hotspots: [{
+                        id: "spot", name: "Spot", verb: "Look at", target: { node: "spot" }, walkTo: { x: 640, y: 600 },
+                        interactions: [{ verb: "look", ...(when ? { when } : {}), effects }],
+                    }],
+                }),
+            ];
+
+            expect(schemaOf(streetWith([{ say: "Hi." }], [{ day: { atLeast: 1 } }])).schemaVersion).toBe("1.51");
+            expect(schemaOf(streetWith([{ say: "Hi." }], [{ showNight: true }])).schemaVersion).toBe("1.51");
+            expect(schemaOf(streetWith([{ say: "Hi." }], [{ dayOver: true }])).schemaVersion).toBe("1.51");
+            expect(schemaOf(streetWith([{ startDay: true }])).schemaVersion).toBe("1.51");
+            expect(schemaOf(streetWith([{ endDay: true }])).schemaVersion).toBe("1.51");
+            expect(schemaOf([...streetWith([{ say: "Hi." }], [{ ago: { flag: "f" }, steps: 2, of: "day" }]), e("flag", { id: "f" })]).schemaVersion).toBe("1.51");
+
+            const weeksDay = {
+                id: "weeks",
+                actions: 6,
+                unit: "days" as const,
+                show: { room: "street", hotspot: "spot" },
+                from: { act: "1" },
+                day: {
+                    endLine: "Time to rest.",
+                    sleep: { room: "street", at: { x: 640, y: 600 } },
+                    morningLine: "Up again.",
+                    fadeMs: 300,
+                    onEnd: [{ effects: [{ say: "Day done." }] }],
+                    onMorning: [{ effects: [{ say: "Morning." }] }],
+                    startWith: [{ effects: [{ say: "First sleep." }] }],
+                },
+            };
+            const withWeeksDay = schemaOf([...streetWith([{ say: "Show time." }]), e("weeks", weeksDay)]);
+            expect(withWeeksDay.schemaVersion).toBe("1.51");
+            const weeksJson = JSON.parse(String(withWeeksDay.files.find((f) => f.path === "content/weeks.json")?.content));
+            expect(weeksJson).toMatchObject({ actions: 6, unit: "days", day: weeksDay.day });
+        });
     });
 });
