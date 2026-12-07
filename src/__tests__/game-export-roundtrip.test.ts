@@ -125,10 +125,10 @@ function withImprovSheetDefaults(node: unknown): unknown {
     if (!isRecord(node) || node.type !== "improv") return node;
     return {
         persona: "A dry, unhurried character.",
-        knows: "",
-        mustNotReveal: "",
+        situation: [],
+        knows: [],
+        mustNotReveal: [],
         mustSay: [],
-        goal: "",
         escalation: [],
         outcomes: [],
         canned: "Busy night, kid.",
@@ -168,6 +168,14 @@ function punlandFilesToEntries(files: ContentFiles): GameObjectEntry[] {
         entries.push(parseEntry("content/characters.json", "character", character));
     }
 
+    let says: unknown[] | undefined;
+    if (files["content/says.json"] !== undefined) {
+        const saysFile = asRecord("content/says.json", files["content/says.json"]);
+        assertOnlyKeys("content/says.json", saysFile, ["says"]);
+        seen.add("content/says.json");
+        says = asArray("content/says.json", "says", saysFile.says);
+    }
+
     const firstWorld = worlds[0];
     const startRoom = isRecord(firstWorld) ? firstWorld.start : undefined;
     entries.push(
@@ -176,6 +184,7 @@ function punlandFilesToEntries(files: ContentFiles): GameObjectEntry[] {
             name: "Punland Roundtrip",
             start: { room: startRoom, items: startItems },
             protagonist: { name: PROTAGONIST.name, ...rawProtagonist },
+            ...(says !== undefined && { says }),
         }),
     );
 
@@ -303,6 +312,7 @@ function collectRuleKeys(files: ContentFiles): { effects: Set<string>; condition
         for (const [k, v] of Object.entries(cond)) {
             conditions.add(k);
             if (k === "not") walkCondition(v);
+            if (k === "any" && Array.isArray(v)) v.forEach(walkCondition);
         }
     };
     const walkEffects = (list: unknown) => {
@@ -428,7 +438,7 @@ function fullFeatureFixture(): ContentFiles {
                         {
                             id: "shown-guitar",
                             condition: "the player showed their guitar",
-                            when: [{ has: "guitar" }, { known: "pub-secret" }],
+                            when: [{ has: "guitar" }, { known: "pub-secret" }, { any: [{ talked: "bartender" }, { goal: "sub-goal" }] }],
                             notYet: [
                                 { when: [{ not: { has: "guitar" } }], text: "He has not brought his guitar yet." },
                                 { text: "He does not know the stage secret yet." },
@@ -437,6 +447,7 @@ function fullFeatureFixture(): ContentFiles {
                                 {
                                     effects: [
                                         { say: "Nice axe.", by: "bartender", gesture: "nod", mood: "smug" },
+                                        { changeStat: "fame", by: 5 },
                                         { set: "dream-open", to: true },
                                     ],
                                 },
@@ -445,7 +456,6 @@ function fullFeatureFixture(): ContentFiles {
                             useItem: "guitar",
                         },
                     ],
-                    onGoal: [{ when: [{ goal: "sub-goal" }], effects: [{ changeStat: "fame", by: 5 }] }],
                     plays: [{ instrument: "drums", skill: 4, raises: [{ stat: "fame", by: 10 }] }],
                     stays: [{ stat: "fame", atLeast: 0 }],
                     onQuit: [{ say: "I'm out.", by: "bartender" }],
@@ -885,6 +895,11 @@ function fullFeatureFixture(): ContentFiles {
                 },
             ],
         },
+        "content/says.json": {
+            says: [
+                { when: [{ talked: "bartender" }], text: "Word has spread that the cat knows the bartender." },
+            ],
+        },
         "content/rooms/dream.json": {
             world: "dream",
             model: "scene/dream",
@@ -900,7 +915,12 @@ function fullFeatureFixture(): ContentFiles {
 
 describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> Punland readContent", () => {
     it("round-trips Punland's pinned content fixture with nothing refused and no field dropped", () => {
-        const fixtureFiles = loadPunlandFixtureFiles();
+        // Strip legacy character onGoal from Punland's pinned fixture until alexsiri7/punland#533 lands.
+        const fixtureFiles = structuredClone(loadPunlandFixtureFiles()) as Record<string, Record<string, unknown>>;
+        const characters = fixtureFiles["content/characters.json"]?.characters;
+        if (Array.isArray(characters)) {
+            for (const c of characters) if (isRecord(c)) delete c.onGoal;
+        }
         roundTrip(fixtureFiles);
     });
 
@@ -1132,11 +1152,9 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
     });
 
     it("covers every effect and condition in Punland's pinned validator tables", () => {
-        // Schema 1.43 conditions (talked, any) are tracked separately in #1871.
-        const unmodeledConditions = new Set(["talked", "any"]);
         const { effects, conditions } = collectRuleKeys(fullFeatureFixture());
         const punlandEffects = punlandValidatorKinds("EFFECTS");
-        const punlandConditions = punlandValidatorKinds("CONDITIONS").filter((k) => !unmodeledConditions.has(k));
+        const punlandConditions = punlandValidatorKinds("CONDITIONS");
 
         const missingFixtureEffects = punlandEffects.filter((k) => !effects.has(k));
         expect(missingFixtureEffects, `Punland effects not exercised in round-trip fixture: ${missingFixtureEffects.join(", ")}`).toEqual([]);

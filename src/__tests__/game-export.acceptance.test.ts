@@ -63,12 +63,12 @@ describe("game-export", () => {
             });
             // The improv node's character sheet, in the engine's shape; what the character knows goes in the sheet's text.
             const sheet = json(files, "characters/bartender.json") as Record<string, unknown>;
-            expect(Object.keys(sheet).sort()).toEqual(["canned", "goal", "must_say", "name", "sheet"]);
+            expect(Object.keys(sheet).sort()).toEqual(["canned", "must_say", "name", "sheet"]);
             // The engine's backend reads must_say as line and unless_carrying (punland_api/characters.py).
             expect(sheet.must_say).toEqual([{ line: "The kitchen always needs a pair of paws.", unless_carrying: "map" }]);
-            expect(sheet).toMatchObject({ name: "Bartender", goal: improv.goal, canned: improv.canned });
+            expect(sheet).toMatchObject({ name: "Bartender", canned: improv.canned });
             expect(sheet.sheet).toEqual(expect.stringContaining(improv.persona));
-            expect(sheet.sheet).toEqual(expect.stringContaining(improv.knows));
+            expect(sheet.sheet).toEqual(expect.stringContaining(improv.knows[0].text));
             // The model files stay in the engine's repository: the registry names them, the bundle holds none.
             expect(files.filter((f) => f.path.startsWith("frontend/public/") || f.encoding === "base64")).toEqual([]);
         });

@@ -1,8 +1,8 @@
-import { bundleFile, bundleFilesOf, conversationFiles, objectsOf, SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
+import { bundleFile, bundleFilesOf, conversationFiles, isStructuredParts, objectsOf, SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
 import { describeEngineIssue, engineIssues } from "@/lib/game/engine";
 import { canGive } from "@/lib/game/knowledge";
 import type { Finding, LintResult } from "@/lib/game/lint";
-import type { Character, Condition, Conversation, GameObjectEntry, ImprovNode, Instrument, Knowledge, Question } from "@/schemas/game-objects";
+import type { Character, Condition, ConditionalText, Conversation, GameObjectEntry, ImprovNode, Instrument, Knowledge, Question } from "@/schemas/game-objects";
 import { skillWord } from "@/lib/game/band-text";
 
 export { SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
@@ -30,15 +30,18 @@ interface CharacterSheet {
     name: string;
     sheet: string;
     canned: string;
-    goal?: string;
+    /** Act-aware sheet parts (Punland #532, schema 1.46): included while their `when` holds. */
+    situation?: { when?: Condition[]; text: string }[];
+    knowsText?: { when?: Condition[]; text: string }[];
+    mustNotReveal?: { when?: Condition[]; text: string }[];
     brief?: { line: string; when?: Condition[] }[];
     must_say?: { line: string; when?: Condition[]; unless_carrying?: string }[];
     player_objective?: string;
     triggers?: { id: string; condition: string; when?: Condition[]; notYet?: { when?: Condition[]; text: string }[]; line?: string }[];
     /** The NPC model (Punland docs/CONVERSATIONS.md): its own goals, what it can tell, and every question's words. */
     goals?: { line: string; when?: Condition[] }[];
-    /** `own`: in the character's `knows`, not only common knowledge it can give. */
-    knowledge?: { id: string; answers: string[]; fact: string; line: string; own?: true }[];
+    /** `own`: in the character's `knows`, not only common knowledge it can give; `acts`: act limit for common knowledge. */
+    knowledge?: { id: string; answers: string[]; fact: string; line: string; own?: true; acts?: string[] }[];
     questions?: { id: string; text: string }[];
 }
 
@@ -78,7 +81,22 @@ export function sheetOf(
     // What they play, so they can talk about it: "guitar (good), drums (can keep a beat)".
     const instrumentName = (id: string) => world.instruments?.find((i) => i.id === id)?.name ?? id;
     const plays = (character?.plays ?? []).map((p) => `${instrumentName(p.instrument)} (${skillWord(p.skill)})`).join(", ");
-    const sheet = [persona, plays && `What you play: ${plays}`, node.knows && `What you know: ${node.knows}`, node.mustNotReveal && `What you must not reveal: ${node.mustNotReveal}`]
+    const partOf = ({ text, when }: ConditionalText) => ({ ...(when && when.length > 0 && { when }), text });
+    const situation = [...(character?.situation ?? []), ...node.situation].filter((p) => p.text.trim()).map(partOf);
+    const knowsParts = node.knows.filter((p) => p.text.trim());
+    const mustNotRevealParts = node.mustNotReveal.filter((p) => p.text.trim());
+    const structuredKnows = isStructuredParts(knowsParts);
+    const structuredMustNotReveal = isStructuredParts(mustNotRevealParts);
+    const plainKnows = !structuredKnows && knowsParts.length === 1 ? knowsParts[0].text : "";
+    const plainMustNotReveal = !structuredMustNotReveal && mustNotRevealParts.length === 1 ? mustNotRevealParts[0].text : "";
+    const knowsText = structuredKnows ? knowsParts.map(partOf) : [];
+    const mustNotReveal = structuredMustNotReveal ? mustNotRevealParts.map(partOf) : [];
+    const sheet = [
+        persona,
+        plays && `What you play: ${plays}`,
+        plainKnows && `What you know: ${plainKnows}`,
+        plainMustNotReveal && `What you must not reveal: ${plainMustNotReveal}`,
+    ]
         .filter(Boolean)
         .join("\n\n");
     const lineOf = ({ text, when }: { text: string; when?: Condition[] }) => ({ line: text, ...(when && when.length > 0 && { when }) });
@@ -104,18 +122,23 @@ export function sheetOf(
     const goals = (character?.goals ?? []).filter((g) => g.text.trim()).map(lineOf);
     const knowledge = world.knowledge
         .filter((k) => canGive(character, k))
-        .map(({ id, answers, fact, line, memory }) => ({
-            id,
-            answers: answers ?? [],
-            fact,
-            line: line ?? memory?.reminisce ?? "",
-            ...(character?.knows?.includes(id) && { own: true as const }),
-        }));
+        .map(({ id, answers, fact, line, memory, acts }) => {
+            const own = character?.knows?.includes(id) === true;
+            return {
+                id,
+                answers: answers ?? [],
+                fact,
+                line: line ?? memory?.reminisce ?? "",
+                ...(own ? { own: true as const } : acts && acts.length > 0 ? { acts } : {}),
+            };
+        });
     return {
         name,
         sheet,
         canned: node.canned,
-        ...(node.goal && { goal: node.goal }),
+        ...(situation.length > 0 && { situation }),
+        ...(knowsText.length > 0 && { knowsText }),
+        ...(mustNotReveal.length > 0 && { mustNotReveal }),
         ...(brief.length > 0 && { brief }),
         ...(mustSay.length > 0 && { must_say: mustSay }),
         ...(character?.playerObjective && { player_objective: character.playerObjective }),

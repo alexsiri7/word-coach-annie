@@ -8,7 +8,7 @@ import { goalTree } from "@/lib/game/goal-tree";
  * are limited to the engine's vocabulary, listed here in the engine's order.
  */
 
-export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "rank", "inBand", "bandHas", "bandSize", "ago", "week", "not"] as const;
+export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "rank", "inBand", "bandHas", "bandSize", "ago", "week", "any", "not"] as const;
 export const EFFECT_NAMES = [
   "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "propState", "closeWeek",
 ] as const;
@@ -122,6 +122,8 @@ export type Condition =
   | { world: string }
   /** The knowledge item is known: a character gave it (Punland schema 1.16). */
   | { known: string }
+  /** The player has talked with the character (Punland schema 1.43). */
+  | { talked: string }
   /** The ranking's entry is placed `atMost` or better: 1 is first (Punland rankings). */
   | { rank: string; entry: string; atMost: number }
   /** The character is in the band (Punland band roster). */
@@ -137,6 +139,8 @@ export type Condition =
   | { ago: AgoTarget; steps: number; of?: string }
   /** The current week is at least `atLeast` and/or at most `atMost` (Punland schema 1.49). */
   | { week: { atLeast?: number; atMost?: number } }
+  /** At least one of the conditions holds (OR, Punland schema 1.43). */
+  | { any: Condition[] }
   | { not: Condition };
 
 export type Effect =
@@ -430,6 +434,7 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
     visited: z.strictObject({ visited: Id }),
     world: z.strictObject({ world: Id }),
     known: z.strictObject({ known: Id }),
+    talked: z.strictObject({ talked: Id }),
     rank: z.strictObject({ rank: Id, entry: Id, atMost: z.number().int().min(1, "A place is 1 or more") }),
     inBand: z.strictObject({ inBand: Id }),
     bandHas: z.strictObject({ bandHas: Id, skill: Skill.optional() }),
@@ -450,6 +455,7 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
         .refine((w) => w.atLeast !== undefined || w.atMost !== undefined, "must give atLeast, atMost or both")
         .refine((w) => w.atLeast === undefined || w.atMost === undefined || w.atLeast <= w.atMost, "atLeast is more than atMost, so it never holds"),
     }),
+    any: z.strictObject({ any: z.array(ConditionSchema).min(1, "must list at least one condition") }),
     not: z.strictObject({ not: ConditionSchema }),
   }),
 );
@@ -728,12 +734,27 @@ export function withoutEntityName(value: unknown): unknown {
   return rest;
 }
 
-/** The project's one `game` object: what manifest.json and the protagonist are made from. */
+/** A piece of text gated by optional conditions: a game-wide `says` line (1.44), a trigger's `notYet` (1.46) or a character sheet part (1.46). */
+const ConditionalText = z.strictObject({ when: Conditions.optional(), text: z.string() });
+export type ConditionalText = z.infer<typeof ConditionalText>;
+
+/**
+ * Accepts either the structured list (`[{ when?, text }]`, Punland schema 1.46) or a legacy plain
+ * string, normalizing a non-empty string into one unconditional entry and an empty string into `[]`.
+ */
+const SheetParts = z.preprocess(
+  (value) => (typeof value === "string" ? (value.trim() ? [{ text: value }] : []) : value),
+  z.array(ConditionalText),
+);
+
+/** The project's one `game` object: what manifest.json, the protagonist and game-wide `says` lines are made from. */
 const GameSettings = z.strictObject({
   id: z.literal("game"),
   name: Name,
   start: z.strictObject({ room: Id, items: z.array(Id) }),
   protagonist: z.strictObject({ name: Name, model: Id }),
+  /** Game-wide facts told to every character in dialogue while `when` holds (Punland schema 1.44). */
+  says: z.array(ConditionalText).optional(),
 });
 
 const Item = z.strictObject({
@@ -804,11 +825,18 @@ const GoalSchema: z.ZodType<Goal> = z.lazy(() =>
  * What an act's starting conditions may say (Punland schema 1.30): the state earlier acts leave,
  * which a game started in the act is given. Goals, acts and where the player is are not state to give.
  */
-export const START_WITH_CONDITIONS = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "visited", "known"] as const;
+export const START_WITH_CONDITIONS = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "visited", "known", "talked"] as const;
 
-/** The first of a starting condition's names that it may not use, through any `not`. */
+/** The first of a starting condition's names that it may not use, through any `not` or `any`. */
 function startWithProblem(condition: Condition): string | undefined {
   if ("not" in condition) return startWithProblem(condition.not);
+  if ("any" in condition) {
+    for (const sub of condition.any) {
+      const bad = startWithProblem(sub);
+      if (bad) return bad;
+    }
+    return undefined;
+  }
   const name = Object.keys(condition)[0];
   return (START_WITH_CONDITIONS as readonly string[]).includes(name) ? undefined : name;
 }
@@ -987,85 +1015,98 @@ export function isDirectorPersonality(personality: Character["personality"]): pe
   return typeof personality === "object" && personality !== null;
 }
 
-const Character = z
-  .strictObject({
-    id: Id,
-    name: Name,
-    model: Id,
-    /**
-     * How the character talks in its improv sheet when `personality` holds a Punland 1.49 week-director
-     * personality object. Exported to `characters/<id>.json` (`sheet`), never to `content/characters.json`.
-     */
-    persona: z.string().optional(),
-    /**
-     * Either the legacy improv voice string (exported only to `characters/<id>.json` as `sheet`)
-     * or the Punland 1.49 week-director personality `{ caresAbout?, dislikes?, happyWhen?, grumbles? }`
-     * (exported to `content/characters.json`).
-     */
-    personality: z.union([z.string(), CharacterPersonality]).optional(),
-    goals: z.array(z.strictObject({ text: z.string(), when: Conditions.optional() })).optional(),
-    knows: z.array(Id).optional(),
-    doesNotKnow: z.array(Id).optional(),
-    onGoal: z.array(Reaction).optional(),
-    /** What the player is trying to do, as the character is told it in improv. */
-    playerObjective: z.string().optional(),
-    /** Improv instructions by situation: each is given to the character while its conditions hold. */
-    briefs: z.array(z.strictObject({ when: Conditions.optional(), text: z.string() })).optional(),
-    triggers: z.array(Trigger).optional(),
-    /** The character's deals (Punland schema 1.47): written once in `content/characters.json`. */
-    deals: z.array(Deal).optional(),
-    /**
-     * A band member's terms (Punland watches): while in the band, once `stays` stops holding they
-     * leave and `onQuit` runs, such as a line and a flag that puts them in a rival band.
-     */
-    stays: Conditions.optional(),
-    onQuit: Effects.optional(),
-    /**
-     * What the character can play in the band (Punland band roster), each with a skill from 1 to 5,
-     * and what each raises while they are in the band playing it, taken back when they leave.
-     */
-    plays: z
-      .array(z.strictObject({ instrument: Id, skill: Skill, raises: z.array(z.strictObject({ stat: Id, by: z.number() })).optional() }))
-      .optional(),
-  })
-  .superRefine((character, ctx) => {
-    (character.plays ?? []).forEach((p, i) => {
-      if (character.plays!.findIndex((q) => q.instrument === p.instrument) !== i) {
-        ctx.addIssue({ code: "custom", message: `instrument "${p.instrument}" is listed twice`, path: ["plays", i, "instrument"] });
-      }
-    });
-    const seenTriggers = new Set<string>();
-    for (const [i, trigger] of (character.triggers ?? []).entries()) {
-      if (seenTriggers.has(trigger.id)) ctx.addIssue({ code: "custom", message: `another trigger is already called "${trigger.id}"`, path: ["triggers", i, "id"] });
-      seenTriggers.add(trigger.id);
-    }
-    const seenDeals = new Set<string>();
-    for (const [i, deal] of (character.deals ?? []).entries()) {
-      if (seenDeals.has(deal.id)) {
-        ctx.addIssue({ code: "custom", message: "is used by another of the character's deals", path: ["deals", i, "id"] });
-      } else if (seenTriggers.has(deal.id)) {
-        ctx.addIssue({ code: "custom", message: "is used by one of the character's triggers", path: ["deals", i, "id"] });
-      }
-      seenDeals.add(deal.id);
-      if (deal.choose !== undefined && (character.plays?.length ?? 0) === 0) {
-        ctx.addIssue({ code: "custom", message: `character "${character.id}" has no plays to choose from`, path: ["deals", i, "choose"] });
-      }
-      deal.reveal?.effects.forEach((eff, j) => {
-        if ("join" in eff && eff.as === CHOICE_TOKEN) {
-          ctx.addIssue({ code: "custom", message: `"${CHOICE_TOKEN}" is not a known instrument`, path: ["deals", i, "reveal", "effects", j, "as"] });
+/** Drops a legacy empty `onGoal` array silently (Punland #533 / Annie #1871). */
+function stripEmptyOnGoal(value: unknown): unknown {
+  if (typeof value === "object" && value !== null && !Array.isArray(value) && "onGoal" in value) {
+    const { onGoal, ...rest } = value as Record<string, unknown>;
+    if (onGoal === undefined || (Array.isArray(onGoal) && onGoal.length === 0)) return rest;
+  }
+  return value;
+}
+
+const Character = z.preprocess(
+  stripEmptyOnGoal,
+  z
+    .strictObject({
+      id: Id,
+      name: Name,
+      model: Id,
+      /**
+       * How the character talks in its improv sheet when `personality` holds a Punland 1.49 week-director
+       * personality object. Exported to `characters/<id>.json` (`sheet`), never to `content/characters.json`.
+       */
+      persona: z.string().optional(),
+      /**
+       * Either the legacy improv voice string (exported only to `characters/<id>.json` as `sheet`)
+       * or the Punland 1.49 week-director personality `{ caresAbout?, dislikes?, happyWhen?, grumbles? }`
+       * (exported to `content/characters.json`).
+       */
+      personality: z.union([z.string(), CharacterPersonality]).optional(),
+      /** Act-aware situation entries for the character's sheet (Punland #532, schema 1.46). */
+      situation: z.array(ConditionalText).optional(),
+      goals: z.array(z.strictObject({ text: z.string(), when: Conditions.optional() })).optional(),
+      knows: z.array(Id).optional(),
+      doesNotKnow: z.array(Id).optional(),
+      /** What the player is trying to do, as the character is told it in improv. */
+      playerObjective: z.string().optional(),
+      /** Improv instructions by situation: each is given to the character while its conditions hold. */
+      briefs: z.array(z.strictObject({ when: Conditions.optional(), text: z.string() })).optional(),
+      triggers: z.array(Trigger).optional(),
+      /** The character's deals (Punland schema 1.47): written once in `content/characters.json`. */
+      deals: z.array(Deal).optional(),
+      /**
+       * A band member's terms (Punland watches): while in the band, once `stays` stops holding they
+       * leave and `onQuit` runs, such as a line and a flag that puts them in a rival band.
+       */
+      stays: Conditions.optional(),
+      onQuit: Effects.optional(),
+      /**
+       * What the character can play in the band (Punland band roster), each with a skill from 1 to 5,
+       * and what each raises while they are in the band playing it, taken back when they leave.
+       */
+      plays: z
+        .array(z.strictObject({ instrument: Id, skill: Skill, raises: z.array(z.strictObject({ stat: Id, by: z.number() })).optional() }))
+        .optional(),
+    })
+    .superRefine((character, ctx) => {
+      (character.plays ?? []).forEach((p, i) => {
+        if (character.plays!.findIndex((q) => q.instrument === p.instrument) !== i) {
+          ctx.addIssue({ code: "custom", message: `instrument "${p.instrument}" is listed twice`, path: ["plays", i, "instrument"] });
         }
       });
-      deal.gives.effects.forEach((eff, j) => {
-        if ("join" in eff && eff.as === CHOICE_TOKEN) {
-          if (deal.choose === undefined) {
-            ctx.addIssue({ code: "custom", message: `"${CHOICE_TOKEN}" is not a known instrument`, path: ["deals", i, "gives", "effects", j, "as"] });
-          } else if (eff.join !== character.id) {
-            ctx.addIssue({ code: "custom", message: `can use "${CHOICE_TOKEN}" only when joining "${character.id}"`, path: ["deals", i, "gives", "effects", j, "as"] });
+      const seenTriggers = new Set<string>();
+      for (const [i, trigger] of (character.triggers ?? []).entries()) {
+        if (seenTriggers.has(trigger.id)) ctx.addIssue({ code: "custom", message: `another trigger is already called "${trigger.id}"`, path: ["triggers", i, "id"] });
+        seenTriggers.add(trigger.id);
+      }
+      const seenDeals = new Set<string>();
+      for (const [i, deal] of (character.deals ?? []).entries()) {
+        if (seenDeals.has(deal.id)) {
+          ctx.addIssue({ code: "custom", message: "is used by another of the character's deals", path: ["deals", i, "id"] });
+        } else if (seenTriggers.has(deal.id)) {
+          ctx.addIssue({ code: "custom", message: "is used by one of the character's triggers", path: ["deals", i, "id"] });
+        }
+        seenDeals.add(deal.id);
+        if (deal.choose !== undefined && (character.plays?.length ?? 0) === 0) {
+          ctx.addIssue({ code: "custom", message: `character "${character.id}" has no plays to choose from`, path: ["deals", i, "choose"] });
+        }
+        deal.reveal?.effects.forEach((eff, j) => {
+          if ("join" in eff && eff.as === CHOICE_TOKEN) {
+            ctx.addIssue({ code: "custom", message: `"${CHOICE_TOKEN}" is not a known instrument`, path: ["deals", i, "reveal", "effects", j, "as"] });
           }
-        }
-      });
-    }
-  });
+        });
+        deal.gives.effects.forEach((eff, j) => {
+          if ("join" in eff && eff.as === CHOICE_TOKEN) {
+            if (deal.choose === undefined) {
+              ctx.addIssue({ code: "custom", message: `"${CHOICE_TOKEN}" is not a known instrument`, path: ["deals", i, "gives", "effects", j, "as"] });
+            } else if (eff.join !== character.id) {
+              ctx.addIssue({ code: "custom", message: `can use "${CHOICE_TOKEN}" only when joining "${character.id}"`, path: ["deals", i, "gives", "effects", j, "as"] });
+            }
+          }
+        });
+      }
+    }),
+);
 
 const Prop = z.strictObject({ id: Id, name: Name, model: Id });
 
@@ -1149,6 +1190,8 @@ const Knowledge = z
     fact: z.string(),
     line: z.string().optional(),
     common: z.boolean().optional(),
+    /** When `common` is true, limits common knowledge to these acts (Punland #532, schema 1.46). */
+    acts: z.array(Id).optional(),
     effects: Effects.optional(),
     /** Using one of these items on a character who can give it, while it answers an open question, gives it (the first carried). */
     useItems: z.array(Id).optional(),
@@ -1163,6 +1206,9 @@ const Knowledge = z
       if (k.line === undefined) {
         ctx.addIssue({ code: "custom", message: "line is required unless memory is set", path: ["line"] });
       }
+    }
+    if (k.acts !== undefined && k.acts.length > 0 && k.common !== true) {
+      ctx.addIssue({ code: "custom", message: "acts goes only with common knowledge", path: ["acts"] });
     }
   });
 
@@ -1390,49 +1436,64 @@ export const FALLBACK = "fallback";
  * `branch` branches on a condition. An improv node's fallback is not one of its `outcomes`:
  * it is what the node does at the turn limit or without the AI.
  */
-const DialogueNode = z.discriminatedUnion("type", [
-  /** A line; `gesture` and `mood` (schema 1.42): what the speaker does as it says it, and how it feels. */
-  z.strictObject({ id: Id, type: z.literal("line"), speaker: Id, text: z.string(), next: Next, play: Play, gesture: GestureName.optional(), mood: MoodName.optional() }),
-  z.strictObject({
-    id: Id,
-    type: z.literal("choice"),
-    options: z.array(z.strictObject({ text: z.string(), when: Conditions.optional(), next: Next })),
-    play: Play,
-  }),
-  z.strictObject({ id: Id, type: z.literal("action"), effects: Effects, next: Next, play: Play }),
-  z.strictObject({ id: Id, type: z.literal("branch"), if: Conditions, then: Next, else: Next, play: Play }),
-  z.strictObject({
-    id: Id,
-    type: z.literal("improv"),
-    play: Play,
-    persona: z.string(),
-    knows: z.string(),
-    mustNotReveal: z.string(),
-    /** Lines the character knows only while every condition of the line holds. */
-    brief: z.array(z.strictObject({ text: z.string(), when: Conditions.optional() })).default([]),
-    mustSay: z.array(z.strictObject({ text: z.string(), when: Conditions.optional(), unlessHas: Id.optional() })),
-    goal: z.string(),
-    escalation: z.array(z.string()),
-    outcomes: z.array(
-      z.strictObject({
-        id: Id,
-        when: z.string(),
-        /** The engine's own conditions: the outcome is offered, and taken, only while they hold. */
-        requires: Conditions.optional(),
-        /** What the character says as it is taken without the model's words. */
-        line: z.string().optional(),
-        /** The item that takes it without the AI. */
-        useItem: Id.optional(),
-        effects: Effects,
-        next: Next,
-      }),
-    ),
-    /** What the node does without the AI (Punland's offline fallback): the character's line, effects, and where the conversation goes on. */
-    fallback: z.strictObject({ line: z.string().optional(), effects: Effects, next: Next }).optional(),
-    canned: z.string(),
-    turnLimit: TurnLimit.optional(),
-  }),
-]);
+/** Drops the removed `goal` field on an improv node silently (Punland #533 / Annie #1871). */
+function stripImprovGoal(value: unknown): unknown {
+  if (typeof value === "object" && value !== null && !Array.isArray(value) && (value as { type?: unknown }).type === "improv" && "goal" in value) {
+    const { goal, ...rest } = value as Record<string, unknown>;
+    if (goal === undefined || typeof goal === "string") return rest;
+  }
+  return value;
+}
+
+const DialogueNode = z.preprocess(
+  stripImprovGoal,
+  z.discriminatedUnion("type", [
+    /** A line; `gesture` and `mood` (schema 1.42): what the speaker does as it says it, and how it feels. */
+    z.strictObject({ id: Id, type: z.literal("line"), speaker: Id, text: z.string(), next: Next, play: Play, gesture: GestureName.optional(), mood: MoodName.optional() }),
+    z.strictObject({
+      id: Id,
+      type: z.literal("choice"),
+      options: z.array(z.strictObject({ text: z.string(), when: Conditions.optional(), next: Next })),
+      play: Play,
+    }),
+    z.strictObject({ id: Id, type: z.literal("action"), effects: Effects, next: Next, play: Play }),
+    z.strictObject({ id: Id, type: z.literal("branch"), if: Conditions, then: Next, else: Next, play: Play }),
+    z.strictObject({
+      id: Id,
+      type: z.literal("improv"),
+      play: Play,
+      persona: z.string(),
+      /** Act-aware situation entries for the character's sheet (Punland #532, schema 1.46). */
+      situation: z.array(ConditionalText).default([]),
+      /** What the character knows, optionally gated by conditions (Punland #532, schema 1.46). */
+      knows: SheetParts.default([]),
+      /** What the character must not reveal, optionally gated by conditions (Punland #532, schema 1.46). */
+      mustNotReveal: SheetParts.default([]),
+      /** Lines the character knows only while every condition of the line holds. */
+      brief: z.array(z.strictObject({ text: z.string(), when: Conditions.optional() })).default([]),
+      mustSay: z.array(z.strictObject({ text: z.string(), when: Conditions.optional(), unlessHas: Id.optional() })),
+      escalation: z.array(z.string()),
+      outcomes: z.array(
+        z.strictObject({
+          id: Id,
+          when: z.string(),
+          /** The engine's own conditions: the outcome is offered, and taken, only while they hold. */
+          requires: Conditions.optional(),
+          /** What the character says as it is taken without the model's words. */
+          line: z.string().optional(),
+          /** The item that takes it without the AI. */
+          useItem: Id.optional(),
+          effects: Effects,
+          next: Next,
+        }),
+      ),
+      /** What the node does without the AI (Punland's offline fallback): the character's line, effects, and where the conversation goes on. */
+      fallback: z.strictObject({ line: z.string().optional(), effects: Effects, next: Next }).optional(),
+      canned: z.string(),
+      turnLimit: TurnLimit.optional(),
+    }),
+  ]),
+);
 
 const Conversation = z.strictObject({ id: Id, character: Id, entry: Id, play: Play, nodes: z.array(DialogueNode) });
 

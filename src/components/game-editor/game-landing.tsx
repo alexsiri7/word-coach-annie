@@ -57,11 +57,10 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
         ]).then(
             ([objects, conversations, puzzles, rooms]) => {
                 if (!live) return;
-                const characters = objects[OBJECT_KINDS.indexOf("character")];
                 setCounts({
                     objects: objects.reduce((n, list) => n + list.length, 0),
                     conversations: conversations.length,
-                    cutscenes: rooms.reduce((n, r) => n + reactionsIn(r, "onStart"), 0) + characters.reduce((n, c) => n + reactionsIn(c, "onGoal"), 0),
+                    cutscenes: rooms.reduce((n, r) => n + reactionsIn(r, "onStart"), 0),
                     puzzles: puzzles.length,
                     rooms: rooms.length,
                 });

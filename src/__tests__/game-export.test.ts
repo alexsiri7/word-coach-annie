@@ -170,8 +170,8 @@ describe("exportGame", () => {
             return JSON.parse(String(result.bundle.files.find((f) => f.path === "manifest.json")?.content)).schemaVersion;
         };
         expect(manifest([])).toBe("1.0");
-        expect(manifest([e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ move: "player", to: { x: 1, y: 2 } }] }] })])).toBe("1.1");
-        expect(manifest([e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ hide: "player" }, { show: "player" }] }] })])).toBe("1.2");
+        expect(manifest([e("item", { id: "it", name: "It", noUse: "No.", onUse: [{ effects: [{ move: "player", to: { x: 1, y: 2 } }] }] })])).toBe("1.1");
+        expect(manifest([e("item", { id: "it", name: "It", noUse: "No.", onUse: [{ effects: [{ hide: "player" }, { show: "player" }] }] })])).toBe("1.2");
     });
 
     it("names schema 1.11 and writes the patrol when a character walks rounds of its room", () => {
@@ -791,16 +791,16 @@ describe("exportGame", () => {
         expect(bundle([e("act", { id: "1", name: "One", goals: [{ id: "lost", name: "Lost", hidden: false }] })]).schema).toBe("1.3");
         expect(bundle([e("act", { id: "1", name: "One", goals: [{ id: "star", name: "Star" }] })]).schema).toBe("1.0");
         const zooming = e("act", { id: "1", name: "One", goals: [{ id: "star", name: "Star" }] });
-        expect(bundle([zooming, e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ zoom: "fame" }, { zoomOut: true }] }] })]).schema).toBe("1.4");
-        expect(bundle([zooming, e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ chat: "c" }] }] })]).schema).toBe("1.5");
-        const holding = e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ hold: "g", by: "c" }, { putAway: true, by: "c" }] }] });
-        expect(bundle([zooming, holding, e("object", { id: "g", name: "Guitar", model: "object/g" })]).schema).toBe("1.7");
-        expect(bundle([zooming, e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ sing: "La." }] }] })]).schema).toBe("1.9");
-        const realising = e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ dollyZoom: "player" }, { expression: "surprised" }, { zoomOut: true }] }] });
+        const reacting = (effects: object[], when?: object[]) => e("item", { id: "it", name: "It", noUse: "No.", onUse: [{ effects, ...(when && { when }) }] });
+        expect(bundle([zooming, reacting([{ zoom: "fame" }, { zoomOut: true }])]).schema).toBe("1.4");
+        expect(bundle([zooming, e("character", { id: "c", name: "C", model: "character/c" }), reacting([{ chat: "c" }])]).schema).toBe("1.5");
+        const holding = reacting([{ hold: "g", by: "c" }, { putAway: true, by: "c" }]);
+        expect(bundle([zooming, e("character", { id: "c", name: "C", model: "character/c" }), holding, e("object", { id: "g", name: "Guitar", model: "object/g" })]).schema).toBe("1.7");
+        expect(bundle([zooming, reacting([{ sing: "La." }])]).schema).toBe("1.9");
+        const realising = reacting([{ dollyZoom: "player" }, { expression: "surprised" }, { zoomOut: true }]);
         expect(bundle([zooming, realising]).schema).toBe("1.10");
-        const announcing = e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects: [{ announce: "Now you can dream!", at: "street" }] }] });
+        const announcing = reacting([{ announce: "Now you can dream!", at: "street" }]);
         expect(bundle([zooming, announcing]).schema).toBe("1.14");
-        const reacting = (effects: object[], when?: object[]) => e("character", { id: "c", name: "C", model: "character/c", onGoal: [{ effects, ...(when && { when }) }] });
         expect(bundle([zooming, reacting([{ addGoal: "star" }])]).schema).toBe("1.3");
         expect(bundle([zooming, reacting([{ hide: "player" }, { show: "player" }], [{ not: { shown: "star" } }])]).schema).toBe("1.3");
     });
@@ -1153,6 +1153,186 @@ describe("exportGame", () => {
             expect(bundleRead([e("flag", { id: "vouched" }), room({ onStart: [{ when: [{ ago: { flag: "vouched" }, steps: 2 }], effects: [] }] })])("manifest.json").schemaVersion).toBe("1.49");
             expect(bundleRead([room({ onStart: [{ when: [{ week: { atLeast: 1 } }], effects: [] }] })])("manifest.json").schemaVersion).toBe("1.49");
             expect(bundleRead([room({ onStart: [{ effects: [{ closeWeek: true }] }] })])("manifest.json").schemaVersion).toBe("1.49");
+        });
+    });
+
+    // Issue #1871 (Punland 1.43–1.46): talked, any, says lines, act-aware sheet, common knowledge acts, drop goal & onGoal.
+    describe("talked, any, says lines, act-aware sheet and dropping goal/onGoal (schema 1.43–1.46)", () => {
+        it("names schema 1.43 for talked and any conditions and passes the engine validator", () => {
+            const withTalked = exportGame(
+                playable([
+                    bartender,
+                    e("item", { id: "ticket", name: "Ticket", noUse: "No.", onUse: [{ when: [{ talked: "bartender" }], effects: [{ say: "Already met." }] }] }),
+                ]),
+                clean,
+            );
+            if ("refused" in withTalked) throw new Error(withTalked.refused.join("\n"));
+            expect(JSON.parse(withTalked.bundle.files.find((f) => f.path === "manifest.json")!.content).schemaVersion).toBe("1.43");
+
+            const withAny = exportGame(
+                playable([
+                    bartender,
+                    e("flag", { id: "vouched" }),
+                    e("item", {
+                        id: "ticket",
+                        name: "Ticket",
+                        noUse: "No.",
+                        onUse: [{ when: [{ any: [{ talked: "bartender" }, { flag: "vouched" }] }], effects: [{ say: "Come in." }] }],
+                    }),
+                ]),
+                clean,
+            );
+            if ("refused" in withAny) throw new Error(withAny.refused.join("\n"));
+            expect(JSON.parse(withAny.bundle.files.find((f) => f.path === "manifest.json")!.content).schemaVersion).toBe("1.43");
+        });
+
+        it("writes content/says.json, lists it in manifest.files and names schema 1.44", () => {
+            const says = [
+                { when: [{ flag: "gig-booked" }], text: "Word has spread that the cat has a gig at The Three Crows." },
+                { text: "Punland loves a good melody." },
+            ];
+            const gameWithSays = e("game", {
+                id: "game",
+                name: "G",
+                start: { room: "street", items: [] },
+                protagonist: { name: "P", model: "character/c" },
+                says,
+            });
+            const entries = [
+                ...playable([e("flag", { id: "gig-booked" })]).filter((entry) => entry.kind !== "game"),
+                gameWithSays,
+            ];
+            const result = exportGame(entries, clean);
+            if ("refused" in result) throw new Error(result.refused.join("\n"));
+            const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+            expect(read("manifest.json").schemaVersion).toBe("1.44");
+            expect(read("manifest.json").files).toContain("content/says.json");
+            expect(read("content/says.json")).toEqual({ says });
+
+            // Without says, content/says.json is omitted.
+            const without = exportGame(playable([]), clean);
+            if ("refused" in without) throw new Error(without.refused.join("\n"));
+            expect(without.bundle.files.map((f) => f.path)).not.toContain("content/says.json");
+        });
+
+        it("emits structured sheet parts (situation, knowsText, mustNotReveal) in sheetOf and names schema 1.46", () => {
+            const starchy = e("character", {
+                id: "bartender",
+                name: "Bartender",
+                model: "character/c",
+                personality: "Watchful and dry.",
+                situation: [{ when: [{ act: "1" }], text: "Working the bar in Act 1." }],
+            });
+            const node = improvNode({
+                situation: [{ when: [{ act: "2" }], text: "Checking the inbox in Act 2." }],
+                knows: [
+                    { when: [{ act: "1" }], text: "The music shop is out of strings." },
+                    { text: "Regulars come in after six." },
+                ],
+                mustNotReveal: [
+                    { when: [{ act: "1" }], text: "Do not mention the kitchen job until asked." },
+                ],
+                outcomes: [],
+            });
+            const direct = sheetOf(starchy.object as Extract<GameObjectEntry, { kind: "character" }>["object"], "Bartender", node);
+            expect(direct).toMatchObject({
+                name: "Bartender",
+                sheet: "Watchful and dry.",
+                situation: [
+                    { when: [{ act: "1" }], text: "Working the bar in Act 1." },
+                    { when: [{ act: "2" }], text: "Checking the inbox in Act 2." },
+                ],
+                knowsText: [
+                    { when: [{ act: "1" }], text: "The music shop is out of strings." },
+                    { text: "Regulars come in after six." },
+                ],
+                mustNotReveal: [
+                    { when: [{ act: "1" }], text: "Do not mention the kitchen job until asked." },
+                ],
+            });
+            expect(direct).not.toHaveProperty("goal");
+
+            const result = exportGame(
+                playable([
+                    e("act", { id: "1", name: "One", goals: [{ id: "g1", name: "G1" }], next: [{ act: "2" }] }),
+                    e("act", { id: "2", name: "Two", goals: [{ id: "g2", name: "G2" }] }),
+                    starchy,
+                    conversation("bartender-talk", [node]),
+                ]),
+                clean,
+            );
+            if ("refused" in result) throw new Error(result.refused.join("\n"));
+            const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+            expect(read("manifest.json").schemaVersion).toBe("1.46");
+            // Character situation stays in the sheet, not content/characters.json.
+            expect(read("content/characters.json").characters[0]).not.toHaveProperty("situation");
+            expect(read("characters/bartender.json")).toMatchObject({
+                situation: direct.situation,
+                knowsText: direct.knowsText,
+                mustNotReveal: direct.mustNotReveal,
+            });
+        });
+
+        it("supports act-limited common knowledge (acts), emits it in knowledge.json and sheets, and names schema 1.46", () => {
+            const q = e("question", { id: "where-strings", text: "Where are the strings?", opensWhen: [] });
+            const k = e("knowledge", {
+                id: "shop-strings",
+                answers: ["where-strings"],
+                fact: "The shop is out of strings.",
+                line: "Try the street.",
+                common: true,
+                acts: ["1"],
+            });
+            const result = exportGame(
+                playable([
+                    bartender,
+                    q,
+                    k,
+                    conversation("bartender-talk", [improvNode({ outcomes: [] })]),
+                ]),
+                clean,
+            );
+            if ("refused" in result) throw new Error(result.refused.join("\n"));
+            const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+            expect(read("manifest.json").schemaVersion).toBe("1.46");
+            expect(read("content/knowledge.json").knowledge[0]).toMatchObject({ id: "shop-strings", common: true, acts: ["1"] });
+            expect(read("characters/bartender.json").knowledge[0]).toMatchObject({ id: "shop-strings", acts: ["1"] });
+            // `acts` without `common: true` is refused by the schema.
+            expect(
+                GameObjectEntrySchema.safeParse({
+                    kind: "knowledge",
+                    object: { id: "bad", answers: [], fact: "F", line: "L", acts: ["1"] },
+                }).success,
+            ).toBe(false);
+        });
+
+        it("drops legacy empty goal and onGoal silently, refuses non-empty onGoal, and emits no goal in exported conversations", () => {
+            const parsedChar = e("character", { id: "bartender", name: "Bartender", model: "character/c", onGoal: [] });
+            expect(parsedChar.object).not.toHaveProperty("onGoal");
+            expect(
+                GameObjectEntrySchema.safeParse({
+                    kind: "character",
+                    object: { id: "bartender", name: "Bartender", model: "character/c", onGoal: [{ effects: [{ say: "Hi" }] }] },
+                }).success,
+            ).toBe(false);
+
+            const legacyImprov = {
+                ...improvNode({ outcomes: [{ id: "deal", when: "agrees", effects: [], next: null }] }),
+                knows: "Legacy plain knowledge.",
+                mustNotReveal: "",
+                goal: "",
+            };
+            const parsedConv = e("conversation", { id: "talk", character: "bartender", entry: "improv", nodes: [legacyImprov] });
+            const parsedNode = (parsedConv.object as Extract<GameObjectEntry, { kind: "conversation" }>["object"]).nodes[0];
+            expect(parsedNode).not.toHaveProperty("goal");
+            expect(parsedNode.type === "improv" && parsedNode.knows).toEqual([{ text: "Legacy plain knowledge." }]);
+            expect(parsedNode.type === "improv" && parsedNode.mustNotReveal).toEqual([]);
+
+            const result = exportGame(playable([parsedChar, parsedConv]), clean);
+            if ("refused" in result) throw new Error(result.refused.join("\n"));
+            const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+            expect(read("content/conversations/talk.json").nodes[0]).not.toHaveProperty("goal");
+            expect(read("characters/bartender.json")).not.toHaveProperty("goal");
         });
     });
 });

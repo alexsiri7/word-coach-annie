@@ -52,7 +52,7 @@ describe("rename_game_object", () => {
         await game.save(projectId, "item", { id: "key", name: "Key", noUse: "No.", onUse: [{ when: [opened], effects: [{ say: "Open already." }] }], uses: [{ item: "map", when: [{ not: opened }], effects: [{ set: "door-open", to: true }] }] });
         await game.save(projectId, "character", {
             id: "bartender", name: "Bartender", model: "character/bartender",
-            onGoal: [{ when: [opened], effects: [{ set: "door-open", to: false }] }],
+            situation: [{ when: [opened], text: "Tending bar." }],
             briefs: [{ when: [opened], text: "The door is open." }],
             triggers: [{ id: "shut", condition: "the player asks", when: [opened], onFire: [{ effects: [{ set: "door-open", to: false }] }] }],
         });
@@ -81,7 +81,7 @@ describe("rename_game_object", () => {
         const now = { flag: "shop-door-open" };
         expect(await game.get(projectId, "item", "key")).toMatchObject({ onUse: [{ when: [now] }], uses: [{ when: [{ not: now }], effects: [{ set: "shop-door-open", to: true }] }] });
         expect(await game.get(projectId, "character", "bartender")).toMatchObject({
-            onGoal: [{ when: [now], effects: [{ set: "shop-door-open", to: false }] }],
+            situation: [{ when: [now], text: "Tending bar." }],
             briefs: [{ when: [now] }],
             triggers: [{ when: [now], onFire: [{ effects: [{ set: "shop-door-open", to: false }] }] }],
         });

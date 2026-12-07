@@ -100,6 +100,7 @@ const byId = (id: string) => id;
 /** One condition in a few words, for a puzzle card. */
 export function conditionText(c: Condition, goalName: (id: string) => string = byId): string {
     if ("not" in c) return `not ${conditionText(c.not, goalName)}`;
+    if ("any" in c) return `(${c.any.map((sub) => conditionText(sub, goalName)).join(" or ")})`;
     if ("has" in c) return `has ${c.has}`;
     if ("wearing" in c) return `wears ${c.wearing}`;
     if ("pickedUp" in c) return `picked up ${c.pickedUp}`;
@@ -112,6 +113,7 @@ export function conditionText(c: Condition, goalName: (id: string) => string = b
     if ("shown" in c) return `${goalName(c.shown)} is shown`;
     if ("visited" in c) return `visited ${c.visited}`;
     if ("known" in c) return `knows ${c.known}`;
+    if ("talked" in c) return `talked to ${c.talked}`;
     if ("rank" in c) return rankText(c);
     if ("inBand" in c) return `${c.inBand} in the band`;
     if ("bandHas" in c) return bandHasText(c);

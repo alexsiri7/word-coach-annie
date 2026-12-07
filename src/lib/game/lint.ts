@@ -152,7 +152,6 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
             return [
                 // onQuit runs once stays stops holding: with one condition that is its negation; with several, any of them failing, which no list says.
                 ...(entry.object.onQuit ? [{ object, entry, path: ["onQuit"], when: quitWhen(entry.object.stays), effects: entry.object.onQuit, label: `${entry.object.id} quitting` }] : []),
-                ...reactions(entry.object.onGoal, ["onGoal"], `${entry.object.id} reaching the goal`),
                 ...(entry.object.triggers ?? []).flatMap((trigger, t) =>
                     trigger.onFire.map((r, i): Trigger => ({
                         object,
@@ -223,14 +222,17 @@ function conditionsOf(entries: GameObjectEntry[]): Condition[] {
     const walk = (c: Condition) => {
         out.push(c);
         if ("not" in c) walk(c.not);
+        if ("any" in c) c.any.forEach(walk);
     };
     for (const entry of entries) {
         for (const t of triggersOf(entry)) t.when.forEach(walk);
+        if (entry.kind === "game") (entry.object.says ?? []).flatMap((s) => s.when ?? []).forEach(walk);
         if (entry.kind === "act") (entry.object.next ?? []).forEach((n) => (n.when ?? []).forEach(walk));
         if (entry.kind === "world") (entry.object.unlockWhen ?? []).forEach(walk);
         if (entry.kind === "question") [...(entry.object.opensWhen ?? []), ...(entry.object.closesWhen ?? [])].forEach(walk);
         if (entry.kind === "character") {
             [
+                ...(entry.object.situation ?? []).flatMap((s) => s.when ?? []),
                 ...(entry.object.goals ?? []).flatMap((g) => g.when ?? []),
                 ...(entry.object.stays ?? []),
                 ...(entry.object.triggers ?? []).flatMap((t) => (t.notYet ?? []).flatMap((ny) => ny.when ?? [])),
@@ -627,6 +629,19 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         });
     }
 
+    // ── Game-wide says lines (Punland schema 1.44) ────────────────────────────
+    // Empty text is refused by the engine; digits warn so hidden scores are described in words.
+    if (game?.kind === "game") {
+        (game.object.says ?? []).forEach((line, i) => {
+            const textPath: Path = ["says", i, "text"];
+            if (!line.text.trim()) {
+                error(game, textPath, "says line is empty");
+            } else if (/\d/.test(line.text)) {
+                warn(game, textPath, "contains digits; describe stats and scores in words, never as numbers");
+            }
+        });
+    }
+
     // ── Trigger gate awareness: notYet (Punland schema 1.46) ──────────────────
     // Empty text is refused by the engine; digits warn so hidden scores are described in words.
     for (const entry of entries) {
@@ -819,6 +834,10 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         }
         if ("visited" in c) return reached.has(c.visited) ? null : `room ${c.visited} can never be reached`;
         if ("gathered" in c) return gathered.has(c.gathered) ? null : `nothing gathers ${c.gathered}`;
+        if ("any" in c) {
+            const reasons = c.any.map(never);
+            return reasons.every((r) => r !== null) ? (reasons[0] ?? null) : null;
+        }
         if ("act" in c) return null; // checked by the act chain below
         return null;
     };
@@ -982,6 +1001,15 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             entry.object.nodes.forEach((node, n) => {
                 if (node.type !== "improv") return;
                 if (!node.fallback) warn(entry, ["nodes", n, "fallback"], `improv node "${node.id}" has no fallback outcome`);
+                node.situation.forEach((line, i) => {
+                    if (!line.text.trim()) warn(entry, ["nodes", n, "situation", i, "text"], `improv node "${node.id}" has a blank situation line`);
+                });
+                node.knows.forEach((line, i) => {
+                    if (!line.text.trim()) warn(entry, ["nodes", n, "knows", i, "text"], `improv node "${node.id}" has a blank knows line`);
+                });
+                node.mustNotReveal.forEach((line, i) => {
+                    if (!line.text.trim()) warn(entry, ["nodes", n, "mustNotReveal", i, "text"], `improv node "${node.id}" has a blank must-not-reveal line`);
+                });
                 node.brief.forEach((line, i) => {
                     if (!line.text.trim()) warn(entry, ["nodes", n, "brief", i, "text"], `improv node "${node.id}" has a blank line in what they know now`);
                 });
@@ -1088,6 +1116,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         if (entry.kind !== "watch" || !entry.object.repeat) continue;
         const reads = new Set(entry.object.when.flatMap(function read(c: Condition): string[] {
             if ("not" in c) return read(c.not);
+            if ("any" in c) return c.any.flatMap(read);
             if ("flag" in c) return [`flag ${c.flag}`];
             if ("stat" in c) return [`stat ${c.stat}`, ...(typeof c.atLeast === "object" ? [`stat ${c.atLeast.stat}`] : [])];
             if ("highest" in c) return c.among.map((id) => `stat ${id}`);
@@ -1173,11 +1202,14 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     }
 
     // ── The engine's own validator ────────────────────────────────────────────
-    // What Punland refuses on load is an error here too, whatever the checks above say.
+    // What Punland refuses on load is an error here too, and its warnings are surfaced as warnings.
     // One the linter already reports, at that field or under it, is said once, in the linter's words.
-    const reported = (f: Finding) =>
-        errors.some((e) => e.object.kind === f.object.kind && e.object.id === f.object.id && f.field !== "" && (e.field === f.field || /^[.[]/.test(e.field.slice(f.field.length)) && e.field.startsWith(f.field)));
-    errors.push(...engineFindings(entries).filter((f) => !reported(f)));
+    const reported = (list: Finding[], f: Finding) =>
+        list.some((e) => e.object.kind === f.object.kind && e.object.id === f.object.id && f.field !== "" && (e.field === f.field || (/^[.[]/.test(e.field.slice(f.field.length)) && e.field.startsWith(f.field))));
+    for (const f of engineFindings(entries)) {
+        const target = f.severity === "warning" ? warnings : errors;
+        if (!reported(target, f)) target.push(f);
+    }
 
     return { errors: sortFindings(errors), warnings: sortFindings(warnings) };
 }

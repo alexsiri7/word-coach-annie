@@ -5,7 +5,7 @@ import type { Conversation, DialogueNode, ImprovNode } from "@/schemas/game-obje
 const line = (id: string, next: string | null): DialogueNode => ({ id, type: "line", speaker: "barb", text: id, next });
 
 const improv = (extra: Partial<ImprovNode> = {}): ImprovNode => ({
-    id: "pitch", type: "improv", persona: "", knows: "", mustNotReveal: "", brief: [], mustSay: [], goal: "", escalation: [],
+    id: "pitch", type: "improv", persona: "", situation: [], knows: [], mustNotReveal: [], brief: [], mustSay: [], escalation: [],
     outcomes: [{ id: "won", when: "", effects: [], next: null }], fallback: { effects: [], next: null }, canned: "", turnLimit: 5,
     ...extra,
 });

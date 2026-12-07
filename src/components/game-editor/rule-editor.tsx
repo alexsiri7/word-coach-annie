@@ -174,8 +174,8 @@ export function refTarget(kind: RefKind, refs: GameRefs): (id: string) => Editor
 
 export const CONDITION_LABELS: Record<(typeof CONDITION_NAMES)[number], string> = {
     has: "carries item", wearing: "wears item", pickedUp: "has picked up", gathered: "has gathered", flag: "flag is set",
-    stat: "stat at least", highest: "stat is the highest", act: "in act", goal: "goal reached", shown: "goal is shown", visited: "has visited room", world: "is in world", known: "knows", rank: "placed in the top",
-    inBand: "is in the band", bandHas: "band has a player of", bandSize: "band size", ago: "time since", week: "week", not: "NOT",
+    stat: "stat at least", highest: "stat is the highest", act: "in act", goal: "goal reached", shown: "goal is shown", visited: "has visited room", world: "is in world", known: "knows", talked: "has talked to", rank: "placed in the top",
+    inBand: "is in the band", bandHas: "band has a player of", bandSize: "band size", ago: "time since", week: "week", any: "any of", not: "NOT",
 };
 
 export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
@@ -191,7 +191,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
-    has: "items", wearing: "items", pickedUp: "items", flag: "flags", stat: "stats", highest: "stats", act: "acts", goal: "goals", shown: "goals", visited: "rooms", world: "worlds", known: "knowledge", rank: "rankings", inBand: "characters", bandHas: "instruments",
+    has: "items", wearing: "items", pickedUp: "items", flag: "flags", stat: "stats", highest: "stats", act: "acts", goal: "goals", shown: "goals", visited: "rooms", world: "worlds", known: "knowledge", talked: "characters", rank: "rankings", inBand: "characters", bandHas: "instruments",
 };
 
 /** What the id a condition names is called: `refName` for the kind the condition names. */
@@ -225,6 +225,7 @@ export function defaultCondition(name: (typeof CONDITION_NAMES)[number], refs: G
         case "bandSize": return { bandSize: { atLeast: 1 } };
         case "ago": return { ago: { flag: first("flags") }, steps: 1 };
         case "week": return { week: { atLeast: 1 } };
+        case "any": return { any: [{ has: first("items") }] };
         case "not": return { not: { has: first("items") } };
         default: return { [name]: first(CONDITION_REF[name]!) } as Condition;
     }
@@ -639,6 +640,17 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
             </select>
             {name === "not" ? (
                 <ConditionFields value={(value as { not: Condition }).not} refs={refs} label={`${label} (not)`} onChange={(inner) => onChange({ not: inner })} />
+            ) : name === "any" ? (
+                <div className="w-full basis-full border-l-2 border-border pl-2 pt-1">
+                    <ConditionList
+                        value={(value as { any: Condition[] }).any}
+                        refs={refs}
+                        joiner="or"
+                        label={`${label} option`}
+                        emptyText="Add at least one condition"
+                        onChange={(any) => onChange({ any })}
+                    />
+                </div>
             ) : name === "gathered" ? (
                 <TextInput label={`${label}: what`} value={String(v.gathered ?? "")} onChange={(s) => onChange({ gathered: s })} />
             ) : name === "bandSize" ? (
@@ -1078,8 +1090,8 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
     );
 }
 
-/** A list of conditions, all of which must hold. */
-export function ConditionList({ value, refs, onChange, label = "Condition", emptyText = "Always", field }: {
+/** A list of conditions, all of which must hold (or any of which, when `joiner` is `"or"`). */
+export function ConditionList({ value, refs, onChange, label = "Condition", emptyText = "Always", field, joiner = "and" }: {
     value: Condition[];
     refs: GameRefs;
     onChange: (value: Condition[]) => void;
@@ -1087,6 +1099,7 @@ export function ConditionList({ value, refs, onChange, label = "Condition", empt
     emptyText?: string;
     /** The list's path in its object, as the linter writes it: its rows are marked `<field>[i]`. */
     field?: string;
+    joiner?: "and" | "or";
 }) {
     return (
         <div className="space-y-1" {...fieldProps(field)}>
@@ -1095,7 +1108,7 @@ export function ConditionList({ value, refs, onChange, label = "Condition", empt
                 <SortableRows count={value.length} onMove={(from, to) => onChange(moved(value, from, to))}>
                     {value.map((c, i) => (
                         <RowShell key={i} index={i} count={value.length} noun={label.toLowerCase()} field={field && `${field}[${i}]`} onMove={(to) => onChange(moved(value, i, to))} onRemove={() => onChange(value.filter((_, j) => j !== i))}>
-                            {i > 0 && <span className="text-[10px] uppercase tracking-wide text-text-muted">and</span>}
+                            {i > 0 && <span className="text-[10px] uppercase tracking-wide text-text-muted">{joiner}</span>}
                             <ConditionFields value={c} refs={refs} label={`${label} ${i + 1}`} onChange={(next) => onChange(value.map((old, j) => (j === i ? next : old)))} />
                         </RowShell>
                     ))}

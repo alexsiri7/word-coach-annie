@@ -160,16 +160,55 @@ function WhenField<L extends { when?: Condition[] }>({ line, refs, onChange }: {
     );
 }
 
+function SheetPartList({
+    label,
+    itemLabel,
+    value,
+    refs,
+    onChange,
+}: {
+    label: string;
+    itemLabel: string;
+    value: { when?: Condition[]; text: string }[];
+    refs: GameRefs;
+    onChange: (value: { when?: Condition[]; text: string }[]) => void;
+}) {
+    return (
+        <div className="space-y-2">
+            <ListHeading label={label} onAdd={() => onChange([...value, { text: "" }])} />
+            {value.map((line, i) => {
+                const set = (changed: typeof line) => onChange(replaceAt(value, i, changed));
+                return (
+                    <fieldset key={i} className="space-y-2 rounded-md border border-border p-2">
+                        <div className="flex items-start gap-1">
+                            <Textarea
+                                rows={2}
+                                aria-label={`${itemLabel} ${i + 1}`}
+                                value={line.text}
+                                className="flex-1"
+                                onChange={(e) => set({ ...line, text: e.target.value })}
+                            />
+                            <RemoveButton label={`Remove ${itemLabel.toLowerCase()} ${i + 1}`} onClick={() => onChange(removeAt(value, i))} />
+                        </div>
+                        <WhenField line={line} refs={refs} onChange={set} />
+                    </fieldset>
+                );
+            })}
+        </div>
+    );
+}
+
 function ImprovFields({ node, nodeIds, refs, onChange }: { node: ImprovNode; nodeIds: string[]; refs: GameRefs; onChange: (node: ImprovNode) => void }) {
-    const text = (field: "persona" | "knows" | "mustNotReveal" | "goal" | "canned") => ({
+    const text = (field: "persona" | "canned") => ({
         value: node[field],
         onChange: (e: { target: { value: string } }) => onChange({ ...node, [field]: e.target.value }),
     });
     return (
         <>
             <Field label="Persona"><Textarea rows={3} {...text("persona")} /></Field>
-            <Field label="Knows"><Textarea rows={2} {...text("knows")} /></Field>
-            <Field label="Must not reveal"><Textarea rows={2} {...text("mustNotReveal")} /></Field>
+            <SheetPartList label="Situation" itemLabel="Situation" value={node.situation} refs={refs} onChange={(situation) => onChange({ ...node, situation })} />
+            <SheetPartList label="Knows" itemLabel="Knows" value={node.knows} refs={refs} onChange={(knows) => onChange({ ...node, knows })} />
+            <SheetPartList label="Must not reveal" itemLabel="Must not reveal" value={node.mustNotReveal} refs={refs} onChange={(mustNotReveal) => onChange({ ...node, mustNotReveal })} />
             <div className="space-y-2">
                 <ListHeading label="What they know now" onAdd={() => onChange({ ...node, brief: [...node.brief, { text: "" }] })} />
                 {node.brief.map((line, i) => {
@@ -213,7 +252,6 @@ function ImprovFields({ node, nodeIds, refs, onChange }: { node: ImprovNode; nod
                     );
                 })}
             </div>
-            <Field label="Goal"><Input className="h-8" {...text("goal")} /></Field>
             <Field label="Escalation (one rung per line)">
                 <Textarea
                     rows={3}

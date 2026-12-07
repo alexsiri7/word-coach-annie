@@ -8,15 +8,14 @@ import { fadeText } from "@/lib/game/fade-text";
 
 /**
  * A cutscene, as the engine plays it: a list of reactions, of which the first whose conditions
- * hold runs its effects in order. The engine has two: a room's `onStart`, once the room is first
- * shown in a play, and a character's `onGoal`, once a conversation with them reaches its goal.
+ * hold runs its effects in order: a room's `onStart`, once the room is first shown in a play.
  */
 export interface CutsceneReaction {
     when?: Condition[];
     effects: Effect[];
 }
 
-export type CutsceneOwner = { kind: "room"; id: string } | { kind: "character"; id: string };
+export type CutsceneOwner = { kind: "room"; id: string };
 
 /** A wait, given in milliseconds as the engine plays it, as a reader would say it. */
 export function formatPause(ms: number): string {
@@ -180,9 +179,11 @@ export function whenSummary(
     const one = (c: Condition): string => {
         const [name, value] = Object.entries(c)[0] as [string, unknown];
         if (name === "not") return `not ${one(value as Condition)}`;
+        if (name === "any") return `any of (${(value as Condition[]).map(one).join(" or ")})`;
         if ("stat" in c) return statConditionText(c.stat, c.atLeast);
         if (name === "flag" && "is" in c) return `${String(value)} = ${String((c as { is: unknown }).is)}`;
         if (name === "shown") return `${goalName(String(value))} is shown`;
+        if ("talked" in c) return `talked to ${refName("talked", c.talked)}`;
         if (name === "rank") return rankText(c as Extract<Condition, { rank: string }>);
         if ("highest" in c) return highestText(c);
         if ("inBand" in c) return `${refName("inBand", c.inBand)} is in the band`;

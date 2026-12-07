@@ -111,11 +111,17 @@ The linter SHALL report as an error a question that no knowledge item answers, o
 - THEN the linter does not warn that it never opens
 
 ### Requirement: The engine's own checks
-The linter SHALL run the game engine's content validator (game-export, "The engine's validator") over the bundle the game exports to, and report each problem it finds as an error at the object and field it is about, in the engine's words, unless it already reports an error at that field. The linter's own checks, such as reachability and softlocks, SHALL stay, so Annie is as strict as the engine or stricter.
+The linter SHALL run the game engine's content validator (game-export, "The engine's validator") over the bundle the game exports to, and report each problem it finds as an error and each warning as a warning at the object and field it is about, in the engine's words, unless it already reports a finding of the same severity at that field. The linter's own checks, such as reachability and softlocks, SHALL stay, so Annie is as strict as the engine or stricter.
 
 #### Scenario: A rule only the engine has
 - WHEN a world starts in a room of another world
 - THEN the linter reports an error at the world's start field, quoting the engine's problem with that file and field
+
+#### Scenario: Game-wide says lines with digits
+- WHEN a game's says line text contains digits
+- THEN the linter reports a warning on that says line's text without blocking export
+- WHEN a game's says line text is empty or its when condition names a missing object
+- THEN the linter reports an error on that field
 
 ### Requirement: Model files the game has
 The linter SHALL report as an error a model whose file is not in the list of model files the game ships (the engine's `models/index.json` on its dev site), saying where and when the list was read. It SHALL read that list at most every few minutes. When the list cannot be read, it SHALL give one warning that model files were not checked, and no error. An export SHALL run the same check.

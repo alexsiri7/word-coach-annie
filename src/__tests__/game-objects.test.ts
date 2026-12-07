@@ -243,8 +243,8 @@ describe("save_game_object", () => {
         const setNope = [{ set: "nope", to: true }];
 
         expect(await game.saveRefusal(projectId, "character", {
-            id: "bartender", name: "Bartender", model: "character/bartender", onGoal: [{ effects: setNope }],
-        })).toBe('onGoal[0].effects[0].set: there is no flag "nope" in this game');
+            id: "bartender", name: "Bartender", model: "character/bartender", onQuit: setNope,
+        })).toBe('onQuit[0].set: there is no flag "nope" in this game');
         expect(await game.saveRefusal(projectId, "conversation", {
             id: "bartender-talk", character: "bartender", entry: "improv",
             nodes: [improvNode({ fallback: { effects: setNope, next: null } })],

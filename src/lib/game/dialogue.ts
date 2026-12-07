@@ -21,10 +21,11 @@ export interface PreviewResult {
     ended: boolean;
 }
 
-/** Conditions other than `has` (and `not` of one) read game state a preview does not have, so they do not hold. */
+/** Conditions other than `has` (and `not`/`any` of them) read game state a preview does not have, so they do not hold. */
 function holds(condition: Condition, items: ReadonlySet<string>): boolean {
     if ("has" in condition) return items.has(condition.has);
     if ("not" in condition) return !holds(condition.not, items);
+    if ("any" in condition) return condition.any.some((c) => holds(c, items));
     return false;
 }
 
@@ -174,6 +175,15 @@ export function conversationProblems(conversation: Conversation): ConversationPr
         if (node.id !== conversation.entry && !ledTo.has(node.id)) problems.push({ nodeId: node.id, message: "nothing leads to this node" });
         if (node.type === "improv") {
             if (!node.fallback) problems.push({ nodeId: node.id, message: "this improv node has no fallback outcome" });
+            node.situation.forEach((line, i) => {
+                if (!line.text.trim()) problems.push({ nodeId: node.id, message: `situation ${i + 1} is blank` });
+            });
+            node.knows.forEach((line, i) => {
+                if (!line.text.trim()) problems.push({ nodeId: node.id, message: `knows ${i + 1} is blank` });
+            });
+            node.mustNotReveal.forEach((line, i) => {
+                if (!line.text.trim()) problems.push({ nodeId: node.id, message: `must not reveal ${i + 1} is blank` });
+            });
             node.brief.forEach((line, i) => {
                 if (!line.text.trim()) problems.push({ nodeId: node.id, message: `what they know now ${i + 1} is blank` });
             });

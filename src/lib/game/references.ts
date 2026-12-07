@@ -63,6 +63,7 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
     if ("visited" in condition) return ref("room", condition.visited, "visited");
     if ("world" in condition) return ref("world", condition.world, "world");
     if ("known" in condition) return ref("knowledge", condition.known, "known");
+    if ("talked" in condition) return ref("character", condition.talked, "talked");
     // The entry is checked against the ranking by the linter.
     if ("rank" in condition) return ref("ranking", condition.rank, "rank");
     if ("inBand" in condition) return ref("character", condition.inBand, "inBand");
@@ -80,6 +81,7 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
                 : [];
         return [...target, ...ofRef];
     }
+    if ("any" in condition) return condition.any.flatMap((c, i) => conditionRefs(c, [...path, "any", i]));
     if ("not" in condition) return conditionRefs(condition.not, [...path, "not"]);
     // `gathered`, `bandSize`, and `week` name no objects.
     return [];
@@ -153,6 +155,9 @@ export function nodeConditionsOf(node: DialogueNode): { when: Condition[] | unde
             return [{ when: node.if, path: ["if"] }];
         case "improv":
             return [
+                ...node.situation.map((part, i) => ({ when: part.when, path: ["situation", i, "when"] })),
+                ...node.knows.map((part, i) => ({ when: part.when, path: ["knows", i, "when"] })),
+                ...node.mustNotReveal.map((part, i) => ({ when: part.when, path: ["mustNotReveal", i, "when"] })),
                 ...node.brief.map((line, i) => ({ when: line.when, path: ["brief", i, "when"] })),
                 ...node.mustSay.map((must, i) => ({ when: must.when, path: ["mustSay", i, "when"] })),
             ];
@@ -222,7 +227,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
             ];
         case "character":
             return [
-                ...reactionsRefs(object.onGoal, ["onGoal"]),
+                ...(object.situation ?? []).flatMap((part, i) => conditionsRefs(part.when, ["situation", i, "when"])),
                 ...(object.briefs ?? []).flatMap((brief, i) => conditionsRefs(brief.when, ["briefs", i, "when"])),
                 ...(object.triggers ?? []).flatMap((trigger, i) => [
                     ...conditionsRefs(trigger.when, ["triggers", i, "when"]),
@@ -283,6 +288,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
         case "knowledge":
             return [
                 ...(object.answers ?? []).map((id, i) => ({ kind: "question" as const, orKind: "goal" as const, id, path: ["answers", i] })),
+                ...(object.acts ?? []).map((id, i) => ({ kind: "act" as const, id, path: ["acts", i] })),
                 ...effectsRefs(object.effects ?? [], ["effects"]),
                 ...(object.useItems ?? []).map((id, i) => ({ kind: "item" as const, id, path: ["useItems", i] })),
             ];
@@ -332,6 +338,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
         case "stat":
             return (object.sumOf ?? []).map((id, i) => ({ kind: "stat" as const, id, path: ["sumOf", i] }));
         case "game":
+            return (object.says ?? []).flatMap((line, i) => conditionsRefs(line.when, ["says", i, "when"]));
         case "flag":
         case "object":
         case "model":

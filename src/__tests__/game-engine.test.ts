@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { bundleFilesOf } from "@/lib/game/bundle";
-import { engineIssues } from "@/lib/game/engine";
+import { engineFindings, engineIssues } from "@/lib/game/engine";
 import { exportGame } from "@/lib/game/export";
 import { lintGame } from "@/lib/game/lint";
 import { GameObjectEntrySchema, type GameObjectEntry } from "@/schemas/game-objects";
@@ -72,5 +72,31 @@ describe("the engine's validator in the linter and the export", () => {
             expect.stringMatching(/^item key\.old uses\[0\]\.effects\[0\]\.wait: the game refuses content\/items.json items\.key\.old\.uses\[0\]\.effects\[0\]\.wait: must be more than 0/),
             expect.stringMatching(/^room street hotspots\[knock\]\.interactions\[0\]\.effects\[0\]\.wait: the game refuses content\/rooms\/street.json hotspots\[1\]\.interactions\[0\]\.effects\[0\]\.wait: must be more than 0/),
         ]);
+    });
+
+    it("surfaces validator warnings (such as says lines with digits) without refusing export", () => {
+        const gameWithDigits = [
+            ...game.filter((entry) => entry.kind !== "game"),
+            e("game", {
+                id: "game",
+                name: "G",
+                start: { room: "street", items: [] },
+                protagonist: { name: "P", model: "character/c" },
+                says: [{ text: "Score is 100." }],
+            }),
+        ];
+        const validatorWarnings = engineFindings(gameWithDigits).filter((f) => f.severity === "warning");
+        expect(validatorWarnings).toEqual([
+            {
+                severity: "warning",
+                message: expect.stringContaining("content/says.json says[0].text: contains digits"),
+                object: { kind: "game", id: "game" },
+                field: "says[0].text",
+            },
+        ]);
+        const lint = lintGame(gameWithDigits);
+        expect(lint.errors).toEqual([]);
+        expect(lint.warnings.filter((w) => w.field === "says[0].text")).toHaveLength(1);
+        expect("bundle" in exportGame(gameWithDigits, lint)).toBe(true);
     });
 });

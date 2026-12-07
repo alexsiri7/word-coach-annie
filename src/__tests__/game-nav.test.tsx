@@ -20,7 +20,7 @@ const json = (body: unknown, status = 200) => ({ ok: status < 400, status, heade
 const OBJECTS: Record<string, (Record<string, unknown> & { id: string })[]> = {
     game: [{ id: "game", name: "Tune Story" }],
     item: [{ id: "guitar", name: "Old guitar" }, { id: "map", name: "Map" }],
-    character: [{ id: "bartender", name: "Sheryl Caw", onGoal: [{ effects: [] }] }],
+    character: [{ id: "bartender", name: "Sheryl Caw" }],
     act: [{ id: "act-1", name: "The first show", goals: [{ id: "fix", name: "Fix the guitar", goals: [{ id: "find-strings", name: "Find strings" }] }] }],
     room: [
         {
@@ -52,7 +52,6 @@ describe("jumpEntries and searchJump", () => {
         // An entity hotspot without a name of its own is called by its character's.
         expect(byKey.get("hotspot:pub:sheryl")?.name).toBe("Sheryl Caw");
         expect(byKey.get("cutscene:room:pub:1")).toMatchObject({ name: "the Pub: opening 2", target: { kind: "cutscene", owner: { kind: "room", id: "pub" }, scene: 1 } });
-        expect(byKey.get("cutscene:character:bartender:0")).toMatchObject({ name: "Sheryl Caw: goal reaction", target: { kind: "cutscene", owner: { kind: "character", id: "bartender" }, scene: 0 } });
         // Nested goals too, each opening its act.
         expect(byKey.get("goal:act-1:find-strings")).toMatchObject({ name: "Find strings", what: "Goal in The first show", target: { kind: "act", id: "act-1" } });
     });

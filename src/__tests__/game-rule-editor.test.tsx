@@ -138,6 +138,61 @@ describe("rule editor", () => {
         expect(onChange).toHaveBeenLastCalledWith({ id: "hi", type: "line", speaker: "bartender", text: "Evening.", next: null });
     });
 
+    // Issue #1871 (Punland 1.43 & 1.46): talked condition, any nested condition list, and act-aware improv sheet fields.
+    it("edits talked (character picker) and any (nested condition list)", () => {
+        const onCondition = vi.fn();
+        const c = render(<ConditionList value={[{ has: "map" }]} refs={refs} onChange={onCondition} />);
+        pick(c, "Condition 1: kind", "talked");
+        expect(onCondition).toHaveBeenLastCalledWith([{ talked: "bartender" }]);
+
+        pick(c, "Condition 1: kind", "any");
+        expect(onCondition).toHaveBeenLastCalledWith([{ any: [{ has: "map" }] }]);
+        act(() => root?.unmount());
+
+        const nested = render(<ConditionList value={[{ any: [{ has: "map" }] }]} refs={refs} onChange={onCondition} />);
+        const addBtn = [...nested.querySelectorAll("button")].find((b) => b.textContent?.includes("Add condition 1 option"))!;
+        act(() => addBtn.click());
+        expect(onCondition).toHaveBeenLastCalledWith([{ any: [{ has: "map" }, { has: "map" }] }]);
+    });
+
+    it("edits improv node situation, knows and mustNotReveal lists with optional when, and omits legacy goal", () => {
+        const onChange = vi.fn();
+        const improv: DialogueNode = {
+            id: "improv",
+            type: "improv",
+            persona: "Dry crow.",
+            situation: [{ text: "Behind the bar." }],
+            knows: [{ text: "Everyone in town." }],
+            mustNotReveal: [],
+            brief: [],
+            mustSay: [],
+            escalation: [],
+            outcomes: [],
+            canned: "Busy.",
+            turnLimit: 8,
+        };
+        const c = render(
+            <NodePanel
+                node={improv}
+                nodeIds={["improv"]}
+                characterIds={["bartender"]}
+                refs={refs}
+                isEntry
+                problems={[]}
+                onChange={onChange}
+                onRename={() => null}
+                onSetEntry={() => {}}
+                onDelete={() => {}}
+            />,
+        );
+        expect(c.textContent).not.toContain("Goal");
+        type(c, "Situation 1", "On stage.");
+        expect(onChange).toHaveBeenLastCalledWith({ ...improv, situation: [{ text: "On stage." }] });
+        const addMustNot = c.querySelector<HTMLButtonElement>('button[aria-label="Add must not reveal"]')!;
+        act(() => addMustNot.click());
+        expect(onChange).toHaveBeenLastCalledWith({ ...improv, mustNotReveal: [{ text: "" }] });
+    });
+
     it("reads each room's door hotspots", () => {
         const hotspots = [{ id: "front", door: true, target: { node: "front" } }, { id: "sign", target: { node: "sign" } }];
         expect(refsFrom({ room: [{ id: "pub", hotspots }] }).roomDoors).toEqual({ pub: ["front"] });

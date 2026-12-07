@@ -5,8 +5,8 @@ import type { GameObjectKind } from "@/schemas/game-objects";
 
 /**
  * What the jump box (issue 1817) finds: every game object of every kind, each room's hotspots,
- * each cutscene (a room's opening, a character's goal reaction) and each act's goals, by name and
- * id, each with the editor that opens it; a room also with where a play from it starts.
+ * each cutscene (a room's opening) and each act's goals, by name and id, each with the editor that
+ * opens it; a room also with where a play from it starts.
  */
 export interface JumpEntry {
     /** Unique among the entries. */
@@ -78,17 +78,6 @@ export function jumpEntries(byKind: Partial<Record<GameObjectKind, Loose[]>>): J
                 id: room.id,
                 what: "Cutscene",
                 target: { kind: "cutscene", owner: { kind: "room", id: room.id }, scene },
-            });
-        });
-    }
-    for (const character of byKind.character ?? []) {
-        list(character.onGoal).forEach((_, scene) => {
-            entries.push({
-                key: `cutscene:character:${character.id}:${scene}`,
-                name: `${objectName(character)}: goal reaction${scene > 0 ? ` ${scene + 1}` : ""}`,
-                id: character.id,
-                what: "Cutscene",
-                target: { kind: "cutscene", owner: { kind: "character", id: character.id }, scene },
             });
         });
     }
