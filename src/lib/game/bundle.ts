@@ -1,5 +1,5 @@
 import { entityNames, withName } from "@/lib/game/hotspot-names";
-import { isPatrolStop, type Conversation, type GameObjectEntry, type Model } from "@/schemas/game-objects";
+import { isPatrolStop, type Conversation, type GameObjectEntry, type Model, type Room } from "@/schemas/game-objects";
 import { roomUnits } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 
@@ -51,10 +51,20 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * askable goals (a goal's `ask`, knowledge answering a goal), minor 32 facing (a placement's `faces`,
  * the `face` effect), minor 33 an item's model (`model`), minor 34 an act's start room (`start`),
  * minor 35 what plays when an act begins (an act's `onStart`), and goals of finished acts that still count
- * (a `goal` or `shown` condition naming a goal of an act that leads on), and minor 36 wearing an
- * item (`wear`, `takeOff`, `wearing`).
+ * (a `goal` or `shown` condition naming a goal of an act that leads on), minor 36 wearing an
+ * item (`wear`, `takeOff`, `wearing`), minor 37 the pose `play` and an instrument's `clip`, minor 38
+ * clips from content (`gesture` and `perform`, the poses `lean` and the stage loops, a patrol's
+ * gestures and `lean`, a stop's `faces`), minor 39 seats (a placement's or stop's `seat`, `sit`,
+ * `stand`, the verb `sit`), minor 40 doors (a hotspot's `door`, `via`, `enter`, `exit`), minor 41 an
+ * interaction's `clip`, and minor 42 a line's or a `say`'s `gesture` and `mood`.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesBodyLanguage(entries)) return 42;
+    if (entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => h.interactions.some((i) => i.clip !== undefined)))) return 41;
+    if (["door", "via", "enter", "exit"].some((key) => usesRule(entries, key))) return 40;
+    if (["seat", "sit", "stand"].some((key) => usesRule(entries, key)) || entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => h.interactions.some((i) => i.verb === "sit")))) return 39;
+    if (usesClipsFromContent(entries)) return 38;
+    if (entries.some((e) => (e.kind === "instrument" && e.object.clip !== undefined) || (e.kind === "room" && placements(e.object).some((t) => t.pose === "play")))) return 37;
     if (usesRule(entries, "wear") || usesRule(entries, "takeOff") || usesRule(entries, "wearing")) return 36;
     if (entries.some((e) => e.kind === "act" && e.object.onStart !== undefined) || readsPastGoals(entries)) return 35;
     if (entries.some((e) => e.kind === "act" && e.object.start !== undefined)) return 34;
@@ -140,6 +150,42 @@ const usesPose = (entries: GameObjectEntry[]) =>
 /** Whether a character faces a point when idle, or a cutscene turns one (Punland #452, schema 1.32). */
 const usesFacing = (entries: GameObjectEntry[]) =>
     usesRule(entries, "face") || entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.faces !== undefined));
+
+/** The character and object placements of a room's hotspots. */
+const placements = (room: Room) => room.hotspots.flatMap((h) => ("entity" in h.target ? [h.target] : []));
+
+/** Whether a line or a say has a gesture or a mood (Punland #518, schema 1.42). */
+function usesBodyLanguage(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean => {
+        if (Array.isArray(value)) return value.some(has);
+        if (typeof value !== "object" || value === null) return false;
+        const said = "say" in value || (value as { type?: unknown }).type === "line";
+        return (said && ("gesture" in value || "mood" in value)) || Object.values(value).some(has);
+    };
+    return entries.some((e) => has(e.object));
+}
+
+/**
+ * Whether the game plays clips from content (Punland #514, schema 1.38): a gesture or perform
+ * effect, a pose other than sit and play, a patrol clip other than use and pickup, or a stop's faces.
+ */
+function usesClipsFromContent(entries: GameObjectEntry[]): boolean {
+    const older = (clip: string | undefined) => clip === undefined || clip === "use" || clip === "pickup";
+    return (
+        usesRule(entries, "gesture") ||
+        usesRule(entries, "perform") ||
+        entries.some(
+            (e) =>
+                e.kind === "room" &&
+                placements(e.object).some(
+                    (t) =>
+                        (t.pose !== undefined && t.pose !== "sit" && t.pose !== "play") ||
+                        !older(t.patrol?.clip) ||
+                        (t.patrol?.path ?? []).some((p) => isPatrolStop(p) && (!older(p.clip) || p.faces !== undefined)),
+                ),
+        )
+    );
+}
 
 /** Whether a room has a character that comes and goes (Punland's `visit`, schema 1.18). */
 const usesVisit = (entries: GameObjectEntry[]) =>

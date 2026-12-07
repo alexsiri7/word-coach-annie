@@ -120,6 +120,10 @@ The linter SHALL report as an error a model whose file is not in the list of mod
 - WHEN a placeholder room's scene model points at models/scenes/placeholder.glb and the game's list does not have it
 - THEN the linter reports an error on the model's file, saying it is not in the game yet, and the export is refused
 
+#### Scenario: Clips and nodes inside a model
+- WHEN a rule, a line or a placement names a clip (a gesture, a mood, a pose, a stop's clip) or a node (a seat_<id>, a door's leaf_ and spawn_) a model might lack
+- THEN the linter does not check it: the list says which model files the game has, not the clips and nodes inside them, so the engine's asset checks do
+
 #### Scenario: The list cannot be read
 - WHEN the game's list of model files cannot be fetched
 - THEN the linter gives one warning that model files were not checked, and reports no error for them

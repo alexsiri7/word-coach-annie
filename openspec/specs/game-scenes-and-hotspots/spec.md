@@ -192,7 +192,7 @@ Rooms, hotspots, exits and the registry SHALL be readable and writable through A
 - THEN it appears in the app, and an invalid one is refused with the same message the app gives
 
 ### Requirement: Stops on a character's rounds
-A point of a character's rounds MAY be a stop: its floor point, a clip of its own (use or pickup) played there in place of the rounds' clip, and a prop the character picks up there (an object of the game) or puts down there. Annie MUST refuse a stop that both picks up and puts down, and SHALL check that the prop picked up is an object of the game.
+A point of a character's rounds MAY be a stop: its floor point, a clip of its own played there in place of the rounds' clip, where it faces, a seat it sits on, and a prop the character picks up there (an object of the game) or puts down there. Annie MUST refuse a stop that both picks up and puts down, and SHALL check that the prop picked up is an object of the game.
 
 #### Scenario: A waitress fetches a plate
 - WHEN the author makes one stop pick up the plate with the pickup clip and a later stop put it down with the use clip
@@ -220,3 +220,44 @@ A character placed in a room MAY face a floor point of the room, or the camera a
 #### Scenario: A face effect turns a character
 - WHEN a cutscene turns the bartender to the protagonist
 - THEN the cutscene saves, the face effect names a character of the game, and the export writes it as authored
+
+### Requirement: Clips from content
+A character's placement MAY rest in a pose: sit, play (its band instrument's clip), lean on a counter, or a stage loop. Its rounds, and each stop of them, MAY play use, pickup, lean or a gesture, and a stop MAY say where the character faces there. An instrument MAY name the stage loop it is played with. Annie SHALL refuse a pose or clip the engine does not have.
+
+#### Scenario: A stop that waves at the camera (schema 1.38)
+- WHEN the author has the waiter stop at the hatch, wave and face the camera
+- THEN the room saves, the export writes the stop's clip and faces as authored, and names schema 1.38
+- AND a pose of lean or a stage loop, a gesture or perform effect, or a rounds clip other than use and pickup also names 1.38; the pose play or an instrument's clip names 1.37
+
+#### Scenario: Picking clips in the room editor
+- WHEN the author edits a stop of a character's rounds
+- THEN its clip picker lists use, pickup, lean and every gesture, beside a picker for where it faces (the back of the room, the camera or a point)
+
+### Requirement: Seats
+A character's placement MAY sit on a seat of the room's scene, the <id> of its seat_<id> node, with the pose sit or none, and a stop of its rounds MAY sit on one in place of a clip. The protagonist sits with a sit effect, or the verb sit, and gets up with stand. Annie MUST refuse a seat with another pose.
+
+#### Scenario: A regular on a bar stool (schema 1.39)
+- WHEN the author seats the regular on the stool
+- THEN the room saves with seat "stool", and the export names schema 1.39
+- AND Annie refuses a seat with a pose other than sit, and a stop with both a seat and a clip
+- AND the linter flags a prop on a seat as an error, and warns when two placements can sit on one seat at once (their present-when conditions can both hold)
+
+#### Scenario: Seat nodes are not checked
+- WHEN a seat names a node the scene model may not have
+- THEN Annie does not check it: it knows which model files the game has, not the nodes inside them; the engine's asset checks do
+
+### Requirement: Doors
+A hotspot of a part of the scene MAY be a door that opens. A goTo MAY arrive through a door of the room it goes to, and a character placed in a room MAY come and go by one of its doors (its placement's via, or its visit's via in place of from), or walk in and out with enter and exit. The linter SHALL check that each names a door of its room.
+
+#### Scenario: The rival leaves the music shop (schema 1.40)
+- WHEN a cutscene has the rival exit by the shop's door
+- THEN the room saves, and the export writes the exit and the door as authored and names schema 1.40
+- AND the linter flags a via that is not a door hotspot (door true) of its room, or of the room a goTo arrives in, and an enter or exit naming no hotspot that places a character in the room
+
+#### Scenario: Doors in the room editor
+- WHEN the author marks a node hotspot as a door
+- THEN the room editor offers it wherever a door of the room is picked: a placement's and a visit's way in, and an enter's or exit's door
+
+#### Scenario: Door nodes are not checked
+- WHEN a door's node may lack the leaf_<node> and spawn_<node> its scene needs
+- THEN Annie does not check it, as for seats: the engine's asset checks do

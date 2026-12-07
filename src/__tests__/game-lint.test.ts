@@ -403,6 +403,51 @@ describe("lintGame", () => {
         ]);
     });
 
+    // Punland #515/#516 (schema 1.39, 1.40): seats and doors.
+    describe("seats and doors", () => {
+        const character = (id: string) => e("character", { id, name: id[0].toUpperCase() + id.slice(1), model: "character/c" });
+        const lamp = e("object", { id: "lamp", name: "Lamp", model: "object/lamp" });
+        const door = (id: string, extra: object = {}) => ({ id, name: "Door", verb: "Go in", target: { node: id }, walkTo: { x: 640, y: 600 }, door: true, interactions: [], ...extra });
+        const placed = (id: string, target: object = {}, extra: object = {}) => ({ id, verb: "Talk to", target: { entity: id, at: { x: 640, y: 600 }, ...target }, walkTo: { x: 640, y: 600 }, interactions: [], ...extra });
+        const lint = (rooms: GameObjectEntry[]) => lintGame([...base, character("cop"), character("crow"), lamp, ...rooms]);
+        const at = (findings: { field: string; message: string; object: { id: string } }[], room = "street") => findings.filter((f) => f.object.id === room).map((f) => `${f.field}: ${f.message}`);
+
+        it("refuses a seat with a pose other than sit, and a stop that sits and has a clip", () => {
+            const posed = GameObjectEntrySchema.safeParse({ kind: "room", object: roomObject("street", [placed("cop", { seat: "stool", pose: "lean" })]) });
+            expect(posed.error?.issues[0]).toMatchObject({ message: "is sat on, so not with the pose lean" });
+            const stop = GameObjectEntrySchema.safeParse({ kind: "room", object: roomObject("street", [placed("cop", { patrol: { path: [{ at: { x: 600, y: 600 }, seat: "stool", clip: "use" }] } })]) });
+            expect(stop.error?.issues[0]).toMatchObject({ message: "a stop where the character sits has no clip of its own" });
+            const visit = GameObjectEntrySchema.safeParse({ kind: "room", object: roomObject("street", [placed("cop", { visit: { stayMs: 10 } })]) });
+            expect(visit.error?.issues[0]).toMatchObject({ message: "say where it comes in: a floor point (from) or a door (via)" });
+        });
+
+        it("errs on a prop on a seat, and warns on two who can sit on one seat at once", () => {
+            const lampHotspot = { ...placed("lamp", { seat: "stool" }), id: "lamp-spot" };
+            const { errors, warnings } = lint([room("street", [placed("cop", { seat: "stool" }), placed("crow", { seat: "stool" }), lampHotspot])]);
+            expect(at(errors)).toContain("hotspots[lamp-spot].target.seat: Room street: Lamp is a prop, so it can't sit on a seat: only a character sits");
+            expect(at(warnings)).toContain('hotspots[crow].target.seat: Room street: Cop and Crow both sit on seat "stool" and can be there at once');
+            const apart = lint([room("street", [placed("cop", { seat: "stool" }, { presentWhen: [{ flag: "day" }] }), placed("crow", { seat: "stool" }, { presentWhen: [{ not: { flag: "day" } }] })])]);
+            expect(at(apart.warnings).filter((w) => w.includes("seat"))).toEqual([]);
+        });
+
+        it("errs on a via that is no door of the room, a goTo through no door, and an enter or exit of no character", () => {
+            const street = room("street", [
+                door("front"),
+                { ...door("sign"), name: "Sign", door: undefined },
+                placed("cop", { via: "sign" }),
+                placed("crow", { visit: { via: "front" } }, { interactions: [{ verb: "talk", effects: [{ exit: "crow", via: "front" }, { enter: "lamp-spot", via: "sign" }, { goTo: "street", via: "sign" }] }] }),
+            ]);
+            const { errors } = lint([street]);
+            expect(at(errors)).toEqual(expect.arrayContaining([
+                'hotspots[cop].target.via: Room street: Cop comes in by "sign", which is not a door hotspot (door: true) of the room',
+                'hotspots[crow].interactions[0].effects[1].enter: crow: "lamp-spot" is no hotspot that places a character in room street',
+                'hotspots[crow].interactions[0].effects[1].via: crow: "sign" is not a door hotspot (door: true) of room street',
+                'hotspots[crow].interactions[0].effects[2].via: crow: "sign" is not a door hotspot (door: true) of room street',
+            ]));
+            expect(at(errors).filter((f) => f.includes("front"))).toEqual([]);
+        });
+    });
+
     // Punland #483/#490 (schema 1.36): wearing an item, linted as has is.
     describe("wearing an item", () => {
         const disguise = (extra: object = {}) => e("item", { id: "disguise", name: "Cap and glasses", noUse: "No.", ...extra });

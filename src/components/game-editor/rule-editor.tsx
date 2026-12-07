@@ -18,8 +18,8 @@ import { planeOf, pointIn, roomUnits, unitsOf, type FloorUnits } from "@/lib/gam
 import type { EditorTarget } from "@/lib/game/editor-href";
 import { cn } from "@/lib/utils";
 import {
-    ANNOUNCE_BUTTONS, CONDITION_NAMES, EFFECT_NAMES, EXPRESSIONS, PLAY_MODES,
-    type Condition, type Effect, type FlagValue, type FloorPoint, type GameObjectKind, type PlayMode,
+    ANNOUNCE_BUTTONS, CONDITION_NAMES, EFFECT_NAMES, EXPRESSIONS, GESTURES, MOODS, PERFORMANCES, PLAY_MODES,
+    type Condition, type Effect, type FlagValue, type FloorPoint, type GameObjectKind, type Gesture, type Mood, type Performance, type PlayMode,
 } from "@/schemas/game-objects";
 import { OpenLink } from "./editor-link";
 import { fieldProps } from "./field-focus";
@@ -54,6 +54,10 @@ export interface GameRefs {
     movers: string[];
     /** Every room's hotspots: what a `zoom` or `dollyZoom` can move the camera in on, besides the protagonist. */
     hotspots?: string[];
+    /** Each room's door hotspots (`door: true`, Punland schema 1.40): what a `goTo` can arrive through. */
+    roomDoors?: Record<string, string[]>;
+    /** In a room's editor, its own door hotspots: what an `enter` or `exit` goes by (every room's elsewhere). */
+    doors?: string[];
     /** The act each goal is in: a goal's editor is its act's. */
     goalActs?: Record<string, string>;
     /** What each room's floor points are in (Punland #233): an exit's arrival is written as the room it leads to. */
@@ -108,7 +112,7 @@ export interface RefSource {
     goals?: GoalRef[];
     entries?: { id: string; name?: string }[];
     plays?: { instrument: string }[];
-    hotspots?: { id: string; name?: string; target?: object }[];
+    hotspots?: { id: string; name?: string; target?: object; door?: boolean }[];
     walkable?: FloorPoint[];
     start?: FloorPoint;
 }
@@ -139,6 +143,7 @@ export function refsFrom(
         characterInstruments: Object.fromEntries((byKind.character ?? []).map((c) => [c.id, (c.plays ?? []).map((p) => p.instrument)])),
         movers: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).filter((h) => h.target && "entity" in h.target).map((h) => h.id)))],
         hotspots: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).map((h) => h.id)))],
+        roomDoors: Object.fromEntries((byKind.room ?? []).map((r) => [r.id, (r.hotspots ?? []).filter((h) => h.door === true).map((h) => h.id)])),
         roomUnits: Object.fromEntries(
             (byKind.room ?? []).flatMap((r) => (r.start ? [[r.id, roomUnits({ walkable: r.walkable ?? [], start: r.start })]] : [])),
         ),
@@ -153,7 +158,7 @@ export function refsFrom(
     };
 }
 
-type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots" | "goalActs" | "roomUnits" | "units" | "rankingEntries" | "characterInstruments" | "names" | "rankingEntryNames">;
+type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots" | "roomDoors" | "doors" | "goalActs" | "roomUnits" | "units" | "rankingEntries" | "characterInstruments" | "names" | "rankingEntryNames">;
 
 const REF_OBJECT_KIND: Partial<Record<RefKind, GameObjectKind>> = {
     items: "item", flags: "flag", stats: "stat", acts: "act", rooms: "room", worlds: "world", characters: "character", objects: "object", conversations: "conversation",
@@ -181,7 +186,8 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     compose: "write a song", sing: "sing the song",
     dollyZoom: "dolly zoom on", expression: "face", announce: "call out", converse: "play conversation",
     ask: "open question", learn: "learn", fade: "fade", sound: "play sound", music: "change music", showRanking: "show ranking", join: "join the band", leave: "leave the band",
-    face: "turn to look at",
+    face: "turn to look at", enter: "character comes in by a door", exit: "character goes out by a door",
+    gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -247,12 +253,42 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "face": return { face: "player", by: first("characters") };
         case "announce": return { announce: "", at: ANNOUNCE_BUTTONS[0] };
         case "show": return { show: "player" };
+        case "enter":
+        case "exit": {
+            const door = doorsFor(refs)[0] ?? "";
+            return name === "enter" ? { enter: refs.movers[0] ?? "", via: door } : { exit: refs.movers[0] ?? "", via: door };
+        }
+        case "gesture": return { gesture: "nod" };
+        case "perform": return { perform: "strum" };
+        case "sit": return { sit: "" };
+        case "stand": return { stand: true };
         case "join": {
             const join = first("characters");
             return { join, as: refs.characterInstruments?.[join]?.[0] ?? first("instruments") };
         }
         default: return { [name]: first(EFFECT_REF[name]!) } as Effect;
     }
+}
+
+/** The doors an `enter` or `exit` can go by: the room's own in its editor, else every room's. */
+function doorsFor(refs: GameRefs): string[] {
+    return refs.doors ?? [...new Set(Object.values(refs.roomDoors ?? {}).flat())];
+}
+
+/** A pick from a fixed list, or none (`none` names it). */
+function EnumSelect<T extends string>({ label, value, options, none, onChange }: { label: string; value: T | undefined; options: readonly T[]; none?: string; onChange: (value: T | undefined) => void }) {
+    return (
+        <select aria-label={label} value={value ?? ""} onChange={(e) => onChange(options.find((o) => o === e.target.value))} className={inputClass}>
+            {none !== undefined && <option value="">{none}</option>}
+            {options.map((o) => <option key={o} value={o}>{o}</option>)}
+        </select>
+    );
+}
+
+/** `value` with `key` set to `next`, or without it when `next` is undefined. */
+function withOptional<T extends object, K extends string>(value: T, key: K, next: unknown): T {
+    const { [key]: _old, ...rest } = value as Record<string, unknown>;
+    return (next === undefined ? rest : { ...rest, [key]: next }) as T;
 }
 
 /**
@@ -675,13 +711,38 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
             </select>
             {name === "say" && (
                 <>
-                    <RefSelect label={`${label}: speaker`} value={v.by as string | undefined} options={refs.characters} names={namesOf(refs, "characters")} allowNone="(protagonist)" open="character" onChange={(by) => {
-                        const say = String(v.say ?? "");
-                        onChange(by === undefined ? { say } : { say, by });
-                    }} />
+                    <RefSelect label={`${label}: speaker`} value={v.by as string | undefined} options={refs.characters} names={namesOf(refs, "characters")} allowNone="(protagonist)" open="character" onChange={(by) => onChange(withOptional(value, "by", by))} />
                     <LineInput label={`${label}: line`} value={String(v.say ?? "")} onChange={(say) => onChange({ ...(value as { say: string; by?: string }), say })} />
+                    <EnumSelect<Gesture> label={`${label}: gesture`} value={v.gesture as Gesture | undefined} options={GESTURES} none="(no gesture)" onChange={(gesture) => onChange(withOptional(value, "gesture", gesture))} />
+                    <EnumSelect<Mood> label={`${label}: mood`} value={v.mood as Mood | undefined} options={MOODS} none="(no mood)" onChange={(mood) => onChange(withOptional(value, "mood", mood))} />
                 </>
             )}
+            {(name === "gesture" || name === "perform") && (
+                <RefSelect label={`${label}: who`} value={v.by as string | undefined} options={refs.characters} names={namesOf(refs, "characters")} allowNone="(protagonist)" open="character" onChange={(by) => onChange(withOptional(value, "by", by))} />
+            )}
+            {name === "gesture" && (
+                <EnumSelect<Gesture> label={`${label}: gesture`} value={v.gesture as Gesture} options={GESTURES} onChange={(gesture) => onChange({ ...(value as { by?: string }), gesture: gesture ?? "nod" })} />
+            )}
+            {name === "perform" && (
+                <EnumSelect<Performance> label={`${label}: performs`} value={(v.perform ?? undefined) as Performance | undefined} options={PERFORMANCES} none="(stops performing)" onChange={(perform) => onChange({ ...(value as { by?: string }), perform: perform ?? null })} />
+            )}
+            {name === "sit" && (
+                <TextInput label={`${label}: seat`} placeholder="seat id (seat_<id> node)" value={String(v.sit ?? "")} onChange={(sit) => onChange({ sit })} />
+            )}
+            {(name === "enter" || name === "exit") && (() => {
+                const d = value as { enter?: string; exit?: string; via: string; to?: FloorPoint };
+                const who = d.enter ?? d.exit ?? "";
+                return (
+                    <>
+                        <RefSelect label={`${label}: who`} value={who} options={refs.movers} names={namesOf(refs, "movers")} onChange={(id) => onChange({ ...d, [name]: id ?? "" } as Effect)} />
+                        <span className="text-xs text-text-muted">by</span>
+                        <RefSelect label={`${label}: door`} value={d.via} options={doorsFor(refs)} names={namesOf(refs, "hotspots")} onChange={(via) => onChange({ ...d, via: via ?? "" } as Effect)} />
+                        {name === "enter" && (
+                            <PointInputs label={`${label}: to`} value={d.to} checkboxText="to" units={refs.units} onChange={(to) => onChange(withOptional(d, "to", to) as Effect)} />
+                        )}
+                    </>
+                );
+            })()}
             {name === "wait" && (
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">
                     <NumberInput label={`${label}: milliseconds`} min={0} value={Number(v.wait)} onChange={(wait) => onChange({ wait })} /> ms
@@ -851,10 +912,10 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 );
             })()}
             {name === "goTo" && (
-                <PointInputs label={`${label}: arrival`} value={v.at as FloorPoint | undefined} units={refs.roomUnits?.[String(v.goTo ?? "")]} onChange={(at) => {
-                    const goTo = String(v.goTo ?? "");
-                    onChange(at === undefined ? { goTo } : { goTo, at });
-                }} />
+                <>
+                    <PointInputs label={`${label}: arrival`} value={v.at as FloorPoint | undefined} units={refs.roomUnits?.[String(v.goTo ?? "")]} onChange={(at) => onChange(withOptional(value, "at", at))} />
+                    <RefSelect label={`${label}: through door`} value={v.via as string | undefined} options={refs.roomDoors?.[String(v.goTo ?? "")] ?? []} names={namesOf(refs, "hotspots")} allowNone="(no door)" onChange={(via) => onChange(withOptional(value, "via", via))} />
+                </>
             )}
             {name === "set" && (
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">

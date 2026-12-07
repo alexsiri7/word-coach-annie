@@ -9,7 +9,7 @@ import { NameLink } from "@/components/game-editor/editor-link";
 import { fieldProps } from "@/components/game-editor/field-focus";
 import { ConditionList, EffectList, ReactionList, RefSelect, namesOf, type GameRefs } from "@/components/game-editor/rule-editor";
 import { planeOf, pointIn, roomUnits } from "@/lib/game/floor";
-import { formatPath, idProblem, isEntityHotspot, isPatrolStop, PATROL_CLIPS, patrolPointAt, POSES, VERBS, type EntityHotspot, type FloorPoint, type Hotspot, type Interaction, type PatrolPoint, type Room } from "@/schemas/game-objects";
+import { formatPath, GESTURES, idProblem, INTERACT_CLIPS, isEntityHotspot, isPatrolStop, PATROL_CLIPS, patrolPointAt, POSES, VERBS, type EntityHotspot, type FloorPoint, type Hotspot, type Interaction, type PatrolPoint, type PatrolStop, type Room } from "@/schemas/game-objects";
 import type { EntityRef } from "@/lib/game/hotspot-names";
 import { centroid, exitOf, replaceAt } from "./geometry";
 
@@ -52,17 +52,40 @@ function PointFields({ label, value, onChange, field }: { label: string; value: 
     );
 }
 
+/** How a character rests, in the picker (Punland's POSES). */
+const POSE_LABELS: Record<(typeof POSES)[number], string> = {
+    sit: "sitting (stands at the seat's front edge)",
+    play: "playing its band instrument (on stage)",
+    lean: "leaning on a counter",
+    strum: "performing: strum", sing: "performing: sing", drum: "performing: drum", keys: "performing: keys",
+    trumpet: "performing: trumpet", bass: "performing: bass", tambourine: "performing: tambourine", bongos: "performing: bongos",
+};
+
 /** What a character does with a prop at a stop of its rounds. */
 type Carry = "" | "hold" | "putAway";
 
+/** What a clip of a character's rounds is called in a picker: use, pickup, lean, then the gestures (Punland schema 1.38). */
+const PATROL_CLIP_LABELS: Record<(typeof PATROL_CLIPS)[number], string> = {
+    use: "use (tidying, arranging)",
+    pickup: "pickup (picking things up)",
+    lean: "lean on a counter (the whole time)",
+    ...(Object.fromEntries(GESTURES.map((g) => [g, `gesture: ${g}`])) as Record<(typeof GESTURES)[number], string>),
+};
+
+/** Where the character turns at a stop: the back of the room, the camera, or a point (Punland schema 1.38). */
+type StopFacing = "" | "camera" | "point";
+
 /**
  * A point of a character's rounds, kept a bare point until it has more to it: then a stop
- * (Punland #412) with its own clip, and a prop picked up (`hold`) or put down (`putAway`) there.
+ * (Punland #412) with its own clip or a seat (schema 1.39), where it faces (1.38), and a prop picked
+ * up (`hold`) or put down (`putAway`) there.
  */
-function withStop(point: PatrolPoint, stop: { clip?: (typeof PATROL_CLIPS)[number]; carry: Carry; hold?: string }): PatrolPoint {
+function withStop(point: PatrolPoint, stop: { clip?: (typeof PATROL_CLIPS)[number]; carry: Carry; hold?: string; faces?: PatrolStop["faces"]; seat?: string }): PatrolPoint {
     const at = patrolPointAt(point);
     const extra = {
         ...(stop.clip !== undefined && { clip: stop.clip }),
+        ...(stop.faces !== undefined && { faces: stop.faces }),
+        ...(stop.seat !== undefined && { seat: stop.seat }),
         ...(stop.carry === "hold" && { hold: stop.hold ?? "" }),
         ...(stop.carry === "putAway" && { putAway: true as const }),
     };
@@ -72,18 +95,47 @@ function withStop(point: PatrolPoint, stop: { clip?: (typeof PATROL_CLIPS)[numbe
 function StopFields({ index, point, objects, objectNames, onChange }: { index: number; point: PatrolPoint; objects: string[]; objectNames?: Record<string, string>; onChange: (p: PatrolPoint) => void }) {
     const stop = isPatrolStop(point) ? point : undefined;
     const carry: Carry = stop?.hold !== undefined ? "hold" : stop?.putAway ? "putAway" : "";
-    const current = { clip: stop?.clip, carry, hold: stop?.hold };
+    const current = { clip: stop?.clip, carry, hold: stop?.hold, faces: stop?.faces, seat: stop?.seat };
+    const facing: StopFacing = stop?.faces === undefined ? "" : stop.faces === "camera" ? "camera" : "point";
+    const sits = stop?.seat !== undefined;
     return (
         <div className="flex flex-wrap items-end gap-1 pl-2">
             <select
                 aria-label={`Point ${index + 1}: busy with`}
                 className={inputClass + " w-auto"}
-                value={stop?.clip ?? ""}
-                onChange={(e) => onChange(withStop(point, { ...current, clip: PATROL_CLIPS.find((c) => c === e.target.value) }))}
+                value={sits ? "sit" : (stop?.clip ?? "")}
+                onChange={(e) => {
+                    // A seat and a clip of its own don't go together (Punland schema 1.39).
+                    if (e.target.value === "sit") onChange(withStop(point, { ...current, clip: undefined, seat: stop?.seat ?? "" }));
+                    else onChange(withStop(point, { ...current, seat: undefined, clip: PATROL_CLIPS.find((c) => c === e.target.value) }));
+                }}
             >
                 <option value="">as at every point</option>
-                <option value="use">use here</option>
-                <option value="pickup">pickup here</option>
+                {PATROL_CLIPS.map((c) => <option key={c} value={c}>{PATROL_CLIP_LABELS[c]}</option>)}
+                <option value="sit">sits on a seat</option>
+            </select>
+            {sits && (
+                <Input
+                    className="h-8 w-32 font-mono"
+                    aria-label={`Point ${index + 1}: seat`}
+                    placeholder="seat id"
+                    title="The <id> of the scene's seat_<id> node; the point is the seat's front"
+                    value={stop?.seat ?? ""}
+                    onChange={(e) => onChange(withStop(point, { ...current, seat: e.target.value }))}
+                />
+            )}
+            <select
+                aria-label={`Point ${index + 1}: faces`}
+                className={inputClass + " w-auto"}
+                value={facing}
+                onChange={(e) => {
+                    const faces = e.target.value === "camera" ? "camera" : e.target.value === "point" ? patrolPointAt(point) : undefined;
+                    onChange(withStop(point, { ...current, faces }));
+                }}
+            >
+                <option value="">faces the back of the room</option>
+                <option value="camera">faces the camera</option>
+                <option value="point">faces a point</option>
             </select>
             <select
                 aria-label={`Point ${index + 1}: carries`}
@@ -138,6 +190,13 @@ function PatrolFields({ hotspot, objects, objectNames, onChange }: { hotspot: En
                         </Button>
                     </div>
                     <StopFields index={i} point={point} objects={objects} objectNames={objectNames} onChange={(p) => set({ ...patrol!, path: replaceAt(path, i, p) })} />
+                    {isPatrolStop(point) && typeof point.faces === "object" && (
+                        <PointFields
+                            label={`Point ${i + 1} looks at`}
+                            value={point.faces}
+                            onChange={(faces) => set({ ...patrol!, path: replaceAt(path, i, { ...point, faces }) })}
+                        />
+                    )}
                 </div>
             ))}
             <Button
@@ -177,8 +236,7 @@ function PatrolFields({ hotspot, objects, objectNames, onChange }: { hotspot: En
                             }}
                         >
                             <option value="">nothing: stands idle</option>
-                            <option value="use">use (tidying, arranging)</option>
-                            <option value="pickup">pickup (picking things up)</option>
+                            {PATROL_CLIPS.map((c) => <option key={c} value={c}>{PATROL_CLIP_LABELS[c]}</option>)}
                         </select>
                     </Field>
                 </div>
@@ -251,9 +309,12 @@ interface RoomFieldsProps {
 }
 
 /** The room's own fields: what the HUD shows, its world and model, and its cutscene on entering. */
+/** The ids of a room's door hotspots (Punland schema 1.40). */
+export const doorsOf = (room: Room) => room.hotspots.filter((h) => !isEntityHotspot(h) && h.door === true).map((h) => h.id);
+
 export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: RoomFieldsProps) {
-    // The room's own effects (a cutscene's moves) are written in its units.
-    const refs = { ...gameRefs, units: roomUnits(room) };
+    // The room's own effects (a cutscene's moves) are written in its units; an enter or exit goes by its doors.
+    const refs = { ...gameRefs, units: roomUnits(room), doors: doorsOf(room) };
     return (
         <div className="space-y-4">
             <Section title="Room">
@@ -356,6 +417,20 @@ function InteractionFields({ value, refs, index, field, onChange, onRemove }: { 
                 {value.verb === "use" && (
                     <RefSelect label={`Interaction ${index + 1}: item`} value={value.item} options={refs.items} names={namesOf(refs, "items")} open="item" onChange={(item) => onChange({ ...value, item: item ?? "" })} />
                 )}
+                <select
+                    aria-label={`Interaction ${index + 1}: clip`}
+                    title="The clip the player plays as it runs, in place of the one the engine picks"
+                    value={value.clip ?? ""}
+                    onChange={(e) => {
+                        const { clip: _clip, ...rest } = value;
+                        const clip = INTERACT_CLIPS.find((c) => c === e.target.value);
+                        onChange(clip ? { ...rest, clip } : rest);
+                    }}
+                    className={`${inputClass} w-auto`}
+                >
+                    <option value="">the engine&apos;s clip</option>
+                    {INTERACT_CLIPS.map((c) => <option key={c} value={c}>plays {c.replace("_", " ")}</option>)}
+                </select>
                 <Button variant="ghost" size="sm" className="ml-auto h-7 text-xs text-danger" onClick={onRemove} aria-label={`Remove interaction ${index + 1}`}>
                     <Trash2 className="h-3.5 w-3.5" />
                 </Button>
@@ -460,7 +535,8 @@ interface HotspotFieldsProps {
 
 /** One hotspot: what it is called, what it targets, when it is there, and what each verb on it does. */
 export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChange, onRename, onDelete, onDuplicate }: HotspotFieldsProps) {
-    const refs = { ...gameRefs, units: roomUnits(room) };
+    const doors = doorsOf(room);
+    const refs = { ...gameRefs, units: roomUnits(room), doors };
     // The hotspot's path in the room, as the linter writes it.
     const at = formatPath(["hotspots", room.hotspots.indexOf(hotspot)], room);
     const exit = exitOf(hotspot);
@@ -534,15 +610,47 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                                         className={inputClass}
                                         value={hotspot.target.pose ?? ""}
                                         onChange={(e) => {
-                                            const { pose: _p, ...target } = hotspot.target;
+                                            const { pose: _p, ...kept } = hotspot.target;
                                             const pose = POSES.find((p) => p === e.target.value);
+                                            // A seat goes only with sitting (Punland schema 1.39).
+                                            const { seat: _s, ...unseated } = kept;
+                                            const target = pose === undefined || pose === "sit" ? kept : unseated;
                                             onChange({ ...hotspot, target: pose ? { ...target, pose } : target });
                                         }}
                                     >
                                         <option value="">standing</option>
-                                        <option value="sit">sitting (stands at the seat's front edge)</option>
+                                        {POSES.map((p) => <option key={p} value={p}>{POSE_LABELS[p]}</option>)}
                                     </select>
                                 </Field>
+                                {(hotspot.target.pose === undefined || hotspot.target.pose === "sit") && (
+                                    <Field label="Sits on the seat (the <id> of the scene's seat_<id> node)" field={`${at}.target.seat`}>
+                                        <Input
+                                            className="h-8 font-mono"
+                                            aria-label="Seat"
+                                            placeholder="none"
+                                            value={hotspot.target.seat ?? ""}
+                                            onChange={(e) => {
+                                                const { seat: _s, ...target } = hotspot.target;
+                                                onChange({ ...hotspot, target: e.target.value ? { ...target, seat: e.target.value } : target });
+                                            }}
+                                        />
+                                    </Field>
+                                )}
+                                <Field label="Comes and goes by the door (while its present-when changes)" field={`${at}.target.via`}>
+                                    <RefSelect label="Comes in by" value={hotspot.target.via} options={doors} names={namesOf(refs, "hotspots")} allowNone="(no door)" onChange={(via) => {
+                                        const { via: _v, ...target } = hotspot.target;
+                                        onChange({ ...hotspot, target: via ? { ...target, via } : target });
+                                    }} />
+                                </Field>
+                                {hotspot.target.visit && (
+                                    <Field label="Visits: comes in and goes out by" field={`${at}.target.visit.via`}>
+                                        <RefSelect label="Visits by" value={hotspot.target.visit.via} options={doors} names={namesOf(refs, "hotspots")} allowNone="(its from point)" onChange={(via) => {
+                                            const { via: _v, ...visit } = hotspot.target.visit!;
+                                            const next = via ? { ...visit, via } : visit.from ? visit : { ...visit, from: hotspot.walkTo };
+                                            onChange({ ...hotspot, target: { ...hotspot.target, visit: next } });
+                                        }} />
+                                    </Field>
+                                )}
                                 <Field label="Faces" field={`${at}.target.faces`}>
                                     <select
                                         aria-label="Faces"
@@ -565,9 +673,23 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                         )}
                     </>
                 ) : (
-                    <Field label="Scene node" field={`${at}.target.node`}>
-                        <Input className="h-8 font-mono" value={hotspot.target.node} onChange={(e) => onChange({ ...hotspot, target: { node: e.target.value } })} />
-                    </Field>
+                    <>
+                        <Field label="Scene node" field={`${at}.target.node`}>
+                            <Input className="h-8 font-mono" value={hotspot.target.node} onChange={(e) => onChange({ ...hotspot, target: { node: e.target.value } })} />
+                        </Field>
+                        <label className="flex items-center gap-2 text-xs" {...fieldProps(`${at}.door`)}>
+                            <input
+                                type="checkbox"
+                                checked={hotspot.door === true}
+                                aria-label="A door that opens"
+                                onChange={(e) => {
+                                    const { door: _d, ...rest } = hotspot;
+                                    onChange(e.target.checked ? { ...rest, door: true } : rest);
+                                }}
+                            />
+                            A door that opens (the scene needs leaf_{hotspot.target.node} and spawn_{hotspot.target.node})
+                        </label>
+                    </>
                 )}
                 <PointFields label="Walk to" field={`${at}.walkTo`} value={hotspot.walkTo} onChange={(walkTo) => onChange({ ...hotspot, walkTo })} />
             </Section>

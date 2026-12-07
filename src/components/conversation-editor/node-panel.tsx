@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
+    GESTURES,
     idProblem,
+    MOODS,
     outcomeIdClash,
     TurnLimit,
     type Condition,
@@ -361,6 +363,26 @@ export function NodePanel({ node, nodeIds, characterIds, refs = EMPTY_REFS, isEn
                             <span className="block mt-1 text-[11px] text-text-muted">{"{protagonist}"} stands for the protagonist&apos;s name.</span>
                         </Field>
                         <NextField label="Next" value={node.next} nodeIds={nodeIds} onChange={(next) => onChange({ ...node, next })} />
+                        <div className="flex gap-2">
+                            {(["gesture", "mood"] as const).map((key) => (
+                                <div key={key} className="flex-1">
+                                    <Field label={key === "gesture" ? "Gesture (as it says it)" : "Mood"}>
+                                        <select
+                                            aria-label={key === "gesture" ? "Line gesture" : "Line mood"}
+                                            value={node[key] ?? ""}
+                                            onChange={(e) => {
+                                                const { [key]: _old, ...rest } = node;
+                                                onChange(e.target.value ? { ...rest, [key]: e.target.value } : rest);
+                                            }}
+                                            className="h-8 w-full rounded-md border border-border bg-surface-raised px-2 text-sm text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+                                        >
+                                            <option value="">{key === "gesture" ? "(by its mood, else a beat)" : "(none)"}</option>
+                                            {(key === "gesture" ? GESTURES : MOODS).map((name) => <option key={name} value={name}>{name}</option>)}
+                                        </select>
+                                    </Field>
+                                </div>
+                            ))}
+                        </div>
                     </>
                 );
             case "choice":

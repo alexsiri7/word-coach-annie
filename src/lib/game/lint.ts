@@ -16,7 +16,9 @@ import {
     type GameObjectEntry,
     type GameObjectKind,
     type Goal,
+    type EntityHotspot,
     type Hotspot,
+    type Room,
     type Knowledge,
     type Path,
 } from "@/schemas/game-objects";
@@ -430,6 +432,61 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         room.object.hotspots.forEach((h, index) => {
             if (isEntityHotspot(h) && h.target.faces !== undefined && props.has(h.target.entity)) {
                 error(room, ["hotspots", index, "target", "faces"], `Room ${room.object.id}: ${hotspotName(h, entities)} is a prop, so it can't face a point: only a character turns to look`);
+            }
+        });
+    }
+
+    // ── Seats and doors (Punland schema 1.39, 1.40) ───────────────────────────
+    // Annie knows which model files the game has, not the nodes inside them, so whether a scene has
+    // the seat_<id> node a seat names, or the leaf_<node> and spawn_<node> a door needs, is left to
+    // the engine's asset checks.
+    const roomsById = new Map(entries.flatMap((e) => (e.kind === "room" ? [[e.object.id, e.object] as const] : [])));
+    const doorsIn = (room: Room) => new Set(room.hotspots.filter((h) => !isEntityHotspot(h) && h.door === true).map((h) => h.id));
+    const characterIds = new Set(entries.filter((e) => e.kind === "character").map((e) => e.object.id));
+    for (const room of entries) {
+        if (room.kind !== "room") continue;
+        const doors = doorsIn(room.object);
+        const seated = new Map<string, EntityHotspot[]>();
+        room.object.hotspots.forEach((h, index) => {
+            if (!isEntityHotspot(h)) return;
+            const at = ["hotspots", index, "target"];
+            const who = hotspotName(h, entities);
+            if (h.target.seat !== undefined && props.has(h.target.entity)) {
+                error(room, [...at, "seat"], `Room ${room.object.id}: ${who} is a prop, so it can't sit on a seat: only a character sits`);
+            }
+            if (h.target.seat !== undefined) {
+                const earlier = seated.get(h.target.seat) ?? [];
+                seated.set(h.target.seat, [...earlier, h]);
+                const alongside = earlier.find((other) => !neverBoth(other.presentWhen ?? [], h.presentWhen ?? []));
+                if (alongside) warn(room, [...at, "seat"], `Room ${room.object.id}: ${hotspotName(alongside, entities)} and ${who} both sit on seat "${h.target.seat}" and can be there at once`);
+            }
+            for (const [path, via] of [[[...at, "via"], h.target.via], [[...at, "visit", "via"], h.target.visit?.via]] as const) {
+                if (via !== undefined && !doors.has(via)) {
+                    error(room, path, `Room ${room.object.id}: ${who} comes in by "${via}", which is not a door hotspot (door: true) of the room`);
+                }
+            }
+            if ((h.target.via !== undefined || h.target.visit?.via !== undefined) && props.has(h.target.entity)) {
+                error(room, [...at, h.target.via !== undefined ? "via" : "visit"], `Room ${room.object.id}: ${who} is a prop, so it can't come and go by a door: only a character walks`);
+            }
+        });
+    }
+    for (const t of triggers) {
+        t.effects.forEach((eff, i) => {
+            const path = effectPath(t, i);
+            if ("goTo" in eff && eff.via !== undefined) {
+                const to = roomsById.get(eff.goTo);
+                if (to && !doorsIn(to).has(eff.via)) error(t.entry, [...path, "via"], `${t.label}: "${eff.via}" is not a door hotspot (door: true) of room ${eff.goTo}`);
+            }
+            if (!("enter" in eff) && !("exit" in eff)) return;
+            const [field, id] = "enter" in eff ? ["enter", eff.enter] : ["exit", eff.exit];
+            // In a room, its own placements and doors; elsewhere, any room's.
+            const rooms = t.room ? [roomsById.get(t.room)].filter((r) => r !== undefined) : [...roomsById.values()];
+            const placed = rooms.flatMap((r) => r.hotspots).find((h) => h.id === id && isEntityHotspot(h));
+            if (!placed || !isEntityHotspot(placed) || !characterIds.has(placed.target.entity)) {
+                error(t.entry, [...path, field], `${t.label}: "${id}" is no hotspot that places a character${t.room ? ` in room ${t.room}` : " in a room"}`);
+            }
+            if (!rooms.some((r) => doorsIn(r).has(eff.via))) {
+                error(t.entry, [...path, "via"], `${t.label}: "${eff.via}" is not a door hotspot (door: true)${t.room ? ` of room ${t.room}` : " of any room"}`);
             }
         });
     }

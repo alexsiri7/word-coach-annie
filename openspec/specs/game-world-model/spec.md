@@ -87,7 +87,16 @@ Annie SHALL let the author give a character a personality, goals of its own (eac
 - THEN the linter reports it as an error
 
 ### Requirement: Effects
-A rule's effects SHALL come only from the engine's vocabulary: say, goTo, goBack, wait, pickUp, give, take, wear, takeOff, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, showRanking, sound and music. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
+A rule's effects SHALL come only from the engine's vocabulary, the effects listed below. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
+
+#### Scenario: The vocabulary
+- WHEN a rule names one of say, goTo, goBack, enter, exit, wait, pickUp, give, take, wear, takeOff, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, showRanking, sound, music, join, leave, face, gesture, perform, sit or stand
+- THEN Annie accepts it with the fields the engine gives it
+
+#### Scenario: Body language and moving about (schema 1.38 to 1.42)
+- WHEN a rule makes the protagonist or a character gesture (nod, headshake, shrug, point, wave, clap, look, bored, curious, smug, panicked, give or take) or perform a stage loop (strum, sing, drum, keys, trumpet, bass, tambourine or bongos, or null to stop), sits the protagonist on a seat of the scene or stands them up, walks a character placed in the room in or out by a door hotspot (enter, exit), or gives a say a gesture and a mood (neutral, bored, curious, smug, panicked or surprised)
+- THEN Annie saves it, and refuses a gesture, performance or mood the engine does not have, in the engine's words (must be one of …)
+- AND a say with a gesture is one say, not a say and a gesture effect
 
 #### Scenario: An unknown effect
 - WHEN a rule names an effect the engine does not have
@@ -113,7 +122,11 @@ A room MAY name its music and its ambience, a sound effect SHALL play a one-shot
 - THEN Annie refuses it
 
 ### Requirement: Interactions
-Each interaction on a hotspot SHALL have a verb (look, use, talk, pickup or go), an item when the verb is use, optional conditions that must all hold, and an ordered list of effects.
+Each interaction on a hotspot SHALL have a verb (look, use, talk, pickup, go or sit), an item when the verb is use, optional conditions that must all hold, an ordered list of effects, and optionally the clip the player plays as it runs.
+
+#### Scenario: An interaction's clip (schema 1.41)
+- WHEN the author has a look at a door play knock, or a use play give
+- THEN the interaction saves with that clip (knock, open_door, give, take, reach_high, reach_mid, pickup, use, point or look) and the export writes it in place of the clip the engine would pick
 
 #### Scenario: Using an item on a hotspot
 - WHEN the author adds a use interaction naming an item, with the effects 'take the item' and 'set a flag'

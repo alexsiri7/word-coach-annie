@@ -77,7 +77,8 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         }
         if ("goTo" in effect) {
             const room = named("room", effect.goTo);
-            return direction(`Goes to ${room.name}${effect.at ? ` (at ${pointLabel(effect.at).slice(1, -1)})` : ""}.`, room);
+            const via = effect.via ? `, through ${called(names.hotspot, effect.via)}` : "";
+            return direction(`Goes to ${room.name}${via}${effect.at ? ` (at ${pointLabel(effect.at).slice(1, -1)})` : ""}.`, room);
         }
         if ("goBack" in effect) return direction("Goes back to the previous room.");
         if ("wait" in effect) return direction(`A pause of ${formatPause(effect.wait)}.`);
@@ -141,6 +142,18 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("learn" in effect) return direction(`Learned: ${effect.learn}.`);
         if ("join" in effect) return direction(`${names.character(effect.join)} joins the band on ${called(names.instrument, effect.as)}.`, named("character", effect.join));
         if ("leave" in effect) return direction(`${names.character(effect.leave)} leaves the band.`, named("character", effect.leave));
+        if ("enter" in effect) return direction(`${names.mover(effect.enter)} comes in through ${called(names.hotspot, effect.via)}${effect.to ? ` to ${pointLabel(effect.to)}` : ""}.`);
+        if ("exit" in effect) return direction(`${names.mover(effect.exit)} goes out through ${called(names.hotspot, effect.via)}.`);
+        if ("gesture" in effect) {
+            const who = effect.by ? names.character(effect.by) : names.protagonist;
+            return direction(`${who}: ${effect.gesture}.`, ...(effect.by ? [named("character", effect.by)] : []));
+        }
+        if ("perform" in effect) {
+            const who = effect.by ? names.character(effect.by) : names.protagonist;
+            return direction(effect.perform === null ? `${who} stops performing.` : `${who} performs: ${effect.perform}.`, ...(effect.by ? [named("character", effect.by)] : []));
+        }
+        if ("sit" in effect) return direction(`${names.protagonist} sits down (seat ${effect.sit}).`);
+        if ("stand" in effect) return direction(`${names.protagonist} stands up.`);
         return direction(`Goal reached: ${names.goal(effect.reachGoal)}.`);
     });
 }
