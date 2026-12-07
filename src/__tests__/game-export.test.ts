@@ -439,6 +439,21 @@ describe("exportGame", () => {
             expect(version(game([room("street", [], [{ effects: [{ say: "Hm.", by: "crow", mood: "bored" }] }])]))).toBe("1.42");
         });
 
+        // Punland #476: a compose spot may rest its candidate in a pose; it came with schema 1.34.
+        it("writes a compose spot's pose as authored, naming 1.34 for sit, 1.37 for play and 1.38 for lean, and the engine reads it", () => {
+            const spots = (pose?: string) => [{ x: -1, z: -1, pose: "sit" }, { x: 1, z: -1, ...(pose && { pose }) }];
+            const lamp = e("object", { id: "lamp", name: "Lamp", model: "object/lamp" });
+            const compose = (pose?: string) => game([room("street", [crow()], [{ effects: [{ compose: 2, essentials: ["crow", "lamp"], spots: spots(pose) }] }])], [lamp]);
+            const read = exported(compose());
+            expect(read("manifest.json").schemaVersion).toBe("1.34");
+            expect(read("content/rooms/street.json").onStart[0].effects[0].spots).toEqual([{ x: -1, z: -1, pose: "sit" }, { x: 1, z: -1 }]);
+            expect(version(compose("play"))).toBe("1.37");
+            expect(version(compose("lean"))).toBe("1.38");
+            expect(version(compose("strum"))).toBe("1.38");
+            const plain = game([room("street", [crow()], [{ effects: [{ compose: 1, essentials: ["crow"], spots: [{ x: 0, z: -1 }] }] }])]);
+            expect(Number(version(plain).split(".")[1])).toBeLessThan(34);
+        });
+
         it("writes seats, doors, arrivals, exits and visits by doors as they are, and the engine plays them", () => {
             const pub = room(
                 "pub",

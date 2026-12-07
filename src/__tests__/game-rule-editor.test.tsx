@@ -379,6 +379,24 @@ describe("rule editor", () => {
         expect(value).toEqual([{ sing: "" }]);
     });
 
+    // Punland #476: a song candidate may rest in a pose at its spot.
+    it("picks a pose for each compose spot, keeps it as the spot moves, and drops it for standing", () => {
+        const metres: GameRefs = { ...refs, units: "metres" };
+        let value: Effect[] = [{ compose: 1, essentials: ["bartender"], spots: [{ x: 1, z: -2 }] }];
+        const onChange = vi.fn((v: Effect[]) => { value = v; });
+        const c = render(<EffectList value={value} refs={metres} onChange={onChange} />);
+        const spots = () => (value[0] as { spots: unknown[] }).spots;
+        pick(c, "Effect 1: spot 1 pose", "sit");
+        expect(spots()).toEqual([{ x: 1, z: -2, pose: "sit" }]);
+        act(() => root!.render(<EffectList value={value} refs={metres} onChange={onChange} />));
+        expect(c.querySelector<HTMLSelectElement>('select[aria-label="Effect 1: spot 1 pose"]')?.value).toBe("sit");
+        type(c, "Effect 1: spot 1 x", "3");
+        expect(spots()).toEqual([{ x: 3, z: -2, pose: "sit" }]);
+        act(() => root!.render(<EffectList value={value} refs={metres} onChange={onChange} />));
+        pick(c, "Effect 1: spot 1 pose", "");
+        expect(spots()).toEqual([{ x: 3, z: -2 }]);
+    });
+
         it("drops an empty when from a reaction", () => {
         const onChange = vi.fn();
         const reactions: Reaction[] = [{ when: [{ has: "map" }], effects: [] }];

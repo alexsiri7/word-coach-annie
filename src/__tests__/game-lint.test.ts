@@ -448,6 +448,30 @@ describe("lintGame", () => {
         });
     });
 
+    // Punland #476: a compose spot may rest its candidate in a pose.
+    describe("posed compose spots", () => {
+        const composing = (spots: object[]) => ({ ...roomObject("street"), onStart: [{ effects: [{ compose: 1, essentials: ["crow"], spots }] }] });
+        const parse = (spots: object[]) => GameObjectEntrySchema.safeParse({ kind: "room", object: composing(spots) });
+
+        it("saves a spot with any of the engine's poses and refuses one it lacks, in its words", () => {
+            expect(parse([{ x: 600, y: 600, pose: "sit" }, { x: 700, y: 600, pose: "lean" }]).success).toBe(true);
+            const bad = parse([{ x: 600, y: 600, pose: "kneel" }]);
+            expect(bad.success).toBe(false);
+            expect(JSON.stringify(bad.error?.issues)).toContain('must be one of \\"sit\\", \\"play\\", \\"lean\\"');
+        });
+
+        it("still refuses a seated spot written in other units than the floor", () => {
+            const mixed = parse([{ x: 1, z: -1, pose: "sit" }]);
+            expect(mixed.error?.issues.map((i) => i.path.join("."))).toContain("object.onStart.0.effects.0.spots.0");
+        });
+
+        it("lints a game with seated spots clean of spot findings", () => {
+            const crow = e("character", { id: "crow", name: "Crow", model: "character/c" });
+            const { errors } = lintGame([...base, crow, e("room", composing([{ x: 600, y: 600, pose: "sit" }]))]);
+            expect(errors.filter((f) => f.field.includes("spots"))).toEqual([]);
+        });
+    });
+
     // Punland #483/#490 (schema 1.36): wearing an item, linted as has is.
     describe("wearing an item", () => {
         const disguise = (extra: object = {}) => e("item", { id: "disguise", name: "Cap and glasses", noUse: "No.", ...extra });

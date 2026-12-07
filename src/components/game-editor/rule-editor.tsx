@@ -18,8 +18,8 @@ import { planeOf, pointIn, roomUnits, unitsOf, type FloorUnits } from "@/lib/gam
 import type { EditorTarget } from "@/lib/game/editor-href";
 import { cn } from "@/lib/utils";
 import {
-    ANNOUNCE_BUTTONS, CONDITION_NAMES, EFFECT_NAMES, EXPRESSIONS, GESTURES, MOODS, PERFORMANCES, PLAY_MODES,
-    type Condition, type Effect, type FlagValue, type FloorPoint, type GameObjectKind, type Gesture, type Mood, type Performance, type PlayMode,
+    ANNOUNCE_BUTTONS, CONDITION_NAMES, EFFECT_NAMES, EXPRESSIONS, GESTURES, MOODS, PERFORMANCES, PLAY_MODES, POSES,
+    type ComposeSpot, type Condition, type Effect, type FlagValue, type FloorPoint, type GameObjectKind, type Gesture, type Mood, type Performance, type PlayMode, type Pose,
 } from "@/schemas/game-objects";
 import { OpenLink } from "./editor-link";
 import { fieldProps } from "./field-focus";
@@ -756,7 +756,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 }} />
             )}
             {name === "compose" && (() => {
-                const c = value as { compose: number; essentials: string[]; spots: FloorPoint[] };
+                const c = value as { compose: number; essentials: string[]; spots: ComposeSpot[] };
                 const units = refs.units;
                 return (
                     <>
@@ -772,12 +772,15 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                         />
                         {c.spots.map((spot, i) => {
                             const plane = planeOf(spot);
-                            const at = (p: { x: number; y: number }) => onChange({ ...c, spots: c.spots.map((s, j) => (j === i ? pointIn(unitsOf(spot), p) : s)) });
+                            const set = (next: ComposeSpot) => onChange({ ...c, spots: c.spots.map((s, j) => (j === i ? next : s)) });
+                            // A spot keeps its pose as it moves.
+                            const at = (p: { x: number; y: number }) => set(withOptional(pointIn(unitsOf(spot), p), "pose", spot.pose) as ComposeSpot);
                             return (
                                 <span key={i} className="inline-flex items-center gap-1 text-xs text-text-muted">
                                     spot {i + 1}
                                     <NumberInput label={`${label}: spot ${i + 1} x`} value={plane.x} onChange={(x) => at({ ...plane, x })} />
                                     <NumberInput label={`${label}: spot ${i + 1} ${unitsOf(spot) === "metres" ? "z" : "y"}`} value={plane.y} onChange={(y) => at({ ...plane, y })} />
+                                    <EnumSelect<Pose> label={`${label}: spot ${i + 1} pose`} value={spot.pose} options={POSES} none="(stands)" onChange={(pose) => set(withOptional(spot, "pose", pose))} />
                                     <button type="button" aria-label={`${label}: remove spot ${i + 1}`} onClick={() => onChange({ ...c, spots: c.spots.filter((_, j) => j !== i) })}>×</button>
                                 </span>
                             );

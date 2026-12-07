@@ -49,7 +49,8 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * `ambience`, `sound` and `music`), minor 29 patrol stops (a point of a character's rounds with
  * its own `clip`, `hold` or `putAway`), minor 30 an act's starting conditions (`startWith`), minor 31
  * askable goals (a goal's `ask`, knowledge answering a goal), minor 32 facing (a placement's `faces`,
- * the `face` effect), minor 33 an item's model (`model`), minor 34 an act's start room (`start`),
+ * the `face` effect), minor 33 an item's model (`model`), minor 34 an act's start room (`start`) and a
+ * `compose` spot's `pose` (Punland #476, which came with no minor of its own),
  * minor 35 what plays when an act begins (an act's `onStart`), and goals of finished acts that still count
  * (a `goal` or `shown` condition naming a goal of an act that leads on), minor 36 wearing an
  * item (`wear`, `takeOff`, `wearing`), minor 37 the pose `play` and an instrument's `clip`, minor 38
@@ -63,11 +64,12 @@ function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): numb
     if (entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => h.interactions.some((i) => i.clip !== undefined)))) return 41;
     if (["door", "via", "enter", "exit"].some((key) => usesRule(entries, key))) return 40;
     if (["seat", "sit", "stand"].some((key) => usesRule(entries, key)) || entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => h.interactions.some((i) => i.verb === "sit")))) return 39;
-    if (usesClipsFromContent(entries)) return 38;
-    if (entries.some((e) => (e.kind === "instrument" && e.object.clip !== undefined) || (e.kind === "room" && placements(e.object).some((t) => t.pose === "play")))) return 37;
+    const spotPoses = composeSpotPoses(entries);
+    if (usesClipsFromContent(entries) || spotPoses.some((pose) => pose !== "sit" && pose !== "play")) return 38;
+    if (spotPoses.includes("play") || entries.some((e) => (e.kind === "instrument" && e.object.clip !== undefined) || (e.kind === "room" && placements(e.object).some((t) => t.pose === "play")))) return 37;
     if (usesRule(entries, "wear") || usesRule(entries, "takeOff") || usesRule(entries, "wearing")) return 36;
     if (entries.some((e) => e.kind === "act" && e.object.onStart !== undefined) || readsPastGoals(entries)) return 35;
-    if (entries.some((e) => e.kind === "act" && e.object.start !== undefined)) return 34;
+    if (spotPoses.length > 0 || entries.some((e) => e.kind === "act" && e.object.start !== undefined)) return 34;
     if (entries.some((e) => e.kind === "item" && e.object.model !== undefined)) return 33;
     if (usesFacing(entries)) return 32;
     if (usesAskableGoals(entries)) return 31;
@@ -150,6 +152,22 @@ const usesPose = (entries: GameObjectEntry[]) =>
 /** Whether a character faces a point when idle, or a cutscene turns one (Punland #452, schema 1.32). */
 const usesFacing = (entries: GameObjectEntry[]) =>
     usesRule(entries, "face") || entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.faces !== undefined));
+
+/** The poses of every `compose` effect's spots (Punland's ComposeSpot: `sit` from schema 1.34). */
+function composeSpotPoses(entries: GameObjectEntry[]): string[] {
+    const poses: string[] = [];
+    const walk = (value: unknown): void => {
+        if (Array.isArray(value)) return value.forEach(walk);
+        if (typeof value !== "object" || value === null) return;
+        const effect = value as { compose?: unknown; spots?: unknown };
+        if (typeof effect.compose === "number" && Array.isArray(effect.spots)) {
+            for (const spot of effect.spots as { pose?: unknown }[]) if (typeof spot?.pose === "string") poses.push(spot.pose);
+        }
+        Object.values(value).forEach(walk);
+    };
+    entries.forEach((e) => walk(e.object));
+    return poses;
+}
 
 /** The character and object placements of a room's hotspots. */
 const placements = (room: Room) => room.hotspots.flatMap((h) => ("entity" in h.target ? [h.target] : []));

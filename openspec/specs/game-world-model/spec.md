@@ -98,6 +98,12 @@ A rule's effects SHALL come only from the engine's vocabulary, the effects liste
 - THEN Annie saves it, and refuses a gesture, performance or mood the engine does not have, in the engine's words (must be one of …)
 - AND a say with a gesture is one say, not a say and a gesture effect
 
+#### Scenario: A song candidate resting in a pose
+- WHEN a compose effect's spot has a pose, such as { x: -2.6, z: -2, pose: "sit" }
+- THEN Annie saves it, the effect editor picks it per spot (standing when none), and moving the spot keeps it
+- AND Annie refuses a pose the engine does not have, in the engine's words (must be one of …)
+- AND a character candidate shown at the spot rests in that pose, while an object there stands
+
 #### Scenario: An unknown effect
 - WHEN a rule names an effect the engine does not have
 - THEN Annie refuses it and lists the effects it does accept
