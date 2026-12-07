@@ -42,7 +42,7 @@ interface CharacterSheet {
     questions?: { id: string; text: string }[];
 }
 
-const where = ({ object }: Finding) => (object.kind === "game" ? "game settings" : `${object.kind} "${object.id}"`);
+const where = ({ object }: Finding) => (object.kind === "game" ? "game settings" : object.kind === "weeks" ? "weeks config" : `${object.kind} "${object.id}"`);
 
 /**
  * The improv node a conversation has (its character's sheet), or none for a scripted conversation,
@@ -66,8 +66,15 @@ export function sheetOf(
     node: ImprovNode,
     world: { questions: Question[]; knowledge: Knowledge[]; instruments?: Instrument[] } = { questions: [], knowledge: [] },
 ): CharacterSheet {
-    // The character's personality, once it has one, is how it talks wherever it improvises.
-    const persona = character?.personality?.trim() ? character.personality : node.persona;
+    // The character's improv voice (`persona`, or legacy string `personality`), once it has one, is
+    // how it talks wherever it improvises. A structured `personality` object (schema 1.49) is for
+    // the week director in content/characters.json, not the sheet's prose.
+    const voice = character?.persona?.trim()
+        ? character.persona
+        : typeof character?.personality === "string" && character.personality.trim()
+          ? character.personality
+          : "";
+    const persona = voice || node.persona;
     // What they play, so they can talk about it: "guitar (good), drums (can keep a beat)".
     const instrumentName = (id: string) => world.instruments?.find((i) => i.id === id)?.name ?? id;
     const plays = (character?.plays ?? []).map((p) => `${instrumentName(p.instrument)} (${skillWord(p.skill)})`).join(", ");
@@ -91,11 +98,19 @@ export function sheetOf(
             ...(line !== undefined && { line }),
         };
     });
+    // Deals (schema 1.47, Punland #594) are single-source in content/characters.json: the backend
+    // reads them directly from content/characters.json, so characters/<id>.json does not repeat them.
     const mustSay = node.mustSay.map((must) => ({ ...lineOf(must), ...(must.unlessHas !== undefined && { unless_carrying: must.unlessHas }) }));
     const goals = (character?.goals ?? []).filter((g) => g.text.trim()).map(lineOf);
     const knowledge = world.knowledge
         .filter((k) => canGive(character, k))
-        .map(({ id, answers, fact, line }) => ({ id, answers, fact, line, ...(character?.knows?.includes(id) && { own: true as const }) }));
+        .map(({ id, answers, fact, line, memory }) => ({
+            id,
+            answers: answers ?? [],
+            fact,
+            line: line ?? memory?.reminisce ?? "",
+            ...(character?.knows?.includes(id) && { own: true as const }),
+        }));
     return {
         name,
         sheet,

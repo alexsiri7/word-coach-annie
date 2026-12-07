@@ -8,11 +8,24 @@ import { goalTree } from "@/lib/game/goal-tree";
  * are limited to the engine's vocabulary, listed here in the engine's order.
  */
 
-export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "rank", "inBand", "bandHas", "bandSize", "not"] as const;
+export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "rank", "inBand", "bandHas", "bandSize", "ago", "week", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "propState",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "propState", "closeWeek",
 ] as const;
-export const VERBS = ["look", "use", "talk", "pickup", "go", "sit"] as const;
+export const VERBS = ["look", "use", "talk", "pickup", "go", "sit", "write"] as const;
+
+/** Who decides whether a character's deal is fulfilled (Punland schema 1.47). */
+export const DEAL_JUDGES = ["engine", "model"] as const;
+export type DealJudge = (typeof DEAL_JUDGES)[number];
+
+/** Placeholder instrument token in a `choose: { from: "plays" }` deal's `join` effect (Punland schema 1.47). */
+export const CHOICE_TOKEN = "$choice" as const;
+
+/** How many memories make a memories-based song (Punland schema 1.48). */
+export const MEMORIES_PER_SONG = 3;
+
+/** Default qualitative score-band thresholds for the week director (Punland schema 1.49). */
+export const DEFAULT_SCORE_BANDS = { rising: 200, strong: 500, huge: 900 } as const;
 
 /**
  * The gestures a `gesture` effect plays once with the upper body (Punland's GESTURES, schema
@@ -84,6 +97,9 @@ export type FlagValue = z.infer<typeof FlagValue>;
 /** Another stat's value plus an offset: { stat: "dog", plus: 1 } is one more than the dog's score. */
 export type StatOffset = { stat: string; plus?: number };
 
+/** What an `ago` condition measures time since (Punland schema 1.49). */
+export type AgoTarget = { flag: string } | { talked: string } | { shown: string };
+
 export type Condition =
   | { has: string }
   /** The player wears the item: a `wear` effect put it on, and nothing has taken it off (Punland schema 1.36). */
@@ -114,6 +130,13 @@ export type Condition =
   | { bandHas: string; skill?: number }
   /** How many are in the band, the protagonist not counted: at least and at most, either or both. */
   | { bandSize: { atLeast?: number; atMost?: number } }
+  /**
+   * That event (`flag` set, `talked` to character, or `shown` goal) happened at least `steps` ago,
+   * counted in story steps (actions), or on `of` (a counter stat or `"week"`, Punland schema 1.49).
+   */
+  | { ago: AgoTarget; steps: number; of?: string }
+  /** The current week is at least `atLeast` and/or at most `atMost` (Punland schema 1.49). */
+  | { week: { atLeast?: number; atMost?: number } }
   | { not: Condition };
 
 export type Effect =
@@ -198,13 +221,16 @@ export type Effect =
   | { hold: string; by?: string }
   | { putAway: true; by?: string }
   /**
-   * The protagonist writes a song (Punland worlds spec, "A song from the dream"): the characters and
-   * objects they came across stand at `spots`, strongest encounters first, and they pick `compose`
-   * of them, `essentials` filling up when fewer were met (a spot may have a `pose`, such as `sit`,
-   * schema 1.34); the effects after it wait for the song,
-   * composed by the AI or, without it, by the game. Only in a room's interactions or cutscenes.
+   * The protagonist writes a song (Punland worlds spec, "A song from the dream"):
+   * - Legacy (met-based): the characters and objects they came across stand at `spots`, strongest
+   *   encounters first, and they pick `compose` of them, `essentials` filling up when fewer were met
+   *   (a spot may have a `pose`, such as `sit`, schema 1.34).
+   * - Memories (`memories: true`, schema 1.48): known memory knowledge items stand at `spots` and
+   *   the player weaves exactly 3 memories into a scored song, raising `quality` and saying
+   *   `needMore` if fewer than 3 memories are known.
+   * Only in a room's interactions or cutscenes.
    */
-  | { compose: number; essentials: string[]; spots: ComposeSpot[] }
+  | { compose: number; essentials?: string[]; spots: ComposeSpot[]; memories?: true; quality?: string; needMore?: string }
   /** The protagonist sings the composed song, two lines at a time; `sing` is said instead when no song was composed. */
   | { sing: string }
   /**
@@ -241,7 +267,9 @@ export type Effect =
   /** The protagonist stands up from the seat they sit on (schema 1.39). */
   | { stand: true }
   /** Sets the state of the prop standing on the room scene's `place_<at>` node (schema 1.45): shows its `state_<propState>` variant. */
-  | { propState: string; at: string };
+  | { propState: string; at: string }
+  /** Closes the current week right away: runs `onClose` reactions and the week director, saves and shows news, and advances the week (schema 1.49). */
+  | { closeWeek: true };
 
 /**
  * How a conversation plays (Punland's PLAY_MODES, docs/CONVERSATIONS.md "Play modes", schema 1.17):
@@ -350,6 +378,36 @@ export type PropStateChange = z.infer<typeof PropStateChange>;
 /** How well a musician plays an instrument: 1 can just about keep up, 5 is brilliant. */
 const Skill = z.number().int().min(1, "A skill is 1 to 5").max(5, "A skill is 1 to 5");
 
+/** Non-empty text (trimmed), preserving the author's exact string. */
+const NonEmptyText = z.string().refine((s) => s.trim().length > 0, "cannot be empty");
+
+/** Effects that only belong in a hotspot's interactions (Punland's HOTSPOT_ONLY). */
+const HOTSPOT_ONLY_EFFECTS = ["goTo", "goBack", "pickUp", "talk", "compose", "converse"] as const;
+
+const AGO_TARGETS = ["flag", "talked", "shown"] as const;
+const AgoTargetSchema: z.ZodType<AgoTarget> = z.unknown().transform((value, ctx): AgoTarget => {
+  if (typeof value !== "object" || value === null || Array.isArray(value) || Object.keys(value).length === 0) {
+    ctx.addIssue({ code: "custom", message: `an ago target needs one of ${AGO_TARGETS.join(", ")}` });
+    return z.NEVER;
+  }
+  const keys = Object.keys(value);
+  const found = keys.filter((key): key is (typeof AGO_TARGETS)[number] => (AGO_TARGETS as readonly string[]).includes(key));
+  if (found.length === 0) {
+    ctx.addIssue({ code: "custom", message: `unknown ago target "${keys[0]}"; the targets are ${AGO_TARGETS.join(", ")}` });
+    return z.NEVER;
+  }
+  if (found.length > 1) {
+    ctx.addIssue({ code: "custom", message: `an ago target has one name; this one has ${found.join(" and ")}` });
+    return z.NEVER;
+  }
+  const targetSchemas: Record<(typeof AGO_TARGETS)[number], z.ZodType<AgoTarget>> = {
+    flag: z.strictObject({ flag: Id }),
+    talked: z.strictObject({ talked: Id }),
+    shown: z.strictObject({ shown: Id }),
+  };
+  return parseAs(targetSchemas[found[0]], value, ctx);
+});
+
 export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
   named<Condition, (typeof CONDITION_NAMES)[number]>("condition", CONDITION_NAMES, {
     has: z.strictObject({ has: Id }),
@@ -380,6 +438,17 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
         .strictObject({ atLeast: z.number().int().min(0).optional(), atMost: z.number().int().min(0).optional() })
         .refine((b) => b.atLeast !== undefined || b.atMost !== undefined, "say at least, at most, or both")
         .refine((b) => b.atLeast === undefined || b.atMost === undefined || b.atLeast <= b.atMost, "at least is more than at most, so it never holds"),
+    }),
+    ago: z.strictObject({
+      ago: AgoTargetSchema,
+      steps: z.number().int("must be a whole number, 0 or more").min(0, "must be a whole number, 0 or more"),
+      of: Id.optional(),
+    }),
+    week: z.strictObject({
+      week: z
+        .strictObject({ atLeast: z.number().int().min(0).optional(), atMost: z.number().int().min(0).optional() })
+        .refine((w) => w.atLeast !== undefined || w.atMost !== undefined, "must give atLeast, atMost or both")
+        .refine((w) => w.atLeast === undefined || w.atMost === undefined || w.atLeast <= w.atMost, "atLeast is more than atMost, so it never holds"),
     }),
     not: z.strictObject({ not: ConditionSchema }),
   }),
@@ -417,9 +486,40 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   hold: z.strictObject({ hold: Id, by: Id.optional() }),
   putAway: z.strictObject({ putAway: z.literal(true), by: Id.optional() }),
   compose: z
-    .strictObject({ compose: z.number().int().min(1), essentials: z.array(Id), spots: z.array(ComposeSpot) })
+    .strictObject({
+      compose: z.number().int().min(1),
+      essentials: z.array(Id).optional(),
+      spots: z.array(ComposeSpot),
+      memories: z.literal(true, { error: () => "must be true: leave memories out for a met-based compose" }).optional(),
+      quality: Id.optional(),
+      needMore: NonEmptyText.optional(),
+    })
     .superRefine((c, ctx) => {
-      if (c.essentials.length < c.compose) ctx.addIssue({ code: "custom", message: `name at least ${c.compose} essentials, one for each pick`, path: ["essentials"] });
+      if (c.memories) {
+        if (c.compose !== MEMORIES_PER_SONG) {
+          ctx.addIssue({ code: "custom", message: `must be ${MEMORIES_PER_SONG} when memories is true`, path: ["compose"] });
+        }
+        if (c.essentials && c.essentials.length > 0) {
+          ctx.addIssue({ code: "custom", message: "is not used when memories is true", path: ["essentials"] });
+        }
+      } else {
+        if (c.essentials === undefined) {
+          ctx.addIssue({ code: "custom", message: `name at least ${c.compose} essentials, one for each pick`, path: ["essentials"] });
+        } else {
+          if (new Set(c.essentials).size !== c.essentials.length) {
+            ctx.addIssue({ code: "custom", message: "names a character or object twice", path: ["essentials"] });
+          }
+          if (c.essentials.length < c.compose) {
+            ctx.addIssue({ code: "custom", message: `name at least ${c.compose} essentials, one for each pick`, path: ["essentials"] });
+          }
+        }
+        if (c.quality !== undefined) {
+          ctx.addIssue({ code: "custom", message: "goes only with memories: true", path: ["quality"] });
+        }
+        if (c.needMore !== undefined) {
+          ctx.addIssue({ code: "custom", message: "goes only with memories: true", path: ["needMore"] });
+        }
+      }
       if (c.spots.length < c.compose) ctx.addIssue({ code: "custom", message: `give at least ${c.compose} spots, one for each pick`, path: ["spots"] });
     }),
   sing: z.strictObject({ sing: z.string() }),
@@ -436,6 +536,7 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   sit: z.strictObject({ sit: SeatId }),
   stand: z.strictObject({ stand: z.literal(true) }),
   propState: z.strictObject({ propState: PropState, at: PlaceId }),
+  closeWeek: z.strictObject({ closeWeek: z.literal(true) }),
 });
 
 const Conditions = z.array(ConditionSchema);
@@ -795,18 +896,113 @@ const Trigger = z.strictObject({
   useItem: Id.optional(),
 });
 
+const DEAL_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Stating a deal (e.g. adding hidden goals); omitted when there is no reveal step (Punland schema 1.47). */
+const DealReveal = z.strictObject({
+  when: Conditions.optional(),
+  effects: Effects,
+  line: NonEmptyText.optional(),
+});
+export type DealReveal = z.infer<typeof DealReveal>;
+
+/** What a deal grants when fulfilled, and the authored line (Punland schema 1.47). */
+const DealGives = z.strictObject({
+  effects: Effects,
+  line: NonEmptyText,
+});
+export type DealGives = z.infer<typeof DealGives>;
+
+/** Lets the player choose an instrument from the character's `plays` (`as: "$choice"` in `gives.effects`; schema 1.47). */
+const DealChoose = z.strictObject({
+  from: z.literal("plays", { error: () => 'must be "plays"' }),
+});
+export type DealChoose = z.infer<typeof DealChoose>;
+
+/**
+ * One authored NPC deal (Punland dialogue spec, "Deals", schema 1.47): written once in
+ * `content/characters.json` (never repeated on the character sheet).
+ */
+const Deal = z
+  .strictObject({
+    id: Id.regex(DEAL_ID, "must be letters, digits, - or _ (at most 64)"),
+    reaches: Id.optional(),
+    asks: NonEmptyText,
+    reveal: DealReveal.optional(),
+    requires: Conditions.optional(),
+    notYet: z.array(z.strictObject({ when: Conditions.optional(), text: NonEmptyText })).optional(),
+    judge: oneOf(DEAL_JUDGES),
+    show: z.array(Id).min(1, "must list at least one item").optional(),
+    say: NonEmptyText.optional(),
+    gives: DealGives,
+    done: NonEmptyText.optional(),
+    when: Conditions.optional(),
+    choose: DealChoose.optional(),
+    repeat: z.boolean().optional(),
+  })
+  .superRefine((deal, ctx) => {
+    if (deal.judge === "model") {
+      if (deal.show !== undefined) {
+        ctx.addIssue({ code: "custom", message: 'goes only with judge: "engine"', path: ["show"] });
+      }
+      if (deal.say === undefined) {
+        ctx.addIssue({ code: "custom", message: "is required for a model-judged deal", path: ["say"] });
+      }
+    } else if (deal.judge === "engine") {
+      if ((!deal.show || deal.show.length === 0) && (!deal.requires || deal.requires.length === 0)) {
+        ctx.addIssue({ code: "custom", message: "an engine-judged deal must have show items or requires conditions", path: ["judge"] });
+      }
+    }
+    if (/\d/.test(deal.asks)) {
+      ctx.addIssue({ code: "custom", message: "must not contain digits; describe what is needed in qualities, never numbers", path: ["asks"] });
+    }
+    (deal.notYet ?? []).forEach((ny, i) => {
+      if (/\d/.test(ny.text)) {
+        ctx.addIssue({ code: "custom", message: "must not contain digits; describe what is needed in qualities, never numbers", path: ["notYet", i, "text"] });
+      }
+    });
+    const checkDealEffects = (effects: Effect[], base: (string | number)[]) => {
+      effects.forEach((eff, i) => {
+        if (HOTSPOT_ONLY_EFFECTS.some((k) => k in eff)) {
+          ctx.addIssue({ code: "custom", message: "goes only in a hotspot's interactions", path: [...base, i] });
+        }
+      });
+    };
+    if (deal.reveal) checkDealEffects(deal.reveal.effects, ["reveal", "effects"]);
+    checkDealEffects(deal.gives.effects, ["gives", "effects"]);
+  });
+export type Deal = z.infer<typeof Deal>;
+
+/** Light personality for a band musician read by the week director (Punland schema 1.49). */
+const CharacterPersonality = z.strictObject({
+  caresAbout: z.array(NonEmptyText).optional(),
+  dislikes: z.array(Id).optional(),
+  happyWhen: Conditions.optional(),
+  grumbles: z.array(NonEmptyText).optional(),
+});
+export type CharacterPersonality = z.infer<typeof CharacterPersonality>;
+
+/** Whether a character's `personality` is a Punland 1.49 week-director personality object rather than an improv voice string. */
+export function isDirectorPersonality(personality: Character["personality"]): personality is CharacterPersonality {
+  return typeof personality === "object" && personality !== null;
+}
+
 const Character = z
   .strictObject({
     id: Id,
     name: Name,
     model: Id,
     /**
-     * The NPC model (Punland docs/CONVERSATIONS.md, "The NPC model", schema 1.16): how the
-     * character talks, always in its improv prompt; what it wants for itself, each while its
-     * conditions hold; and which knowledge items it can give besides the common ones, or which
-     * common ones it can't.
+     * How the character talks in its improv sheet when `personality` holds a Punland 1.49 week-director
+     * personality object. Exported to `characters/<id>.json` (`sheet`), never to `content/characters.json`.
      */
-    personality: z.string().optional(),
+    persona: z.string().optional(),
+    /**
+     * Either the legacy improv voice string (exported only to `characters/<id>.json` as `sheet`)
+     * or the Punland 1.49 week-director personality `{ caresAbout?, dislikes?, happyWhen?, grumbles? }`
+     * (exported to `content/characters.json`).
+     */
+    personality: z.union([z.string(), CharacterPersonality]).optional(),
     goals: z.array(z.strictObject({ text: z.string(), when: Conditions.optional() })).optional(),
     knows: z.array(Id).optional(),
     doesNotKnow: z.array(Id).optional(),
@@ -816,6 +1012,8 @@ const Character = z
     /** Improv instructions by situation: each is given to the character while its conditions hold. */
     briefs: z.array(z.strictObject({ when: Conditions.optional(), text: z.string() })).optional(),
     triggers: z.array(Trigger).optional(),
+    /** The character's deals (Punland schema 1.47): written once in `content/characters.json`. */
+    deals: z.array(Deal).optional(),
     /**
      * A band member's terms (Punland watches): while in the band, once `stays` stops holding they
      * leave and `onQuit` runs, such as a line and a flag that puts them in a rival band.
@@ -836,10 +1034,36 @@ const Character = z
         ctx.addIssue({ code: "custom", message: `instrument "${p.instrument}" is listed twice`, path: ["plays", i, "instrument"] });
       }
     });
-    const seen = new Set<string>();
+    const seenTriggers = new Set<string>();
     for (const [i, trigger] of (character.triggers ?? []).entries()) {
-      if (seen.has(trigger.id)) ctx.addIssue({ code: "custom", message: `another trigger is already called "${trigger.id}"`, path: ["triggers", i, "id"] });
-      seen.add(trigger.id);
+      if (seenTriggers.has(trigger.id)) ctx.addIssue({ code: "custom", message: `another trigger is already called "${trigger.id}"`, path: ["triggers", i, "id"] });
+      seenTriggers.add(trigger.id);
+    }
+    const seenDeals = new Set<string>();
+    for (const [i, deal] of (character.deals ?? []).entries()) {
+      if (seenDeals.has(deal.id)) {
+        ctx.addIssue({ code: "custom", message: "is used by another of the character's deals", path: ["deals", i, "id"] });
+      } else if (seenTriggers.has(deal.id)) {
+        ctx.addIssue({ code: "custom", message: "is used by one of the character's triggers", path: ["deals", i, "id"] });
+      }
+      seenDeals.add(deal.id);
+      if (deal.choose !== undefined && (character.plays?.length ?? 0) === 0) {
+        ctx.addIssue({ code: "custom", message: `character "${character.id}" has no plays to choose from`, path: ["deals", i, "choose"] });
+      }
+      deal.reveal?.effects.forEach((eff, j) => {
+        if ("join" in eff && eff.as === CHOICE_TOKEN) {
+          ctx.addIssue({ code: "custom", message: `"${CHOICE_TOKEN}" is not a known instrument`, path: ["deals", i, "reveal", "effects", j, "as"] });
+        }
+      });
+      deal.gives.effects.forEach((eff, j) => {
+        if ("join" in eff && eff.as === CHOICE_TOKEN) {
+          if (deal.choose === undefined) {
+            ctx.addIssue({ code: "custom", message: `"${CHOICE_TOKEN}" is not a known instrument`, path: ["deals", i, "gives", "effects", j, "as"] });
+          } else if (eff.join !== character.id) {
+            ctx.addIssue({ code: "custom", message: `can use "${CHOICE_TOKEN}" only when joining "${character.id}"`, path: ["deals", i, "gives", "effects", j, "as"] });
+          }
+        }
+      });
     }
   });
 
@@ -899,21 +1123,157 @@ const Watch = z.strictObject({ id: Id, when: Conditions.min(1, "A watch needs a 
 const Question = z.strictObject({ id: Id, text: z.string().min(1, "A question needs its words"), opensWhen: Conditions.optional(), closesWhen: Conditions.optional() });
 
 /**
+ * A dream memory attached to a knowledge item (Punland schema 1.48): stands in the dream during a
+ * `memories: true` compose, reminisces on click, and supplies `line` and `tags` for offline songs.
+ */
+const Memory = z.strictObject({
+  name: NonEmptyText.optional(),
+  model: Id,
+  reminisce: NonEmptyText,
+  line: NonEmptyText,
+  tags: z.array(NonEmptyText),
+});
+export type Memory = z.infer<typeof Memory>;
+
+/**
  * Something a character can tell the player: it answers its questions. A character gives it when
  * it is in its `knows`, or it is `common` and not in its `doesNotKnow`. `fact` is what the model is
  * told it may say; `line` is said without the model; its effects run once it is given.
+ * When `memory` is set (Punland schema 1.48), `answers` and `line` may be left out.
  */
-const Knowledge = z.strictObject({
-  id: Id,
-  answers: z.array(Id),
-  // Left empty while it is being written; the engine's validator refuses an export until it is not.
-  fact: z.string(),
-  line: z.string(),
-  common: z.boolean().optional(),
-  effects: Effects.optional(),
-  /** Using one of these items on a character who can give it, while it answers an open question, gives it (the first carried). */
-  useItems: z.array(Id).optional(),
+const Knowledge = z
+  .strictObject({
+    id: Id,
+    answers: z.array(Id).optional(),
+    // Left empty while it is being written; the engine's validator refuses an export until it is not.
+    fact: z.string(),
+    line: z.string().optional(),
+    common: z.boolean().optional(),
+    effects: Effects.optional(),
+    /** Using one of these items on a character who can give it, while it answers an open question, gives it (the first carried). */
+    useItems: z.array(Id).optional(),
+    /** When set, this knowledge item is a dream memory that can be woven into a song (Punland schema 1.48). */
+    memory: Memory.optional(),
+  })
+  .superRefine((k, ctx) => {
+    if (k.memory === undefined) {
+      if (k.answers === undefined) {
+        ctx.addIssue({ code: "custom", message: "answers is required unless memory is set", path: ["answers"] });
+      }
+      if (k.line === undefined) {
+        ctx.addIssue({ code: "custom", message: "line is required unless memory is set", path: ["line"] });
+      }
+    }
+  });
+
+const WEEK_GATE_KEYS = ["act", "flag"] as const;
+const WeekGate = z.unknown().transform((value, ctx): { act: string } | { flag: string } => {
+  if (typeof value !== "object" || value === null || Array.isArray(value) || Object.keys(value).length === 0) {
+    ctx.addIssue({ code: "custom", message: `a week gate needs one of ${WEEK_GATE_KEYS.join(", ")}` });
+    return z.NEVER;
+  }
+  const keys = Object.keys(value);
+  const found = keys.filter((k): k is (typeof WEEK_GATE_KEYS)[number] => (WEEK_GATE_KEYS as readonly string[]).includes(k));
+  if (found.length === 0) {
+    ctx.addIssue({ code: "custom", message: `unknown week gate "${keys[0]}"; the gates are ${WEEK_GATE_KEYS.join(", ")}` });
+    return z.NEVER;
+  }
+  if (found.length > 1) {
+    ctx.addIssue({ code: "custom", message: `a week gate has one name; this one has ${found.join(" and ")}` });
+    return z.NEVER;
+  }
+  const gateSchemas: Record<(typeof WEEK_GATE_KEYS)[number], z.ZodType<{ act: string } | { flag: string }>> = {
+    act: z.strictObject({ act: Id }),
+    flag: z.strictObject({ flag: Id }),
+  };
+  return parseAs(gateSchemas[found[0]], value, ctx);
 });
+export type WeekGate = z.infer<typeof WeekGate>;
+
+const ScoreBands = z
+  .strictObject({
+    rising: z.number().optional(),
+    strong: z.number().optional(),
+    huge: z.number().optional(),
+  })
+  .superRefine((b, ctx) => {
+    const rising = b.rising ?? DEFAULT_SCORE_BANDS.rising;
+    const strong = b.strong ?? DEFAULT_SCORE_BANDS.strong;
+    const huge = b.huge ?? DEFAULT_SCORE_BANDS.huge;
+    if (b.rising !== undefined && rising <= 0) ctx.addIssue({ code: "custom", message: "must be greater than 0", path: ["rising"] });
+    if (strong <= rising) ctx.addIssue({ code: "custom", message: "must be greater than rising", path: ["strong"] });
+    if (huge <= strong) ctx.addIssue({ code: "custom", message: "must be greater than strong", path: ["huge"] });
+  });
+export type ScoreBands = z.infer<typeof ScoreBands>;
+
+const RecruitableMusician = z.strictObject({
+  character: Id,
+  instrument: Id,
+  when: Conditions.optional(),
+});
+export type RecruitableMusician = z.infer<typeof RecruitableMusician>;
+
+const DirectorNewsTemplates = z.strictObject({
+  quiet: z.array(NonEmptyText).optional(),
+  leave: z.array(NonEmptyText).optional(),
+  poach: z.array(NonEmptyText).optional(),
+  join: z.array(NonEmptyText).optional(),
+  swingUp: z.array(NonEmptyText).optional(),
+  swingDown: z.array(NonEmptyText).optional(),
+});
+export type DirectorNewsTemplates = z.infer<typeof DirectorNewsTemplates>;
+
+const WeekDirectorConfig = z
+  .strictObject({
+    ranking: Id.optional(),
+    rival: Id.optional(),
+    scores: z.array(Id).optional(),
+    maxSwing: z.number().int().min(1, "must be a whole number from 1 to 50").max(50, "must be a whole number from 1 to 50").optional(),
+    maxLeaves: z.number().int().min(0, "must be a whole number, 0 or more").optional(),
+    maxJoins: z.number().int().min(0, "must be a whole number, 0 or more").optional(),
+    maxMoves: z.number().int().min(1, "must be a whole number, 1 or more").optional(),
+    minBand: z.number().int().min(0, "must be a whole number, 0 or more").optional(),
+    ignoreSteps: z.number().int().min(1, "must be a whole number, 1 or more").optional(),
+    scoreBands: ScoreBands.optional(),
+    recruitable: z.array(RecruitableMusician).optional(),
+    news: DirectorNewsTemplates.optional(),
+  })
+  .superRefine((d, ctx) => {
+    if (d.rival !== undefined && d.ranking === undefined) {
+      ctx.addIssue({ code: "custom", message: "goes only with ranking", path: ["rival"] });
+    }
+    d.scores?.forEach((id, i) => {
+      if (d.scores!.indexOf(id) !== i) {
+        ctx.addIssue({ code: "custom", message: `lists "${id}" twice`, path: ["scores", i] });
+      }
+    });
+  });
+export type WeekDirectorConfig = z.infer<typeof WeekDirectorConfig>;
+
+/** `onClose` reactions allow `goTo`, `goBack` and `converse`, forbidding `pickUp`, `talk` and `compose`. */
+const WEEKS_ON_CLOSE_FORBIDDEN = ["pickUp", "talk", "compose"] as const;
+
+/** The project's optional single `weeks` object: exported as `content/weeks.json` (Punland schema 1.49). */
+const Weeks = z
+  .strictObject({
+    id: z.literal("weeks"),
+    actions: z.number().int("must be a whole number, 1 or more").min(1, "must be a whole number, 1 or more"),
+    show: z.strictObject({ room: Id, hotspot: Id }),
+    from: WeekGate,
+    until: WeekGate.optional(),
+    nudge: NonEmptyText.optional(),
+    onClose: z.array(Reaction).optional(),
+    director: WeekDirectorConfig.optional(),
+  })
+  .superRefine((weeks, ctx) => {
+    weeks.onClose?.forEach((reaction, rIndex) => {
+      reaction.effects.forEach((eff, eIndex) => {
+        if (WEEKS_ON_CLOSE_FORBIDDEN.some((k) => k in eff)) {
+          ctx.addIssue({ code: "custom", message: "goes only in a hotspot's interactions", path: ["onClose", rIndex, "effects", eIndex] });
+        }
+      });
+    });
+  });
 
 const Model = z.strictObject({
   id: Id,
@@ -1129,6 +1489,7 @@ export const GameObjectEntrySchema = z.discriminatedUnion("kind", [
   entry("ranking", Ranking),
   entry("watch", Watch),
   entry("instrument", Instrument),
+  entry("weeks", Weeks),
 ]);
 
 export type GameObjectEntry = z.infer<typeof GameObjectEntrySchema>;
@@ -1174,6 +1535,7 @@ export type Ranking = z.infer<typeof Ranking>;
 export type ScoreValue = z.infer<typeof ScoreValue>;
 export type Watch = z.infer<typeof Watch>;
 export type Instrument = z.infer<typeof Instrument>;
+export type Weeks = z.infer<typeof Weeks>;
 export type Model = z.infer<typeof Model>;
 export type Room = z.infer<typeof Room>;
 export type DialogueNode = z.infer<typeof DialogueNode>;

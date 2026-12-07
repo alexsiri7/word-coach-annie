@@ -63,6 +63,10 @@ function locate(entries: GameObjectEntry[], { file, field }: ContentIssue): { en
             return byIndex("stat", "stats", ids("stat"));
         case `${CONTENT}/acts.json`:
             return byIndex("act", "acts", inStoryOrder(objectsOf(entries, "act")).map((a) => a.id));
+        case `${CONTENT}/weeks.json`: {
+            const weeks = entries.find((e) => e.kind === "weeks");
+            return weeks ? { entry: weeks, path: pathOf(field) } : settings([]);
+        }
         case `${CONTENT}/items.json`: {
             if (field.startsWith("start")) return settings(["start", "items", ...pathOf(field).slice(1)]);
             // Items are keyed by id, and an id may hold a dot: the longest id the field starts with.

@@ -1,5 +1,5 @@
 import { entityNames, withName } from "@/lib/game/hotspot-names";
-import { isPatrolStop, type Conversation, type GameObjectEntry, type Model, type Room } from "@/schemas/game-objects";
+import { isDirectorPersonality, isPatrolStop, type Conversation, type GameObjectEntry, type Model, type Room } from "@/schemas/game-objects";
 import { roomUnits } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 
@@ -59,9 +59,17 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * `stand`, the verb `sit`), minor 40 doors (a hotspot's `door`, `via`, `enter`, `exit`), minor 41 an
  * interaction's `clip`, minor 42 a line's or a `say`'s `gesture` and `mood`, minor 45 props on
  * places and prop states (a room's `props`, a patrol stop's `putDown`, `pickUp` and `propState`,
- * and the `propState` effect), and minor 46 gate awareness (`notYet` on character triggers).
+ * and the `propState` effect), minor 46 gate awareness (`notYet` on character triggers), minor 47
+ * character deals (`deals` in `content/characters.json`, `choose: { from: "plays" }` with `$choice`,
+ * `repeat`), minor 48 memories and scored songs (`Knowledge.memory`, `compose` with `memories: true`,
+ * `quality`, `needMore`, and the `write` verb), and minor 49 the story-step clock, weeks and week
+ * director (`ago` and `week` conditions, `closeWeek` effect, `content/weeks.json`, and character
+ * `personality` objects).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesWeeks(entries)) return 49;
+    if (usesMemoriesAndSongs(entries)) return 48;
+    if (usesDeals(entries)) return 47;
     if (usesNotYet(entries)) return 46;
     if (usesPropsOnPlaces(entries)) return 45;
     if (usesBodyLanguage(entries)) return 42;
@@ -176,6 +184,41 @@ function composeSpotPoses(entries: GameObjectEntry[]): string[] {
 /** The character and object placements of a room's hotspots. */
 const placements = (room: Room) => room.hotspots.flatMap((h) => ("entity" in h.target ? [h.target] : []));
 
+/** Whether the game uses clock/weeks/week-director features (Punland #593, schema 1.49). */
+function usesWeeks(entries: GameObjectEntry[]): boolean {
+    return (
+        entries.some((e) => e.kind === "weeks" || (e.kind === "character" && isDirectorPersonality(e.object.personality))) ||
+        usesRule(entries, "ago") ||
+        usesRule(entries, "week") ||
+        usesRule(entries, "closeWeek")
+    );
+}
+
+/** Whether any `compose` effect uses `memories: true` (Punland #595, schema 1.48). */
+function usesMemoriesCompose(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean => {
+        if (Array.isArray(value)) return value.some(has);
+        if (typeof value !== "object" || value === null) return false;
+        const eff = value as { compose?: unknown; memories?: unknown };
+        if (typeof eff.compose === "number" && eff.memories === true) return true;
+        return Object.values(value).some(has);
+    };
+    return entries.some((e) => has(e.object));
+}
+
+/** Whether the game uses memories, memories-based compose, or the `write` verb (Punland #595, schema 1.48). */
+function usesMemoriesAndSongs(entries: GameObjectEntry[]): boolean {
+    return (
+        entries.some((e) => e.kind === "knowledge" && e.object.memory !== undefined) ||
+        usesMemoriesCompose(entries) ||
+        entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => h.interactions.some((i) => i.verb === "write")))
+    );
+}
+
+/** Whether any character defines `deals` (Punland #594, schema 1.47). */
+const usesDeals = (entries: GameObjectEntry[]) =>
+    entries.some((e) => e.kind === "character" && (e.object.deals?.length ?? 0) > 0);
+
 /** Whether a character's trigger has `notYet` gate-awareness entries (Punland #591, schema 1.46). */
 const usesNotYet = (entries: GameObjectEntry[]) =>
     entries.some((e) => e.kind === "character" && (e.object.triggers ?? []).some((t) => (t.notYet?.length ?? 0) > 0));
@@ -240,7 +283,7 @@ function usesAskableGoals(entries: GameObjectEntry[]): boolean {
     return entries.some(
         (e) =>
             (e.kind === "act" && goalTree(e.object.goals).some(({ goal }) => goal.ask !== undefined)) ||
-            (e.kind === "knowledge" && e.object.answers.some((id) => goals.has(id))),
+            (e.kind === "knowledge" && (e.object.answers ?? []).some((id) => goals.has(id))),
     );
 }
 
@@ -355,16 +398,22 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
     const [game] = objectsOf(entries, "game");
     if (!game) return null;
     const entities = entityNames(entries);
+    const [weeks] = objectsOf(entries, "weeks");
     const files = [
         bundleFile(`${CONTENT}/worlds.json`, { worlds: objectsOf(entries, "world") }),
         bundleFile(`${CONTENT}/items.json`, {
             start: game.start.items,
             items: Object.fromEntries(objectsOf(entries, "item").map((item) => [item.id, withoutId(item)])),
         }),
-        // A character's personality and goals are its improv sheet's (characters/<id>.json), not the engine's.
+        // A character's improv voice (`persona`, or legacy string `personality`) and `goals` are its
+        // improv sheet's (characters/<id>.json); a structured `personality` object (schema 1.49) and
+        // `deals` (schema 1.47) live in content/characters.json.
         bundleFile(`${CONTENT}/characters.json`, {
             protagonist: game.protagonist,
-            characters: objectsOf(entries, "character").map(({ personality: _p, goals: _g, ...character }) => character),
+            characters: objectsOf(entries, "character").map(({ persona: _persona, personality, goals: _g, ...character }) => ({
+                ...character,
+                ...(isDirectorPersonality(personality) && { personality }),
+            })),
         }),
         ...(objectsOf(entries, "question").length > 0 || objectsOf(entries, "knowledge").length > 0
             ? [bundleFile(`${CONTENT}/knowledge.json`, { questions: objectsOf(entries, "question"), knowledge: objectsOf(entries, "knowledge") })]
@@ -372,6 +421,7 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
         ...(objectsOf(entries, "ranking").length > 0 ? [bundleFile(`${CONTENT}/rankings.json`, { rankings: objectsOf(entries, "ranking") })] : []),
         ...(objectsOf(entries, "watch").length > 0 ? [bundleFile(`${CONTENT}/watches.json`, { watches: objectsOf(entries, "watch") })] : []),
         ...(objectsOf(entries, "instrument").length > 0 ? [bundleFile(`${CONTENT}/instruments.json`, { instruments: objectsOf(entries, "instrument") })] : []),
+        ...(weeks ? [bundleFile(`${CONTENT}/weeks.json`, withoutId(weeks))] : []),
         bundleFile(`${CONTENT}/objects.json`, { objects: objectsOf(entries, "object") }),
         bundleFile(`${CONTENT}/stats.json`, { stats: objectsOf(entries, "stat") }),
         bundleFile(`${CONTENT}/acts.json`, { acts: inStoryOrder(objectsOf(entries, "act")) }),

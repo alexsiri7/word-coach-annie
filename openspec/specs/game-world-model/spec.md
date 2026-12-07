@@ -7,7 +7,7 @@ An author building an adventure game in Annie describes how the game works as da
 ## Requirements
 
 ### Requirement: Game objects
-Annie SHALL let the author create, edit and delete the objects a game is made of: items, flags, stats, acts with their goals, worlds, puzzles, rankings, watches and instruments. They live in the story bible of a game project, next to its characters and locations.
+Annie SHALL let the author create, edit and delete the objects a game is made of: items, flags, stats, acts with their goals, worlds, puzzles, rankings, watches, instruments and the optional single weeks configuration (`kind: "weeks"`, `id: "weeks"`). They live in the story bible of a game project, next to its characters and locations.
 
 #### Scenario: Adding an item
 - WHEN the author adds an item with a name and the line said when it is used on something it does not fit
@@ -46,7 +46,7 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - THEN Annie lists where it is used and does not delete it until the author confirms
 
 ### Requirement: Conditions
-Rules SHALL be written only from the engine's vocabulary. Conditions are has, wearing, pickedUp, gathered, flag (with an optional value), stat (at least a number, or at least another stat plus an offset), highest (a stat at least every other of a list, ties to the first listed), act, goal, shown, visited, world, known (a knowledge item), rank (a ranking's entry placed n or better) and not. Annie MUST refuse a condition outside that vocabulary, and one that names an object that does not exist.
+Rules SHALL be written only from the engine's vocabulary: has, wearing, pickedUp, gathered, flag, stat (against a number or another stat plus offset), highest, act, goal, shown, visited, world, known, rank, inBand, bandHas, bandSize, ago, week and not. Annie MUST refuse a condition outside that vocabulary or naming an object that does not exist.
 
 #### Scenario: Building a rule
 - WHEN the author gives an interaction the condition 'has the map' and the effect 'say a line'
@@ -90,8 +90,16 @@ Annie SHALL let the author give a character a personality, goals of its own (eac
 A rule's effects SHALL come only from the engine's vocabulary, the effects listed below. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
 
 #### Scenario: The vocabulary
-- WHEN a rule names one of say, goTo, goBack, enter, exit, wait, pickUp, give, take, wear, takeOff, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, showRanking, sound, music, join, leave, face, gesture, perform, sit, stand or propState
+- WHEN a rule names one of say, goTo, goBack, enter, exit, wait, pickUp, give, take, wear, takeOff, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, showRanking, sound, music, join, leave, face, gesture, perform, sit, stand, propState or closeWeek
 - THEN Annie accepts it with the fields the engine gives it
+
+#### Scenario: Deals, memories and songs, and weeks (schemas 1.47 to 1.49)
+- WHEN a character has deals (with asks, requires, notYet, judge, show/say, choose from plays with `$choice` in gives.effects, repeat, reveal, gives, done), or a structured personality `{ caresAbout?, dislikes?, happyWhen?, grumbles? }` (with optional `persona` for its improv voice)
+- THEN Annie validates every rule, reference and quality constraint, and exports deals and structured personalities in `content/characters.json` without repeating deals on `characters/<id>.json`
+- WHEN a knowledge item has `memory: { name?, model, reminisce, line, tags }`, a `compose` effect has `compose: 3`, `memories: true`, optional `quality` and `needMore` and spots, or an interaction uses the verb `write`
+- THEN Annie accepts them (requiring `memory.model` to be a character or object model and allowing `answers` and `line` to be omitted on memory knowledge items)
+- WHEN the game has a `weeks` config (`id: "weeks"`) with actions, show room/hotspot, `from`/`until` gates, optional `nudge`, `onClose` reactions and `director` bounds, or uses `ago`, `week` or `closeWeek`
+- THEN Annie validates all references and bounds and exports `content/weeks.json`
 
 #### Scenario: Trigger gate awareness (schema 1.46)
 - WHEN the author gives a character trigger notYet entries with optional conditions and text describing what is needed in words
@@ -132,7 +140,7 @@ A room MAY name its music and its ambience, a sound effect SHALL play a one-shot
 - THEN Annie refuses it
 
 ### Requirement: Interactions
-Each interaction on a hotspot SHALL have a verb (look, use, talk, pickup, go or sit), an item when the verb is use, optional conditions that must all hold, an ordered list of effects, and optionally the clip the player plays as it runs.
+Each interaction on a hotspot SHALL have a verb (look, use, talk, pickup, go, sit or write), an item when the verb is use, optional conditions that must all hold, an ordered list of effects, and optionally the clip the player plays as it runs.
 
 #### Scenario: An interaction's clip (schema 1.41)
 - WHEN the author has a look at a door play knock, or a use play give

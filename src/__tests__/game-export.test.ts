@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { bundleFilesOf } from "@/lib/game/bundle";
+import { bundleFilesOf, conversationFiles } from "@/lib/game/bundle";
 import { exportGame, sheetOf } from "@/lib/game/export";
 import { lintGame } from "@/lib/game/lint";
-import { GameObjectEntrySchema, type GameObjectEntry } from "@/schemas/game-objects";
+import { GameObjectEntrySchema, type Character, type GameObjectEntry } from "@/schemas/game-objects";
 import { improvNode } from "./game-fixtures";
 
 const e = (kind: string, object: object) => GameObjectEntrySchema.parse({ kind, object }) as GameObjectEntry;
@@ -1013,6 +1013,146 @@ describe("exportGame", () => {
             expect(read("manifest.json").schemaVersion).toBe("1.6");
             expect(read("content/rooms/street.json")).not.toHaveProperty("props");
             expect(read("content/characters.json").characters[0]).not.toHaveProperty("triggers");
+        });
+    });
+
+    // Punland #594 (1.47), #595 (1.48), #593 (1.49): deals, memories/songs, and clock/weeks.
+    describe("deals, memories and songs, and weeks export (schema 1.47 to 1.49)", () => {
+        const metres = [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }];
+        const room = (overrides: object = {}) =>
+            e("room", {
+                id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                start: { x: 0, z: -0.5 }, walkable: metres, hotspots: [],
+                ...overrides,
+            });
+        const bundleRead = (entries: GameObjectEntry[]) => {
+            const all: GameObjectEntry[] = [
+                settings,
+                e("world", { id: "street", name: "Street", start: "street" }),
+                e("act", { id: "1", name: "One", goals: [{ id: "g", name: "G" }] }),
+                ...entries,
+            ];
+            const files = bundleFilesOf(all, conversationFiles(all));
+            if (!files) throw new Error("bundleFilesOf returned null");
+            return (path: string) => {
+                const found = files.find((f) => f.path === path);
+                return found ? JSON.parse(found.content) : undefined;
+            };
+        };
+
+        it("emits deals once in content/characters.json (never on the sheet) and bumps schemaVersion to 1.47", () => {
+            const deal = {
+                id: "recruit",
+                asks: "a band with real buzz",
+                requires: [{ not: { inBand: "bartender" } }],
+                judge: "model" as const,
+                say: "Join my band!",
+                choose: { from: "plays" as const },
+                repeat: true,
+                gives: { effects: [{ join: "bartender", as: "$choice" }], line: "Count me in." },
+            };
+            const keeper = e("character", {
+                id: "bartender",
+                name: "Bartender",
+                model: "character/c",
+                personality: "Dry and crisp.",
+                plays: [{ instrument: "vocals", skill: 4 }],
+                deals: [deal],
+            });
+            const read = bundleRead([e("instrument", { id: "vocals", name: "Vocals" }), keeper, room()]);
+            expect(read("manifest.json").schemaVersion).toBe("1.47");
+            expect(read("content/characters.json").characters[0].deals).toEqual([deal]);
+            expect(read("content/characters.json").characters[0]).not.toHaveProperty("personality");
+            // Sheet does not repeat deals (#594 single-source rule).
+            const sheet = sheetOf(keeper.object as Character, "Bartender", improvNode({ outcomes: [] }));
+            expect(sheet).not.toHaveProperty("deals");
+            expect(sheet.sheet).toContain("Dry and crisp.");
+        });
+
+        it("emits memory knowledge, 3-memory compose, and write verb, bumping schemaVersion to 1.48", () => {
+            const mem = e("knowledge", {
+                id: "mem-1",
+                fact: "A rainy gig.",
+                memory: { name: "Rainy gig", model: "object/guitar", reminisce: "Strings soaked.", line: "Rain on chrome", tags: ["rain"] },
+            });
+            expect(bundleRead([mem, room()])("manifest.json").schemaVersion).toBe("1.48");
+            expect(bundleRead([mem, room()])("content/knowledge.json").knowledge[0]).toEqual(mem.object);
+
+            const writeRoom = room({
+                hotspots: [{
+                    id: "desk", name: "Desk", verb: "Write", target: { node: "desk" }, walkTo: { x: 0, z: -0.5 },
+                    interactions: [{ verb: "write", effects: [{ say: "Writing." }] }],
+                }],
+            });
+            expect(bundleRead([writeRoom])("manifest.json").schemaVersion).toBe("1.48");
+
+            const composeRoom = room({
+                onStart: [{
+                    effects: [{
+                        compose: 3, memories: true, quality: "lyrics", needMore: "Need more.",
+                        spots: [{ x: -1, z: -1 }, { x: 0, z: -1 }, { x: 1, z: -1 }],
+                    }],
+                }],
+            });
+            expect(bundleRead([e("stat", { id: "lyrics", name: "Lyrics", start: 0 }), composeRoom])("manifest.json").schemaVersion).toBe("1.48");
+        });
+
+        it("emits content/weeks.json, structured character personality, ago/week, and closeWeek, bumping schemaVersion to 1.49", () => {
+            const stage = {
+                id: "stage", name: "Stage", verb: "Play", target: { node: "stage" }, walkTo: { x: 0, z: -0.5 },
+                interactions: [{ verb: "look", effects: [{ closeWeek: true }] }],
+            };
+            const personality = {
+                caresAbout: ["big crowds"],
+                dislikes: ["bartender"],
+                happyWhen: [{ flag: "vouched" }],
+                grumbles: ["Too quiet."],
+            };
+            const keeper = e("character", {
+                id: "bartender",
+                name: "Bartender",
+                model: "character/c",
+                persona: "Velvet-voiced rock star.",
+                personality,
+            });
+            const weeks = e("weeks", {
+                id: "weeks",
+                actions: 6,
+                show: { room: "street", hotspot: "stage" },
+                from: { act: "1" },
+                nudge: "Time for the show!",
+            });
+            const result = exportGame(
+                [
+                    settings,
+                    e("world", { id: "street", name: "Street", start: "street" }),
+                    e("act", { id: "1", name: "One", goals: [{ id: "g", name: "G" }] }),
+                    e("flag", { id: "vouched" }),
+                    keeper,
+                    room({ hotspots: [stage] }),
+                    weeks,
+                    conversation("talk", [improvNode({ outcomes: [] })]),
+                ],
+                clean,
+            );
+            if ("refused" in result) throw new Error(result.refused.join("\n"));
+            const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+            expect(read("manifest.json").schemaVersion).toBe("1.49");
+            expect(read("content/weeks.json")).toEqual({
+                actions: 6,
+                show: { room: "street", hotspot: "stage" },
+                from: { act: "1" },
+                nudge: "Time for the show!",
+            });
+            expect(read("content/characters.json").characters[0].personality).toEqual(personality);
+            expect(read("content/characters.json").characters[0]).not.toHaveProperty("persona");
+            expect(read("characters/bartender.json").sheet).toContain("Velvet-voiced rock star.");
+
+            // Each individual 1.49 feature bumps schemaVersion to 1.49.
+            expect(bundleRead([e("flag", { id: "vouched" }), keeper, room()])("manifest.json").schemaVersion).toBe("1.49");
+            expect(bundleRead([e("flag", { id: "vouched" }), room({ onStart: [{ when: [{ ago: { flag: "vouched" }, steps: 2 }], effects: [] }] })])("manifest.json").schemaVersion).toBe("1.49");
+            expect(bundleRead([room({ onStart: [{ when: [{ week: { atLeast: 1 } }], effects: [] }] })])("manifest.json").schemaVersion).toBe("1.49");
+            expect(bundleRead([room({ onStart: [{ effects: [{ closeWeek: true }] }] })])("manifest.json").schemaVersion).toBe("1.49");
         });
     });
 });

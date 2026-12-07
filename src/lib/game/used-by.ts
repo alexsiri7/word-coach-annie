@@ -56,7 +56,7 @@ function targetOf(entry: GameObjectEntry, path: Path): EditorTarget {
     const scene = typeof path[1] === "number" ? path[1] : undefined;
     if (kind === "room" && path[0] === "onStart") return { kind: "cutscene", owner: { kind, id: object.id }, scene };
     if (kind === "character" && path[0] === "onGoal") return { kind: "cutscene", owner: { kind, id: object.id }, scene };
-    return kind === "game" ? { kind } : { kind, id: object.id };
+    return kind === "game" || kind === "weeks" ? { kind } : { kind, id: object.id };
 }
 
 /** Every reference an object makes, in its rules and outside them; an object being edited may be half made, and then names nothing. */

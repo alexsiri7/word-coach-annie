@@ -79,6 +79,7 @@ function checkRename(kind: string, oldId: string, newId: string, entries: readon
         throw new RenameProblem(message);
     };
     if (kind === "game") refuse('The game\'s settings are always "game"; they have no other id');
+    if (kind === "weeks") refuse('The game\'s weeks config is always "weeks"; it has no other id');
     if (kind !== "goal" && !isGameObjectKind(kind)) refuse(unknownKindMessage(kind));
     if (!ids.get(kind)?.has(oldId)) throw new RenameProblem(`There is no ${kind} "${oldId}" in this game`, true);
     if (newId === oldId) refuse(`${kind} "${oldId}" already has that id`);

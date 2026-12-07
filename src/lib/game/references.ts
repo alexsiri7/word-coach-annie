@@ -1,4 +1,4 @@
-import { isAnnounceButton, type Condition, type DialogueNode, type Effect, type FloorPoint, type GameObjectEntry, type Model, type Path, type Puzzle } from "@/schemas/game-objects";
+import { CHOICE_TOKEN, isAnnounceButton, isDirectorPersonality, type Condition, type DialogueNode, type Effect, type FloorPoint, type GameObjectEntry, type Model, type Path, type Puzzle, type WeekGate } from "@/schemas/game-objects";
 import { goalTree } from "@/lib/game/goal-tree";
 
 /** What an object can name: an object of one of these kinds, or a goal of any act. */
@@ -24,10 +24,22 @@ export function referenceKindText(ref: Reference): string {
     return ref.orKind === undefined ? ref.kind : `${ref.kind} or ${ref.orKind}`;
 }
 
-/** A model an object uses, with the kind its use needs. */
+/** A model an object uses, with the kind(s) its use needs. */
 export interface ModelLink extends Reference {
     kind: "model";
     modelKind: Model["kind"];
+    /** Another model kind the id may be instead (a knowledge memory model is a character or object model, Punland schema 1.48). */
+    orModelKind?: Model["kind"];
+}
+
+/** Whether `kind` satisfies a model link's required kind(s). */
+export function modelKindMatches(link: ModelLink, kind: Model["kind"]): boolean {
+    return kind === link.modelKind || (link.orModelKind !== undefined && kind === link.orModelKind);
+}
+
+/** Human-readable required kind(s) for a model link, e.g. "character or object". */
+export function modelKindText(link: ModelLink): string {
+    return link.orModelKind === undefined ? link.modelKind : `${link.modelKind} or ${link.orModelKind}`;
 }
 
 type Reaction = { when?: Condition[]; effects: Effect[] };
@@ -55,12 +67,25 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
     if ("rank" in condition) return ref("ranking", condition.rank, "rank");
     if ("inBand" in condition) return ref("character", condition.inBand, "inBand");
     if ("bandHas" in condition) return ref("instrument", condition.bandHas, "bandHas");
+    if ("ago" in condition) {
+        const target =
+            "flag" in condition.ago
+                ? [{ kind: "flag" as const, id: condition.ago.flag, path: [...path, "ago", "flag"] }]
+                : "talked" in condition.ago
+                  ? [{ kind: "character" as const, id: condition.ago.talked, path: [...path, "ago", "talked"] }]
+                  : [{ kind: "goal" as const, id: condition.ago.shown, path: [...path, "ago", "shown"] }];
+        const ofRef =
+            condition.of !== undefined && condition.of !== "week"
+                ? [{ kind: "stat" as const, id: condition.of, path: [...path, "of"] }]
+                : [];
+        return [...target, ...ofRef];
+    }
     if ("not" in condition) return conditionRefs(condition.not, [...path, "not"]);
-    // `gathered` names free-text material, not an object.
+    // `gathered`, `bandSize`, and `week` name no objects.
     return [];
 }
 
-function effectRefs(effect: Effect, path: Path): Reference[] {
+function effectRefs(effect: Effect, path: Path, allowChoice = false): Reference[] {
     const ref = (kind: ReferenceKind, id: string, name: string): Reference[] => [{ kind, id, path: [...path, name] }];
     if ("say" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
     if ("goTo" in effect) {
@@ -79,11 +104,17 @@ function effectRefs(effect: Effect, path: Path): Reference[] {
     if ("ask" in effect) return ref("question", effect.ask, "ask");
     if ("learn" in effect) return ref("knowledge", effect.learn, "learn");
     if ("showRanking" in effect) return ref("ranking", effect.showRanking, "showRanking");
-    // Whether the character plays the instrument is checked by the linter.
-    if ("join" in effect) return [...ref("character", effect.join, "join"), ...ref("instrument", effect.as, "as")];
+    // Whether the character plays the instrument is checked by the linter; `$choice` is valid inside a `choose` deal's `gives.effects`.
+    if ("join" in effect) {
+        return [
+            ...ref("character", effect.join, "join"),
+            ...(allowChoice && effect.as === CHOICE_TOKEN ? [] : ref("instrument", effect.as, "as")),
+        ];
+    }
     if ("leave" in effect) return ref("character", effect.leave, "leave");
     if ("hold" in effect) return [...ref("object", effect.hold, "hold"), ...(effect.by === undefined ? [] : ref("character", effect.by, "by"))];
     if ("putAway" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
+    if ("compose" in effect) return effect.quality === undefined ? [] : ref("stat", effect.quality, "quality");
     if ("expression" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
     if ("face" in effect) return ref("character", effect.by, "by");
     if ("gesture" in effect || "perform" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
@@ -98,7 +129,12 @@ function effectRefs(effect: Effect, path: Path): Reference[] {
 const conditionsRefs = (conditions: Condition[] | undefined, path: Path) =>
     (conditions ?? []).flatMap((c, i) => conditionRefs(c, [...path, i]));
 
-const effectsRefs = (effects: Effect[], path: Path) => effects.flatMap((e, i) => effectRefs(e, [...path, i]));
+const effectsRefs = (effects: Effect[], path: Path, allowChoice = false) => effects.flatMap((e, i) => effectRefs(e, [...path, i], allowChoice));
+
+const weekGateRefs = (gate: WeekGate | undefined, path: Path): Reference[] => {
+    if (!gate) return [];
+    return "act" in gate ? [{ kind: "act", id: gate.act, path: [...path, "act"] }] : [{ kind: "flag", id: gate.flag, path: [...path, "flag"] }];
+};
 
 const reactionRefs = (reaction: Reaction, path: Path) => [
     ...conditionsRefs(reaction.when, [...path, "when"]),
@@ -194,6 +230,26 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                     ...reactionsRefs(trigger.onFire, ["triggers", i, "onFire"]),
                     ...(trigger.useItem === undefined ? [] : [{ kind: "item" as const, id: trigger.useItem, path: ["triggers", i, "useItem"] }]),
                 ]),
+                ...(object.deals ?? []).flatMap((deal, i) => [
+                    ...(deal.reaches === undefined ? [] : [{ kind: "goal" as const, id: deal.reaches, path: ["deals", i, "reaches"] }]),
+                    ...conditionsRefs(deal.when, ["deals", i, "when"]),
+                    ...(deal.reveal
+                        ? [
+                              ...conditionsRefs(deal.reveal.when, ["deals", i, "reveal", "when"]),
+                              ...effectsRefs(deal.reveal.effects, ["deals", i, "reveal", "effects"]),
+                          ]
+                        : []),
+                    ...conditionsRefs(deal.requires, ["deals", i, "requires"]),
+                    ...(deal.notYet ?? []).flatMap((entry, j) => conditionsRefs(entry.when, ["deals", i, "notYet", j, "when"])),
+                    ...(deal.show ?? []).map((id, j) => ({ kind: "item" as const, id, path: ["deals", i, "show", j] })),
+                    ...effectsRefs(deal.gives.effects, ["deals", i, "gives", "effects"], deal.choose !== undefined),
+                ]),
+                ...(isDirectorPersonality(object.personality)
+                    ? [
+                          ...(object.personality.dislikes ?? []).map((id, i) => ({ kind: "character" as const, id, path: ["personality", "dislikes", i] })),
+                          ...conditionsRefs(object.personality.happyWhen, ["personality", "happyWhen"]),
+                      ]
+                    : []),
                 ...(object.goals ?? []).flatMap((goal, i) => conditionsRefs(goal.when, ["goals", i, "when"])),
                 ...(object.knows ?? []).map((id, i) => ({ kind: "knowledge" as const, id, path: ["knows", i] })),
                 ...(object.doesNotKnow ?? []).map((id, i) => ({ kind: "knowledge" as const, id, path: ["doesNotKnow", i] })),
@@ -208,11 +264,25 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
             return [...conditionsRefs(object.when, ["when"]), ...effectsRefs(object.effects, ["effects"])];
         case "instrument":
             return [];
+        case "weeks":
+            return [
+                { kind: "room" as const, id: object.show.room, path: ["show", "room"] },
+                ...weekGateRefs(object.from, ["from"]),
+                ...weekGateRefs(object.until, ["until"]),
+                ...reactionsRefs(object.onClose, ["onClose"]),
+                ...(object.director?.ranking === undefined ? [] : [{ kind: "ranking" as const, id: object.director.ranking, path: ["director", "ranking"] }]),
+                ...(object.director?.scores ?? []).map((id, i) => ({ kind: "stat" as const, id, path: ["director", "scores", i] })),
+                ...(object.director?.recruitable ?? []).flatMap((r, i) => [
+                    { kind: "character" as const, id: r.character, path: ["director", "recruitable", i, "character"] },
+                    { kind: "instrument" as const, id: r.instrument, path: ["director", "recruitable", i, "instrument"] },
+                    ...conditionsRefs(r.when, ["director", "recruitable", i, "when"]),
+                ]),
+            ];
         case "question":
             return [...conditionsRefs(object.opensWhen, ["opensWhen"]), ...conditionsRefs(object.closesWhen, ["closesWhen"])];
         case "knowledge":
             return [
-                ...object.answers.map((id, i) => ({ kind: "question" as const, orKind: "goal" as const, id, path: ["answers", i] })),
+                ...(object.answers ?? []).map((id, i) => ({ kind: "question" as const, orKind: "goal" as const, id, path: ["answers", i] })),
                 ...effectsRefs(object.effects ?? [], ["effects"]),
                 ...(object.useItems ?? []).map((id, i) => ({ kind: "item" as const, id, path: ["useItems", i] })),
             ];
@@ -283,6 +353,10 @@ export function modelLinksOf(entry: GameObjectEntry): ModelLink[] {
             return link("scene", entry.object.model, "model");
         case "item":
             return entry.object.model === undefined ? [] : link("object", entry.object.model, "model");
+        case "knowledge":
+            return entry.object.memory === undefined
+                ? []
+                : [{ kind: "model", id: entry.object.memory.model, path: ["memory", "model"], modelKind: "character", orModelKind: "object" }];
         default:
             return [];
     }
@@ -308,6 +382,7 @@ export function linksOf(entry: GameObjectEntry): Reference[] {
         case "character":
         case "object":
         case "item":
+        case "knowledge":
             return modelLinksOf(entry);
         case "room":
             return [
@@ -343,10 +418,10 @@ export function linksOf(entry: GameObjectEntry): Reference[] {
         case "puzzle":
         case "model":
         case "question":
-        case "knowledge":
         case "ranking":
         case "watch":
         case "instrument":
+        case "weeks":
             return [];
     }
 }
