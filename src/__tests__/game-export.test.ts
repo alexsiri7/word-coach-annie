@@ -348,6 +348,46 @@ describe("exportGame", () => {
         expect(read("content/acts.json").acts.find((a: { id: string }) => a.id === "b").start).toEqual({ room: "street", at: { x: 1, z: -1 } });
     });
 
+    // Punland #481: what plays when an act begins, written once.
+    it("names schema 1.35 and writes what plays when an act begins", () => {
+        const onStart = [{ say: "Milk, on the house." }, { say: "Paws, you're up!", by: "bartender" }];
+        const result = exportGame(
+            playable([
+                e("character", { id: "bartender", name: "Bartender", model: "character/c" }),
+                e("act", { id: "1", name: "One", goals: [{ id: "g", name: "G" }], next: [{ act: "2" }] }),
+                e("act", { id: "2", name: "Two", goals: [{ id: "h", name: "H" }], onStart }),
+            ]),
+            clean,
+        );
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.35");
+        expect(read("content/acts.json").acts.find((a: { id: string }) => a.id === "2").onStart).toEqual(onStart);
+    });
+
+    // #1828: from schema 1.35 a goal of a finished act still counts.
+    it("names schema 1.35 when a condition reads a goal of an act that leads on", () => {
+        const acts = (when: object[]) =>
+            playable([
+                e("act", { id: "1", name: "One", goals: [{ id: "g", name: "G" }], next: [{ act: "2" }] }),
+                e("act", { id: "2", name: "Two", goals: [{ id: "h", name: "H" }], next: [{ act: "3", when }, { act: "3" }] }),
+                e("act", { id: "3", name: "Three", goals: [{ id: "i", name: "I" }] }),
+            ]);
+        const version = (when: object[]) => {
+            const result = exportGame(acts(when), clean);
+            if ("refused" in result) throw new Error(result.refused.join("\n"));
+            return JSON.parse(String(result.bundle.files.find((f) => f.path === "manifest.json")?.content)).schemaVersion;
+        };
+        expect(version([{ not: { goal: "g" } }])).toBe("1.35");
+        expect(version([{ shown: "h" }])).toBe("1.35");
+        expect(version([{ goal: "i" }])).not.toBe("1.35");
+    });
+
+    it("refuses an act's start that talks, in the engine's words", () => {
+        const act = e("act", { id: "1", name: "One", goals: [{ id: "g", name: "G" }], onStart: [{ talk: "bartender" }] });
+        expect(refusal([act, e("character", { id: "bartender", name: "Bartender", model: "character/c" })]).join("\n")).toMatch(/onStart\[0\].*goes only in a hotspot's interactions/);
+    });
+
     it("names schema 1.19 and writes a hidden stat as hidden", () => {
         const result = exportGame(
             [

@@ -313,6 +313,19 @@ describe("GameObjectsEditor", () => {
         expect(puts.at(-1)!.body).not.toHaveProperty("startWith");
     });
 
+    // #1838: what plays when the act begins, written once on the act.
+    it("adds what plays when an act starts, and drops the list once it is empty", async () => {
+        await mount();
+        act(() => button("Acts").click());
+        act(() => button("Act 1").click());
+        act(() => button("Add start effect").click());
+        await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+        expect(puts.at(-1)!.body.onStart).toEqual([{ say: "" }]);
+        act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Remove start effect 1"]')!.click());
+        await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+        expect(puts.at(-1)!.body).not.toHaveProperty("onStart");
+    });
+
     // Punland #443: how the player asks characters about an open goal.
     it("sets how a goal is asked about: in the author's words, never, or by its name", async () => {
         await mount();

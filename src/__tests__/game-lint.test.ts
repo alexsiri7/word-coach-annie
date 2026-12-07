@@ -268,6 +268,17 @@ describe("lintGame", () => {
         ]);
     });
 
+    // #1838: what an act's start does runs once the act begins, like a goal's onReach.
+    it("counts what an act's start does: a goal it adds, and a room it goes to", () => {
+        const act = (onStart?: object[]) =>
+            e("act", { id: "1", name: "One", goals: [{ id: "fix", name: "Fix" }, { id: "show", name: "Show", hidden: true }], ...(onStart && { onStart }) });
+        const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ reachGoal: "fix" }, { reachGoal: "show" }] }] };
+        const problems = (a: ReturnType<typeof act>) =>
+            lintGame([...base, a, room("street", [bell]), room("cellar", [])]).errors.map((f) => `${f.object.id}: ${f.message}`);
+        expect(problems(act([{ say: "Downstairs!" }, { goTo: "cellar" }]))).toEqual([]);
+        expect(problems(act())).toEqual(['cellar: room "cellar" can never be reached: no exit or effect leads to it from the start']);
+    });
+
     it("counts a take as after a goal once something reaches a goal below it", () => {
         const act = e("act", { id: "1", name: "One", goals: [{ id: "arrive", name: "Arrive" }, { id: "p", name: "P", goals: [{ id: "c", name: "C" }, { id: "d", name: "D" }] }] });
         const hotspot = (id: string, interaction: object) => ({ id, name: id, verb: "Use", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [interaction] });
@@ -412,6 +423,17 @@ describe("lintGame", () => {
         expect(errors.filter((f) => f.message.includes("top40")).map((f) => f.field)).toEqual(["hotspots[wall].board"]);
         // A board or a showRanking effect is not a rank condition: it has no entry (#1840).
         expect(errors.filter((f) => f.message.includes("has no entry"))).toEqual([]);
+    });
+
+    // #1840: a board and a showRanking name a ranking with no entry: only a rank condition's entry is checked.
+    it("does not check an entry on a board hotspot or a showRanking, only on a rank condition", () => {
+        const charts = e("ranking", { id: "charts", name: "Charts", entries: [{ id: "paws", name: "Paws", player: true, score: [{ value: 1 }] }] });
+        const spot = (id: string, extra: object) => ({ id, name: id, verb: "Look at", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions: [], ...extra });
+        const street = e("room", {
+            ...roomObject("street", [spot("charts-board", { board: "charts", interactions: [{ verb: "look", effects: [{ say: "The charts." }] }] })]),
+            onStart: [{ when: [{ rank: "charts", entry: "paws", atMost: 1 }], effects: [{ showRanking: "charts" }] }],
+        });
+        expect(lintGame([...base, charts, street]).errors.filter((f) => f.message.includes("has no entry"))).toEqual([]);
     });
 
     it("warns about a fade out with no fade in after it", () => {

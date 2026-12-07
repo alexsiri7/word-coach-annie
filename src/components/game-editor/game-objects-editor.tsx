@@ -384,6 +384,12 @@ function ActForm({ value, refs, onChange }: FormProps<Act>) {
                     />
                 )}
             </Group>
+            <Group label="When it starts" field="onStart">
+                <p className="text-[11px] text-text-muted">
+                    What plays when the act begins: after what reached the last act&apos;s last goal, and first in a game started in this act. It may go to a room, but not pick up, talk or compose.
+                </p>
+                <EffectList value={value.onStart ?? []} refs={refs} label="Start effect" field="onStart" onChange={(onStart) => onChange(optional(value, "onStart", onStart, (l) => l.length === 0))} />
+            </Group>
             <Group label="Starting conditions" field="startWith">
                 <p className="text-[11px] text-text-muted">
                     What a game started in this act begins with, as if the earlier acts had been played: flags set, items carried, stats, rooms visited.

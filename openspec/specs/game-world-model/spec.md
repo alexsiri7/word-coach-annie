@@ -27,7 +27,7 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 
 #### Scenario: A ranking board
 - WHEN the author makes a hotspot show a ranking, with how many places
-- THEN looking at it opens the chart of places and names, the player's line highlighted, and Annie refuses a board naming a ranking the game does not have
+- THEN looking at it opens the chart of places and names, the player's line highlighted, and Annie refuses a board naming a ranking the game does not have, while the linter asks only a rank condition, not a board or a showRanking, for an entry of the ranking
 
 #### Scenario: Something that happens by itself
 - WHEN the author makes a watch with conditions and effects
@@ -156,7 +156,7 @@ Picking a puzzle in the chart SHALL let the author edit its name, conditions, do
 - THEN the editor shows the server's reason and the edit is not reported as saved
 
 ### Requirement: Acts, goals and endings
-An act SHALL list its goals and its next entries in order. Annie MUST require the last next entry of an act that is not final to have no condition, so an act always leads somewhere.
+An act SHALL list its goals and its next entries in order. Annie MUST require the last next entry of an act that is not final to have no condition, so an act always leads somewhere. A goal reached in an earlier act SHALL still count in later acts: its goal and shown conditions keep holding.
 
 #### Scenario: Branching to an ending
 - WHEN the author gives the last act one next entry per ending, each with conditions on flags or stats, and a final one with no condition
@@ -165,6 +165,21 @@ An act SHALL list its goals and its next entries in order. Annie MUST require th
 #### Scenario: An act that can get stuck
 - WHEN the last next entry of an act that is not final has a condition
 - THEN Annie reports the problem
+
+#### Scenario: A goal of an earlier act still counts
+- WHEN act 2 has a rule with the condition goal play-crows, a goal of act 1, or not goal clean-bathroom
+- THEN the linter does not treat the goal as no longer reached once act 1 is over, and the export names schema 1.35, from which the engine keeps the goals of finished acts (and, in a game started in a later act, counts every goal of the acts before it on its path)
+
+### Requirement: What starting an act does
+An act MAY say what plays when it begins, as a list of effects written once on the act (the engine's act `onStart`, punland schema 1.35): after the effects that reached the previous act's last goal, and as the first thing of a game started in that act. Like a goal's onReach, its effects MAY go to another room but MUST NOT pick up, talk or compose, and Annie SHALL report them. The linter SHALL count them as effects of the game, and a bundle that has one SHALL name schema 1.35.
+
+#### Scenario: Act 2's opening written once
+- WHEN the author gives act 2 a When it starts list with the milk, a line and a goTo
+- THEN Annie saves the act with its onStart, the linter counts the room as reached, and the export writes it and names schema 1.35
+
+#### Scenario: An act's start that talks
+- WHEN an act's onStart has a talk effect
+- THEN the linter reports that the effect goes only in a hotspot's interactions, and the export is refused
 
 ### Requirement: Starting conditions of an act
 An act MAY have starting conditions: what a game started in that act begins with, as if the earlier acts were played. They SHALL be conditions of the game's vocabulary limited to has, pickedUp, gathered, flag, stat, highest, visited and known, each possibly under not, and Annie MUST refuse any other. The engine makes them hold when a game starts in the act, and ignores them when the act is reached in play.
