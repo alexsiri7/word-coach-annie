@@ -1104,6 +1104,8 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
             triggers: new Map([["elvis-parsley", ["elvis-parsley-joins-vocals"]]]),
             plays: new Map([["elvis-parsley", new Set(["vocals"])]]),
             conversation: new Map([["elvis-parsley-talk", new Set(["improv"])]]),
+            goalAct: new Map(),
+            itemNames: new Map(),
         };
         const readSheetConditions: ReadConditions = (list) => list.list((entry) => entry.value as Condition);
         const sheet = readSheet(
