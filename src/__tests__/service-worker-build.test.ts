@@ -20,7 +20,7 @@ describe("service worker build", () => {
     it("builds with webpack and checks the worker after every build", () => {
         const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
         expect(pkg.scripts.build).toMatch(/next build .*--webpack/);
-        expect(pkg.scripts.postbuild).toBe("node scripts/check-service-worker.mjs");
+        expect(pkg.scripts.postbuild).toContain("node scripts/check-service-worker.mjs");
     });
 
     it("passes a worker with its precache manifest, /offline fallback and workbox runtime", () => {

@@ -13,7 +13,7 @@
     "predev:secure": "node scripts/punland-validator.mjs",
     "dev:secure": "next dev --experimental-https -H 127.0.0.1",
     "prebuild": "node scripts/punland-validator.mjs",
-    "postbuild": "node scripts/check-service-worker.mjs",
+    "postbuild": "node scripts/check-service-worker.mjs && node scripts/check-pdf-export.mjs",
     "build": "next build --webpack",
     "start": "next start",
     "test": "vitest",
