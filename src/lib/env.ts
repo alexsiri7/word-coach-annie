@@ -65,6 +65,10 @@ const envSchema = z.object({
     .optional()
     .transform((v) => v === "true"),
 
+  // Build / deploy metadata
+  COMMIT_SHA: z.string().optional(),
+  RAILWAY_GIT_COMMIT_SHA: z.string().optional(),
+
   // Sentry error monitoring
   NEXT_PUBLIC_SENTRY_DSN: z.string().optional(),
   SENTRY_ORG: z.string().optional(),
