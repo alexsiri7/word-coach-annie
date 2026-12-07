@@ -50,16 +50,13 @@ const where = ({ object }: Finding) => (object.kind === "game" ? "game settings"
  * conversation's own file (Punland schema 1.15).
  */
 function improvOf(conversation: Conversation): { node: ImprovNode | undefined } | { problems: string[] } {
-    const at = `conversation "${conversation.id}"`;
-    const problems = conversation.nodes.flatMap((node): string[] => {
-        if (node.type !== "improv") return [];
-        return [];
-    });
     const improv = conversation.nodes.filter((node): node is ImprovNode => node.type === "improv");
-    if (problems.length === 0 && improv.length > 1) {
-        problems.push(`${at} has ${improv.length} improv nodes, and schema version ${SCHEMA_VERSION} allows one per conversation`);
+    if (improv.length > 1) {
+        return {
+            problems: [`conversation "${conversation.id}" has ${improv.length} improv nodes, and schema version ${SCHEMA_VERSION} allows one per conversation`],
+        };
     }
-    return problems.length > 0 ? { problems } : { node: improv[0] };
+    return { node: improv[0] };
 }
 
 /** A character's improv sheet: how it talks, what it plays and knows, its briefs and triggers. Exported for tests. */

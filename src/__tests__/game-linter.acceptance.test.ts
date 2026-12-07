@@ -75,6 +75,36 @@ describe("game-linter", () => {
                 message: expect.stringContaining("followers"),
             }));
         });
+
+        it("An act reachable only through a puzzle", async () => {
+            const { game, projectId } = await seededGame();
+            await game.save(projectId, "act", { id: "2", name: "Act 2", goals: [{ id: "fin", name: "Finish" }] });
+            await game.save(projectId, "act", {
+                id: "1",
+                name: "Act 1",
+                goals: [{ id: "enter-shop", name: "Get into the shop" }, { id: "puzzle-only", name: "Only via puzzle" }],
+                next: [{ act: "2" }],
+            });
+            await game.save(projectId, "puzzle", {
+                id: "plan",
+                name: "Plan",
+                requires: [],
+                solvedWhen: { flag: "door-open" },
+                grants: [{ reachGoal: "puzzle-only" }],
+            });
+
+            const { errors } = await game.lint(projectId);
+
+            expect(errors).toContainEqual(expect.objectContaining({
+                object: { kind: "act", id: "1" },
+                field: "goals[1]",
+                message: expect.stringContaining("puzzle-only"),
+            }));
+            expect(errors).toContainEqual(expect.objectContaining({
+                object: { kind: "act", id: "2" },
+                message: expect.stringContaining("puzzle-only"),
+            }));
+        });
     });
 
     describe("Requirement: Objectives", () => {
