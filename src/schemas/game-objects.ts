@@ -10,9 +10,34 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "rank", "inBand", "bandHas", "bandSize", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand",
 ] as const;
-export const VERBS = ["look", "use", "talk", "pickup", "go"] as const;
+export const VERBS = ["look", "use", "talk", "pickup", "go", "sit"] as const;
+
+/**
+ * The gestures a `gesture` effect plays once with the upper body (Punland's GESTURES, schema
+ * 1.38): clips of the asset contract a model may have. A line's or a `say`'s `gesture` is one too (1.42).
+ */
+export const GESTURES = ["nod", "headshake", "shrug", "point", "wave", "clap", "look", "bored", "curious", "smug", "panicked", "give", "take"] as const;
+export type Gesture = (typeof GESTURES)[number];
+
+/** The stage loops a `perform` effect plays (Punland's PERFORMANCES, schema 1.38), and an instrument's `clip` (1.37). */
+export const PERFORMANCES = ["strum", "sing", "drum", "keys", "trumpet", "bass", "tambourine", "bongos"] as const;
+export type Performance = (typeof PERFORMANCES)[number];
+
+/**
+ * How a character feels as it says a line (Punland's MOODS, schema 1.42): bored, curious, smug
+ * and panicked play their clip once as the line starts, surprised shows on its face, neutral shows nothing.
+ */
+export const MOODS = ["neutral", "bored", "curious", "smug", "panicked", "surprised"] as const;
+export type Mood = (typeof MOODS)[number];
+
+/**
+ * The clip an interaction has the player play once as it runs (Punland's INTERACT_CLIPS, schema
+ * 1.41), in place of the one the engine picks: a knock on a door, a hand-over, a point.
+ */
+export const INTERACT_CLIPS = ["knock", "open_door", "give", "take", "reach_high", "reach_mid", "pickup", "use", "point", "look"] as const;
+export type InteractClip = (typeof INTERACT_CLIPS)[number];
 
 const Id = z
   .string()
@@ -83,9 +108,18 @@ export type Condition =
   | { not: Condition };
 
 export type Effect =
-  | { say: string; by?: string }
-  | { goTo: string; at?: FloorPoint }
+  /** A line, by the protagonist or the character `by`, played with a `gesture` and a `mood` (schema 1.42). */
+  | { say: string; by?: string; gesture?: Gesture; mood?: Mood }
+  /**
+   * Into another room, at `at` or its start. `via` (schema 1.40): a door hotspot of the room arrived
+   * in, which the player comes in through, to `at` (the door's walkTo when no `at`).
+   */
+  | { goTo: string; at?: FloorPoint; via?: string }
   | { goBack: true }
+  /** A character placed in the room (its hotspot) walks in through the door hotspot `via`, to `to` or where it is placed (schema 1.40). */
+  | { enter: string; via: string; to?: FloorPoint }
+  /** A character placed in the room walks out through the door hotspot `via` and is away for the rest of the visit (schema 1.40). */
+  | { exit: string; via: string }
   | { wait: number }
   | { pickUp: string }
   | { give: string }
@@ -187,7 +221,15 @@ export type Effect =
   /** The character joins the band playing an instrument they play (Punland band roster). */
   | { join: string; as: string }
   /** The character leaves the band, taking back what they raised. */
-  | { leave: string };
+  | { leave: string }
+  /** The protagonist, or the character `by`, plays a gesture once with the upper body (schema 1.38); the effects after it don't wait. */
+  | { gesture: Gesture; by?: string }
+  /** The protagonist, or the character `by`, performs a stage loop until a `perform` of null, a `move` of it, or the room changes (schema 1.38). */
+  | { perform: Performance | null; by?: string }
+  /** The protagonist sits on a seat of the room's scene: the `<id>` of its `seat_<id>` node (schema 1.39). */
+  | { sit: string }
+  /** The protagonist stands up from the seat they sit on (schema 1.39). */
+  | { stand: true };
 
 /**
  * How a conversation plays (Punland's PLAY_MODES, docs/CONVERSATIONS.md "Play modes", schema 1.17):
@@ -219,7 +261,8 @@ function named<T, N extends string>(noun: "condition" | "effect", names: readonl
       return z.NEVER;
     }
     const keys = Object.keys(value);
-    const found = keys.filter(isName);
+    // A say's own gesture (Punland schema 1.42) is a part of the line, not another effect.
+    const found = keys.filter(isName).filter((key) => !(noun === "effect" && key === "gesture" && keys.includes("say")));
     if (found.length === 0) {
       ctx.addIssue({ code: "custom", message: `unknown ${noun} "${keys[0]}"; the ${noun}s are ${list}` });
       return z.NEVER;
@@ -241,6 +284,15 @@ function parseAs<T>(schema: z.ZodType<T>, value: unknown, ctx: z.RefinementCtx):
   }
   return parsed.data;
 }
+
+/** One of `names`, refused in the engine's words: must be one of "a", "b". */
+const oneOf = <T extends string>(names: readonly [T, ...T[]]) =>
+  z.enum(names, { error: () => `must be one of ${names.map((n) => `"${n}"`).join(", ")}` });
+const GestureName = oneOf(GESTURES);
+const MoodName = oneOf(MOODS);
+
+/** A seat of the room's scene: the `<id>` of its `seat_<id>` node (Punland schema 1.39). */
+const SeatId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, "must be the id of a seat of the scene: the <id> of its seat_<id> node");
 
 /** How well a musician plays an instrument: 1 can just about keep up, 5 is brilliant. */
 const Skill = z.number().int().min(1, "A skill is 1 to 5").max(5, "A skill is 1 to 5");
@@ -281,9 +333,11 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
 );
 
 export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAMES)[number]>("effect", EFFECT_NAMES, {
-  say: z.strictObject({ say: z.string(), by: Id.optional() }),
-  goTo: z.strictObject({ goTo: Id, at: FloorPoint.optional() }),
+  say: z.strictObject({ say: z.string(), by: Id.optional(), gesture: GestureName.optional(), mood: MoodName.optional() }),
+  goTo: z.strictObject({ goTo: Id, at: FloorPoint.optional(), via: Id.optional() }),
   goBack: z.strictObject({ goBack: z.literal(true) }),
+  enter: z.strictObject({ enter: Id, via: Id, to: FloorPoint.optional() }),
+  exit: z.strictObject({ exit: Id, via: Id }),
   wait: z.strictObject({ wait: z.number().min(0) }),
   pickUp: z.strictObject({ pickUp: Id }),
   give: z.strictObject({ give: Id }),
@@ -324,6 +378,10 @@ export const EffectSchema: z.ZodType<Effect> = named<Effect, (typeof EFFECT_NAME
   learn: z.strictObject({ learn: Id }),
   join: z.strictObject({ join: Id, as: Id }),
   leave: z.strictObject({ leave: Id }),
+  gesture: z.strictObject({ gesture: GestureName, by: Id.optional() }),
+  perform: z.strictObject({ perform: oneOf(PERFORMANCES).nullable(), by: Id.optional() }),
+  sit: z.strictObject({ sit: SeatId }),
+  stand: z.strictObject({ stand: z.literal(true) }),
 });
 
 const Conditions = z.array(ConditionSchema);
@@ -331,7 +389,14 @@ const Effects = z.array(EffectSchema);
 const Reaction = z.strictObject({ when: Conditions.optional(), effects: Effects });
 
 const Interaction = z
-  .strictObject({ verb: z.enum(VERBS), item: Id.optional(), when: Conditions.optional(), effects: Effects })
+  .strictObject({
+    verb: z.enum(VERBS),
+    item: Id.optional(),
+    when: Conditions.optional(),
+    effects: Effects,
+    /** The clip the player plays once as it runs, in place of the one the engine picks (schema 1.41). */
+    clip: oneOf(INTERACT_CLIPS).optional(),
+  })
   .superRefine((interaction, ctx) => {
     if (interaction.verb === "use" && interaction.item === undefined) {
       ctx.addIssue({ code: "custom", message: "a use interaction needs the item it uses", path: ["item"] });
@@ -341,8 +406,12 @@ const Interaction = z
     }
   });
 
-/** What a character on its rounds may busy itself with at each point (Punland's PATROL_CLIPS). */
-export const PATROL_CLIPS = ["use", "pickup"] as const;
+/**
+ * What a character on its rounds may busy itself with at each point (Punland's PATROL_CLIPS):
+ * `use` and `pickup` once now and then, from schema 1.38 a gesture now and then, or `lean`, a loop it
+ * keeps while it stands there.
+ */
+export const PATROL_CLIPS = ["use", "pickup", "lean", ...GESTURES] as const;
 
 /**
  * A character's rounds of its room (Punland scenes spec, "Characters walk their rounds", schema
@@ -359,10 +428,17 @@ const PatrolStop = z
   .strictObject({
     at: FloorPoint,
     clip: z.enum(PATROL_CLIPS).optional(),
+    /** Where it turns to there: a floor point of the room, or the camera; the back of the room when left out (schema 1.38). */
+    faces: z.union([FloorPoint, z.literal("camera")]).optional(),
+    /** A seat of the scene it sits on while it stops there, `at` being the seat's front (schema 1.39). Not with a clip. */
+    seat: SeatId.optional(),
     hold: Id.optional(),
     putAway: z.literal(true).optional(),
   })
   .superRefine((stop, ctx) => {
+    if (stop.seat !== undefined && stop.clip !== undefined) {
+      ctx.addIssue({ code: "custom", message: "a stop where the character sits has no clip of its own", path: ["seat"] });
+    }
     if (stop.hold !== undefined && stop.putAway) {
       ctx.addIssue({ code: "custom", message: "a stop puts away what the character holds, so it can't also hold something", path: ["putAway"] });
     }
@@ -394,15 +470,25 @@ export type Patrol = z.infer<typeof Patrol>;
  * (45000 when left out), walks back out to `from` and is away about `awayMs` (30000), and again.
  * For townsfolk, never for a character the story needs.
  */
-const Visit = z.strictObject({
-  from: FloorPoint,
-  stayMs: z.number().min(0).optional(),
-  awayMs: z.number().min(0).optional(),
-});
+const Visit = z
+  .strictObject({
+    from: FloorPoint.optional(),
+    /** The door hotspot of the room it comes in and goes out by, in place of `from` (schema 1.40). */
+    via: Id.optional(),
+    stayMs: z.number().min(0).optional(),
+    awayMs: z.number().min(0).optional(),
+  })
+  .superRefine((visit, ctx) => {
+    if (visit.from === undefined && visit.via === undefined) ctx.addIssue({ code: "custom", message: "say where it comes in: a floor point (from) or a door (via)", path: ["from"] });
+  });
 export type Visit = z.infer<typeof Visit>;
 
-/** How a character may rest instead of standing idle (Punland's POSES, scenes spec "Sitting and poses", schema 1.12). */
-export const POSES = ["sit"] as const;
+/**
+ * How a character may rest instead of standing idle (Punland's POSES, scenes spec "Sitting and
+ * poses", schema 1.12): `sit`; `play` (1.37), the clip of the instrument it plays in the band;
+ * `lean` on a counter, or a stage loop (1.38).
+ */
+export const POSES = ["sit", "play", "lean", ...PERFORMANCES] as const;
 
 const EntityHotspot = z.strictObject({
   id: Id,
@@ -419,7 +505,15 @@ const EntityHotspot = z.strictObject({
     faces: z.union([FloorPoint, z.literal("camera")]).optional(),
     patrol: Patrol.optional(),
     pose: z.enum(POSES).optional(),
+    /** The seat of the scene it sits on (schema 1.39), with the pose sit or none: the `<id>` of its `seat_<id>` node. */
+    seat: SeatId.optional(),
     visit: Visit.optional(),
+    /** A door hotspot of the room it walks in through when its presentWhen comes to hold, and out by (schema 1.40). */
+    via: Id.optional(),
+  }).superRefine((target, ctx) => {
+    if (target.seat !== undefined && target.pose !== undefined && target.pose !== "sit") {
+      ctx.addIssue({ code: "custom", message: `is sat on, so not with the pose ${target.pose}`, path: ["seat"] });
+    }
   }),
   walkTo: FloorPoint,
   interactions: z.array(Interaction),
@@ -438,6 +532,11 @@ const NodeHotspot = z.strictObject({
   walkTo: FloorPoint,
   interactions: z.array(Interaction),
   presentWhen: Conditions.optional(),
+  /**
+   * A door (schema 1.40): the scene node swings open (its model's leaf_<node>, with spawn_<node>
+   * behind it) for whoever goes through it, and a goTo in its own interactions walks the player through.
+   */
+  door: z.literal(true).optional(),
   /** Looking at it opens a ranking's chart: places and names, the player's line highlighted (Punland ranking boards). */
   board: Id.optional(),
   /** How many places the board shows: 10 when left out. */
@@ -683,8 +782,8 @@ const Character = z
 
 const Prop = z.strictObject({ id: Id, name: Name, model: Id });
 
-/** An instrument a band member can play (Punland band roster). */
-const Instrument = z.strictObject({ id: Id, name: Name });
+/** An instrument a band member can play (Punland band roster); `clip`, the stage loop a member plays it with in the pose play (schema 1.37). */
+const Instrument = z.strictObject({ id: Id, name: Name, clip: oneOf(PERFORMANCES).optional() });
 
 /** A score: a fixed number, or a stat's value plus an offset. */
 const ScoreValue = z.union([z.number(), z.strictObject({ stat: Id, plus: z.number().optional() })]);
@@ -805,6 +904,9 @@ const Room = z
         hotspot.target.patrol?.path.forEach((p, k) =>
           isPatrolStop(p) ? written(p.at, ["hotspots", i, "target", "patrol", "path", k, "at"]) : written(p, ["hotspots", i, "target", "patrol", "path", k]),
         );
+        hotspot.target.patrol?.path.forEach((p, k) => {
+          if (isPatrolStop(p) && typeof p.faces === "object") written(p.faces, ["hotspots", i, "target", "patrol", "path", k, "faces"]);
+        });
         if (hotspot.target.visit) written(hotspot.target.visit.from, ["hotspots", i, "target", "visit", "from"]);
       }
       hotspot.interactions.forEach((interaction, j) => roomPoints(interaction.effects, ["hotspots", i, "interactions", j, "effects"]));
@@ -817,6 +919,7 @@ const Room = z
           written(effect.to, [...path, k, "to"]);
           written(effect.from, [...path, k, "from"]);
         } else if ("show" in effect) written(effect.at, [...path, k, "at"]);
+        else if ("enter" in effect) written(effect.to, [...path, k, "to"]);
         else if ("face" in effect && typeof effect.face === "object") written(effect.face, [...path, k, "face"]);
         else if ("compose" in effect) effect.spots.forEach((spot, s) => written(spot, [...path, k, "spots", s]));
       });
@@ -856,7 +959,8 @@ export const FALLBACK = "fallback";
  * it is what the node does at the turn limit or without the AI.
  */
 const DialogueNode = z.discriminatedUnion("type", [
-  z.strictObject({ id: Id, type: z.literal("line"), speaker: Id, text: z.string(), next: Next, play: Play }),
+  /** A line; `gesture` and `mood` (schema 1.42): what the speaker does as it says it, and how it feels. */
+  z.strictObject({ id: Id, type: z.literal("line"), speaker: Id, text: z.string(), next: Next, play: Play, gesture: GestureName.optional(), mood: MoodName.optional() }),
   z.strictObject({
     id: Id,
     type: z.literal("choice"),

@@ -22,7 +22,7 @@ import {
 } from "@/lib/game/goal-tree";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 import { watchText } from "@/lib/game/watch-text";
-import { formatPath, idProblem, type GameObjectEntry, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type World, type Instrument } from "@/schemas/game-objects";
+import { formatPath, idProblem, PERFORMANCES, type GameObjectEntry, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type World, type Instrument } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterOverview } from "./character-overview";
@@ -1013,8 +1013,28 @@ export function KnowledgeMatrix({ characters, knowledge, onChange }: { character
 }
 
 /** An instrument a band member can play (Punland band roster). */
+/** An instrument: its name, and the stage loop a band member plays it with in the pose play (Punland schema 1.37). */
 function InstrumentForm({ value, onChange }: FormProps<Instrument>) {
-    return <TextField label="Name" field="name" value={value.name} onChange={(name) => onChange({ ...value, name })} />;
+    return (
+        <>
+            <TextField label="Name" field="name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
+            <Field label="Played on stage with" field="clip" hint="The loop a band member in the pose play plays it with; none: they stand idle.">
+                <select
+                    aria-label="Stage clip"
+                    className="h-8 rounded-md border border-border bg-surface-raised px-2 text-sm text-text-primary"
+                    value={value.clip ?? ""}
+                    onChange={(e) => {
+                        const { clip: _c, ...rest } = value;
+                        const clip = PERFORMANCES.find((c) => c === e.target.value);
+                        onChange(clip ? { ...rest, clip } : rest);
+                    }}
+                >
+                    <option value="">(none: stands idle)</option>
+                    {PERFORMANCES.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+            </Field>
+        </>
+    );
 }
 
 type Plays = NonNullable<Character["plays"]>;

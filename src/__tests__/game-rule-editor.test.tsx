@@ -5,9 +5,10 @@ import { createRoot, type Root } from "react-dom/client";
 import {
     ConditionList, EffectList, ReactionList, parseFlagValue, refsFrom, type GameRefs, type Reaction,
 } from "@/components/game-editor/rule-editor";
-import type { Condition, Effect, Hotspot, Room } from "@/schemas/game-objects";
+import type { Condition, DialogueNode, Effect, Hotspot, Room } from "@/schemas/game-objects";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { HotspotFields } from "@/components/room-editor/room-panel";
+import { NodePanel } from "@/components/conversation-editor/node-panel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -79,6 +80,53 @@ describe("rule editor", () => {
         const f = render(<ConditionList value={[{ has: "map" }]} refs={refs} onChange={onCondition} />);
         pick(f, "Condition 1: kind", "wearing");
         expect(onCondition).toHaveBeenLastCalledWith([{ wearing: "map" }]);
+    });
+
+    // Punland #514–#518 (schema 1.38–1.42): gestures, performing, seats, doors, a say's body language.
+    it("edits gesture, perform, sit, stand, enter and exit effects, and a say's gesture and mood", () => {
+        const onEffect = vi.fn();
+        const withDoors = { ...refs, doors: ["front"], roomDoors: { pub: ["pub-door"] } };
+        const c = render(<EffectList value={[{ say: "Hi", by: "bartender" }]} refs={withDoors} onChange={onEffect} />);
+        pick(c, "Effect 1: mood", "smug");
+        expect(onEffect).toHaveBeenLastCalledWith([{ say: "Hi", by: "bartender", mood: "smug" }]);
+        pick(c, "Effect 1: gesture", "shrug");
+        expect(onEffect).toHaveBeenLastCalledWith([{ say: "Hi", by: "bartender", gesture: "shrug" }]);
+        for (const [kind, made] of [
+            ["gesture", { gesture: "nod" }],
+            ["perform", { perform: "strum" }],
+            ["sit", { sit: "" }],
+            ["stand", { stand: true }],
+            ["enter", { enter: "coach", via: "front" }],
+            ["exit", { exit: "coach", via: "front" }],
+        ] as const) {
+            pick(c, "Effect 1: kind", kind);
+            expect(onEffect).toHaveBeenLastCalledWith([made]);
+        }
+        act(() => root?.unmount());
+        const p = render(<EffectList value={[{ perform: "drum", by: "bartender" }]} refs={withDoors} onChange={onEffect} />);
+        pick(p, "Effect 1: performs", "");
+        expect(onEffect).toHaveBeenLastCalledWith([{ perform: null, by: "bartender" }]);
+        act(() => root?.unmount());
+        const g = render(<EffectList value={[{ goTo: "pub" }]} refs={withDoors} onChange={onEffect} />);
+        pick(g, "Effect 1: through door", "pub-door");
+        expect(onEffect).toHaveBeenLastCalledWith([{ goTo: "pub", via: "pub-door" }]);
+    });
+
+    it("gives a conversation's line a gesture and a mood, and takes them off again", () => {
+        const onChange = vi.fn();
+        const panel = (node: DialogueNode) => <NodePanel node={node} nodeIds={["hi"]} characterIds={["bartender"]} isEntry problems={[]} onChange={onChange} onRename={() => null} onSetEntry={() => {}} onDelete={() => {}} />;
+        const c = render(panel({ id: "hi", type: "line", speaker: "bartender", text: "Evening.", next: null }));
+        pick(c, "Line gesture", "wave");
+        expect(onChange).toHaveBeenLastCalledWith({ id: "hi", type: "line", speaker: "bartender", text: "Evening.", next: null, gesture: "wave" });
+        act(() => root?.unmount());
+        const d = render(panel({ id: "hi", type: "line", speaker: "bartender", text: "Evening.", next: null, mood: "bored" }));
+        pick(d, "Line mood", "");
+        expect(onChange).toHaveBeenLastCalledWith({ id: "hi", type: "line", speaker: "bartender", text: "Evening.", next: null });
+    });
+
+    it("reads each room's door hotspots", () => {
+        const hotspots = [{ id: "front", door: true, target: { node: "front" } }, { id: "sign", target: { node: "sign" } }];
+        expect(refsFrom({ room: [{ id: "pub", hotspots }] }).roomDoors).toEqual({ pub: ["front"] });
     });
 
     it("lists goals indented under their parents for addGoal and shown", () => {

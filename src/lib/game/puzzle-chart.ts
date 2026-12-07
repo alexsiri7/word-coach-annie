@@ -158,6 +158,12 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("learn" in e) return `learns ${e.learn}`;
     if ("join" in e) return `${e.join} joins on ${e.as}`;
     if ("leave" in e) return `${e.leave} leaves the band`;
+    if ("enter" in e) return `${moverName(e.enter)} comes in by ${e.via}`;
+    if ("exit" in e) return `${moverName(e.exit)} goes out by ${e.via}`;
+    if ("gesture" in e) return `${e.by ?? "protagonist"} gestures: ${e.gesture}`;
+    if ("perform" in e) return e.perform === null ? `${e.by ?? "protagonist"} stops performing` : `${e.by ?? "protagonist"} performs: ${e.perform}`;
+    if ("sit" in e) return `sit on ${e.sit}`;
+    if ("stand" in e) return "stand up";
     return `goal ${e.reachGoal}`;
 }
 

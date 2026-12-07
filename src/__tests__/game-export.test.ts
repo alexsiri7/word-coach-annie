@@ -399,6 +399,78 @@ describe("exportGame", () => {
         expect(JSON.parse(String(without.bundle.files.find((f) => f.path === "manifest.json")?.content)).schemaVersion).not.toBe("1.36");
     });
 
+    // Punland #514–#518 (schema 1.37–1.42): poses, clips from content, seats, doors, interaction clips, body language.
+    describe("motion (schema 1.37 to 1.42)", () => {
+        const metres = [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }];
+        const room = (id: string, hotspots: object[], onStart?: object[]) =>
+            e("room", {
+                id, world: "street", model: "scene/s", label: id, place: { verb: "In", name: id }, hint: "",
+                start: { x: 0, z: -0.5 }, walkable: metres, hotspots, ...(onStart && { onStart }),
+            });
+        const door = (id: string, extra: object = {}) => ({ id, name: "Door", verb: "Go in", target: { node: id }, walkTo: { x: 2, z: -1 }, door: true, interactions: [], ...extra });
+        const crow = (target: object = {}, extra: object = {}) => ({ id: "crow", verb: "Talk to", target: { entity: "crow", at: { x: 1, z: -1 }, ...target }, walkTo: { x: 1, z: -0.8 }, interactions: [], ...extra });
+        const game = (rooms: GameObjectEntry[], extra: GameObjectEntry[] = []) => [
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("act", { id: "1", name: "One", goals: [{ id: "g", name: "G" }] }),
+            e("character", { id: "crow", name: "Crow", model: "character/c" }),
+            ...rooms,
+            ...extra,
+        ];
+        const exported = (entries: GameObjectEntry[]) => {
+            const result = exportGame(entries, clean);
+            if ("refused" in result) throw new Error(result.refused.join("\n"));
+            return (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        };
+        const version = (entries: GameObjectEntry[]) => exported(entries)("manifest.json").schemaVersion;
+
+        it("names the oldest schema that plays what the game uses", () => {
+            expect(version(game([room("street", [crow()])]))).not.toMatch(/^1\.(3[7-9]|4[0-2])$/);
+            expect(version(game([room("street", [crow({ pose: "play" })])]))).toBe("1.37");
+            expect(version(game([room("street", [])], [e("instrument", { id: "guitar", name: "Guitar", clip: "strum" })]))).toBe("1.37");
+            expect(version(game([room("street", [crow({ pose: "lean" })])]))).toBe("1.38");
+            expect(version(game([room("street", [crow({ patrol: { path: [{ x: 0, z: -1 }], clip: "wave" } })])]))).toBe("1.38");
+            expect(version(game([room("street", [crow({ patrol: { path: [{ at: { x: 0, z: -1 }, faces: "camera" }] } })])]))).toBe("1.38");
+            expect(version(game([room("street", [], [{ effects: [{ gesture: "shrug", by: "crow" }, { perform: null }] }])]))).toBe("1.38");
+            expect(version(game([room("street", [crow({ seat: "bench" })])]))).toBe("1.39");
+            expect(version(game([room("street", [], [{ effects: [{ sit: "bench" }, { stand: true }] }])]))).toBe("1.39");
+            expect(version(game([room("street", [door("front")])]))).toBe("1.40");
+            expect(version(game([room("street", [door("front", { interactions: [{ verb: "look", clip: "knock", effects: [{ say: "Knock knock." }] }] })])]))).toBe("1.41");
+            expect(version(game([room("street", [], [{ effects: [{ say: "Hm.", by: "crow", mood: "bored" }] }])]))).toBe("1.42");
+        });
+
+        it("writes seats, doors, arrivals, exits and visits by doors as they are, and the engine plays them", () => {
+            const pub = room(
+                "pub",
+                [door("pub-door"), crow({ seat: "stool", pose: "sit", via: "pub-door" }), { ...crow({ visit: { via: "pub-door", stayMs: 1000 } }), id: "regular" }],
+                [{ effects: [{ exit: "crow", via: "pub-door" }, { enter: "crow", via: "pub-door", to: { x: 0, z: -1 } }] }],
+            );
+            const street = room("street", [door("street-door", { interactions: [{ verb: "go", effects: [{ goTo: "pub", via: "pub-door" }] }] })]);
+            const read = exported(game([street, pub]));
+            expect(read("manifest.json").schemaVersion).toBe("1.40");
+            const hotspots = read("content/rooms/pub.json").hotspots;
+            expect(hotspots[0].door).toBe(true);
+            expect(hotspots[1].target).toEqual({ entity: "crow", at: { x: 1, z: -1 }, seat: "stool", pose: "sit", via: "pub-door" });
+            expect(hotspots[2].target.visit).toEqual({ via: "pub-door", stayMs: 1000 });
+            expect(read("content/rooms/street.json").hotspots[0].interactions[0].effects).toEqual([{ goTo: "pub", via: "pub-door" }]);
+        });
+
+        it("writes a line's and a say's gesture and mood, and refuses a mood the engine lacks", () => {
+            const nodes = [{ id: "hi", type: "line", speaker: "crow", text: "Caw.", next: null, gesture: "wave", mood: "smug" }];
+            const read = exported(game([room("street", [], [{ effects: [{ say: "Hm.", gesture: "nod" }, { converse: "talk" }] }])], [e("conversation", { id: "talk", character: "crow", entry: "hi", nodes })]));
+            expect(read("manifest.json").schemaVersion).toBe("1.42");
+            expect(read("content/conversations/talk.json").nodes).toEqual(nodes);
+            expect(read("content/rooms/street.json").onStart[0].effects[0]).toEqual({ say: "Hm.", gesture: "nod" });
+            expect(GameObjectEntrySchema.safeParse({ kind: "room", object: { id: "x", world: "w", model: "m", label: "", place: { verb: "", name: "" }, hint: "", start: { x: 0, z: -0.5 }, walkable: metres, hotspots: [], onStart: [{ effects: [{ say: "Hm.", mood: "grumpy" }] }] } }).success).toBe(false);
+        });
+
+        it("refuses a goTo through a hotspot that is no door of the room arrived in, in the engine's words", () => {
+            const street = room("street", [{ id: "sign", name: "Sign", verb: "Look", target: { node: "sign" }, walkTo: { x: 0, z: -1 }, interactions: [{ verb: "go", effects: [{ goTo: "street", via: "sign" }] }] }]);
+            const result = exportGame(game([street]), clean);
+            expect("refused" in result ? result.refused.join("\n") : "").toMatch(/via.*"sign" is not a door hotspot/);
+        });
+    });
+
     it("refuses a wear of an item the game does not have, in the engine's words", () => {
         const parsed = GameObjectEntrySchema.parse({ kind: "item", object: { id: "map", name: "Map", noUse: "No.", onUse: [{ effects: [{ wear: "hat" }] }] } }) as GameObjectEntry;
         expect(refusal([parsed]).join("\n")).toMatch(/onUse\[0\]\.effects\[0\]\.wear.*"hat" is not a known item/);

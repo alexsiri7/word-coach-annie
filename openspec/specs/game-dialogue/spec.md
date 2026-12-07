@@ -68,6 +68,10 @@ A line SHALL be said by a character or by the player. Text MAY contain the token
 - WHEN a line contains {protagonist}
 - THEN the editor preview shows the protagonist's name in its place
 
+#### Scenario: A line's gesture and mood (schema 1.42)
+- WHEN the author gives a line a gesture (nod, headshake, shrug, point, wave, clap, look, bored, curious, smug, panicked, give or take) and a mood (neutral, bored, curious, smug, panicked or surprised) from the line's pickers
+- THEN the conversation saves with them, the export writes them as authored and names schema 1.42, and Annie refuses a gesture or mood the engine does not have
+
 ### Requirement: Agent access
 Conversations SHALL be readable and writable through Annie's MCP tools, with the same validation as in the app.
 

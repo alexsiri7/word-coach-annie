@@ -413,6 +413,48 @@ describe("HotspotFields' rounds", () => {
         expect(bare.at(-1)!.target).toMatchObject({ patrol: { path: [{ x: 0, z: -1 }] } });
     });
 
+    // Punland #514/#515/#516 (schema 1.38–1.40): stop gestures and faces, seats, doors.
+    it("gives a stop a gesture and where it faces, or a seat in place of a clip", () => {
+        const pick = (label: string, value: string) => (c: HTMLDivElement) => {
+            const select = c.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+            select.value = value;
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        const walking: Hotspot = { ...cop, target: { entity: "cop", at: { x: 2.6, z: -1.3 }, patrol: { path: [{ x: 0, z: -1 }] } } };
+        expect(fields(walking, pick("Point 1: busy with", "wave")).at(-1)!.target).toMatchObject({ patrol: { path: [{ at: { x: 0, z: -1 }, clip: "wave" }] } });
+        expect(fields(walking, pick("Point 1: faces", "camera")).at(-1)!.target).toMatchObject({ patrol: { path: [{ at: { x: 0, z: -1 }, faces: "camera" }] } });
+        const waving: Hotspot = { ...cop, target: { entity: "cop", at: { x: 2.6, z: -1.3 }, patrol: { path: [{ at: { x: 0, z: -1 }, clip: "wave" }] } } };
+        expect(fields(waving, pick("Point 1: busy with", "sit")).at(-1)!.target).toMatchObject({ patrol: { path: [{ at: { x: 0, z: -1 }, seat: "" }] } });
+        expect(fields(walking, pick("Busy at each point with", "lean")).at(-1)!.target).toMatchObject({ patrol: { clip: "lean" } });
+    });
+
+    it("seats a character, drops the seat for a pose other than sitting, and has it come and go by a door of the room", () => {
+        const door: Hotspot = { id: "front", name: "Front door", verb: "Go in", target: { node: "front" }, walkTo: { x: 1, z: -1 }, door: true, interactions: [] };
+        const render = (hotspot: Hotspot, interact: (c: HTMLDivElement) => void) => {
+            const container = document.createElement("div");
+            const root = createRoot(container);
+            const changes: Hotspot[] = [];
+            act(() => root.render(
+                <EditorLinkProvider projectId="proj-1">
+                    <HotspotFields hotspot={hotspot} room={{ ...pub, hotspots: [door, hotspot] }} refs={EMPTY_REFS} entities={copRef} onChange={(h) => changes.push(h)} onRename={() => {}} onDelete={() => {}} />
+                </EditorLinkProvider>,
+            ));
+            act(() => interact(container));
+            act(() => root.unmount());
+            return changes;
+        };
+        const choose = (label: string, value: string) => (c: HTMLDivElement) => {
+            const select = c.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+            select.value = value;
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        const seated: Hotspot = { ...cop, target: { entity: "cop", at: { x: 2.6, z: -1.3 }, pose: "sit", seat: "stool" } };
+        expect(render(seated, choose("Rests", "lean")).at(-1)!.target).toEqual({ entity: "cop", at: { x: 2.6, z: -1.3 }, pose: "lean" });
+        expect(render(cop, choose("Comes in by", "front")).at(-1)!.target).toEqual({ entity: "cop", at: { x: 2.6, z: -1.3 }, via: "front" });
+        const doorChanges = render(door, (c) => c.querySelector<HTMLInputElement>('input[aria-label="A door that opens"]')!.click());
+        expect(doorChanges.at(-1)).not.toHaveProperty("door");
+    });
+
     // Punland #452: a character faces a point while idle, such as a crowd watching a stage.
     it("faces a character towards a point, and back to the camera", () => {
         const choose = (value: string) => (c: HTMLDivElement) => {
