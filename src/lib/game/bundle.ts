@@ -60,25 +60,27 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * interaction's `clip`, minor 42 a line's or a `say`'s `gesture` and `mood`, minor 43 the `talked`
  * and `any` conditions, minor 44 game-wide `says` lines (content/says.json), minor 45 props on
  * places and prop states (a room's `props`, a patrol stop's `putDown`, `pickUp` and `propState`,
- * and the `propState` effect), minor 46 gate awareness (`notYet` on character triggers) and
- * act-aware character sheets (`situation`, conditional/multi-part `knows`/`mustNotReveal`, and
- * act-scoped common knowledge `acts`), minor 47 character deals (`deals` in
+ * and the `propState` effect), minor 46 gate awareness (`notYet` on character triggers), minor 47
+ * character deals (`deals` in
  * `content/characters.json`, `choose: { from: "plays" }` with `$choice`, `repeat`), minor 48
  * memories and scored songs (`Knowledge.memory`, `compose` with `memories: true`, `quality`,
  * `needMore`, and the `write` verb), minor 49 the story-step clock, weeks and week director
  * (`ago` and `week` conditions, `closeWeek` effect, `content/weeks.json`, and character
  * `personality` objects), minor 50 band name and songs written (`bandNamed` and `songs`
  * conditions, `nameBand` effect, `compose.onWritten`, conditional room `hints`, and `{band}`
- * text substitution), and minor 51 days in a week (`weeks.unit`, `weeks.day`, `startDay` and
- * `endDay` effects, `day`, `showNight` and `dayOver` conditions, and `ago` with `of: "day"`).
+ * text substitution), minor 51 days in a week (`weeks.unit`, `weeks.day`, `startDay` and
+ * `endDay` effects, `day`, `showNight` and `dayOver` conditions, and `ago` with `of: "day"`),
+ * and minor 53 act-aware character sheets (`situation`, conditional/multi-part
+ * `knows`/`mustNotReveal`, and act-scoped common knowledge `acts`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesStructuredSheet(entries) || usesCommonActs(entries)) return 53;
     if (usesDaysInWeek(entries)) return 51;
     if (usesBandNameAndSongs(entries)) return 50;
     if (usesWeeks(entries)) return 49;
     if (usesMemoriesAndSongs(entries)) return 48;
     if (usesDeals(entries)) return 47;
-    if (usesNotYet(entries) || usesStructuredSheet(entries) || usesCommonActs(entries)) return 46;
+    if (usesNotYet(entries)) return 46;
     if (usesPropsOnPlaces(entries)) return 45;
     if (usesSays(entries)) return 44;
     if (usesRule(entries, "talked") || usesRule(entries, "any")) return 43;
@@ -295,7 +297,7 @@ export function isStructuredParts(parts: readonly { when?: unknown[]; text: stri
     return nonEmpty.length > 1 || nonEmpty.some((p) => (p.when?.length ?? 0) > 0);
 }
 
-/** Whether any character or improv node uses act-aware sheet parts (Punland #532, schema 1.46). */
+/** Whether any character or improv node uses act-aware sheet parts (Punland #532 / #621, schema 1.53). */
 function usesStructuredSheet(entries: GameObjectEntry[]): boolean {
     return entries.some((e) => {
         if (e.kind === "character") return (e.object.situation ?? []).some((p) => p.text.trim() !== "");
@@ -310,7 +312,7 @@ function usesStructuredSheet(entries: GameObjectEntry[]): boolean {
     });
 }
 
-/** Whether any common knowledge item limits itself to specific acts (Punland #532, schema 1.46). */
+/** Whether any common knowledge item limits itself to specific acts (Punland #532 / #621, schema 1.53). */
 const usesCommonActs = (entries: GameObjectEntry[]) =>
     entries.some((e) => e.kind === "knowledge" && (e.object.acts?.length ?? 0) > 0);
 
