@@ -78,10 +78,12 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * (`Room.props` `presentWhen`, seated `eat`/`drink`/`chat`/`laugh` clips on placements and patrol
  * stops, and `state` on `hold` effects and patrol stops), minor 58 knowledge spread around town
  * (`Knowledge.spread`), minor 59 table and bar service (`serves`, `orders`, `place`, `consumeMs`),
- * and minor 60 errands, queues and groups (`Patrol.once`, `{ pick, from }` stop pools, `heldState`,
- * `pauseMs`, `queue`, `counterpart`, `seats`, `Room.seatGroups`, and `visit.with`).
+ * minor 60 errands, queues and groups (`Patrol.once`, `{ pick, from }` stop pools, `heldState`,
+ * `pauseMs`, `queue`, `counterpart`, `seats`, `Room.seatGroups`, and `visit.with`), and minor 61
+ * the town clock and daily routines (`content/routines.json`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "routine")) return 61;
     if (usesErrandsQueuesGroups(entries)) return 60;
     if (usesTableService(entries)) return 59;
     if (usesSpreadKnowledge(entries)) return 58;
@@ -660,6 +662,10 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
             : []),
         ...(objectsOf(entries, "instrument").length > 0 ? [bundleFile(`${CONTENT}/instruments.json`, { instruments: objectsOf(entries, "instrument") })] : []),
         ...(weeks ? [bundleFile(`${CONTENT}/weeks.json`, withoutId(weeks))] : []),
+        // A routine's id is its character's (Punland schema 1.61).
+        ...(objectsOf(entries, "routine").length > 0
+            ? [bundleFile(`${CONTENT}/routines.json`, { routines: objectsOf(entries, "routine").map(({ id, slots }) => ({ character: id, slots })) })]
+            : []),
         bundleFile(`${CONTENT}/objects.json`, { objects: objectsOf(entries, "object") }),
         bundleFile(`${CONTENT}/stats.json`, { stats: objectsOf(entries, "stat") }),
         bundleFile(`${CONTENT}/acts.json`, { acts: inStoryOrder(objectsOf(entries, "act")) }),

@@ -1650,3 +1650,64 @@ describe("exportGame", () => {
         });
     });
 });
+
+describe("daily routines (Punland schema 1.61)", () => {
+    const door = { id: "door", name: "Door", verb: "Go in", door: true, target: { node: "door" }, walkTo: { x: 640, y: 600 }, interactions: [] };
+    const shopper = {
+        id: "dog-shop", name: "Dog", verb: "Talk to",
+        target: { entity: "dog", at: { x: 600, y: 600 }, patrol: { path: [{ x: 600, y: 600 }, { x: 700, y: 600 }] } },
+        walkTo: { x: 600, y: 600 }, interactions: [],
+    };
+    const shop = e("room", { id: "shop", world: "street", model: "scene/s", label: "Shop", place: { verb: "In", name: "the shop" }, hint: "", start: { x: 640, y: 600 }, walkable: floor, hotspots: [door, shopper] });
+    const dog = e("character", { id: "dog", name: "Dog", model: "character/c" });
+    const cat = e("character", { id: "cat", name: "Cat", model: "character/c" });
+
+    it("exports content/routines.json, each routine named by its character, and names schema 1.61", () => {
+        const routine = e("routine", {
+            id: "cat",
+            slots: [
+                { from: "09:00", to: "10:30", room: "shop", door: "door", errand: "dog-shop", jitter: 10 },
+                { from: "17:00", to: "24:00", room: "street", when: [{ flag: "late" }] },
+            ],
+        });
+        const result = exportGame(playable([dog, cat, shop, e("flag", { id: "late" }), routine]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.61");
+        expect(read("manifest.json").files).toContain("content/routines.json");
+        expect(read("content/routines.json")).toEqual({
+            routines: [
+                {
+                    character: "cat",
+                    slots: [
+                        { from: "09:00", to: "10:30", room: "shop", door: "door", errand: "dog-shop", jitter: 10 },
+                        { from: "17:00", to: "24:00", room: "street", when: [{ flag: "late" }] },
+                    ],
+                },
+            ],
+        });
+        // A game without routines has no routines.json.
+        const none = exportGame(playable([]), clean);
+        if ("refused" in none) throw new Error(none.refused.join("\n"));
+        expect(none.bundle.files.map((f) => f.path)).not.toContain("content/routines.json");
+    });
+
+    it("refuses a slot that ends before it starts, and overlapping slots without conditions", () => {
+        const parsed = (object: object) => GameObjectEntrySchema.safeParse({ kind: "routine", object });
+        expect(parsed({ id: "cat", slots: [{ from: "10:00", to: "09:00", room: "shop" }] }).success).toBe(false);
+        expect(parsed({ id: "cat", slots: [{ from: "9:00", to: "10:00", room: "shop" }] }).success).toBe(false);
+        expect(parsed({ id: "cat", slots: [{ from: "09:00", to: "11:00", room: "shop" }, { from: "10:00", to: "12:00", room: "street" }] }).success).toBe(false);
+        expect(parsed({ id: "cat", slots: [{ from: "09:00", to: "11:00", room: "shop" }, { from: "10:00", to: "12:00", room: "street", when: [{ flag: "x" }] }] }).success).toBe(true);
+    });
+
+    it("lints a routine's character, room, door and errand", () => {
+        const routine = (slot: object, id = "cat") => e("routine", { id, slots: [{ from: "09:00", to: "10:00", room: "shop", ...slot }] });
+        const lint = (r: GameObjectEntry) => lintGame(playable([dog, cat, shop, r]));
+        expect(lint(routine({ door: "door", errand: "dog-shop" })).errors.filter((f) => f.object.kind === "routine")).toEqual([]);
+        expect(lint(routine({}, "ghost")).errors).toContainEqual(expect.objectContaining({ object: { kind: "routine", id: "ghost" }, message: 'no character "ghost" exists' }));
+        expect(lint(routine({ room: "moon" })).errors).toContainEqual(expect.objectContaining({ field: "slots[0].room", message: 'no room "moon" exists' }));
+        expect(lint(routine({ door: "dog-shop" })).errors).toContainEqual(expect.objectContaining({ field: "slots[0].door", message: '"dog-shop" is not a door hotspot of room "shop"' }));
+        expect(lint(routine({ errand: "nothing" })).errors).toContainEqual(expect.objectContaining({ field: "slots[0].errand" }));
+        expect(lint(routine({ errand: "door" })).warnings).toContainEqual(expect.objectContaining({ field: "slots[0].errand" }));
+    });
+});

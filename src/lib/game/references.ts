@@ -306,6 +306,14 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
             ];
         case "question":
             return [...conditionsRefs(object.opensWhen, ["opensWhen"]), ...conditionsRefs(object.closesWhen, ["closesWhen"])];
+        case "routine":
+            return [
+                { kind: "character" as const, id: object.id, path: ["id"] },
+                ...object.slots.flatMap((slot, i) => [
+                    { kind: "room" as const, id: slot.room, path: ["slots", i, "room"] },
+                    ...conditionsRefs(slot.when, ["slots", i, "when"]),
+                ]),
+            ];
         case "knowledge":
             return [
                 ...(object.answers ?? []).map((id, i) => ({ kind: "question" as const, orKind: "goal" as const, id, path: ["answers", i] })),
@@ -477,6 +485,7 @@ export function linksOf(entry: GameObjectEntry): Reference[] {
         case "watch":
         case "instrument":
         case "weeks":
+        case "routine":
             return [];
     }
 }

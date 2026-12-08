@@ -303,7 +303,7 @@ function existing(entries: GameObjectEntry[]): Map<ReferenceKind, Set<string>> {
         ids.get(kind)!.add(id);
     };
     for (const entry of entries) {
-        if (entry.kind !== "game" && entry.kind !== "puzzle" && entry.kind !== "weeks") add(entry.kind, entry.object.id);
+        if (entry.kind !== "game" && entry.kind !== "puzzle" && entry.kind !== "weeks" && entry.kind !== "routine") add(entry.kind, entry.object.id);
         if (entry.kind === "act") goalTree(entry.object.goals).forEach(({ goal }) => add("goal", goal.id));
     }
     return ids;
@@ -427,6 +427,26 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             }
             if (!referenceFound(ref, has)) error(entry, ref.path, `no ${referenceKindText(ref)} "${ref.id}" exists`);
         }
+    }
+
+    // ── Daily routines (Punland schema 1.61) ──────────────────────────────────
+    const routineRooms = new Map(entries.flatMap((e) => (e.kind === "room" ? [[e.object.id, e.object] as const] : [])));
+    for (const entry of entries) {
+        if (entry.kind !== "routine") continue;
+        entry.object.slots.forEach((slot, i) => {
+            const room = routineRooms.get(slot.room);
+            if (!room) return;
+            if (slot.door !== undefined && !room.hotspots.some((h) => h.id === slot.door && "door" in h && h.door === true)) {
+                error(entry, ["slots", i, "door"], `"${slot.door}" is not a door hotspot of room "${slot.room}"`);
+            }
+            if (slot.errand !== undefined) {
+                const errand = room.hotspots.find((h) => h.id === slot.errand);
+                if (!errand) error(entry, ["slots", i, "errand"], `room "${slot.room}" has no hotspot "${slot.errand}" to take the errand from`);
+                else if (!("entity" in errand.target) || !errand.target.patrol) {
+                    warn(entry, ["slots", i, "errand"], `hotspot "${slot.errand}" of room "${slot.room}" has no patrol, so the character stands by the door`);
+                }
+            }
+        });
     }
 
     // ── Models of the wrong kind ──────────────────────────────────────────────

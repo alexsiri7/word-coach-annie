@@ -25,7 +25,7 @@ export interface JumpEntry {
 export const KIND_NOUNS: Record<GameObjectKind, string> = {
     game: "Game settings", item: "Item", flag: "Flag", stat: "Stat", act: "Act", world: "World", puzzle: "Puzzle", character: "Character",
     object: "Prop", model: "Model", room: "Room", conversation: "Conversation", question: "Question", knowledge: "Knowledge", ranking: "Ranking",
-    watch: "Watch", instrument: "Instrument", weeks: "Weeks",
+    watch: "Watch", instrument: "Instrument", weeks: "Weeks", routine: "Routine",
 };
 
 /** A game object as far as the jump box reads it: the game objects API's shape, loosely. */

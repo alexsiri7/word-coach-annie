@@ -639,6 +639,7 @@ A `GAME` project's world model: the objects an adventure game for the Punland en
 | `ranking` | `{ id, name, entries: [{ id, name, player?, character?, score: [{ when?, value, name? }] }] }`: a chart ordered by score, highest first; an entry scores its first row whose `when` holds (optional row `name` overrides the entry's display name while that row is in force, with `{protagonist}`/`{band}` substitution; schema 1.54), and while none holds it is off the chart (not listed or placed) |
 | `watch` | `{ id, when, effects, repeat? }`: runs its effects by itself the moment `when` comes to hold, once unless `repeat` |
 | `instrument` | `{ id, name, clip? }`: something a band member plays |
+| `routine` | `{ id: "<character id>", slots: [{ id?, from: "HH:MM", to: "HH:MM", room, door?, errand?, when?, jitter? }] }`: a character's day across rooms, exported as `content/routines.json` (schema 1.61); `door` is a door hotspot of the room, `errand` a hotspot of the room with a patrol the character walks there |
 | `weeks` | `{ id: "weeks", actions, unit?: "steps" \| "days", show: { room, hotspot }, from, until?, nudge?, onClose?, day?: { endLine?, sleep?: { room, at? }, morningLine?, fadeMs?, onEnd?, onMorning?, startWith? }, director? }`: single game-level weekly cycle, day-end/sleep sequence (schema 1.51) and week director config exported as `content/weeks.json` (schema 1.49) |
 | `object` | `{ id, name, model }` |
 | `model` | `{ id, kind: scene \| character \| object, file, height?, artSpec: { prompt, notes, referenceImages }, status }` |

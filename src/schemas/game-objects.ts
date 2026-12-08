@@ -1728,6 +1728,64 @@ const WeekDayConfig = z.strictObject({
 });
 export type WeekDayConfig = z.infer<typeof WeekDayConfig>;
 
+/** A town clock time, "HH:MM" (24:00 only as a slot's end). */
+const TownTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/, 'must be a time like "09:30"');
+
+/** Minutes since midnight of a "HH:MM" time. */
+export function townMinutes(time: string): number {
+  const [h, m] = time.split(":").map(Number);
+  return h! * 60 + m!;
+}
+
+/**
+ * One window of a character's day (Punland `content/routines.json`, schema 1.61): the room it is in
+ * from `from` to `to`, the door it comes and goes by, the errand it walks there (a hotspot of the
+ * room with a patrol), only while `when` holds, shifted by up to `jitter` minutes a day.
+ */
+const RoutineSlot = z
+  .strictObject({
+    id: Id.optional(),
+    from: TownTime,
+    to: TownTime,
+    room: Id,
+    door: Id.optional(),
+    errand: Id.optional(),
+    when: Conditions.optional(),
+    jitter: z.number().int("must be a whole number of minutes").min(0, "must be 0 or more").max(720, "must be 720 or less").optional(),
+  })
+  .superRefine((slot, ctx) => {
+    if (slot.from === "24:00") ctx.addIssue({ code: "custom", message: "a slot can't start at 24:00", path: ["from"] });
+    else if (townMinutes(slot.to) <= townMinutes(slot.from)) ctx.addIssue({ code: "custom", message: "must be later than from", path: ["to"] });
+  });
+export type RoutineSlot = z.infer<typeof RoutineSlot>;
+
+/** A character's daily routine across rooms (Punland schema 1.61): its id is the character's. */
+const Routine = z
+  .strictObject({
+    id: Id,
+    slots: z.array(RoutineSlot).min(1, "needs at least one slot"),
+  })
+  .superRefine((routine, ctx) => {
+    const ids = routine.slots.flatMap((s, i) => (s.id !== undefined ? [[s.id, i] as const] : []));
+    ids.forEach(([id, i]) => {
+      if (ids.findIndex(([other]) => other === id) !== ids.findIndex(([, j]) => j === i)) {
+        ctx.addIssue({ code: "custom", message: `"${id}" is used by another slot`, path: ["slots", i, "id"] });
+      }
+    });
+    const open: { from: number; to: number }[] = [];
+    routine.slots.forEach((slot, i) => {
+      if (slot.when?.length || slot.from === "24:00") return;
+      const from = townMinutes(slot.from);
+      const to = townMinutes(slot.to);
+      if (to <= from) return;
+      if (open.some((o) => o.from < to && from < o.to)) {
+        ctx.addIssue({ code: "custom", message: "overlaps an earlier slot that has no conditions", path: ["slots", i, "from"] });
+      }
+      open.push({ from, to });
+    });
+  });
+export type Routine = z.infer<typeof Routine>;
+
 /** `onClose` and `day` reactions allow `goTo`, `goBack` and `converse`, forbidding `pickUp`, `talk` and `compose`. */
 const WEEKS_ON_CLOSE_FORBIDDEN = ["pickUp", "talk", "compose"] as const;
 
@@ -2025,6 +2083,7 @@ export const GameObjectEntrySchema = z.discriminatedUnion("kind", [
   entry("watch", Watch),
   entry("instrument", Instrument),
   entry("weeks", Weeks),
+  entry("routine", Routine),
 ]);
 
 export type GameObjectEntry = z.infer<typeof GameObjectEntrySchema>;
