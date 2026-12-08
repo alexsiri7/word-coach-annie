@@ -67,6 +67,35 @@ describe("screenplay", () => {
         expect(whenSummary(undefined)).toBe("always");
         expect(whenSummary([{ act: "1" }, { not: { goal: "lives-here" } }, { stat: "followers", atLeast: 5 }])).toBe("act 1, not goal lives-here, followers ≥ 5");
         expect(whenSummary([{ shown: "crows" }], (id) => (id === "crows" ? "Feed the crows" : id))).toBe("Feed the crows is shown");
+        expect(whenSummary([{ bandNamed: true }, { songs: { atLeast: 1 } }])).toBe("band is named, at least 1 song written");
+    });
+
+    it("reads nameBand and substitutes {band} in screenplay lines (1.50)", () => {
+        expect(screenplay([
+            { nameBand: true },
+            { say: "Welcome {band} to the stage!", by: "third-crow" },
+        ], names)).toEqual([
+            { type: "direction", text: "Prompts the player to name the band." },
+            { type: "line", speaker: "Third crow", text: "Welcome the band to the stage!", by: "third-crow" },
+        ]);
+        expect(screenplay([{ say: "{band} rocks!" }], { ...names, bandName: "The Alley Cats" })).toEqual([
+            { type: "line", speaker: "Paws", text: "The Alley Cats rocks!" },
+        ]);
+    });
+
+    it("reads startDay/endDay and summarizes day, showNight, dayOver and ago of day (1.51)", () => {
+        expect(screenplay([{ startDay: true }, { endDay: true }], names)).toEqual([
+            { type: "direction", text: "Starts day 1 and plays the first sleep sequence." },
+            { type: "direction", text: "Ends the day and plays the sleep sequence." },
+        ]);
+        expect(
+            whenSummary([
+                { day: { atLeast: 2, atMost: 5 } },
+                { showNight: true },
+                { dayOver: true },
+                { ago: { flag: "rehearsed" }, steps: 2, of: "day" },
+            ]),
+        ).toBe("day 2–5, show night, day is over, rehearsed at least 2 days ago");
     });
 });
 
@@ -78,16 +107,20 @@ describe("CutsceneEditor", () => {
     let exportAnswer: { ok: boolean; status: number; json: () => Promise<unknown> };
     const bartender = {
         id: "bartender", name: "Bartender", model: "character/bartender",
-        onGoal: [{ when: [{ act: "1" }], effects: [{ say: "Fine: I'll vouch for you.", by: "third-crow" }] }],
+    };
+    const defaultRoom = {
+        id: "pub", world: "street", model: "scene/pub", label: "PUB", place: { verb: "Inside", name: "The Three Crows" }, hint: "", start: { x: 1, y: 1 }, walkable: [], hotspots: [],
+        onStart: [{ when: [{ act: "1" }], effects: [{ say: "Fine: I'll vouch for you.", by: "third-crow" }] }],
     };
     const objects: Record<string, unknown[]> = {
-        room: [{ id: "pub", world: "street", model: "scene/pub", label: "PUB", place: { verb: "Inside", name: "The Three Crows" }, hint: "", start: { x: 1, y: 1 }, walkable: [], hotspots: [] }],
+        room: [defaultRoom],
         character: [bartender, { id: "third-crow", name: "Third crow", model: "character/crow" }],
         act: [{ id: "1", name: "Act 1", goals: [{ id: "lives-here", name: "Someone who lives here" }] }],
         game: [{ id: "game", name: "Tune Story", start: { room: "pub", items: [] }, protagonist: { name: "Paws", model: "m" } }],
     };
 
     beforeEach(() => {
+        objects.room = [defaultRoom];
         vi.useFakeTimers();
         puts = [];
         exportAnswer = { ok: true, status: 200, json: async () => bundle };
@@ -118,7 +151,7 @@ describe("CutsceneEditor", () => {
     it("opens the first cutscene, previews it and saves an edit to its owner", async () => {
         act(() => root.render(<CutsceneEditor projectId="p1" />));
         await settle();
-        expect(container.textContent).toContain("Bartender reaches the goal");
+        expect(container.textContent).toContain("Entering The Three Crows");
         expect(container.querySelector('[aria-label="Screenplay"]')?.textContent).toContain("Fine: I'll vouch for you.");
         expect(container.querySelector('[aria-label="Screenplay"]')?.textContent).toContain("Third crow");
 
@@ -131,8 +164,8 @@ describe("CutsceneEditor", () => {
         await act(async () => { vi.advanceTimersByTime(1000); });
         await settle();
         expect(puts).toHaveLength(1);
-        expect(puts[0].url).toBe("/api/projects/p1/game/objects/character/bartender");
-        expect(puts[0].body).toEqual({ ...bartender, onGoal: [{ when: [{ act: "1" }], effects: [{ say: "Welcome to Punland.", by: "third-crow" }] }] });
+        expect(puts[0].url).toBe("/api/projects/p1/game/objects/room/pub");
+        expect(puts[0].body).toEqual({ ...defaultRoom, onStart: [{ when: [{ act: "1" }], effects: [{ say: "Welcome to Punland.", by: "third-crow" }] }] });
         expect(container.textContent).toContain("Saved");
     });
 
@@ -196,26 +229,26 @@ describe("CutsceneEditor", () => {
         const href = (text: string) => [...container.querySelectorAll("a")].find((a) => a.textContent?.trim() === text || a.getAttribute("aria-label") === text)?.getAttribute("href");
 
         it("opens on the address's owner and scene, and follows the address when it changes", async () => {
-            objects.room = [{ ...(objects.room[0] as object), onStart: [{ effects: [{ wait: 1 }] }, { effects: [{ say: "Second." }] }] }];
+            const alley = { ...defaultRoom, id: "alley", place: { verb: "In", name: "the Alley" }, onStart: [{ effects: [{ say: "Dark." }] }] };
+            objects.room = [{ ...defaultRoom, onStart: [{ effects: [{ wait: 1 }] }, { effects: [{ say: "Second." }] }] }, alley];
             act(() => root.render(linked("room:pub", 1)));
             await settle();
             expect(container.textContent).toContain("Entering The Three Crows");
             expect(container.querySelector<HTMLSelectElement>('select[aria-label="Scene to preview"]')!.value).toBe("1");
             expect(window.location.search).toBe("?owner=room%3Apub&scene=1");
-            act(() => root.render(linked("character:bartender")));
+            act(() => root.render(linked("room:alley")));
             await settle();
-            expect(container.textContent).toContain("Bartender reaches the goal");
-            expect(window.location.search).toBe("?owner=character%3Abartender");
+            expect(container.textContent).toContain("Entering the Alley");
+            expect(window.location.search).toBe("?owner=room%3Aalley");
         });
 
-        it("links the header, the screenplay's speaker and the character's other pages to their editors", async () => {
-            objects.conversation = [{ id: "crow-talk", character: "third-crow" }, { id: "bar-talk", character: "bartender" }];
-            act(() => root.render(linked("character:bartender")));
+        it("links the header and the screenplay's speaker to their editors", async () => {
+            objects.conversation = [{ id: "crow-talk", character: "third-crow" }];
+            act(() => root.render(linked("room:pub")));
             await settle();
-            expect(href("Bartender")).toBe("/project/p1/game?kind=character&id=bartender");
+            expect(href("The Three Crows")).toBe("/project/p1/rooms/pub");
             expect(href("Third crow")).toBe("/project/p1/game?kind=character&id=third-crow");
             expect(href("Third crow's conversation")).toBe("/project/p1/conversations/crow-talk");
-            expect(href("Conversation")).toBe("/project/p1/conversations/bar-talk");
             expect(href("Open third-crow")).toBe("/project/p1/game?kind=character&id=third-crow");
             delete objects.conversation;
         });

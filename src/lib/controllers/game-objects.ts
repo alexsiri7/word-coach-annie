@@ -10,7 +10,7 @@ import { entityNames, withName, type NamedRoom } from "@/lib/game/hotspot-names"
 import { objectVersion } from "@/lib/game/object-version";
 import { lintGame, type LintResult } from "@/lib/game/lint";
 import { fetchModelIndex } from "@/lib/game/model-index";
-import { modelLinksOf, puzzleDependencies, referenceFound, referenceKindText, referencesOf } from "@/lib/game/references";
+import { modelKindMatches, modelKindText, modelLinksOf, puzzleDependencies, referenceFound, referenceKindText, referencesOf } from "@/lib/game/references";
 import { RenameProblem, renameInGame, type Renamed } from "@/lib/game/rename";
 import { usesOf } from "@/lib/game/used-by";
 import {
@@ -236,7 +236,7 @@ function checkModels(entry: GameObjectEntry, game: GameObjectEntry[]) {
         const kind = kinds.get(use.id);
         const where = formatPath(use.path, entry.object);
         if (kind === undefined) throw new UserFacingError(`${where}: there is no model "${use.id}" in this game`);
-        if (kind !== use.modelKind) throw new UserFacingError(`${where}: model "${use.id}" is a ${kind} model, not a ${use.modelKind} model`);
+        if (!modelKindMatches(use, kind)) throw new UserFacingError(`${where}: model "${use.id}" is a ${kind} model, not a ${modelKindText(use)} model`);
     }
 }
 
@@ -244,10 +244,10 @@ function checkModels(entry: GameObjectEntry, game: GameObjectEntry[]) {
 function checkModelKindKept(model: Model, stored: GameObjectEntry | undefined, others: GameObjectEntry[]) {
     if (stored?.kind !== "model" || stored.object.kind === model.kind) return;
     for (const other of others) {
-        const use = modelLinksOf(other).find((u) => u.id === model.id && u.modelKind === stored.object.kind);
+        const use = modelLinksOf(other).find((u) => u.id === model.id && modelKindMatches(u, stored.object.kind) && !modelKindMatches(u, model.kind));
         if (use) {
             throw new UserFacingError(
-                `kind: model "${model.id}" is used as a ${use.modelKind} model by ${other.kind} "${other.object.id}" at ${formatPath(use.path, other.object)}`,
+                `kind: model "${model.id}" is used as a ${modelKindText(use)} model by ${other.kind} "${other.object.id}" at ${formatPath(use.path, other.object)}`,
             );
         }
     }

@@ -537,3 +537,54 @@ describe("HotspotFields' ranking board", () => {
         expect(fields({ ...chart, board: "charts", size: 5 }, (c) => pick(c, "Board", "")).at(-1)).toEqual(chart);
     });
 });
+
+// Punland #588 (schema 1.45): patrol stop putDown, pickUp and propState fields.
+describe("HotspotFields' patrol prop actions (schema 1.45)", () => {
+    const waiter: Hotspot = {
+        id: "waiter", verb: "Talk to", walkTo: { x: 0, z: -0.5 }, interactions: [],
+        target: { entity: "waiter", at: { x: 0, z: -1 }, patrol: { path: [{ x: 1, z: -1 }] } },
+    };
+    const renderWaiter = (hotspot: Hotspot, interact: (container: HTMLDivElement) => void) => {
+        const container = document.createElement("div");
+        const root = createRoot(container);
+        const changes: Hotspot[] = [];
+        act(() => root.render(
+            <EditorLinkProvider projectId="proj-1">
+                <HotspotFields hotspot={hotspot} room={{ ...pub, hotspots: [hotspot] }} refs={{ ...EMPTY_REFS, objects: ["pint"] }} entities={{ state: "loaded", byId: new Map([["waiter", { kind: "character", name: "Waiter" }]]) }} onChange={(h) => changes.push(h)} onRename={() => {}} onDelete={() => {}} />
+            </EditorLinkProvider>,
+        ));
+        act(() => interact(container));
+        act(() => root.unmount());
+        return changes;
+    };
+    const pick = (c: HTMLElement, label: string, value: string) => {
+        const select = c.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+        select.value = value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const type = (c: HTMLElement, label: string, value: string) => {
+        const input = c.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+
+    it("edits putDown, pickUp and propState on a patrol stop", () => {
+        const putDownChanges = renderWaiter(waiter, (c) => pick(c, "Point 1: carries", "putDown"));
+        expect(putDownChanges.at(-1)).toMatchObject({ target: { patrol: { path: [{ at: { x: 1, z: -1 }, putDown: { object: "pint", at: "" } }] } } });
+
+        const withPutDown: Hotspot = {
+            ...waiter,
+            target: { entity: "waiter", at: { x: 0, z: -1 }, patrol: { path: [{ at: { x: 1, z: -1 }, putDown: { object: "pint", at: "table-1" } }] } },
+        };
+        const becomesChanges = renderWaiter(withPutDown, (c) => type(c, "Point 1 putDown: becomes", "empty"));
+        expect(becomesChanges.at(-1)).toMatchObject({
+            target: { patrol: { path: [{ at: { x: 1, z: -1 }, putDown: { object: "pint", at: "table-1", becomes: "empty", afterMs: 30000 } }] } },
+        });
+
+        const pickUpChanges = renderWaiter(waiter, (c) => pick(c, "Point 1: carries", "pickUp"));
+        expect(pickUpChanges.at(-1)).toMatchObject({ target: { patrol: { path: [{ at: { x: 1, z: -1 }, pickUp: "" }] } } });
+
+        const stateChanges = renderWaiter(waiter, (c) => c.querySelector<HTMLInputElement>('input[aria-label="Point 1: changes prop state"]')!.click());
+        expect(stateChanges.at(-1)).toMatchObject({ target: { patrol: { path: [{ at: { x: 1, z: -1 }, propState: { state: "empty", at: "" } }] } } });
+    });
+});

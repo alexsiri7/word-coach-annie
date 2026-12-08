@@ -22,7 +22,7 @@ import {
 } from "@/lib/game/goal-tree";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 import { watchText } from "@/lib/game/watch-text";
-import { formatPath, idProblem, PERFORMANCES, type GameObjectEntry, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type World, type Instrument } from "@/schemas/game-objects";
+import { formatPath, idProblem, isDirectorPersonality, PERFORMANCES, type GameObjectEntry, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type Weeks, type World, type Instrument } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterOverview } from "./character-overview";
@@ -36,13 +36,14 @@ import { RenameId } from "./rename-id";
 
 const AUTOSAVE_MS = 800;
 
-export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "instrument", "object", "model"] as const;
+export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "instrument", "weeks", "object", "model"] as const;
 export type EditableKind = (typeof KINDS)[number];
 const isEditableKind = (kind: string): kind is EditableKind => (KINDS as readonly string[]).includes(kind);
+const isSingletonKind = (kind: EditableKind) => kind === "game" || kind === "weeks";
 
 export const KIND_LABELS: Record<EditableKind, string> = {
     game: "Game", item: "Items", flag: "Flags", stat: "Stats", act: "Acts", world: "Worlds",
-    character: "Characters", question: "Questions", knowledge: "Knowledge", ranking: "Rankings", watch: "Watches", instrument: "Instruments", object: "Props", model: "Models",
+    character: "Characters", question: "Questions", knowledge: "Knowledge", ranking: "Rankings", watch: "Watches", instrument: "Instruments", weeks: "Weeks", object: "Props", model: "Models",
 };
 
 const KIND_HINTS: Record<EditableKind, string> = {
@@ -52,12 +53,13 @@ const KIND_HINTS: Record<EditableKind, string> = {
     stat: "Numbers that grow as the player plays, such as followers.",
     act: "The acts, their goals, and which act comes next.",
     world: "The worlds rooms belong to, and when a locked one opens.",
-    character: "Who the player meets: how they talk, what they want, what they know, and what happens when their goal is reached.",
+    character: "Who the player meets: how they talk, their situation, what they want, what they know, and their triggers.",
     question: "What the player asks around about, and when each question opens and closes.",
     knowledge: "What characters can tell the player: the questions and goals it answers, and who knows it.",
     ranking: "Charts that order several scores, such as the bands in the charts, and say where each stands.",
     watch: "What happens by itself the moment its conditions come to hold, such as a band member walking out.",
     instrument: "What band members play: each character says which they play, and how well.",
+    weeks: "The weekly cycle, show hotspot, close reactions and week director.",
     object: "Things placed in rooms that are not characters.",
     model: "The 3D model files the engine draws, by their path.",
 };
@@ -67,7 +69,7 @@ type AnyObject = { id: string } & Record<string, unknown>;
 const READ_ONLY_KINDS = ["room", "conversation", "puzzle"] as const;
 type Objects = Record<EditableKind | (typeof READ_ONLY_KINDS)[number], AnyObject[]>;
 
-const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], ranking: [], watch: [], instrument: [], object: [], model: [], room: [], conversation: [], puzzle: [] };
+const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], ranking: [], watch: [], instrument: [], weeks: [], object: [], model: [], room: [], conversation: [], puzzle: [] };
 
 /** Fields a read adds that a write ignores; kept out of the editor's copy so saves send only the object. */
 const DERIVED: Partial<Record<EditableKind, string[]>> = { act: ["final"], model: ["placeholder", "storyObjectId"] };
@@ -96,6 +98,7 @@ export function newObject(kind: EditableKind, id: string, objects: Objects): Any
         case "ranking": return { id, name: id, entries: [{ id: "player", name: "The hero", player: true, score: [{ value: 0 }] }] };
         case "watch": return { id, when: [{ flag: objects.flag[0]?.id ?? "" }], effects: [] };
         case "instrument": return { id, name: id };
+        case "weeks": return { id: "weeks", actions: 6, show: { room: firstRoom, hotspot: "" }, from: { act: objects.act[0]?.id ?? "" } };
         case "object": return { id, name: id, model: firstModel("object") };
         case "model": return { id, kind: "object", file: `models/objects/${id}.glb`, artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "placeholder" };
     }
@@ -103,6 +106,7 @@ export function newObject(kind: EditableKind, id: string, objects: Objects): Any
 
 function objectLabel(kind: EditableKind, object: AnyObject): string {
     if (kind === "game") return String(object.name ?? "Game");
+    if (kind === "weeks") return "Weeks";
     if (kind === "question") return String(object.text ?? object.id);
     if (kind === "watch") return watchText(object as unknown as Watch);
     if (kind === "flag" || kind === "model") return object.id;
@@ -232,6 +236,20 @@ function GameForm({ value, refs, models, onChange }: FormProps<GameSettings>) {
             <Group label="Protagonist">
                 <TextField label="Protagonist name" field="protagonist.name" value={value.protagonist.name} onChange={(name) => onChange({ ...value, protagonist: { ...value.protagonist, name } })} />
                 <RefField label="Protagonist model" field="protagonist.model" value={value.protagonist.model} options={modelIds(models, "character")} onChange={(model) => onChange({ ...value, protagonist: { ...value.protagonist, model } })} />
+            </Group>
+            <Group label="Says" field="says">
+                <p className="text-[11px] text-text-muted">
+                    Game-wide facts told to every character in dialogue while their conditions hold. Describe stats and scores in words, never as numbers.
+                </p>
+                <BriefList
+                    value={value.says ?? []}
+                    refs={refs}
+                    field="says"
+                    noun="says line"
+                    textLabel="What characters are told (words, no numbers)"
+                    emptyText="No game-wide says lines."
+                    onChange={(says) => onChange(optional(value, "says", says, (l) => l.length === 0))}
+                />
             </Group>
         </>
     );
@@ -580,15 +598,34 @@ function WorldForm({ value, refs, onChange }: FormProps<World>) {
 }
 
 function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) {
+    const directorPersonality = isDirectorPersonality(value.personality) ? value.personality : undefined;
+    const voice = value.persona ?? (typeof value.personality === "string" ? value.personality : "");
+    const setVoice = (text: string) => {
+        if (directorPersonality) {
+            onChange(optional(value, "persona", text, (t) => t.trim() === ""));
+        } else {
+            onChange(optional(value, "personality", text, (t) => t.trim() === ""));
+        }
+    };
     return (
         <>
             <CharacterPages id={value.id} except="object" />
             <TextField label="Name" field="name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
             <RefField label="Model" field="model" value={value.model} options={modelIds(models, "character")} open="model" onChange={(model) => onChange({ ...value, model })} />
             <Group label="Who they are">
-                <Field label="Personality" field="personality" hint="How they talk, always in their improv: it takes the place of their conversation's persona.">
-                    <Textarea rows={3} value={value.personality ?? ""} onChange={(e) => onChange(optional(value, "personality", e.target.value, (t) => t.trim() === ""))} />
+                <Field label="Personality" field={directorPersonality ? "persona" : "personality"} hint="How they talk, always in their improv: it takes the place of their conversation's persona.">
+                    <Textarea rows={3} value={voice} onChange={(e) => setVoice(e.target.value)} />
                 </Field>
+                <span className="block text-xs font-medium text-text-muted">Situation (by act or story state)</span>
+                <BriefList
+                    field="situation"
+                    value={value.situation ?? []}
+                    refs={refs}
+                    noun="situation"
+                    textLabel="Where they are and what they are doing"
+                    emptyText="No act-aware situation lines."
+                    onChange={(situation) => onChange(optional(value, "situation", situation, (l) => l.length === 0))}
+                />
                 <span className="block text-xs font-medium text-text-muted">What they want for themselves</span>
                 <BriefList
                     field="goals"
@@ -630,9 +667,6 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
             </Group>
             <Group label="Triggers the character can set off">
                 <TriggerList value={value.triggers ?? []} refs={refs} field="triggers" onChange={(triggers) => onChange(optional(value, "triggers", triggers, (l) => l.length === 0))} />
-            </Group>
-            <Group label="When their conversation's goal is reached">
-                <ReactionList value={value.onGoal ?? []} refs={refs} label="Reaction" field="onGoal" onChange={(onGoal) => onChange(optional(value, "onGoal", onGoal, (l) => l.length === 0))} />
             </Group>
             <Group label="In a band: what they play" field="plays">
                 <p className="text-[11px] text-text-muted">They can join the band on any of these. While they are in it, what they play raises these stats; leaving takes it back.</p>
@@ -751,6 +785,18 @@ function TriggerList({ value, refs, onChange, field }: { value: CharacterTrigger
                             <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Only while (checked by the game)</span>
                             <ConditionList value={trigger.when ?? []} refs={refs} emptyText="Any time" field={field && `${field}[${i}].when`} onChange={(when) => set(optional(trigger, "when", when, (l) => l.length === 0))} />
                         </div>
+                        <div>
+                            <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Not yet (told while the conditions above do not hold)</span>
+                            <BriefList
+                                value={trigger.notYet ?? []}
+                                refs={refs}
+                                field={field && `${field}[${i}].notYet`}
+                                noun="not-yet line"
+                                textLabel="Why not yet (words, no numbers)"
+                                emptyText="No gate-awareness lines."
+                                onChange={(notYet) => set(optional(trigger, "notYet", notYet, (l) => l.length === 0))}
+                            />
+                        </div>
                         <Field label="Line said as it fires (optional)">
                             <Input className="h-8" value={trigger.line ?? ""} onChange={(e) => set(optional(trigger, "line", e.target.value, (t) => t === ""))} />
                         </Field>
@@ -815,15 +861,33 @@ function QuestionForm({ value, refs, onChange }: FormProps<Question>) {
 function KnowledgeForm({ value, refs, onChange }: FormProps<Knowledge>) {
     return (
         <>
-            <IdList label="Answers" field="answers" noun="question or goal" value={value.answers} options={[...refs.questions, ...refs.goals.filter((g) => !refs.questions.includes(g))]} names={{ ...namesOf(refs, "goals"), ...namesOf(refs, "questions") }} onChange={(answers) => onChange({ ...value, answers })} />
+            <IdList label="Answers" field="answers" noun="question or goal" value={value.answers ?? []} options={[...refs.questions, ...refs.goals.filter((g) => !refs.questions.includes(g))]} names={{ ...namesOf(refs, "goals"), ...namesOf(refs, "questions") }} onChange={(answers) => onChange({ ...value, answers })} />
             <Field label="What the AI may say (the fact)" field="fact">
                 <Textarea rows={2} value={value.fact} placeholder="The Mayor's office is off the High Street." onChange={(e) => onChange({ ...value, fact: e.target.value })} />
             </Field>
-            <TextField label="Said without the AI" field="line" value={value.line} hint="In the voice of whoever gives it." onChange={(line) => onChange({ ...value, line })} />
+            <TextField label="Said without the AI" field="line" value={value.line ?? ""} hint="In the voice of whoever gives it." onChange={(line) => onChange({ ...value, line })} />
             <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={value.common === true} onChange={(e) => onChange(optional(value, "common", e.target.checked || undefined))} />
+                <input
+                    type="checkbox"
+                    checked={value.common === true}
+                    onChange={(e) => {
+                        const next = optional(value, "common", e.target.checked || undefined);
+                        onChange(e.target.checked ? next : optional(next, "acts", undefined));
+                    }}
+                />
                 Common knowledge: anyone can give it, unless they are a stranger to it
             </label>
+            {value.common === true && (
+                <IdList
+                    field="acts"
+                    label="Only in these acts (leave empty for all acts)"
+                    noun="act"
+                    value={value.acts ?? []}
+                    options={refs.acts}
+                    names={namesOf(refs, "acts")}
+                    onChange={(acts) => onChange(optional(value, "acts", acts, (l) => l.length === 0))}
+                />
+            )}
             <IdList
                 field="useItems"
                 label="Without the AI, using one of these items on someone who knows it gives it"
@@ -1122,6 +1186,79 @@ function ModelRenders({ projectId, storyObjectId }: { projectId: string; storyOb
     );
 }
 
+function WeeksForm({ value, refs, onChange }: FormProps<Weeks>) {
+    const day = value.day;
+    const setDay = (next: Weeks["day"]) => {
+        const cleaned = next && Object.keys(next).length > 0 ? next : undefined;
+        onChange(optional(value, "day", cleaned));
+    };
+    const updateDay = <K extends keyof NonNullable<Weeks["day"]>>(key: K, v: NonNullable<Weeks["day"]>[K] | undefined) => {
+        const current = { ...(day ?? {}) };
+        if (v === undefined) delete current[key];
+        else current[key] = v;
+        setDay(current);
+    };
+    return (
+        <>
+            <NumberField label={value.unit === "days" ? "Days per week" : "Actions per week"} field="actions" value={value.actions} onChange={(actions) => onChange({ ...value, actions: actions ?? 1 })} />
+            <Field label="Week unit" field="unit" hint='Count a week in story steps (default) or in days ended by endDay effects (schema 1.51).'>
+                <select
+                    aria-label="Week unit"
+                    className="h-8 rounded-md border border-border bg-surface-raised px-2 text-sm text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+                    value={value.unit ?? ""}
+                    onChange={(e) => onChange(optional(value, "unit", (e.target.value || undefined) as Weeks["unit"]))}
+                >
+                    <option value="">steps (default)</option>
+                    <option value="steps">steps</option>
+                    <option value="days">days</option>
+                </select>
+            </Field>
+            <Group label="Show hotspot" field="show">
+                <RefField label="Room" field="show.room" value={value.show.room} options={refs.rooms} names={namesOf(refs, "rooms")} open="room" onChange={(room) => onChange({ ...value, show: { ...value.show, room } })} />
+                <TextField label="Hotspot id" field="show.hotspot" value={value.show.hotspot} onChange={(hotspot) => onChange({ ...value, show: { ...value.show, hotspot } })} />
+            </Group>
+            <TextField label="Show due nudge" field="nudge" value={value.nudge ?? ""} onChange={(nudge) => onChange(optional(value, "nudge", nudge, (t) => t.trim() === ""))} />
+            <Group label="On week close" field="onClose">
+                <ReactionList value={value.onClose ?? []} refs={refs} label="Reaction" field="onClose" onChange={(onClose) => onChange(optional(value, "onClose", onClose, (l) => l.length === 0))} />
+            </Group>
+            <Group label="Day-end & sleep" field="day">
+                <TextField label="End of day line" field="day.endLine" value={day?.endLine ?? ""} onChange={(endLine) => updateDay("endLine", endLine.trim() === "" ? undefined : endLine)} />
+                <Field label="Sleep room" field="day.sleep.room" hint="Where the protagonist wakes up after sleeping; left out, stays in the current room.">
+                    <RefSelect
+                        label="Sleep room"
+                        value={day?.sleep?.room}
+                        options={refs.rooms}
+                        names={namesOf(refs, "rooms")}
+                        allowNone="(stay in room)"
+                        open="room"
+                        onChange={(room) => updateDay("sleep", room === undefined ? undefined : { room })}
+                    />
+                </Field>
+                {day?.sleep && (
+                    <PointInputs
+                        label="Wake up at"
+                        value={day.sleep.at}
+                        checkboxText="at a point (the room's start when left out)"
+                        units={refs.roomUnits?.[day.sleep.room]}
+                        onChange={(at) => updateDay("sleep", at === undefined ? { room: day.sleep!.room } : { room: day.sleep!.room, at })}
+                    />
+                )}
+                <TextField label="Morning line" field="day.morningLine" value={day?.morningLine ?? ""} onChange={(morningLine) => updateDay("morningLine", morningLine.trim() === "" ? undefined : morningLine)} />
+                <NumberField label="Sleep fade (ms)" field="day.fadeMs" value={day?.fadeMs} onChange={(fadeMs) => updateDay("fadeMs", fadeMs)} />
+                <Group label="On day end" field="day.onEnd">
+                    <ReactionList value={day?.onEnd ?? []} refs={refs} label="End reaction" field="day.onEnd" onChange={(onEnd) => updateDay("onEnd", onEnd.length === 0 ? undefined : onEnd)} />
+                </Group>
+                <Group label="On morning" field="day.onMorning">
+                    <ReactionList value={day?.onMorning ?? []} refs={refs} label="Morning reaction" field="day.onMorning" onChange={(onMorning) => updateDay("onMorning", onMorning.length === 0 ? undefined : onMorning)} />
+                </Group>
+                <Group label="First sleep (startDay)" field="day.startWith">
+                    <ReactionList value={day?.startWith ?? []} refs={refs} label="Start reaction" field="day.startWith" onChange={(startWith) => updateDay("startWith", startWith.length === 0 ? undefined : startWith)} />
+                </Group>
+            </Group>
+        </>
+    );
+}
+
 function KindForm({ kind, ...props }: { kind: EditableKind } & FormProps<AnyObject>) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each form narrows the object to its kind
     const p = props as unknown as FormProps<any>;
@@ -1138,6 +1275,7 @@ function KindForm({ kind, ...props }: { kind: EditableKind } & FormProps<AnyObje
         case "ranking": return <RankingForm {...p} />;
         case "watch": return <WatchForm {...p} />;
         case "instrument": return <InstrumentForm {...p} />;
+        case "weeks": return <WeeksForm {...p} />;
         case "object": return <PropForm {...p} />;
         case "model": return <ModelForm {...p} />;
     }
@@ -1305,7 +1443,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
     };
 
     useEffect(() => {
-        showAddress(editorHref(projectId, kind === "game" ? { kind } : { kind, id: selectedId ?? undefined }));
+        showAddress(editorHref(projectId, isSingletonKind(kind) ? { kind } : { kind, id: selectedId ?? undefined }));
     }, [projectId, kind, selectedId]);
 
     const refs = useMemo(() => (objects ? refsFrom(objects as never) : refsFrom({})), [objects]);
@@ -1316,9 +1454,9 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
     const shown = (k: EditableKind, o: AnyObject) => !actFilter || !isTaggableKind(k) || o.id === selectedId || actFilter.shows(k, o.id);
     const listOf = (k: EditableKind) => (objects?.[k] ?? []).filter((o) => shown(k, o));
     const list = listOf(kind);
-    const selected = kind === "game" ? list[0] : list.find((o) => o.id === selectedId) ?? null;
-    useFieldFocus(linkedField, selected !== null && selected !== undefined && kind === initialKind && (kind === "game" || selected.id === initialId));
-    const usedByTarget = useMemo(() => (selected && kind !== "game" ? ({ kind, object: selected } as unknown as GameObjectEntry) : null), [kind, selected]);
+    const selected = isSingletonKind(kind) ? list[0] : list.find((o) => o.id === selectedId) ?? null;
+    useFieldFocus(linkedField, selected !== null && selected !== undefined && kind === initialKind && (isSingletonKind(kind) || selected.id === initialId));
+    const usedByTarget = useMemo(() => (selected && !isSingletonKind(kind) ? ({ kind, object: selected } as unknown as GameObjectEntry) : null), [kind, selected]);
 
     const chooseKind = (k: EditableKind) => {
         setKind(k);
@@ -1354,7 +1492,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
 
     const create = async (id: string) => {
         if (!objects) return;
-        const problem = kind === "game" ? null : idProblem(id) ?? (list.some((o) => o.id === id) ? `There is already a ${kind} "${id}"` : null);
+        const problem = isSingletonKind(kind) ? null : idProblem(id) ?? (list.some((o) => o.id === id) ? `There is already a ${kind} "${id}"` : null);
         if (problem) return setCreateError(problem);
         const object = newObject(kind, id, objects);
         const res = await fetch(objectUrl(projectId, kind, object.id), {
@@ -1421,7 +1559,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                         onChange={(e) => chooseKind(e.target.value as EditableKind)}
                         className="h-9 w-full rounded-md border border-border bg-surface px-2 text-sm"
                     >
-                        {KINDS.map((k) => <option key={k} value={k}>{`${KIND_LABELS[k]} (${k === "game" ? (objects.game.length ? "set" : "not set") : listOf(k).length})`}</option>)}
+                        {KINDS.map((k) => <option key={k} value={k}>{`${KIND_LABELS[k]} (${isSingletonKind(k) ? (objects[k].length ? "set" : "not set") : listOf(k).length})`}</option>)}
                     </select>
                 </div>
                 <ul className="hidden md:block p-2 space-y-0.5">
@@ -1437,7 +1575,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                                 )}
                             >
                                 {KIND_LABELS[k]}
-                                <span className="text-xs tabular-nums text-text-muted">{k === "game" ? (objects.game.length ? "" : "not set") : listOf(k).length}</span>
+                                <span className="text-xs tabular-nums text-text-muted">{isSingletonKind(k) ? (objects[k].length ? "" : "not set") : listOf(k).length}</span>
                             </button>
                         </li>
                     ))}
@@ -1462,7 +1600,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                         />
                     )}
 
-                    {kind !== "game" && (
+                    {!isSingletonKind(kind) && (
                         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
                             <div className="min-w-0 space-y-2">
                                 {list.length === 0 && <p className="text-sm text-text-muted">{objects[kind].length === 0 ? "None yet." : "None in this act."}</p>}
@@ -1538,15 +1676,15 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                         </div>
                     )}
 
-                    {kind === "game" && (
+                    {isSingletonKind(kind) && (
                         selected ? (
                             <div className="space-y-3 max-w-2xl">
-                                <KindForm kind="game" value={selected} refs={refs} models={models} onChange={(o) => edit("game", o)} />
+                                <KindForm kind={kind} value={selected} refs={refs} models={models} onChange={(o) => edit(kind, o)} />
                             </div>
                         ) : (
                             <div className="space-y-2">
-                                <p className="text-sm text-text-muted">This game has no settings yet.</p>
-                                <Button size="sm" onClick={() => void create("game")}>Set up the game</Button>
+                                <p className="text-sm text-text-muted">{kind === "game" ? "This game has no settings yet." : "This game has no weeks config yet."}</p>
+                                <Button size="sm" onClick={() => void create(kind)}>{kind === "game" ? "Set up the game" : "Set up weeks"}</Button>
                                 {createError && <p className="text-xs text-danger">{createError}</p>}
                             </div>
                         )

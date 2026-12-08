@@ -10,7 +10,7 @@ import type { GameObjectEntry, GameObjectKind } from "@/schemas/game-objects";
 export const OBJECT_KIND_NAMES: Record<GameObjectKind, string> = {
     game: "Game", item: "Item", flag: "Flag", stat: "Stat", act: "Act", world: "World", room: "Room", puzzle: "Puzzle",
     character: "Character", conversation: "Conversation", question: "Question", knowledge: "Knowledge", ranking: "Ranking",
-    watch: "Watch", instrument: "Instrument", object: "Prop", model: "Model",
+    watch: "Watch", instrument: "Instrument", weeks: "Weeks", object: "Prop", model: "Model",
 };
 
 /**

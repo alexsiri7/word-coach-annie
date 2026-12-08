@@ -6,10 +6,13 @@ import { isOnFloor, pointLabel } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 import { entityNames, hotspotName } from "@/lib/game/hotspot-names";
 import { canGive } from "@/lib/game/knowledge";
-import { linksOf, modelLinksOf, nodeConditionsOf, nodeEffectsOf, referenceFound, referenceKindText, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
+import { linksOf, modelKindMatches, modelKindText, modelLinksOf, nodeConditionsOf, nodeEffectsOf, referenceFound, referenceKindText, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
 import {
+    CHOICE_TOKEN,
     formatPath,
+    isDirectorPersonality,
     isEntityHotspot,
+    isPatrolStop,
     type Act,
     type Condition,
     type Effect,
@@ -21,12 +24,17 @@ import {
     type Room,
     type Knowledge,
     type Path,
+    type WeekGate,
 } from "@/schemas/game-objects";
 
 /**
  * The game linter (openspec/specs/game-linter): checks a whole game's data and reports what a
  * player would trip over. A pure function of the game's objects, so the app, the MCP tools and
  * the export all report the same findings.
+ *
+ * Rule: lint reasons only about objects the export emits. Annie-only planning objects such as
+ * puzzles never appear in the exported bundle (bundle.ts), so they do not act as triggers and do
+ * not count toward reachability, softlocks, or whether a flag or item is used.
  */
 
 export interface ObjectRef {
@@ -94,8 +102,34 @@ const contradicts = (a: Condition, b: Condition): boolean =>
 /** Whether two lists of conditions, each true when all of its conditions are, can never both be true. */
 const neverBoth = (a: Condition[], b: Condition[]) => a.some((x) => b.some((y) => contradicts(x, y)));
 
-/** The path of a trigger's `i`th effect: a puzzle's effects are its grants themselves, and a character's onQuit is its effects. */
-const effectPath = (t: Trigger, i: number): Path => (t.entry.kind === "puzzle" || t.path.at(-1) === "onQuit" || t.path.at(-1) === "onStart" ? [...t.path, i] : [...t.path, "effects", i]);
+/** The path of a trigger's `i`th effect: a character's onQuit and an act's onStart hold their effects directly. */
+const effectPath = (t: Trigger, i: number): Path => (t.path.at(-1) === "onQuit" || t.path.at(-1) === "onStart" ? [...t.path, i] : [...t.path, "effects", i]);
+
+/** All effects in `effects`, including any nested `compose.onWritten` effects, in execution order. */
+function flatEffects(effects: readonly Effect[]): Effect[] {
+    const out: Effect[] = [];
+    for (const eff of effects) {
+        out.push(eff);
+        if ("compose" in eff && eff.onWritten) out.push(...flatEffects(eff.onWritten));
+    }
+    return out;
+}
+
+/** Each effect in a trigger with its full path, including nested `compose.onWritten` effects. */
+function triggerEffects(t: Trigger): { effect: Effect; path: Path }[] {
+    const out: { effect: Effect; path: Path }[] = [];
+    const walk = (effects: readonly Effect[], pathAt: (i: number) => Path) => {
+        effects.forEach((effect, i) => {
+            const path = pathAt(i);
+            out.push({ effect, path });
+            if ("compose" in effect && effect.onWritten) {
+                walk(effect.onWritten, (j) => [...path, "onWritten", j]);
+            }
+        });
+    };
+    walk(t.effects, (i) => effectPath(t, i));
+    return out;
+}
 
 /** What holds when a band member quits: their one stay condition fails; with several, which one fails is unknown, so nothing is assumed. */
 const quitWhen = (stays: Condition[] | undefined): Condition[] => (stays?.length === 1 ? ["not" in stays[0] ? stays[0].not : { not: stays[0] }] : []);
@@ -144,7 +178,6 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
             return [
                 // onQuit runs once stays stops holding: with one condition that is its negation; with several, any of them failing, which no list says.
                 ...(entry.object.onQuit ? [{ object, entry, path: ["onQuit"], when: quitWhen(entry.object.stays), effects: entry.object.onQuit, label: `${entry.object.id} quitting` }] : []),
-                ...reactions(entry.object.onGoal, ["onGoal"], `${entry.object.id} reaching the goal`),
                 ...(entry.object.triggers ?? []).flatMap((trigger, t) =>
                     trigger.onFire.map((r, i): Trigger => ({
                         object,
@@ -155,9 +188,39 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
                         label: `${entry.object.id} trigger ${trigger.id}`,
                     })),
                 ),
+                ...(entry.object.deals ?? []).flatMap((deal, d): Trigger[] => [
+                    ...(deal.reveal
+                        ? [
+                              {
+                                  object,
+                                  entry,
+                                  path: ["deals", d, "reveal"] as Path,
+                                  when: [...(deal.when ?? []), ...(deal.reveal.when ?? [])],
+                                  effects: deal.reveal.effects,
+                                  label: `${entry.object.id} deal ${deal.id} reveal`,
+                              },
+                          ]
+                        : []),
+                    {
+                        object,
+                        entry,
+                        path: ["deals", d, "gives"] as Path,
+                        when: [...(deal.when ?? []), ...(deal.requires ?? [])],
+                        effects: deal.gives.effects,
+                        label: `${entry.object.id} deal ${deal.id}`,
+                    },
+                ]),
+            ];
+        case "weeks":
+            return [
+                ...reactions(entry.object.onClose, ["onClose"], "closing the week"),
+                ...reactions(entry.object.day?.onEnd, ["day", "onEnd"], "ending the day"),
+                ...reactions(entry.object.day?.onMorning, ["day", "onMorning"], "next morning"),
+                ...reactions(entry.object.day?.startWith, ["day", "startWith"], "starting day 1"),
             ];
         case "puzzle":
-            return [{ object, entry, path: ["grants"], when: entry.object.requires, effects: entry.object.grants, label: entry.object.id }];
+            // Puzzles are Annie-only planning objects that bundle.ts never emits, so they do not act in the game.
+            return [];
         case "act":
             // What reaching a goal does runs once the goal is reached, wherever that happens; what
             // starting the act does, once the act begins.
@@ -184,21 +247,42 @@ function valueAt(object: unknown, path: Path): unknown {
     return path.reduce<unknown>((at, key) => (at !== null && typeof at === "object" ? (at as Record<string | number, unknown>)[key] : undefined), object);
 }
 
-/** Every condition in the game, with where it is. */
+/** Every condition in objects the export emits. */
 function conditionsOf(entries: GameObjectEntry[]): Condition[] {
     const out: Condition[] = [];
     const walk = (c: Condition) => {
         out.push(c);
         if ("not" in c) walk(c.not);
+        if ("any" in c) c.any.forEach(walk);
     };
     for (const entry of entries) {
         for (const t of triggersOf(entry)) t.when.forEach(walk);
+        if (entry.kind === "game") (entry.object.says ?? []).flatMap((s) => s.when ?? []).forEach(walk);
         if (entry.kind === "act") (entry.object.next ?? []).forEach((n) => (n.when ?? []).forEach(walk));
         if (entry.kind === "world") (entry.object.unlockWhen ?? []).forEach(walk);
         if (entry.kind === "question") [...(entry.object.opensWhen ?? []), ...(entry.object.closesWhen ?? [])].forEach(walk);
-        if (entry.kind === "character") [...(entry.object.goals ?? []).flatMap((g) => g.when ?? []), ...(entry.object.stays ?? [])].forEach(walk);
-        if (entry.kind === "room") entry.object.hotspots.forEach((h) => (h.presentWhen ?? []).forEach(walk));
-        if (entry.kind === "puzzle") walk(entry.object.solvedWhen);
+        if (entry.kind === "character") {
+            [
+                ...(entry.object.situation ?? []).flatMap((s) => s.when ?? []),
+                ...(entry.object.goals ?? []).flatMap((g) => g.when ?? []),
+                ...(entry.object.stays ?? []),
+                ...(entry.object.triggers ?? []).flatMap((t) => (t.notYet ?? []).flatMap((ny) => ny.when ?? [])),
+                ...(entry.object.deals ?? []).flatMap((d) => [
+                    ...(d.when ?? []),
+                    ...(d.reveal?.when ?? []),
+                    ...(d.requires ?? []),
+                    ...(d.notYet ?? []).flatMap((ny) => ny.when ?? []),
+                ]),
+                ...(isDirectorPersonality(entry.object.personality) ? (entry.object.personality.happyWhen ?? []) : []),
+            ].forEach(walk);
+        }
+        if (entry.kind === "weeks") {
+            (entry.object.director?.recruitable ?? []).forEach((r) => (r.when ?? []).forEach(walk));
+        }
+        if (entry.kind === "room") {
+            entry.object.hotspots.forEach((h) => (h.presentWhen ?? []).forEach(walk));
+            (entry.object.hints ?? []).forEach((h) => (h.when ?? []).forEach(walk));
+        }
         if (entry.kind === "conversation") entry.object.nodes.flatMap(nodeConditionsOf).forEach(({ when }) => (when ?? []).forEach(walk));
         if (entry.kind === "ranking") entry.object.entries.forEach((e) => e.score.forEach((row) => (row.when ?? []).forEach(walk)));
     }
@@ -212,7 +296,7 @@ function existing(entries: GameObjectEntry[]): Map<ReferenceKind, Set<string>> {
         ids.get(kind)!.add(id);
     };
     for (const entry of entries) {
-        if (entry.kind !== "game" && entry.kind !== "puzzle") add(entry.kind, entry.object.id);
+        if (entry.kind !== "game" && entry.kind !== "puzzle" && entry.kind !== "weeks") add(entry.kind, entry.object.id);
         if (entry.kind === "act") goalTree(entry.object.goals).forEach(({ goal }) => add("goal", goal.id));
     }
     return ids;
@@ -235,6 +319,54 @@ function sumCycle(start: string, sums: ReadonlyMap<string, readonly string[]>): 
     return walk(start, [start]);
 }
 
+/** Whether `when` conditions allow `actId` to be active (Punland #594 `whenAllowsAct`). */
+function whenAllowsAct(when: readonly Condition[] | undefined, actId: string): boolean {
+    const allows = (c: Condition): boolean => {
+        if ("act" in c) return c.act === actId;
+        if ("not" in c) return "act" in c.not ? c.not.act !== actId : true;
+        return true;
+    };
+    return (when ?? []).every(allows);
+}
+
+/** Whether a `repeat: true` deal is gated by `requires` or a non-act condition in `when` (Punland #594). */
+function hasRepeatGate(when: readonly Condition[] | undefined, requires: readonly Condition[] | undefined): boolean {
+    if (requires !== undefined && requires.length > 0) return true;
+    const isActOnly = (c: Condition): boolean => ("act" in c ? true : "not" in c ? isActOnly(c.not) : "any" in c ? c.any.every(isActOnly) : false);
+    return (when ?? []).some((c) => !isActOnly(c));
+}
+
+/** Item ids positively required via `has` in `conditions` (skipping `not`, matching Punland #594). */
+function requiredHasItems(list: readonly Condition[] | undefined): string[] {
+    if (!list) return [];
+    return list.flatMap((c) => ("has" in c ? [c.has] : []));
+}
+
+/** Case-insensitive whole-phrase match for an item name inside qualities prose (Punland #594). */
+function mentionsName(text: string, name: string): boolean {
+    const escaped = name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, "i").test(text);
+}
+
+/** Whether a condition always holds while weeks are active (Punland #593 / #605 `alwaysHoldsDuringWeek`). */
+function alwaysHoldsDuringWeek(when: readonly Condition[] | undefined, from: WeekGate, until?: WeekGate): boolean {
+    const holds = (c: Condition): boolean => {
+        if ("act" in c) return "act" in from && c.act === from.act;
+        if ("flag" in c) return "flag" in from && c.flag === from.flag && (c.is === undefined || c.is === true);
+        if ("week" in c) return (c.week.atLeast ?? 0) <= 1 && c.week.atMost === undefined;
+        if ("day" in c) return (c.day.atLeast ?? 0) === 0 && c.day.atMost === undefined;
+        if ("not" in c) {
+            if (!until) return false;
+            if ("act" in until && "act" in c.not) return c.not.act === until.act;
+            if ("flag" in until && "flag" in c.not) return c.not.flag === until.flag && (c.not.is === undefined || c.not.is === true);
+            return false;
+        }
+        if ("any" in c) return c.any.some(holds);
+        return false;
+    };
+    return !when || when.length === 0 || when.every(holds);
+}
+
 export interface LintOptions {
     /** The model files the game ships, when fetched: a model whose file is not among them is an error. */
     modelIndex?: ModelIndex | null;
@@ -253,7 +385,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     const game = entries.find((e) => e.kind === "game");
     const triggers = entries.flatMap(triggersOf);
     const goals = new Map(entries.flatMap((e) => (e.kind === "act" ? goalTree(e.object.goals).map((p) => [p.goal.id, p.goal] as const) : [])));
-    const allEffects = triggers.flatMap((t) => t.effects);
+    const allEffects = triggers.flatMap((t) => flatEffects(t.effects));
     const conditions = conditionsOf(entries);
 
     // ── Schema and references ─────────────────────────────────────────────────
@@ -284,7 +416,9 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     for (const entry of entries) {
         for (const use of modelLinksOf(entry)) {
             const kind = modelKinds.get(use.id);
-            if (kind !== undefined && kind !== use.modelKind) error(entry, use.path, `model "${use.id}" is a ${kind} model, not a ${use.modelKind} model`);
+            if (kind !== undefined && !modelKindMatches(use, kind)) {
+                error(entry, use.path, `model "${use.id}" is a ${kind} model, not a ${modelKindText(use)} model`);
+            }
         }
     }
 
@@ -329,9 +463,8 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     }
     const floorOf = (id: string) => entries.find((e): e is Extract<GameObjectEntry, { kind: "room" }> => e.kind === "room" && e.object.id === id)?.object.walkable;
     for (const t of triggers) {
-        t.effects.forEach((eff, i) => {
-            if (!("move" in eff)) return;
-            const path = effectPath(t, i);
+        for (const { effect: eff, path } of triggerEffects(t)) {
+            if (!("move" in eff)) continue;
             if (eff.move !== "player") {
                 const inRooms = entityRooms.get(eff.move);
                 if (!inRooms) {
@@ -339,12 +472,12 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
                 } else if (t.room && !inRooms.includes(t.room)) {
                     warn(t.entry, [...path, "move"], `${t.label}: "${eff.move}" is not in room ${t.room}, so this move happens out of sight`);
                 }
-                return;
+                continue;
             }
             const floor = t.room ? floorOf(t.room) : undefined;
             if (!floor) {
                 warn(t.entry, path, `${t.label}: a move of the player outside a room's cutscene cannot be checked against a floor`);
-                return;
+                continue;
             }
             for (const key of ["from", "to"] as const) {
                 const point = eff[key];
@@ -352,63 +485,63 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
                     error(t.entry, [...path, key], `${t.label}: the player cannot move to ${pointLabel(point)}: it is off room ${t.room}'s floor`);
                 }
             }
-        });
+        }
     }
 
     // ── Hiding the player ─────────────────────────────────────────────────────
     for (const t of triggers) {
-        let hiddenAt: number | null = null;
-        t.effects.forEach((eff, i) => {
-            if ("hide" in eff) hiddenAt = i;
-            if (!("show" in eff)) return;
+        let hiddenAt: Path | null = null;
+        for (const { effect: eff, path } of triggerEffects(t)) {
+            if ("hide" in eff) hiddenAt = path;
+            if (!("show" in eff)) continue;
             hiddenAt = null;
             const floor = t.room ? floorOf(t.room) : undefined;
             if (eff.at && floor && !isOnFloor(eff.at, floor)) {
-                error(t.entry, [...effectPath(t, i), "at"], `${t.label}: the player cannot appear at ${pointLabel(eff.at)}: it is off room ${t.room}'s floor`);
+                error(t.entry, [...path, "at"], `${t.label}: the player cannot appear at ${pointLabel(eff.at)}: it is off room ${t.room}'s floor`);
             }
-        });
+        }
         if (hiddenAt !== null) {
-            error(t.entry, effectPath(t, hiddenAt), `${t.label}: hides the player with no "show" after it, so the player would be left out of the scene`);
+            error(t.entry, hiddenAt, `${t.label}: hides the player with no "show" after it, so the player would be left out of the scene`);
         }
     }
 
     // ── Zooming the camera ────────────────────────────────────────────────────
     for (const t of triggers) {
-        let zoomedAt: number | null = null;
-        t.effects.forEach((eff, i) => {
+        let zoomedAt: Path | null = null;
+        for (const { effect: eff, path } of triggerEffects(t)) {
             if ("zoomOut" in eff) zoomedAt = null;
-            if (!("zoom" in eff) && !("dollyZoom" in eff)) return;
-            zoomedAt = i;
+            if (!("zoom" in eff) && !("dollyZoom" in eff)) continue;
+            zoomedAt = path;
             const [field, on] = "zoom" in eff ? ["zoom", eff.zoom] : ["dollyZoom", eff.dollyZoom];
             // The protagonist ("player") is always there to zoom on.
-            if (on === "player") return;
+            if (on === "player") continue;
             const room = t.room ? entries.find((e): e is Extract<GameObjectEntry, { kind: "room" }> => e.kind === "room" && e.object.id === t.room) : undefined;
             if (room && !room.object.hotspots.some((h) => h.id === on)) {
-                error(t.entry, [...effectPath(t, i), field], `${t.label}: zooms on "${on}", which is neither a hotspot of room ${t.room} nor the protagonist`);
+                error(t.entry, [...path, field], `${t.label}: zooms on "${on}", which is neither a hotspot of room ${t.room} nor the protagonist`);
             }
-        });
+        }
         if (zoomedAt !== null) {
-            error(t.entry, effectPath(t, zoomedAt), `${t.label}: zooms in with no "zoom out" after it, so the camera would stay in`);
+            error(t.entry, zoomedAt, `${t.label}: zooms in with no "zoom out" after it, so the camera would stay in`);
         }
     }
 
     // ── Fading the screen ─────────────────────────────────────────────────────
     for (const t of triggers) {
-        let fadedAt: number | null = null;
-        t.effects.forEach((eff, i) => {
-            if ("fade" in eff) fadedAt = eff.fade === "out" ? i : null;
-        });
+        let fadedAt: Path | null = null;
+        for (const { effect: eff, path } of triggerEffects(t)) {
+            if ("fade" in eff) fadedAt = eff.fade === "out" ? path : null;
+        }
         if (fadedAt !== null) {
-            warn(t.entry, effectPath(t, fadedAt), `${t.label}: fades out with no "fade in" after it, so the screen would stay dark`);
+            warn(t.entry, fadedAt, `${t.label}: fades out with no "fade in" after it, so the screen would stay dark`);
         }
     }
 
     // ── Goals ─────────────────────────────────────────────────────────────────
     for (const t of triggers) {
-        t.effects.forEach((eff, i) => {
-            if (!("reachGoal" in eff) || !goals.get(eff.reachGoal)?.goals?.length) return;
-            warn(t.entry, [...effectPath(t, i), "reachGoal"], `${t.label}: reaches goal ${eff.reachGoal} itself, though it holds goals and is reached once they all are: was this meant for one of them?`);
-        });
+        for (const { effect: eff, path } of triggerEffects(t)) {
+            if (!("reachGoal" in eff) || !goals.get(eff.reachGoal)?.goals?.length) continue;
+            warn(t.entry, [...path, "reachGoal"], `${t.label}: reaches goal ${eff.reachGoal} itself, though it holds goals and is reached once they all are: was this meant for one of them?`);
+        }
     }
 
     // ── Placed entities off the walkable floor ────────────────────────────────
@@ -471,13 +604,12 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         });
     }
     for (const t of triggers) {
-        t.effects.forEach((eff, i) => {
-            const path = effectPath(t, i);
+        for (const { effect: eff, path } of triggerEffects(t)) {
             if ("goTo" in eff && eff.via !== undefined) {
                 const to = roomsById.get(eff.goTo);
                 if (to && !doorsIn(to).has(eff.via)) error(t.entry, [...path, "via"], `${t.label}: "${eff.via}" is not a door hotspot (door: true) of room ${eff.goTo}`);
             }
-            if (!("enter" in eff) && !("exit" in eff)) return;
+            if (!("enter" in eff) && !("exit" in eff)) continue;
             const [field, id] = "enter" in eff ? ["enter", eff.enter] : ["exit", eff.exit];
             // In a room, its own placements and doors; elsewhere, any room's.
             const rooms = t.room ? [roomsById.get(t.room)].filter((r) => r !== undefined) : [...roomsById.values()];
@@ -487,6 +619,122 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             }
             if (!rooms.some((r) => doorsIn(r).has(eff.via))) {
                 error(t.entry, [...path, "via"], `${t.label}: "${eff.via}" is not a door hotspot (door: true)${t.room ? ` of room ${t.room}` : " of any room"}`);
+            }
+        }
+    }
+
+    // ── Props on places and prop states (Punland schema 1.45) ─────────────────
+    // Annie knows model files, not the place_<id> or state_<name> nodes inside them (left to the
+    // engine's asset checks), but it checks object references (via referencesOf) and warns when a
+    // room's pickUp or propState names a place that nothing in that room places a prop on.
+    const placedPlacesByRoom = new Map<string, Set<string>>();
+    for (const room of entries) {
+        if (room.kind !== "room") continue;
+        const placedPlaces = new Set<string>();
+        room.object.props?.forEach((p) => placedPlaces.add(p.at));
+        room.object.hotspots.forEach((h) => {
+            if (!isEntityHotspot(h)) return;
+            h.target.patrol?.path.forEach((point) => {
+                if (isPatrolStop(point) && point.putDown !== undefined) placedPlaces.add(point.putDown.at);
+            });
+        });
+        placedPlacesByRoom.set(room.object.id, placedPlaces);
+        room.object.hotspots.forEach((h, hIndex) => {
+            if (!isEntityHotspot(h)) return;
+            h.target.patrol?.path.forEach((point, pIndex) => {
+                if (!isPatrolStop(point)) return;
+                const stopPath: Path = ["hotspots", hIndex, "target", "patrol", "path", pIndex];
+                if (point.pickUp !== undefined && !placedPlaces.has(point.pickUp)) {
+                    warn(room, [...stopPath, "pickUp"], `Room ${room.object.id}: place "${point.pickUp}" has no prop placed on it in this room (neither in room props nor by a patrol putDown)`);
+                }
+                if (point.propState !== undefined && !placedPlaces.has(point.propState.at)) {
+                    warn(room, [...stopPath, "propState", "at"], `Room ${room.object.id}: place "${point.propState.at}" has no prop placed on it in this room (neither in room props nor by a patrol putDown)`);
+                }
+            });
+        });
+    }
+    for (const t of triggers) {
+        for (const { effect: eff, path } of triggerEffects(t)) {
+            if (!("propState" in eff) || !t.room) continue;
+            const placedPlaces = placedPlacesByRoom.get(t.room);
+            if (placedPlaces && !placedPlaces.has(eff.at)) {
+                warn(t.entry, [...path, "at"], `${t.label}: place "${eff.at}" has no prop placed on it in room ${t.room} (neither in room props nor by a patrol putDown)`);
+            }
+        }
+    }
+
+    // ── Room conditional hints (Punland schema 1.50) ──────────────────────────
+    for (const room of entries) {
+        if (room.kind !== "room") continue;
+        (room.object.hints ?? []).forEach((hint, i) => {
+            if (!hint.text.trim()) error(room, ["hints", i, "text"], `Room ${room.object.id}: conditional hint is empty`);
+        });
+    }
+
+    // ── Game-wide says lines (Punland schema 1.44) ────────────────────────────
+    // Empty text is refused by the engine; digits warn so hidden scores are described in words.
+    if (game?.kind === "game") {
+        (game.object.says ?? []).forEach((line, i) => {
+            const textPath: Path = ["says", i, "text"];
+            if (!line.text.trim()) {
+                error(game, textPath, "says line is empty");
+            } else if (/\d/.test(line.text)) {
+                warn(game, textPath, "contains digits; describe stats and scores in words, never as numbers");
+            }
+        });
+    }
+
+    // ── Trigger gate awareness: notYet (Punland schema 1.46) ──────────────────
+    // Empty text is refused by the engine; digits warn so hidden scores are described in words.
+    for (const entry of entries) {
+        if (entry.kind !== "character") continue;
+        (entry.object.triggers ?? []).forEach((trigger, tIndex) => {
+            (trigger.notYet ?? []).forEach((ny, nIndex) => {
+                const textPath: Path = ["triggers", tIndex, "notYet", nIndex, "text"];
+                if (!ny.text.trim()) {
+                    error(entry, textPath, `trigger "${trigger.id}": notYet text is empty`);
+                } else if (/\d/.test(ny.text)) {
+                    warn(entry, textPath, "contains digits; describe what is needed in words, never as numbers");
+                }
+            });
+        });
+    }
+
+    // ── Deals (Punland schema 1.47, #594) ─────────────────────────────────────
+    const goalActMap = new Map(
+        entries.flatMap((e) => (e.kind === "act" ? goalTree(e.object.goals).map(({ goal }) => [goal.id, e.object.id] as const) : [])),
+    );
+    const itemNames = new Map(entries.flatMap((e) => (e.kind === "item" ? [[e.object.id, e.object.name] as const] : [])));
+    for (const entry of entries) {
+        if (entry.kind !== "character") continue;
+        (entry.object.deals ?? []).forEach((deal, dIndex) => {
+            if (deal.reaches !== undefined) {
+                const goalAct = goalActMap.get(deal.reaches);
+                if (goalAct !== undefined && !whenAllowsAct(deal.when, goalAct)) {
+                    error(entry, ["deals", dIndex, "reaches"], `is a goal of act "${goalAct}", which this deal's when does not allow`);
+                }
+            }
+            const forbiddenIds = new Set<string>([...(deal.show ?? []), ...requiredHasItems(deal.requires)]);
+            const forbiddenNames = [...forbiddenIds]
+                .map((id) => itemNames.get(id))
+                .filter((name): name is string => name !== undefined && name.trim().length > 0);
+            const checkQualities = (path: Path, text: string) => {
+                if (/\d/.test(text)) {
+                    error(entry, path, "must not contain digits; describe what is needed in qualities, never numbers");
+                }
+                for (const itemName of forbiddenNames) {
+                    if (mentionsName(text, itemName)) {
+                        error(entry, path, `names item "${itemName}"; describe what is needed in qualities, never the item`);
+                    }
+                }
+            };
+            checkQualities(["deals", dIndex, "asks"], deal.asks);
+            (deal.notYet ?? []).forEach((ny, nIndex) => checkQualities(["deals", dIndex, "notYet", nIndex, "text"], ny.text));
+            if (deal.choose !== undefined && !deal.gives.effects.some((eff) => "join" in eff && eff.as === CHOICE_TOKEN)) {
+                warn(entry, ["deals", dIndex, "choose"], `never uses "${CHOICE_TOKEN}" in gives.effects`);
+            }
+            if (deal.repeat === true && !hasRepeatGate(deal.when, deal.requires)) {
+                warn(entry, ["deals", dIndex, "repeat"], "has no gate (requires or a non-act condition in when); it would be given every turn");
             }
         });
     }
@@ -512,11 +760,14 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     // A stat that is the sum of others (sumOf) changes only with them, and can't add itself up.
     const sums = new Map(entries.flatMap((e) => (e.kind === "stat" && e.object.sumOf ? [[e.object.id, e.object.sumOf] as const] : [])));
     for (const t of triggers) {
-        t.effects.forEach((eff, i) => {
+        for (const { effect: eff, path } of triggerEffects(t)) {
             if ("changeStat" in eff && sums.has(eff.changeStat)) {
-                error(t.entry, [...effectPath(t, i), "changeStat"], `${t.label}: stat ${eff.changeStat} is the sum of ${sums.get(eff.changeStat)!.join(", ")}, so only they can change it`);
+                error(t.entry, [...path, "changeStat"], `${t.label}: stat ${eff.changeStat} is the sum of ${sums.get(eff.changeStat)!.join(", ")}, so only they can change it`);
             }
-        });
+            if ("compose" in eff && eff.quality !== undefined && sums.has(eff.quality)) {
+                error(t.entry, [...path, "quality"], `"${eff.quality}" is the sum of other stats: raise those instead`);
+            }
+        }
     }
     for (const stat of entries) {
         if (stat.kind !== "stat" || !stat.object.sumOf) continue;
@@ -536,11 +787,14 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     };
     if (game?.kind === "game") visit(game.object.start.room);
     for (const e of entries) if (e.kind === "world") visit(e.object.start);
-    // Effects outside rooms (items, characters, conversations, puzzles) can run from anywhere.
-    for (const t of triggers) if (!t.room) t.effects.forEach((eff) => "goTo" in eff && visit(eff.goTo));
+    // Sleeping at the end of a day or starting day 1 moves the player to weeks.day.sleep.room (schema 1.51).
+    const weeksSleepRoom = entries.find((e): e is Extract<GameObjectEntry, { kind: "weeks" }> => e.kind === "weeks")?.object.day?.sleep?.room;
+    if (weeksSleepRoom && allEffects.some((eff) => "endDay" in eff || "startDay" in eff)) visit(weeksSleepRoom);
+    // Effects outside rooms (items, characters, conversations, acts, watches, knowledge) can run from anywhere.
+    for (const t of triggers) if (!t.room) flatEffects(t.effects).forEach((eff) => "goTo" in eff && visit(eff.goTo));
     while (queue.length) {
         const id = queue.shift()!;
-        for (const t of triggers) if (t.room === id) t.effects.forEach((eff) => "goTo" in eff && visit(eff.goTo));
+        for (const t of triggers) if (t.room === id) flatEffects(t.effects).forEach((eff) => "goTo" in eff && visit(eff.goTo));
     }
     for (const room of rooms) {
         if (!reached.has(room.object.id)) error(room, [], `room "${room.object.id}" can never be reached: no exit or effect leads to it from the start`);
@@ -563,6 +817,8 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     const worn = new Set<string>();
     for (const eff of allEffects) {
         if ("changeStat" in eff && eff.by > 0) statGain.set(eff.changeStat, (statGain.get(eff.changeStat) ?? 0) + eff.by);
+        // A memories-based compose raises its `quality` stat by up to 5 × 20 = 100 per song (schema 1.48).
+        if ("compose" in eff && eff.memories && eff.quality !== undefined) statGain.set(eff.quality, (statGain.get(eff.quality) ?? 0) + 100);
         if ("set" in eff) flagValues.set(eff.set, [...(flagValues.get(eff.set) ?? []), eff.to]);
         if ("give" in eff) obtainable.add(eff.give);
         if ("pickUp" in eff) obtainable.add(eff.pickUp);
@@ -623,6 +879,10 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         }
         if ("visited" in c) return reached.has(c.visited) ? null : `room ${c.visited} can never be reached`;
         if ("gathered" in c) return gathered.has(c.gathered) ? null : `nothing gathers ${c.gathered}`;
+        if ("any" in c) {
+            const reasons = c.any.map(never);
+            return reasons.every((r) => r !== null) ? (reasons[0] ?? null) : null;
+        }
         if ("act" in c) return null; // checked by the act chain below
         return null;
     };
@@ -701,7 +961,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     const needs = (t: Trigger, item: string) => t.uses === item || t.when.some((c) => ("has" in c && c.has === item) || ("wearing" in c && c.wearing === item));
     const after = (later: Trigger, earlier: Trigger) =>
         later.when.some((c) =>
-            earlier.effects.some(
+            flatEffects(earlier.effects).some(
                 (e) =>
                     ("goal" in c && "reachGoal" in e && within(c.goal, e.reachGoal)) ||
                     ("shown" in c && showsGoal(e, c.shown)) ||
@@ -709,25 +969,35 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             ),
         );
     for (const taker of triggers) {
-        taker.effects.forEach((eff, k) => {
-            if (!("take" in eff) || regained(eff.take)) return;
+        for (const { effect: eff, path } of triggerEffects(taker)) {
+            if (!("take" in eff) || regained(eff.take)) continue;
             const item = eff.take;
             // An item combination consumes its own parts: that is its last use.
-            if (taker.entry.kind === "item" && (taker.uses === item || taker.entry.object.id === item)) return;
+            if (taker.entry.kind === "item" && (taker.uses === item || taker.entry.object.id === item)) continue;
             for (const other of triggers) {
                 if (other === taker || !needs(other, item) || after(taker, other)) continue;
                 error(
                     taker.entry,
-                    [...effectPath(taker, k), "take"],
+                    [...path, "take"],
                     `"${taker.label}" takes ${item}, and can run before "${other.label}" needs it`,
                     [{ object: other.object, field: formatPath(other.path, other.entry.object) }],
                 );
             }
-        });
+        }
     }
 
     // ── Unused and incomplete ─────────────────────────────────────────────────
-    const flagsRead = new Set(conditions.flatMap((c) => ("flag" in c ? [c.flag] : [])));
+    const weeksEntry = entries.find((e): e is Extract<GameObjectEntry, { kind: "weeks" }> => e.kind === "weeks");
+    const weeksGateFlags = weeksEntry
+        ? [
+              ...("flag" in weeksEntry.object.from ? [weeksEntry.object.from.flag] : []),
+              ...(weeksEntry.object.until && "flag" in weeksEntry.object.until ? [weeksEntry.object.until.flag] : []),
+          ]
+        : [];
+    const flagsRead = new Set([
+        ...conditions.flatMap((c) => ("flag" in c ? [c.flag] : "ago" in c && "flag" in c.ago ? [c.ago.flag] : [])),
+        ...weeksGateFlags,
+    ]);
     for (const entry of entries) {
         if (entry.kind === "flag" && flagValues.has(entry.object.id) && !flagsRead.has(entry.object.id)) {
             warn(entry, [], `flag "${entry.object.id}" is set but nothing reads it`);
@@ -736,6 +1006,8 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     const itemsNeeded = new Set<string>([
         ...triggers.flatMap((t) => (t.uses ? [t.uses] : [])),
         ...conditions.flatMap((c) => ("has" in c ? [c.has] : "wearing" in c ? [c.wearing] : "pickedUp" in c ? [c.pickedUp] : [])),
+        // Items shown to fulfill a character deal count as used (schema 1.47).
+        ...entries.flatMap((e) => (e.kind === "character" ? (e.object.deals ?? []).flatMap((d) => d.show ?? []) : [])),
         // An item the player puts on changes how they look: that is a use.
         ...worn,
     ]);
@@ -743,14 +1015,14 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     // one nothing puts on, does nothing. Annie does not know the player model's nodes, so whether
     // it has a worn_<item> node to draw is not checked here.
     for (const t of triggers) {
-        t.effects.forEach((eff, k) => {
+        for (const { effect: eff, path } of triggerEffects(t)) {
             if ("wear" in eff && !obtainable.has(eff.wear)) {
-                warn(t.entry, [...effectPath(t, k), "wear"], `"${t.label}" puts on ${eff.wear}, which the player can never get, so it does nothing`);
+                warn(t.entry, [...path, "wear"], `"${t.label}" puts on ${eff.wear}, which the player can never get, so it does nothing`);
             }
             if ("takeOff" in eff && !worn.has(eff.takeOff)) {
-                warn(t.entry, [...effectPath(t, k), "takeOff"], `"${t.label}" takes off ${eff.takeOff}, which nothing puts on, so it does nothing`);
+                warn(t.entry, [...path, "takeOff"], `"${t.label}" takes off ${eff.takeOff}, which nothing puts on, so it does nothing`);
             }
-        });
+        }
     }
     for (const entry of entries) {
         if (entry.kind !== "item") continue;
@@ -774,6 +1046,15 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             entry.object.nodes.forEach((node, n) => {
                 if (node.type !== "improv") return;
                 if (!node.fallback) warn(entry, ["nodes", n, "fallback"], `improv node "${node.id}" has no fallback outcome`);
+                node.situation.forEach((line, i) => {
+                    if (!line.text.trim()) warn(entry, ["nodes", n, "situation", i, "text"], `improv node "${node.id}" has a blank situation line`);
+                });
+                node.knows.forEach((line, i) => {
+                    if (!line.text.trim()) warn(entry, ["nodes", n, "knows", i, "text"], `improv node "${node.id}" has a blank knows line`);
+                });
+                node.mustNotReveal.forEach((line, i) => {
+                    if (!line.text.trim()) warn(entry, ["nodes", n, "mustNotReveal", i, "text"], `improv node "${node.id}" has a blank must-not-reveal line`);
+                });
                 node.brief.forEach((line, i) => {
                     if (!line.text.trim()) warn(entry, ["nodes", n, "brief", i, "text"], `improv node "${node.id}" has a blank line in what they know now`);
                 });
@@ -798,7 +1079,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     for (const entry of entries) {
         if (entry.kind !== "question") continue;
         const { id, opensWhen } = entry.object;
-        const answering = knowledge.filter((k) => k.object.answers.includes(id));
+        const answering = knowledge.filter((k) => (k.object.answers ?? []).includes(id));
         if (answering.length === 0) {
             error(entry, [], `question "${id}" has no answer: no knowledge item answers it, so the player would ask around for good`);
         } else if (answering.every((k) => givers(k.object).length === 0)) {
@@ -819,7 +1100,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     for (const entry of entries) {
         if (entry.kind !== "act") continue;
         for (const { goal, path } of goalTree(entry.object.goals)) {
-            if (typeof goal.ask === "string" && !knowledge.some((k) => k.object.answers.includes(goal.id))) {
+            if (typeof goal.ask === "string" && !knowledge.some((k) => (k.object.answers ?? []).includes(goal.id))) {
                 warn(entry, [...path, "ask"], `goal "${goal.id}" is asked about ("${goal.ask}"), but no knowledge item answers it: every character can only shrug`);
             }
         }
@@ -838,9 +1119,11 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         }
     }
     for (const entry of knowledge) {
-        if (entry.object.answers.length === 0) warn(entry, ["answers"], `knowledge item "${entry.object.id}" answers no question or goal`);
+        if (entry.object.memory === undefined) {
+            if ((entry.object.answers ?? []).length === 0) warn(entry, ["answers"], `knowledge item "${entry.object.id}" answers no question or goal`);
+            if (!(entry.object.line ?? "").trim()) warn(entry, ["line"], `knowledge item "${entry.object.id}" has no line to say without the AI`);
+        }
         if (!entry.object.fact.trim()) warn(entry, ["fact"], `knowledge item "${entry.object.id}" has no fact for the AI to tell`);
-        if (!entry.object.line.trim()) warn(entry, ["line"], `knowledge item "${entry.object.id}" has no line to say without the AI`);
     }
 
     // ── Rankings ──────────────────────────────────────────────────────────────
@@ -878,9 +1161,16 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         if (entry.kind !== "watch" || !entry.object.repeat) continue;
         const reads = new Set(entry.object.when.flatMap(function read(c: Condition): string[] {
             if ("not" in c) return read(c.not);
+            if ("any" in c) return c.any.flatMap(read);
             if ("flag" in c) return [`flag ${c.flag}`];
             if ("stat" in c) return [`stat ${c.stat}`, ...(typeof c.atLeast === "object" ? [`stat ${c.atLeast.stat}`] : [])];
             if ("highest" in c) return c.among.map((id) => `stat ${id}`);
+            if ("ago" in c) {
+                return [
+                    ...("flag" in c.ago ? [`flag ${c.ago.flag}`] : []),
+                    ...(c.of !== undefined && c.of !== "week" && c.of !== "day" ? [`stat ${c.of}`] : []),
+                ];
+            }
             return [];
         }));
         entry.object.effects.forEach((eff, i) => {
@@ -909,12 +1199,102 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         }
     }
 
+    // ── Weeks, days in a week, and week director (Punland schema 1.49, 1.51) ─
+    const knowledgeById = new Map(knowledge.map((k) => [k.object.id, k.object] as const));
+    const hasEndDayEffect = (effects: readonly Effect[]): boolean => {
+        const seen = new Set<string>();
+        const check = (list: readonly Effect[]): boolean => {
+            for (const e of flatEffects(list)) {
+                if ("endDay" in e) return true;
+                if ("learn" in e && !seen.has(e.learn)) {
+                    seen.add(e.learn);
+                    const k = knowledgeById.get(e.learn);
+                    if (k?.effects && check(k.effects)) return true;
+                }
+            }
+            return false;
+        };
+        return check(effects);
+    };
+    if (weeksEntry) {
+        const weeks = weeksEntry.object;
+        const showRoom = roomsById.get(weeks.show.room);
+        if (showRoom) {
+            const showSpot = showRoom.hotspots.find((h) => h.id === weeks.show.hotspot);
+            if (!showSpot) {
+                error(weeksEntry, ["show", "hotspot"], `"${weeks.show.hotspot}" is not a hotspot of room "${weeks.show.room}"`);
+            } else {
+                const alwaysHolding = showSpot.interactions.filter((i) => i.item === undefined && alwaysHoldsDuringWeek(i.when, weeks.from, weeks.until));
+                if (alwaysHolding.length === 0) {
+                    warn(
+                        weeksEntry,
+                        ["show", "hotspot"],
+                        'has no interaction whose "when" can always hold during a week; the week could get stuck unable to close',
+                    );
+                } else if (alwaysHolding.every((i) => hasEndDayEffect(i.effects))) {
+                    warn(
+                        weeksEntry,
+                        ["show", "hotspot"],
+                        'every interaction that can always hold during a week has endDay, which is blocked on show night, so the week could get stuck unable to close',
+                    );
+                }
+            }
+        }
+        if (weeks.unit === "days" && !allEffects.some((eff) => "endDay" in eff)) {
+            warn(
+                weeksEntry,
+                ["unit"],
+                'weeks uses unit "days", but nothing in the game has an endDay effect, so days will never advance toward the show',
+            );
+        }
+        const director = weeks.director;
+        if (director) {
+            if (director.rival !== undefined && director.ranking !== undefined) {
+                const ranking = rankings.get(director.ranking);
+                if (ranking && !ranking.entries.some((e) => e.id === director.rival)) {
+                    error(weeksEntry, ["director", "rival"], `"${director.rival}" is not an entry of the ranking "${director.ranking}"`);
+                }
+            }
+            (director.scores ?? []).forEach((statId, sIndex) => {
+                if (sums.has(statId)) {
+                    error(weeksEntry, ["director", "scores", sIndex], `"${statId}" is the sum of other stats: swing its parts instead`);
+                }
+            });
+            (director.recruitable ?? []).forEach((rec, rIndex) => {
+                const theirs = plays.get(rec.character);
+                if (theirs && has("instrument", rec.instrument) && !theirs.includes(rec.instrument)) {
+                    error(weeksEntry, ["director", "recruitable", rIndex, "instrument"], `is not an instrument "${rec.character}" plays`);
+                }
+            });
+            if (director.news) {
+                for (const key of ["quiet", "leave", "poach", "join", "swingUp", "swingDown"] as const) {
+                    (director.news[key] ?? []).forEach((text, nIndex) => {
+                        if (/\d/.test(text)) {
+                            warn(weeksEntry, ["director", "news", key, nIndex], "contains digits; write week news in words, never as numbers");
+                        }
+                    });
+                }
+            }
+        }
+    } else {
+        for (const t of triggers) {
+            for (const { effect: eff, path } of triggerEffects(t)) {
+                if ("endDay" in eff || "startDay" in eff) {
+                    warn(t.entry, path, `${t.label}: ${"endDay" in eff ? "endDay" : "startDay"} does nothing without a weeks config`);
+                }
+            }
+        }
+    }
+
     // ── The engine's own validator ────────────────────────────────────────────
-    // What Punland refuses on load is an error here too, whatever the checks above say.
+    // What Punland refuses on load is an error here too, and its warnings are surfaced as warnings.
     // One the linter already reports, at that field or under it, is said once, in the linter's words.
-    const reported = (f: Finding) =>
-        errors.some((e) => e.object.kind === f.object.kind && e.object.id === f.object.id && f.field !== "" && (e.field === f.field || /^[.[]/.test(e.field.slice(f.field.length)) && e.field.startsWith(f.field)));
-    errors.push(...engineFindings(entries).filter((f) => !reported(f)));
+    const reported = (list: Finding[], f: Finding) =>
+        list.some((e) => e.object.kind === f.object.kind && e.object.id === f.object.id && f.field !== "" && (e.field === f.field || (/^[.[]/.test(e.field.slice(f.field.length)) && e.field.startsWith(f.field))));
+    for (const f of engineFindings(entries)) {
+        const target = f.severity === "warning" ? warnings : errors;
+        if (!reported(target, f)) target.push(f);
+    }
 
     return { errors: sortFindings(errors), warnings: sortFindings(warnings) };
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Clapperboard, DoorOpen, MessagesSquare, Pause, Play, SkipForward, Trophy } from "lucide-react";
+import { Clapperboard, DoorOpen, MessagesSquare, Pause, Play, SkipForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ActFilter } from "@/components/game-editor/act-filter";
 import { cn } from "@/lib/utils";
@@ -13,7 +13,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 import { duplicateAt } from "@/lib/game/duplicate";
 import { moverNames, type NamedRoom } from "@/lib/game/hotspot-names";
 import type { Act, Character, GameSettings, Item, Stat } from "@/schemas/game-objects";
-import { CharacterPages, useConversationsByCharacter } from "./character-pages";
+import { useConversationsByCharacter } from "./character-pages";
 import { EditorLinkContext, NameLink } from "./editor-link";
 import { PlayInGameButton } from "./play-in-game";
 import { ReactionList, conditionRefName, refName } from "./rule-editor";
@@ -23,22 +23,18 @@ import { objectVersion, savedObject } from "@/lib/game/object-version";
 const AUTOSAVE_MS = 800;
 const STEP_MS = 1400;
 
-type Owner = { kind: "room"; object: NamedRoom } | { kind: "character"; object: Character };
+type Owner = { kind: "room"; object: NamedRoom };
 type SaveState = { state: "saved" } | { state: "unsaved" } | { state: "saving" } | { state: "failed"; reason: string };
 
 const keyOf = (o: { kind: string; object: { id: string } }) => `${o.kind}:${o.object.id}`;
 
 function reactionsOf(owner: Owner): CutsceneReaction[] {
-    return (owner.kind === "room" ? owner.object.onStart : owner.object.onGoal) ?? [];
+    return owner.object.onStart ?? [];
 }
 
 function withReactions(owner: Owner, reactions: CutsceneReaction[]): Owner {
-    if (owner.kind === "room") {
-        const { onStart: _old, ...rest } = owner.object;
-        return { kind: "room", object: reactions.length ? { ...rest, onStart: reactions } : rest };
-    }
-    const { onGoal: _old, ...rest } = owner.object;
-    return { kind: "character", object: reactions.length ? { ...rest, onGoal: reactions } : rest };
+    const { onStart: _old, ...rest } = owner.object;
+    return { kind: "room", object: reactions.length ? { ...rest, onStart: reactions } : rest };
 }
 
 async function listOf<T>(projectId: string, kind: string): Promise<T[]> {
@@ -137,16 +133,16 @@ function SpeakerConversation({ id, speaker }: { id: string; speaker: string }): 
 }
 
 /**
- * Every cutscene in a game: each room's opening (`onStart`) and each character's goal reaction
- * (`onGoal`), edited as reactions and played back as a screenplay. Edits save shortly after they are made.
- * `owner` (`room:<id>` or `character:<id>`) and `scene` are the page's address (`editorHref`): the
+ * Every cutscene in a game: each room's opening (`onStart`), edited as reactions and played back
+ * as a screenplay. Edits save shortly after they are made.
+ * `owner` (`room:<id>`) and `scene` are the page's address (`editorHref`): the
  * editor opens on that cutscene, follows the address when it changes, and keeps it showing what is selected.
  */
 export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: addressScene = 0, actFilter }: { projectId: string; owner?: string | null; scene?: number; actFilter?: ActFilter }) {
     const { refs } = useGameRefs(projectId);
     const [owners, setOwners] = useState<Owner[] | null>(null);
-    const [names, setNames] = useState<{ items: Item[]; stats: Stat[]; goals: Map<string, string>; protagonist: string }>({
-        items: [], stats: [], goals: new Map(), protagonist: "The protagonist",
+    const [names, setNames] = useState<{ characters: Character[]; items: Item[]; stats: Stat[]; goals: Map<string, string>; protagonist: string }>({
+        characters: [], items: [], stats: [], goals: new Map(), protagonist: "The protagonist",
     });
     const [loadError, setLoadError] = useState<string | null>(null);
     const [selected, setSelected] = useState<string | null>(addressOwner);
@@ -178,14 +174,11 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
         ]).then(
             ([rooms, characters, items, stats, acts, game]) => {
                 if (!live) return;
-                const all: Owner[] = [
-                    ...rooms.map((object): Owner => ({ kind: "room", object })),
-                    ...characters.map((object): Owner => ({ kind: "character", object })),
-                ];
+                const all: Owner[] = rooms.map((object): Owner => ({ kind: "room", object }));
                 for (const o of all) bases.current.set(keyOf(o), objectVersion(o.kind, o.object as unknown as Record<string, unknown>));
                 setOwners(all);
                 setNames({
-                    items, stats,
+                    characters, items, stats,
                     goals: new Map(acts.flatMap((a) => goalTree(a.goals).map(({ goal }) => [goal.id, goal.name] as const))),
                     protagonist: game[0]?.protagonist.name ?? "The protagonist",
                 });
@@ -276,15 +269,13 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
     const steps = useMemo(() => {
         const reaction = reactions[shownIndex];
         if (!reaction || !owners) return [];
-        const name = (kind: "room" | "character", id: string) => {
-            const o = owners.find((x) => x.kind === kind && x.object.id === id);
-            if (!o) return id;
-            return o.kind === "character" ? o.object.name : o.object.place.name || o.object.label || id;
-        };
         return screenplay(reaction.effects, {
             protagonist: names.protagonist,
-            character: (id) => name("character", id),
-            room: (id) => name("room", id),
+            character: (id) => names.characters.find((c) => c.id === id)?.name ?? id,
+            room: (id) => {
+                const o = owners.find((x) => x.object.id === id);
+                return o ? o.object.place.name || o.object.label || id : id;
+            },
             item: (id) => names.items.find((i) => i.id === id)?.name ?? id,
             stat: (id) => names.stats.find((s) => s.id === id)?.name ?? id,
             goal: (id) => names.goals.get(id) ?? id,
@@ -315,7 +306,7 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
                 {/* The act picked hides the owners of other acts, not the one open. */}
                 {owners.filter((o) => o.kind === kind && (keyOf(o) === selected || (actFilter?.shows(o.kind, o.object.id) ?? true))).map((o) => {
                     const count = reactionsOf(o).length;
-                    const label = o.kind === "room" ? o.object.place.name || o.object.id : o.object.name;
+                    const label = o.object.place.name || o.object.id;
                     return (
                         <li key={keyOf(o)}>
                             <button
@@ -348,7 +339,6 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
         <div className="flex h-full flex-col md:flex-row overflow-hidden">
             <nav className="md:w-60 flex-shrink-0 overflow-y-auto border-b md:border-b-0 md:border-r border-border p-2 max-h-56 md:max-h-none" aria-label="Cutscenes">
                 {group("room", "Room openings", DoorOpen)}
-                {group("character", "Goal reactions", Trophy)}
             </nav>
             {current ? (
                 <div className="flex-1 overflow-y-auto">
@@ -356,11 +346,7 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
                         <div className="space-y-3 min-w-0">
                             <div className="flex flex-wrap items-baseline gap-2">
                                 <h2 className="text-base font-medium">
-                                    {current.kind === "room" ? (
-                                        <>Entering <NameLink target={{ kind: "room", id: current.object.id }}>{current.object.place.name || current.object.id}</NameLink></>
-                                    ) : (
-                                        <><NameLink target={{ kind: "character", id: current.object.id }}>{current.object.name}</NameLink> reaches the goal</>
-                                    )}
+                                    Entering <NameLink target={{ kind: "room", id: current.object.id }}>{current.object.place.name || current.object.id}</NameLink>
                                 </h2>
                                 <span
                                     role={save.state === "failed" ? "alert" : "status"}
@@ -369,11 +355,8 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
                                     {saveText}{save.state === "failed" ? `: ${save.reason}` : ""}
                                 </span>
                             </div>
-                            {current.kind === "character" && <CharacterPages id={current.object.id} except="cutscene" />}
                             <p className="text-xs text-text-muted">
-                                {current.kind === "room"
-                                    ? "Plays once, the first time the room is shown in a play. The first scene whose conditions hold runs."
-                                    : "Plays when a conversation with this character reaches its goal. The first scene whose conditions hold runs."}
+                                Plays once, the first time the room is shown in a play. The first scene whose conditions hold runs.
                             </p>
                             <ReactionList
                                 label="Scene"
@@ -416,7 +399,7 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
                     </div>
                 </div>
             ) : (
-                <p className="p-4 text-sm text-text-muted">This game has no rooms or characters yet.</p>
+                <p className="p-4 text-sm text-text-muted">This game has no rooms yet.</p>
             )}
         </div>
     );

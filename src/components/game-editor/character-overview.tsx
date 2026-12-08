@@ -1,8 +1,7 @@
 "use client";
 
 import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { BookOpen, Clapperboard, DoorOpen, MessagesSquare, Megaphone } from "lucide-react";
-import { whenSummary } from "@/lib/game/cutscene";
+import { BookOpen, DoorOpen, MessagesSquare, Megaphone } from "lucide-react";
 import { characterHub, type RuleSite } from "@/lib/game/hub";
 import type { Character, GameObjectEntry } from "@/schemas/game-objects";
 import { EditorLinkContext, NameLink } from "./editor-link";
@@ -72,7 +71,6 @@ export function CharacterOverview({ character, objects }: { character: Character
         );
         return characterHub(character, entries);
     }, [character, objects, fetched]);
-    const reactions = character.onGoal ?? [];
     const name = character.name || character.id;
     return (
         <section aria-label={`Everything about ${name}`} className="mb-3 rounded-md border border-border bg-surface-raised/40 px-3 py-2 text-xs" data-testid="character-overview">
@@ -85,18 +83,6 @@ export function CharacterOverview({ character, objects }: { character: Character
                     <NameLink key={c} target={{ kind: "conversation", id: c }} className="text-accent">{c}</NameLink>
                 ))}
             />
-            <HubRow
-                icon={Clapperboard}
-                label="Goal reactions"
-                count={reactions.length}
-                links={<NameLink target={{ kind: "cutscene", owner: { kind: "character", id: character.id } }} className="text-accent">Edit in Cutscenes</NameLink>}
-            >
-                {reactions.map((r, i) => (
-                    <li key={i}>
-                        <NameLink target={{ kind: "cutscene", owner: { kind: "character", id: character.id }, scene: i }}>{`Reaction ${i + 1}: when ${whenSummary(r.when)}`}</NameLink>
-                    </li>
-                ))}
-            </HubRow>
             <HubRow icon={DoorOpen} label="Placed in" count={hub.placements.length}>
                 {hub.placements.map((p) => (
                     <li key={`${p.room}/${p.hotspot}`}>

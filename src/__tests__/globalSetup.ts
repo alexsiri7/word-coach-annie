@@ -10,6 +10,17 @@ export function setup() {
   // imports it (scripts/punland-validator.mjs; fails when GitHub can't be reached and no copy is there).
   execFileSync(process.execPath, ["scripts/punland-validator.mjs"], { stdio: "inherit" });
 
+  // Fetch Punland's test fixture separately for the export round-trip test (#1868).
+  // Kept non-fatal here so if Punland moves or renames its test fixture, the rest of the test
+  // suite (including the hand-written round-trip bundle) still runs and only the fixture test fails.
+  try {
+    execFileSync(process.execPath, ["scripts/punland-validator.mjs", "--with-fixtures"], { stdio: "inherit" });
+  } catch {
+    console.warn(
+      "globalSetup: Punland test fixture could not be fetched; the fixture round-trip test will fail while other tests continue.",
+    );
+  }
+
   const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
   if (!TEST_DATABASE_URL) {
     throw new Error(

@@ -121,7 +121,7 @@ describe("ConversationEditor", () => {
     });
 
     const improv = (outcomes: string[]): DialogueNode => ({
-        id: "pitch", type: "improv", persona: "", knows: "", mustNotReveal: "", brief: [], mustSay: [], goal: "", escalation: [],
+        id: "pitch", type: "improv", persona: "", situation: [], knows: [], mustNotReveal: [], brief: [], mustSay: [], escalation: [],
         outcomes: outcomes.map((id) => ({ id, when: "", effects: [], next: null })), canned: "", turnLimit: 5,
     });
 
@@ -224,7 +224,7 @@ describe("ConversationEditor", () => {
         await open(talk([
             line("start", "Hi {protagonist}", "pitch"),
             {
-                id: "pitch", type: "improv", persona: "", knows: "", mustNotReveal: "", brief: [], mustSay: [], goal: "stay", escalation: [],
+                id: "pitch", type: "improv", persona: "", situation: [], knows: [], mustNotReveal: [], brief: [], mustSay: [], escalation: [],
                 outcomes: [{ id: "won", when: "", effects: [], next: "w" }], fallback: { effects: [], next: "f" }, canned: "", turnLimit: 5,
             },
             line("w", "You can stay.", null),

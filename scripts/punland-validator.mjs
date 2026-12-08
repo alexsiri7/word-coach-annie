@@ -4,8 +4,8 @@
 // Annie runs the game engine's own content validator (alexsiri7/punland
 // frontend/src/content/validate.ts and manifest.ts) over every game it lints and exports, so an
 // export Annie allows is never refused by the game (openspec/specs/game-export). Those files are
-// not kept in this repo: this script downloads them, with every file they import, before anything
-// compiles. src/lib/game/punland/ is git- and docker-ignored.
+// not kept in this repo: this script downloads them, with every file the validator imports, before
+// anything compiles. src/lib/game/punland/ is git- and docker-ignored.
 //
 // It fetches the Punland commit pinned in scripts/punland-validator.lock and checks the files
 // against the sha256 recorded there, so every build, test and deploy runs the same, reviewed
@@ -18,12 +18,20 @@
 // setup (src/__tests__/globalSetup.ts). A copy already there that matches the lock is kept as it
 // is, with no network.
 //
+// Test-only fixtures (alexsiri7/punland frontend/tests/unit/fixtures/content.ts) are NEVER fetched
+// by default, build, dev, typecheck, or `--bump`, so production and pin bumps do not depend on a
+// Punland test file. Pass `--with-fixtures` (used only by the test setup) to also fetch them into
+// src/__tests__/punland-fixtures/, verified separately against `fixturesSha256` when present in
+// scripts/punland-validator.lock.
+//
 // Usage:
-//   node scripts/punland-validator.mjs              fetch the pinned validator into src/lib/game/punland
-//   npm run punland:fetch                           the same
-//   node scripts/punland-validator.mjs --bump [ref] pin Punland's <ref> (default main; a branch,
-//                                                   tag or commit), fetch it and rewrite the lock
-//   npm run punland:bump [-- <ref>]                 the same
+//   node scripts/punland-validator.mjs                      fetch the pinned validator into src/lib/game/punland
+//   npm run punland:fetch                                   the same
+//   node scripts/punland-validator.mjs --with-fixtures      also fetch test fixtures into src/__tests__/punland-fixtures
+//   node scripts/punland-validator.mjs --bump [ref]         pin Punland's <ref> (default main; a branch,
+//                                                           tag or commit), fetch it and rewrite the lock
+//   node scripts/punland-validator.mjs --bump --with-fixtures [ref]  also pin fixturesSha256 in the lock
+//   npm run punland:bump [-- <ref>]                         the same as --bump
 //
 // When GitHub can't be reached it fails, naming the URL, unless a copy is already there and CI is
 // not set: then it keeps that copy and warns that it may not be the pinned one (offline local dev).
@@ -32,7 +40,8 @@
 // PUNLAND_SRC=/path/to/punland/frontend/src reads a local checkout instead of GitHub (to try a
 // Punland change in Annie before it is merged); the lock is not checked then. PUNLAND_RAW_BASE
 // replaces the https://raw.githubusercontent.com base, PUNLAND_API_BASE https://api.github.com,
-// PUNLAND_LOCK the lock file and PUNLAND_OUT the target folder (all for tests).
+// PUNLAND_LOCK the lock file, PUNLAND_OUT the validator target folder and PUNLAND_FIXTURES_OUT the
+// test-fixtures target folder (all for tests).
 //
 // The copy holds the import closure of the entry points, found by following their relative
 // imports. An import of a package, or of anything outside content/ and domain/, fails: the
@@ -47,11 +56,20 @@ const REPO = "alexsiri7/punland";
 const SOURCE_DIR = "frontend/src";
 const ENTRY_POINTS = ["content/validate.ts", "content/manifest.ts"];
 const ALLOWED_DIRS = ["content/", "domain/"];
-const TARGET = process.env.PUNLAND_OUT || join(dirname(fileURLToPath(import.meta.url)), "..", "src", "lib", "game", "punland");
+/**
+ * Punland's content test fixture, fetched ONLY when `--with-fixtures` is passed (test path,
+ * #1868). Written to its own directory with a `.raw` suffix so `tsc`, ESLint and Next.js never
+ * compile its Punland-relative test imports directly.
+ */
+const FIXTURES = [{ repoPath: "frontend/tests/unit/fixtures/content.ts", outPath: "content.ts.raw" }];
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+const TARGET = process.env.PUNLAND_OUT || join(SCRIPT_DIR, "..", "src", "lib", "game", "punland");
+const FIXTURES_TARGET = process.env.PUNLAND_FIXTURES_OUT || join(SCRIPT_DIR, "..", "src", "__tests__", "punland-fixtures");
 const RAW_BASE = process.env.PUNLAND_RAW_BASE || "https://raw.githubusercontent.com";
 const API_BASE = process.env.PUNLAND_API_BASE || "https://api.github.com";
-const LOCK = process.env.PUNLAND_LOCK || join(dirname(fileURLToPath(import.meta.url)), "punland-validator.lock");
+const LOCK = process.env.PUNLAND_LOCK || join(SCRIPT_DIR, "punland-validator.lock");
 const COMMIT = /^[0-9a-f]{40}$/;
+const SHA256 = /^[0-9a-f]{64}$/;
 
 const local = process.env.PUNLAND_SRC;
 
@@ -60,22 +78,30 @@ class Unreachable extends Error {}
 
 const cache = new Map();
 
-/** A file of Punland's frontend/src at `commit` by its path there, or null when there is none. */
-function fetchSource(commit, path) {
-    if (!cache.has(path)) cache.set(path, load(commit, path));
-    return cache.get(path);
+/** A file of Punland at `commit` by its path in the repo, or null when there is none. */
+function fetchRepoFile(commit, repoPath) {
+    if (!cache.has(repoPath)) cache.set(repoPath, load(commit, repoPath));
+    return cache.get(repoPath);
 }
 
-async function load(commit, path) {
+/** A file of Punland's frontend/src at `commit` by its path there, or null when there is none. */
+function fetchSource(commit, path) {
+    return fetchRepoFile(commit, `${SOURCE_DIR}/${path}`);
+}
+
+async function load(commit, repoPath) {
     if (local) {
+        const localPath = repoPath.startsWith(`${SOURCE_DIR}/`)
+            ? join(local, repoPath.slice(SOURCE_DIR.length + 1))
+            : join(local, "..", repoPath.replace(/^frontend\//, ""));
         try {
-            return await readFile(join(local, path), "utf8");
+            return await readFile(localPath, "utf8");
         } catch (error) {
             if (error.code === "ENOENT") return null;
             throw error;
         }
     }
-    const url = `${RAW_BASE}/${REPO}/${commit}/${SOURCE_DIR}/${path}`;
+    const url = `${RAW_BASE}/${REPO}/${commit}/${repoPath}`;
     return retrying(url, async () => {
         const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
         if (response.status === 404) return null;
@@ -143,8 +169,23 @@ async function closure(commit) {
     return { files, problems };
 }
 
-/** The paths of the files under dir, relative to it. */
-async function listed(dir = TARGET) {
+/** Punland's test fixtures at `commit`, by path under FIXTURES_TARGET. */
+async function fetchFixtures(commit) {
+    const files = new Map();
+    const problems = [];
+    for (const { repoPath, outPath } of FIXTURES) {
+        const source = await fetchRepoFile(commit, repoPath);
+        if (source === null) {
+            problems.push(`${repoPath}: is not in ${commit ? `${REPO} ${commit}` : local}`);
+            continue;
+        }
+        files.set(outPath, source);
+    }
+    return { files, problems };
+}
+
+/** The paths of the files under dir, relative to root. */
+async function listed(dir = TARGET, root = dir) {
     const out = [];
     let names;
     try {
@@ -155,16 +196,16 @@ async function listed(dir = TARGET) {
     }
     for (const entry of names) {
         const full = join(dir, entry.name);
-        if (entry.isDirectory()) out.push(...(await listed(full)));
-        else out.push(relative(TARGET, full).split("\\").join("/"));
+        if (entry.isDirectory()) out.push(...(await listed(full, root)));
+        else out.push(relative(root, full).split("\\").join("/"));
     }
     return out;
 }
 
-/** Whether a copy with both entry points is already there. */
-async function haveCopy() {
-    const present = new Set(await listed());
-    return ENTRY_POINTS.every((path) => present.has(path));
+/** Whether a copy with all expected paths is already in dir. */
+async function haveCopy(expected = ENTRY_POINTS, dir = TARGET) {
+    const present = new Set(await listed(dir));
+    return expected.every((path) => present.has(path));
 }
 
 /** The sha256 of a set of files: each path, its length in bytes and its text, in path order. */
@@ -178,11 +219,16 @@ function digest(files) {
     return hash.digest("hex");
 }
 
-/** The copy already in the target folder, by path. */
-async function copy() {
+/** The copy already in dir, by path. */
+async function copy(dir = TARGET) {
     const files = new Map();
-    for (const path of await listed()) if (!path.endsWith(".tmp")) files.set(path, await readFile(join(TARGET, path), "utf8"));
+    for (const path of await listed(dir)) if (!path.endsWith(".tmp")) files.set(path, await readFile(join(dir, path), "utf8"));
     return files;
+}
+
+/** Removes any existing non-tmp files in dir without creating dir if absent. */
+async function clearDir(dir) {
+    for (const path of await listed(dir)) if (!path.endsWith(".tmp")) await rm(join(dir, path), { force: true });
 }
 
 async function readLock() {
@@ -192,8 +238,11 @@ async function readLock() {
     } catch (error) {
         throw new Error(`${relative(process.cwd(), LOCK)}: ${error.code === "ENOENT" ? "missing" : error.message}; run npm run punland:bump`);
     }
-    if (!COMMIT.test(lock.commit ?? "") || !/^[0-9a-f]{64}$/.test(lock.sha256 ?? "")) {
+    if (!COMMIT.test(lock.commit ?? "") || !SHA256.test(lock.sha256 ?? "")) {
         throw new Error(`${relative(process.cwd(), LOCK)}: needs a 40-character "commit" and a 64-character "sha256"`);
+    }
+    if (lock.fixturesSha256 !== undefined && !SHA256.test(lock.fixturesSha256)) {
+        throw new Error(`${relative(process.cwd(), LOCK)}: "fixturesSha256" must be a 64-character hex digest`);
     }
     return lock;
 }
@@ -214,12 +263,12 @@ async function resolve(ref) {
     return sha;
 }
 
-async function write(files) {
+async function write(files, dir = TARGET) {
     // Each file is written to a temporary name and renamed over the old one, so a run alongside
     // another (gates.sh runs lint and typecheck at once) never sees a half-written file.
-    for (const path of await listed()) if (!files.has(path) && !path.endsWith(".tmp")) await rm(join(TARGET, path), { force: true });
+    for (const path of await listed(dir)) if (!files.has(path) && !path.endsWith(".tmp")) await rm(join(dir, path), { force: true });
     for (const [path, text] of files) {
-        const full = join(TARGET, path);
+        const full = join(dir, path);
         await mkdir(dirname(full), { recursive: true });
         const temporary = `${full}.${process.pid}.tmp`;
         await writeFile(temporary, text);
@@ -232,32 +281,13 @@ function refuse(from, problems) {
     process.exit(1);
 }
 
-async function main() {
-    const target = relative(process.cwd(), TARGET) || TARGET;
-    const args = process.argv.slice(2);
-    const bump = args[0] === "--bump";
+function refuseFixtures(from, problems) {
+    console.error(`punland-validator: Punland's test fixtures can't be fetched from ${from}:\n${problems.map((p) => `  ${p}`).join("\n")}`);
+    process.exit(1);
+}
 
-    if (local && !bump) {
-        const { files, problems } = await closure(null);
-        if (problems.length > 0) refuse(local, problems);
-        await write(files);
-        console.log(`punland-validator: ${target}: ${files.size} files from ${local} (PUNLAND_SRC: the lock is not checked)`);
-        return;
-    }
-
-    if (bump) {
-        const commit = await resolve(args[1] || "main");
-        const { files, problems } = await closure(commit);
-        if (problems.length > 0) refuse(`${REPO} ${commit}`, problems);
-        const lock = { commit, sha256: digest(files) };
-        await writeFile(LOCK, `${JSON.stringify(lock, null, 2)}\n`);
-        await write(files);
-        console.log(`punland-validator: pinned ${REPO} ${commit} (${files.size} files, sha256 ${lock.sha256})`);
-        return;
-    }
-
-    const lock = await readLock();
-    const present = await copy();
+async function syncValidator(lock, target) {
+    const present = await copy(TARGET);
     if (present.size > 0 && digest(present) === lock.sha256) return;
 
     let result;
@@ -265,7 +295,7 @@ async function main() {
         result = await closure(lock.commit);
     } catch (error) {
         if (!(error instanceof Unreachable)) throw error;
-        if (!process.env.CI && (await haveCopy())) {
+        if (!process.env.CI && (await haveCopy(ENTRY_POINTS, TARGET))) {
             console.warn(
                 `punland-validator: WARNING: can't reach GitHub (${error.message}).\n` +
                     `  Keeping the copy already in ${target}, which may not be the pinned Punland ${lock.commit.slice(0, 7)}.`,
@@ -289,8 +319,107 @@ async function main() {
         );
         process.exit(1);
     }
-    await write(files);
+    await write(files, TARGET);
     console.log(`punland-validator: ${target}: ${files.size} files from ${REPO} ${lock.commit.slice(0, 7)}`);
+}
+
+async function syncFixtures(lock, fixturesTarget) {
+    const fixtureOutPaths = FIXTURES.map((f) => f.outPath);
+    const present = await copy(FIXTURES_TARGET);
+    if (lock.fixturesSha256 && present.size > 0 && digest(present) === lock.fixturesSha256) return;
+
+    let result;
+    try {
+        result = await fetchFixtures(lock.commit);
+    } catch (error) {
+        if (!(error instanceof Unreachable)) throw error;
+        if (!process.env.CI && (await haveCopy(fixtureOutPaths, FIXTURES_TARGET))) {
+            console.warn(
+                `punland-validator: WARNING: can't reach GitHub (${error.message}).\n` +
+                    `  Keeping the fixture copy already in ${fixturesTarget}, which may not be the pinned Punland ${lock.commit.slice(0, 7)}.`,
+            );
+            return;
+        }
+        console.error(
+            `punland-validator: can't fetch Punland's test fixtures from GitHub:\n  ${error.message}\n` +
+                `Check the network, or set PUNLAND_SRC to a local punland checkout's frontend/src.`,
+        );
+        process.exit(1);
+    }
+    const { files, problems } = result;
+    if (problems.length > 0) {
+        await clearDir(FIXTURES_TARGET);
+        refuseFixtures(`${REPO} ${lock.commit}`, problems);
+    }
+    if (lock.fixturesSha256) {
+        const got = digest(files);
+        if (got !== lock.fixturesSha256) {
+            await clearDir(FIXTURES_TARGET);
+            console.error(
+                `punland-validator: ${REPO} ${lock.commit} fixtures do not match ${relative(process.cwd(), LOCK)}:\n` +
+                    `  fixturesSha256 ${got}, the lock says ${lock.fixturesSha256}. Nothing was written.`,
+            );
+            process.exit(1);
+        }
+    }
+    await write(files, FIXTURES_TARGET);
+    console.log(`punland-validator: ${fixturesTarget}: ${files.size} fixture(s) from ${REPO} ${lock.commit.slice(0, 7)}`);
+}
+
+async function main() {
+    const target = relative(process.cwd(), TARGET) || TARGET;
+    const fixturesTarget = relative(process.cwd(), FIXTURES_TARGET) || FIXTURES_TARGET;
+    const rawArgs = process.argv.slice(2);
+    const withFixtures = rawArgs.includes("--with-fixtures");
+    const args = rawArgs.filter((arg) => arg !== "--with-fixtures");
+    const bump = args[0] === "--bump";
+
+    if (local && !bump) {
+        const { files, problems } = await closure(null);
+        if (problems.length > 0) refuse(local, problems);
+        await write(files, TARGET);
+        console.log(`punland-validator: ${target}: ${files.size} files from ${local} (PUNLAND_SRC: the lock is not checked)`);
+        if (withFixtures) {
+            const fx = await fetchFixtures(null);
+            if (fx.problems.length > 0) {
+                await clearDir(FIXTURES_TARGET);
+                refuseFixtures(local, fx.problems);
+            }
+            await write(fx.files, FIXTURES_TARGET);
+            console.log(`punland-validator: ${fixturesTarget}: ${fx.files.size} fixture(s) from ${local} (PUNLAND_SRC: the lock is not checked)`);
+        }
+        return;
+    }
+
+    if (bump) {
+        const commit = await resolve(args[1] || "main");
+        const { files, problems } = await closure(commit);
+        if (problems.length > 0) refuse(`${REPO} ${commit}`, problems);
+        const lock = { commit, sha256: digest(files) };
+        if (withFixtures) {
+            const fx = await fetchFixtures(commit);
+            if (fx.problems.length > 0) {
+                await clearDir(FIXTURES_TARGET);
+                refuseFixtures(`${REPO} ${commit}`, fx.problems);
+            }
+            lock.fixturesSha256 = digest(fx.files);
+            await writeFile(LOCK, `${JSON.stringify(lock, null, 2)}\n`);
+            await write(files, TARGET);
+            await write(fx.files, FIXTURES_TARGET);
+            console.log(
+                `punland-validator: pinned ${REPO} ${commit} (${files.size} files, sha256 ${lock.sha256}; ${fx.files.size} fixture(s), fixturesSha256 ${lock.fixturesSha256})`,
+            );
+            return;
+        }
+        await writeFile(LOCK, `${JSON.stringify(lock, null, 2)}\n`);
+        await write(files, TARGET);
+        console.log(`punland-validator: pinned ${REPO} ${commit} (${files.size} files, sha256 ${lock.sha256})`);
+        return;
+    }
+
+    const lock = await readLock();
+    await syncValidator(lock, target);
+    if (withFixtures) await syncFixtures(lock, fixturesTarget);
 }
 
 main().catch((error) => {

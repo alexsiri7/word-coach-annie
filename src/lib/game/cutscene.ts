@@ -1,6 +1,6 @@
 import { pointLabel } from "@/lib/game/floor";
 import { rankText } from "@/lib/game/rank-text";
-import { bandHasText, bandSizeText } from "@/lib/game/band-text";
+import { bandHasText, bandSizeText, songsText, withBandName } from "@/lib/game/band-text";
 import { highestText } from "@/lib/game/highest-text";
 import { statConditionText } from "@/lib/game/stat-condition";
 import { isAnnounceButton, type Condition, type Effect, type FloorPoint } from "@/schemas/game-objects";
@@ -8,15 +8,14 @@ import { fadeText } from "@/lib/game/fade-text";
 
 /**
  * A cutscene, as the engine plays it: a list of reactions, of which the first whose conditions
- * hold runs its effects in order. The engine has two: a room's `onStart`, once the room is first
- * shown in a play, and a character's `onGoal`, once a conversation with them reaches its goal.
+ * hold runs its effects in order: a room's `onStart`, once the room is first shown in a play.
  */
 export interface CutsceneReaction {
     when?: Condition[];
     effects: Effect[];
 }
 
-export type CutsceneOwner = { kind: "room"; id: string } | { kind: "character"; id: string };
+export type CutsceneOwner = { kind: "room"; id: string };
 
 /** A wait, given in milliseconds as the engine plays it, as a reader would say it. */
 export function formatPause(ms: number): string {
@@ -40,6 +39,8 @@ export type ScreenplayStep =
 
 export interface ScreenplayNames {
     protagonist: string;
+    /** Optional band name for `{band}` substitution; falls back to "the band" when unset. */
+    bandName?: string;
     character: (id: string) => string;
     room: (id: string) => string;
     item: (id: string) => string;
@@ -72,7 +73,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         const called = (lookup: ((id: string) => string) | undefined, id: string) => lookup?.(id) ?? id;
         if ("say" in effect) {
             const speaker = effect.by ? names.character(effect.by) : names.protagonist;
-            const text = effect.say.replaceAll("{protagonist}", names.protagonist);
+            const text = withBandName(effect.say.replaceAll("{protagonist}", names.protagonist), names.bandName);
             return effect.by ? { type: "line", speaker, text, by: effect.by } : { type: "line", speaker, text };
         }
         if ("goTo" in effect) {
@@ -119,7 +120,13 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             const who = effect.by ? names.character(effect.by) : names.protagonist;
             return direction(`${who} holds ${called(names.object, effect.hold)}, ready to play.`, ...(effect.by ? [named("character", effect.by)] : []));
         }
-        if ("compose" in effect) return direction(`${names.protagonist} picks ${effect.compose} of the people and things met so far, and a song is written from them.`);
+        if ("compose" in effect) {
+            return direction(
+                effect.memories
+                    ? `${names.protagonist} weaves ${effect.compose} memories into a song.`
+                    : `${names.protagonist} picks ${effect.compose} of the people and things met so far, and a song is written from them.`,
+            );
+        }
         if ("sing" in effect) return direction(`${names.protagonist} sings the song.`);
         if ("putAway" in effect) return direction(`${effect.by ? names.character(effect.by) : names.protagonist} puts it away.`);
         if ("show" in effect) {
@@ -154,6 +161,11 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         }
         if ("sit" in effect) return direction(`${names.protagonist} sits down (seat ${effect.sit}).`);
         if ("stand" in effect) return direction(`${names.protagonist} stands up.`);
+        if ("propState" in effect) return direction(`Prop at ${effect.at} changes to ${effect.propState}.`);
+        if ("closeWeek" in effect) return direction("Closes the week and plays the week's results.");
+        if ("nameBand" in effect) return direction("Prompts the player to name the band.");
+        if ("startDay" in effect) return direction("Starts day 1 and plays the first sleep sequence.");
+        if ("endDay" in effect) return direction("Ends the day and plays the sleep sequence.");
         return direction(`Goal reached: ${names.goal(effect.reachGoal)}.`);
     });
 }
@@ -172,14 +184,35 @@ export function whenSummary(
     const one = (c: Condition): string => {
         const [name, value] = Object.entries(c)[0] as [string, unknown];
         if (name === "not") return `not ${one(value as Condition)}`;
+        if (name === "any") return `any of (${(value as Condition[]).map(one).join(" or ")})`;
         if ("stat" in c) return statConditionText(c.stat, c.atLeast);
         if (name === "flag" && "is" in c) return `${String(value)} = ${String((c as { is: unknown }).is)}`;
         if (name === "shown") return `${goalName(String(value))} is shown`;
+        if ("talked" in c) return `talked to ${refName("talked", c.talked)}`;
         if (name === "rank") return rankText(c as Extract<Condition, { rank: string }>);
         if ("highest" in c) return highestText(c);
         if ("inBand" in c) return `${refName("inBand", c.inBand)} is in the band`;
         if ("bandHas" in c) return bandHasText(c);
         if ("bandSize" in c) return bandSizeText(c.bandSize);
+        if ("bandNamed" in c) return "band is named";
+        if ("songs" in c) return songsText(c.songs);
+        if ("ago" in c) {
+            const target = "flag" in c.ago ? c.ago.flag : "talked" in c.ago ? `talked to ${refName("inBand", c.ago.talked)}` : `${goalName(c.ago.shown)} shown`;
+            const unit = c.of === "week" ? "weeks" : c.of === "day" ? "days" : c.of ? c.of : "steps";
+            return `${target} at least ${c.steps} ${unit} ago`;
+        }
+        if ("week" in c) {
+            const { atLeast, atMost } = c.week;
+            if (atLeast !== undefined && atMost !== undefined) return `week ${atLeast}–${atMost}`;
+            return atLeast !== undefined ? `week ${atLeast}+` : `week ≤ ${atMost}`;
+        }
+        if ("day" in c) {
+            const { atLeast, atMost } = c.day;
+            if (atLeast !== undefined && atMost !== undefined) return `day ${atLeast}–${atMost}`;
+            return atLeast !== undefined ? `day ${atLeast}+` : `day ≤ ${atMost}`;
+        }
+        if ("showNight" in c) return "show night";
+        if ("dayOver" in c) return "day is over";
         return `${name} ${typeof value === "string" ? refName(name, value) : String(value)}`;
     };
     return when.map(one).join(", ");

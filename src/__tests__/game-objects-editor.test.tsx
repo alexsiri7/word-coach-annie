@@ -603,11 +603,11 @@ describe("GameObjectsEditor at an address (issue 1698)", () => {
         expect(window.location.search).toBe("?kind=item&id=map");
     });
 
-    it("links a character to its conversation and cutscenes, and a picked model to its own", async () => {
+    it("links a character to its conversation, and a picked model to its own", async () => {
         await act(async () => root.render(linked("character", "cop")));
         await act(async () => { await Promise.resolve(); });
         expect(href("Conversation")).toBe("/project/p1/conversations/cop-talk");
-        expect(href("Cutscenes")).toBe("/project/p1/cutscenes?owner=character%3Acop");
+        expect(href("Cutscenes")).toBeUndefined();
         expect(href("Open character/crow")).toBe("/project/p1/game?kind=model&id=character%2Fcrow");
     });
 
@@ -683,7 +683,7 @@ describe("A character's overview (issue 1819)", () => {
         window.history.replaceState(null, "", "/");
     });
 
-    it("gathers its conversation, goal reactions, rooms, knowledge and the rules that talk to it, each linked", async () => {
+    it("gathers its conversation, rooms, knowledge and the rules that talk to it, each linked", async () => {
         await act(async () => root.render(<EditorLinkProvider projectId="p1"><GameObjectsEditor projectId="p1" initialKind="character" initialId="cop" /></EditorLinkProvider>));
         await act(async () => { await Promise.resolve(); });
         const overview = container.querySelector('[data-testid="character-overview"]')!;
@@ -691,8 +691,6 @@ describe("A character's overview (issue 1819)", () => {
         const links = [...overview.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
         expect(links).toEqual([
             ["cop-talk", "/project/p1/conversations/cop-talk"],
-            ["Edit in Cutscenes", "/project/p1/cutscenes?owner=character%3Acop"],
-            ["Reaction 1: when flag bribed", "/project/p1/cutscenes?owner=character%3Acop&scene=0"],
             ["PUB", "/project/p1/rooms/pub"],
             ["alibi", "/project/p1/game?kind=knowledge&id=alibi"],
             ["weather", "/project/p1/game?kind=knowledge&id=weather"],
@@ -703,5 +701,31 @@ describe("A character's overview (issue 1819)", () => {
         expect(overview.textContent).toContain("hotspot cop");
         expect(overview.textContent).not.toContain("Bar");
         expect(overview.textContent).toContain("weather · common");
+    });
+
+    it("edits Game Says lines, Character Situation (without onGoal), and Common Knowledge acts", async () => {
+        await act(async () => root.render(<EditorLinkProvider projectId="p1"><GameObjectsEditor projectId="p1" initialKind="game" initialId="game" /></EditorLinkProvider>));
+        await act(async () => { await Promise.resolve(); });
+        const setup = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Set up the game"));
+        if (setup) await act(async () => setup.click());
+        expect(container.textContent).toContain("Says");
+        const addSays = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Add says line"))!;
+        await act(async () => addSays.click());
+        const saysSection = container.querySelector('section[aria-label="Says line 1"]');
+        expect(saysSection).not.toBeNull();
+        expect(saysSection!.querySelector("textarea")).not.toBeNull();
+
+        act(() => root.unmount());
+        root = createRoot(container);
+        await act(async () => root.render(<EditorLinkProvider projectId="p1"><GameObjectsEditor projectId="p1" initialKind="character" initialId="cop" /></EditorLinkProvider>));
+        await act(async () => { await Promise.resolve(); });
+        expect(container.textContent).toContain("Situation");
+        expect(container.textContent).not.toContain("When their conversation's goal is reached");
+
+        act(() => root.unmount());
+        root = createRoot(container);
+        await act(async () => root.render(<EditorLinkProvider projectId="p1"><GameObjectsEditor projectId="p1" initialKind="knowledge" initialId="weather" /></EditorLinkProvider>));
+        await act(async () => { await Promise.resolve(); });
+        expect(container.textContent).toContain("Only in these acts");
     });
 });
