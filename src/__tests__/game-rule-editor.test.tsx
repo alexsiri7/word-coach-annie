@@ -126,6 +126,18 @@ describe("rule editor", () => {
         expect(onEffect).toHaveBeenLastCalledWith([{ propState: "empty", at: "hatch" }]);
     });
 
+    // Punland 1.56: optional state on a hold effect.
+    it("edits a hold effect's optional prop state (schema 1.56)", () => {
+        const onEffect = vi.fn();
+        const c = render(<EffectList value={[{ hold: "guitar", by: "bartender" }]} refs={refs} onChange={onEffect} />);
+        type(c, "Effect 1: state", "full");
+        expect(onEffect).toHaveBeenLastCalledWith([{ hold: "guitar", by: "bartender", state: "full" }]);
+        act(() => root?.unmount());
+        const d = render(<EffectList value={[{ hold: "guitar", state: "full", by: "bartender" }]} refs={refs} onChange={onEffect} />);
+        type(d, "Effect 1: state", "");
+        expect(onEffect).toHaveBeenLastCalledWith([{ hold: "guitar", by: "bartender" }]);
+    });
+
     it("gives a conversation's line a gesture and a mood, and takes them off again", () => {
         const onChange = vi.fn();
         const panel = (node: DialogueNode) => <NodePanel node={node} nodeIds={["hi"]} characterIds={["bartender"]} isEntry problems={[]} onChange={onChange} onRename={() => null} onSetEntry={() => {}} onDelete={() => {}} />;

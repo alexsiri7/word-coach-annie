@@ -1205,4 +1205,341 @@ describe("Punland Act 2 objects and rules (schemas 1.47 to 1.49)", () => {
             }),
         ).toMatch(/cannot be empty/);
     });
+
+    it("saves schema 1.56 living places (Room.props.presentWhen, seated clips, hold.state) and refuses conflicts", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "model", model("scene/pub", { kind: "scene" }));
+        await game.save(projectId, "model", model("object/pint", { kind: "object" }));
+        await game.save(projectId, "object", { id: "pint", name: "Pint", model: "object/pint" });
+        await game.save(projectId, "character", { id: "regular", name: "Regular", model: "character/bartender" });
+
+        const pub = room(
+            "pub",
+            [
+                {
+                    id: "regular",
+                    verb: "Talk to",
+                    target: {
+                        entity: "regular",
+                        at: { x: 400, y: 600 },
+                        seat: "stool-1",
+                        clip: "drink",
+                        patrol: {
+                            path: [
+                                { at: { x: 420, y: 600 }, hold: { object: "pint", state: "full" } },
+                                { at: { x: 450, y: 600 }, hold: "pint", state: "half" },
+                                { at: { x: 480, y: 600 }, seat: "stool-2", clip: "eat" },
+                            ],
+                        },
+                    },
+                    walkTo: { x: 400, y: 600 },
+                    interactions: [{ verb: "talk", effects: [{ hold: "pint", state: "full", by: "regular" }] }],
+                },
+            ],
+            {
+                props: [
+                    { object: "pint", at: "bar-1", state: "full", presentWhen: [{ flag: "door-open" }] },
+                    { object: "pint", at: "bar-1", state: "empty", presentWhen: [{ not: { flag: "door-open" } }] },
+                ],
+                onStart: [
+                    {
+                        effects: [
+                            { compose: 1, essentials: ["regular"], spots: [{ x: 400, y: 600, pose: "chat" }] },
+                        ],
+                    },
+                ],
+            },
+        );
+        const saved = await game.save(projectId, "room", pub);
+        expect(saved.props).toHaveLength(2);
+        expect(saved.hotspots[0].target).toMatchObject({ seat: "stool-1", clip: "drink" });
+
+        // Duplicate unconditional props at the same place are still refused.
+        expect(
+            await game.saveRefusal(projectId, "room", room("pub", [], {
+                props: [{ object: "pint", at: "bar-1" }, { object: "pint", at: "bar-1" }],
+            })),
+        ).toMatch(/already has a prop/);
+
+        // putDown does not take presentWhen.
+        expect(
+            await game.saveRefusal(projectId, "room", room("pub", [{
+                id: "regular", verb: "Talk to", walkTo: { x: 400, y: 600 }, interactions: [],
+                target: {
+                    entity: "regular", at: { x: 400, y: 600 },
+                    patrol: { path: [{ at: { x: 420, y: 600 }, putDown: { object: "pint", at: "bar-1", presentWhen: [{ flag: "door-open" }] } as never }] },
+                },
+            }])),
+        ).toMatch(/Unrecognized key/);
+
+        // hold.state and stop.state cannot both be set.
+        expect(
+            await game.saveRefusal(projectId, "room", room("pub", [{
+                id: "regular", verb: "Talk to", walkTo: { x: 400, y: 600 }, interactions: [],
+                target: {
+                    entity: "regular", at: { x: 400, y: 600 },
+                    patrol: { path: [{ at: { x: 420, y: 600 }, hold: { object: "pint", state: "full" }, state: "half" }] },
+                },
+            }])),
+        ).toMatch(/state/);
+
+        // Placement clip cannot pair with a non-sit pose, and stop seat cannot pair with a non-seated clip.
+        expect(
+            await game.saveRefusal(projectId, "room", room("pub", [{
+                id: "regular", verb: "Talk to", walkTo: { x: 400, y: 600 }, interactions: [],
+                target: { entity: "regular", at: { x: 400, y: 600 }, pose: "lean", clip: "drink" },
+            }])),
+        ).toMatch(/seated placement/i);
+        expect(
+            await game.saveRefusal(projectId, "room", room("pub", [{
+                id: "regular", verb: "Talk to", walkTo: { x: 400, y: 600 }, interactions: [],
+                target: { entity: "regular", at: { x: 400, y: 600 }, patrol: { path: [{ at: { x: 420, y: 600 }, seat: "stool-1", clip: "wave" }] } },
+            }])),
+        ).toMatch(/clip/i);
+    });
+
+    it("saves schema 1.59 table service (serves, orders, place, consumeMs) and refuses invalid pairings", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "model", model("scene/pub", { kind: "scene" }));
+        await game.save(projectId, "model", model("object/pint", { kind: "object" }));
+        await game.save(projectId, "object", { id: "pint", name: "Pint", model: "object/pint" });
+        await game.save(projectId, "model", model("object/tray", { kind: "object" }));
+        await game.save(projectId, "object", { id: "tray", name: "Tray", model: "object/tray" });
+        await game.save(projectId, "character", { id: "regular", name: "Regular", model: "character/bartender" });
+
+        const pub = room("pub", [
+            {
+                id: "bartender",
+                verb: "Talk to",
+                walkTo: { x: 300, y: 600 },
+                interactions: [],
+                target: {
+                    entity: "bartender",
+                    at: { x: 300, y: 600 },
+                    serves: {
+                        from: { place: "hatch", at: { x: 320, y: 600 } },
+                        tables: ["table-1", { place: "table-2", at: { x: 500, y: 600 }, faces: "camera" }],
+                        back: "hatch",
+                        tray: "tray",
+                        capacity: 3,
+                    },
+                },
+            },
+            {
+                id: "regular",
+                verb: "Talk to",
+                walkTo: { x: 500, y: 600 },
+                interactions: [],
+                target: {
+                    entity: "regular",
+                    at: { x: 500, y: 600 },
+                    seat: "stool-2",
+                    place: "table-2",
+                    orders: ["pint"],
+                    consumeMs: 12000,
+                },
+            },
+        ]);
+        const saved = await game.save(projectId, "room", pub);
+        expect(saved.hotspots[0].target).toMatchObject({ serves: { tray: "tray", capacity: 3 } });
+        expect(saved.hotspots[1].target).toMatchObject({ orders: ["pint"], place: "table-2", consumeMs: 12000 });
+
+        // Refuses serves + patrol together.
+        expect(
+            await game.saveRefusal(projectId, "room", room("pub", [{
+                id: "bartender", verb: "Talk to", walkTo: { x: 300, y: 600 }, interactions: [],
+                target: {
+                    entity: "bartender", at: { x: 300, y: 600 },
+                    serves: { from: "hatch", tables: ["table-1"] },
+                    patrol: { path: [{ x: 320, y: 600 }] },
+                },
+            }])),
+        ).toMatch(/patrol.*serves|serves.*patrol/i);
+
+        // Refuses duplicate serves.tables.
+        expect(
+            await game.saveRefusal(projectId, "room", room("pub", [{
+                id: "bartender", verb: "Talk to", walkTo: { x: 300, y: 600 }, interactions: [],
+                target: {
+                    entity: "bartender", at: { x: 300, y: 600 },
+                    serves: { from: "hatch", tables: ["table-1", { place: "table-1", at: { x: 400, y: 600 } }] },
+                },
+            }])),
+        ).toMatch(/listed more than once/);
+
+        // Refuses orders without seat/seats/place, and consumeMs without orders.
+        expect(
+            await game.saveRefusal(projectId, "room", room("pub", [{
+                id: "regular", verb: "Talk to", walkTo: { x: 500, y: 600 }, interactions: [],
+                target: { entity: "regular", at: { x: 500, y: 600 }, orders: ["pint"] },
+            }])),
+        ).toMatch(/orders/);
+        expect(
+            await game.saveRefusal(projectId, "room", room("pub", [{
+                id: "regular", verb: "Talk to", walkTo: { x: 500, y: 600 }, interactions: [],
+                target: { entity: "regular", at: { x: 500, y: 600 }, seat: "stool-2", consumeMs: 5000 },
+            }])),
+        ).toMatch(/consumeMs/);
+
+        // Refuses unknown object ids in serves.tray and orders.
+        expect(
+            await game.saveRefusal(projectId, "room", room("pub", [{
+                id: "bartender", verb: "Talk to", walkTo: { x: 300, y: 600 }, interactions: [],
+                target: { entity: "bartender", at: { x: 300, y: 600 }, serves: { from: "hatch", tables: ["table-1"], tray: "ghost" } },
+            }])),
+        ).toMatch(/there is no object "ghost"/);
+        expect(
+            await game.saveRefusal(projectId, "room", room("pub", [{
+                id: "regular", verb: "Talk to", walkTo: { x: 500, y: 600 }, interactions: [],
+                target: { entity: "regular", at: { x: 500, y: 600 }, place: "table-1", orders: ["ghost"] },
+            }])),
+        ).toMatch(/there is no object "ghost"/);
+    });
+
+    it("saves schema 1.60 errands, queues, seat pools and group visits, and refuses invalid configs", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "model", model("scene/coop", { kind: "scene" }));
+        await game.save(projectId, "model", model("object/basket", { kind: "object" }));
+        await game.save(projectId, "object", { id: "basket", name: "Basket", model: "object/basket" });
+        await game.save(projectId, "character", { id: "shopper", name: "Shopper", model: "character/bartender" });
+        await game.save(projectId, "character", { id: "friend", name: "Friend", model: "character/bartender" });
+
+        const coop = room(
+            "coop",
+            [
+                {
+                    id: "front", name: "Front door", verb: "Go out", target: { node: "front" },
+                    walkTo: { x: 200, y: 600 }, door: true, interactions: [],
+                },
+                {
+                    id: "bartender", verb: "Talk to", walkTo: { x: 300, y: 600 }, interactions: [],
+                    target: { entity: "bartender", at: { x: 300, y: 600 } },
+                },
+                {
+                    id: "shopper", verb: "Talk to", walkTo: { x: 400, y: 600 }, interactions: [],
+                    target: {
+                        entity: "shopper",
+                        at: { x: 400, y: 600 },
+                        seats: ["bench-1", "bench-2"],
+                        clip: "chat",
+                        visit: { via: "front", stayMs: 20000, awayMs: 10000, with: ["friend"] },
+                        patrol: {
+                            once: true,
+                            path: [
+                                { at: { x: 420, y: 600 }, hold: { object: "basket", state: "empty" }, pauseMs: 1000 },
+                                {
+                                    pick: 2,
+                                    from: [
+                                        { at: { x: 500, y: 600 }, clip: "use", heldState: "next" },
+                                        { at: { x: 600, y: 600 }, clip: "use", heldState: "half" },
+                                    ],
+                                    heldStates: ["half", "full"],
+                                },
+                                {
+                                    at: { x: 340, y: 600 },
+                                    queue: { id: "till", spacing: 0.7, max: 4, behind: { x: 1, y: 0 }, cashier: "bartender", cashierClip: "use" },
+                                    counterpart: { character: "bartender", clip: "wave" },
+                                },
+                            ],
+                        },
+                    },
+                },
+                {
+                    id: "friend", verb: "Talk to", walkTo: { x: 440, y: 600 }, interactions: [],
+                    target: { entity: "friend", at: { x: 440, y: 600 } },
+                },
+            ],
+            { seatGroups: [["bench-1", "bench-2"]] },
+        );
+        const saved = await game.save(projectId, "room", coop);
+        expect(saved.seatGroups).toEqual([["bench-1", "bench-2"]]);
+        expect(saved.hotspots[2].target).toMatchObject({ seats: ["bench-1", "bench-2"], visit: { with: ["friend"] }, patrol: { once: true } });
+
+        // Refuses pool pick > from.length.
+        expect(
+            await game.saveRefusal(projectId, "room", room("coop", [{
+                id: "shopper", verb: "Talk to", walkTo: { x: 400, y: 600 }, interactions: [],
+                target: {
+                    entity: "shopper", at: { x: 400, y: 600 },
+                    patrol: { path: [{ pick: 3, from: [{ x: 420, y: 600 }, { x: 450, y: 600 }] }] },
+                },
+            }])),
+        ).toMatch(/cannot pick 3 from only 2 stops/);
+
+        // Refuses seat + seats together.
+        expect(
+            await game.saveRefusal(projectId, "room", room("coop", [{
+                id: "shopper", verb: "Talk to", walkTo: { x: 400, y: 600 }, interactions: [],
+                target: { entity: "shopper", at: { x: 400, y: 600 }, seat: "bench-1", seats: ["bench-1", "bench-2"] },
+            }])),
+        ).toMatch(/seat/i);
+
+        // Refuses heldState paired with putAway.
+        expect(
+            await game.saveRefusal(projectId, "room", room("coop", [{
+                id: "shopper", verb: "Talk to", walkTo: { x: 400, y: 600 }, interactions: [],
+                target: {
+                    entity: "shopper", at: { x: 400, y: 600 },
+                    patrol: { path: [{ at: { x: 420, y: 600 }, heldState: "full", putAway: true }] },
+                },
+            }])),
+        ).toMatch(/heldState/);
+
+        // Refuses queue paired with seat, queue.cashierClip without cashier, and zero queue.behind.
+        expect(
+            await game.saveRefusal(projectId, "room", room("coop", [{
+                id: "shopper", verb: "Talk to", walkTo: { x: 400, y: 600 }, interactions: [],
+                target: {
+                    entity: "shopper", at: { x: 400, y: 600 },
+                    patrol: { path: [{ at: { x: 420, y: 600 }, seat: "bench-1", queue: true }] },
+                },
+            }])),
+        ).toMatch(/queue/i);
+        expect(
+            await game.saveRefusal(projectId, "room", room("coop", [{
+                id: "shopper", verb: "Talk to", walkTo: { x: 400, y: 600 }, interactions: [],
+                target: {
+                    entity: "shopper", at: { x: 400, y: 600 },
+                    patrol: { path: [{ at: { x: 420, y: 600 }, queue: { cashierClip: "use" } }] },
+                },
+            }])),
+        ).toMatch(/cashierClip/i);
+        expect(
+            await game.saveRefusal(projectId, "room", room("coop", [{
+                id: "shopper", verb: "Talk to", walkTo: { x: 400, y: 600 }, interactions: [],
+                target: {
+                    entity: "shopper", at: { x: 400, y: 600 },
+                    patrol: { path: [{ at: { x: 420, y: 600 }, queue: { behind: { x: 0, y: 0 } } }] },
+                },
+            }])),
+        ).toMatch(/zero/i);
+
+        // Refuses visit.with including self or duplicates.
+        expect(
+            await game.saveRefusal(projectId, "room", room("coop", [
+                { id: "front", name: "Front", verb: "Go", target: { node: "front" }, walkTo: { x: 200, y: 600 }, door: true, interactions: [] },
+                {
+                    id: "shopper", verb: "Talk to", walkTo: { x: 400, y: 600 }, interactions: [],
+                    target: { entity: "shopper", at: { x: 400, y: 600 }, visit: { via: "front", with: ["shopper"] } },
+                },
+            ])),
+        ).toMatch(/cannot include the visiting character itself/i);
+        expect(
+            await game.saveRefusal(projectId, "room", room("coop", [
+                { id: "front", name: "Front", verb: "Go", target: { node: "front" }, walkTo: { x: 200, y: 600 }, door: true, interactions: [] },
+                {
+                    id: "shopper", verb: "Talk to", walkTo: { x: 400, y: 600 }, interactions: [],
+                    target: { entity: "shopper", at: { x: 400, y: 600 }, visit: { via: "front", with: ["friend", "friend"] } },
+                },
+            ])),
+        ).toMatch(/lists "friend" twice/);
+
+        // Refuses empty seatGroups entries or duplicate seat ids.
+        expect(
+            await game.saveRefusal(projectId, "room", room("coop", [], { seatGroups: [[]] })),
+        ).toMatch(/at least one seat/i);
+        expect(
+            await game.saveRefusal(projectId, "room", room("coop", [], { seatGroups: [["bench-1", "bench-1"]] })),
+        ).toMatch(/lists seat "bench-1" twice/);
+    });
 });

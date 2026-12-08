@@ -175,6 +175,21 @@ The linter SHALL check every goal's and deal's `hints` ladder: it SHALL warn whe
 - WHEN a goal or deal has a two-step hint ladder whose solution uses the item "Mane string"
 - THEN naming "Mane string" on step 1 produces a warning, while naming "Mane string" on step 2 (the last step) does not; digits in either step warn, and a decreasing `after.steps` or `after.asks` warns
 
+### Requirement: Living places, table service, errands, queues and groups (schemas 1.56 to 1.60)
+The linter SHALL warn on `place_`, `seat_` or `state_` prefixes on node ids and `leaf_`/`spawn_`/`hit_` prefixes on door nodes, and report missing `place_<id>`, `seat_<id>`, `state_<name>`, `leaf_<node>` or `spawn_<node>` nodes as errors when `models/index.json` supplies node metadata. It SHALL check `Room.props[].presentWhen`, flag invalid `visit.with` or prop-on-character service/seat/clip uses as errors, and warn on unserved customer orders or missing cashiers/counterparts.
+
+#### Scenario: Prefixed place, seat, state or door ids and model node checks
+- WHEN a room prop uses `at: "place_table-1"`, a seat uses `"seat_stool-1"`, a state uses `"state_full"`, or a door targets `"leaf_door"`
+- THEN the linter warns that the prefix should be omitted
+- WHEN `models/index.json` supplies node lists for the room's scene or an object's model and a referenced `place_<id>`, `seat_<id>`, `state_<name>`, `leaf_<node>` or `spawn_<node>` is missing
+- THEN the linter reports an error naming the missing node and model file
+
+#### Scenario: Unserved orders and invalid visit groups
+- WHEN a customer orders at a place no server in the room serves, or a stop names a queue cashier or counterpart not placed in the room
+- THEN the linter warns on that field
+- WHEN `visit.with` names a character not placed in the room, claimed by another group, or having its own `visit.with`
+- THEN the linter reports an error on that field
+
 ### Requirement: Computed stat amounts
 The linter SHALL check `changeStat.by.stat` as a stat reference, reporting an error when the source stat does not exist, while allowing a `sumOf` stat to be the source of a computed `changeStat.by` (and still reporting an error if `changeStat` targets a `sumOf` stat). For stat reachability bounds, a computed `changeStat.by` SHALL NOT trigger false unreachable-stat findings when uncapped, and SHALL use its `max` cap (when given) as its single-application upper bound.
 

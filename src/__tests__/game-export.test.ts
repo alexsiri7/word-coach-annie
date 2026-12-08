@@ -1593,5 +1593,60 @@ describe("exportGame", () => {
             expect(withDealHints.read("content/characters.json").characters[0].deals[0].hints).toEqual(dealHints);
             expect(withDealHints.read("characters/bartender.json")).not.toHaveProperty("deals");
         });
+
+        it("exports living places (1.56), table service (1.59), and errands/queues/groups (1.60) at their exact schema versions", () => {
+            const metres = [{ x: -3, z: -2 }, { x: 3, z: -2 }, { x: 3, z: 0 }, { x: -3, z: 0 }];
+            const baseEntries = (roomObj: object, extra: GameObjectEntry[] = []): GameObjectEntry[] => [
+                settings,
+                e("world", { id: "street", name: "Street", start: "pub" }),
+                e("flag", { id: "evening" }),
+                e("object", { id: "pint", name: "Pint", model: "object/pint" }),
+                e("object", { id: "tray", name: "Tray", model: "object/tray" }),
+                e("character", { id: "server", name: "Server", model: "character/c" }),
+                e("character", { id: "guest", name: "Guest", model: "character/c" }),
+                e("character", { id: "pal", name: "Pal", model: "character/c" }),
+                e("room", {
+                    id: "pub", world: "street", model: "scene/pub", label: "PUB",
+                    place: { verb: "In", name: "the pub" }, hint: "",
+                    start: { x: 0, z: -1 }, walkable: metres,
+                    ...roomObj,
+                }),
+                e("act", { id: "1", name: "One", goals: [{ id: "g", name: "G" }] }),
+                ...extra,
+            ];
+            const versionOf = (entries: GameObjectEntry[]) => {
+                const res = exportGame(entries, clean);
+                if ("refused" in res) throw new Error(res.refused.join("\n"));
+                return JSON.parse(String(res.bundle.files.find((f) => f.path === "manifest.json")?.content)).schemaVersion as string;
+            };
+            const spot = (id: string, target: object, interactions: object[] = []) => ({
+                id, verb: "Talk to", walkTo: { x: 0, z: -1 }, interactions,
+                target: { entity: id, at: { x: 1, z: -1 }, ...target },
+            });
+            const door = { id: "front", name: "Front", verb: "Go", target: { node: "front" }, walkTo: { x: -2, z: -1 }, door: true, interactions: [] };
+
+            // 1.56 triggers: Room.props[].presentWhen, seated clip on placement/stop/compose, hold effect state, stop hold.state
+            expect(versionOf(baseEntries({ hotspots: [], props: [{ object: "pint", at: "bar", presentWhen: [{ flag: "evening" }] }] }))).toBe("1.56");
+            expect(versionOf(baseEntries({ hotspots: [spot("guest", { seat: "stool", clip: "drink" })] }))).toBe("1.56");
+            expect(versionOf(baseEntries({ hotspots: [spot("guest", { pose: "eat" })] }))).toBe("1.56");
+            expect(versionOf(baseEntries({ hotspots: [spot("guest", { patrol: { path: [{ at: { x: 1, z: -1 }, hold: { object: "pint", state: "full" } }] } })] }))).toBe("1.56");
+            expect(versionOf(baseEntries({ hotspots: [spot("guest", {}, [{ verb: "talk", effects: [{ hold: "pint", state: "half", by: "guest" }] }])] }))).toBe("1.56");
+            expect(versionOf(baseEntries({ hotspots: [], onStart: [{ effects: [{ compose: 1, essentials: ["guest"], spots: [{ x: 0, z: -1, pose: "laugh" }] }] }] }))).toBe("1.56");
+
+            // 1.59 triggers: server serves, customer orders/place/consumeMs
+            expect(versionOf(baseEntries({ hotspots: [spot("server", { serves: { from: "hatch", tables: ["table-1"], tray: "tray", capacity: 2 } })] }))).toBe("1.59");
+            expect(versionOf(baseEntries({ hotspots: [spot("guest", { seat: "stool", place: "table-1", orders: ["pint"], consumeMs: 8000 })] }))).toBe("1.59");
+
+            // 1.60 triggers: Patrol.once, pool, heldState, pauseMs, queue, counterpart, seats, seatGroups, visit.with
+            expect(versionOf(baseEntries({ hotspots: [spot("guest", { patrol: { once: true, path: [{ x: 1, z: -1 }] } })] }))).toBe("1.60");
+            expect(versionOf(baseEntries({ hotspots: [spot("guest", { patrol: { path: [{ pick: 1, from: [{ x: 1, z: -1 }, { x: 2, z: -1 }] }] } })] }))).toBe("1.60");
+            expect(versionOf(baseEntries({ hotspots: [spot("guest", { patrol: { path: [{ at: { x: 1, z: -1 }, heldState: "next" }] } })] }))).toBe("1.60");
+            expect(versionOf(baseEntries({ hotspots: [spot("guest", { patrol: { path: [{ at: { x: 1, z: -1 }, pauseMs: 1500 }] } })] }))).toBe("1.60");
+            expect(versionOf(baseEntries({ hotspots: [spot("guest", { patrol: { path: [{ at: { x: 1, z: -1 }, queue: true }] } })] }))).toBe("1.60");
+            expect(versionOf(baseEntries({ hotspots: [spot("server", {}), spot("guest", { patrol: { path: [{ at: { x: 1, z: -1 }, counterpart: { character: "server", clip: "wave" } }] } })] }))).toBe("1.60");
+            expect(versionOf(baseEntries({ hotspots: [spot("guest", { seats: ["stool-1", "stool-2"] })] }))).toBe("1.60");
+            expect(versionOf(baseEntries({ hotspots: [], seatGroups: [["stool-1", "stool-2"]] }))).toBe("1.60");
+            expect(versionOf(baseEntries({ hotspots: [door, spot("guest", { visit: { via: "front", with: ["pal"] } }), spot("pal", {})] }))).toBe("1.60");
+        });
     });
 });

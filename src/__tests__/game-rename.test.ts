@@ -507,6 +507,88 @@ describe("renameInGame", () => {
         expect(pubAfter.onStart?.[0].when).toEqual([{ highest: "shows", among: ["fans", "shows"], tie: "recent" }]);
         expect(pubAfter.onStart?.[0].effects).toEqual([{ changeStat: "fans", by: { stat: "shows", times: 10, plus: 5, max: 100 } }]);
     });
+
+    it("renames flags, objects, and characters across 1.56-1.60 props, serves, orders, hold.state, pools, queues, counterpart and visit.with", () => {
+        const game: GameObjectEntry[] = [
+            entry("flag", { id: "evening" }),
+            entry("object", { id: "pint", name: "Pint", model: "object/pint" }),
+            entry("object", { id: "tray", name: "Tray", model: "object/tray" }),
+            entry("character", { id: "barmaid", name: "Barmaid", model: "character/barmaid" }),
+            entry("character", { id: "guest", name: "Guest", model: "character/guest" }),
+            entry("character", { id: "pal", name: "Pal", model: "character/pal" }),
+            entry("room", room("pub", [
+                { id: "front", name: "Front", verb: "Go", target: { node: "front" }, walkTo: { x: 200, y: 600 }, door: true, interactions: [] },
+                {
+                    ...FLYER,
+                    id: "barmaid",
+                    target: {
+                        entity: "barmaid",
+                        at: { x: 300, y: 600 },
+                        serves: { from: "hatch", tables: ["table-1"], tray: "tray" },
+                    },
+                },
+                {
+                    ...FLYER,
+                    id: "guest",
+                    target: {
+                        entity: "guest",
+                        at: { x: 400, y: 600 },
+                        seat: "stool-1",
+                        orders: ["pint"],
+                        visit: { via: "front", with: ["pal"] },
+                        patrol: {
+                            path: [
+                                { at: { x: 420, y: 600 }, hold: { object: "pint", state: "full" } },
+                                {
+                                    pick: 1,
+                                    from: [
+                                        { at: { x: 440, y: 600 }, seat: "stool-2", orders: ["pint"] },
+                                        { at: { x: 460, y: 600 }, queue: { cashier: "barmaid" }, counterpart: { character: "barmaid", clip: "wave" } },
+                                    ],
+                                },
+                            ],
+                        },
+                    },
+                },
+                { ...FLYER, id: "pal", target: { entity: "pal", at: { x: 450, y: 600 } } },
+            ], { props: [{ object: "pint", at: "bar", presentWhen: [{ flag: "evening" }] }] })),
+        ];
+
+        const rFlag = renameInGame(game, "flag", "evening", "late");
+        const afterFlag = rFlag.changed.find((c) => c.after.kind === "room")?.after.object as { props?: { presentWhen?: unknown[] }[] };
+        expect(afterFlag.props?.[0].presentWhen).toEqual([{ flag: "late" }]);
+
+        const rPint = renameInGame(game, "object", "pint", "ale");
+        const afterPint = rPint.changed.find((c) => c.after.kind === "room")?.after.object as {
+            props?: { object: string }[];
+            hotspots: { id: string; target: { orders?: string; patrol?: { path: unknown[] } } }[];
+        };
+        expect(afterPint.props?.[0].object).toBe("ale");
+        const guestTarget = afterPint.hotspots.find((h) => h.id === "guest")!.target;
+        expect(guestTarget.orders).toEqual(["ale"]);
+        expect(guestTarget.patrol?.path[0]).toMatchObject({ hold: { object: "ale", state: "full" } });
+        expect((guestTarget.patrol?.path[1] as { from: { orders?: string[] }[] }).from[0].orders).toEqual(["ale"]);
+
+        const rTray = renameInGame(game, "object", "tray", "platter");
+        const afterTray = rTray.changed.find((c) => c.after.kind === "room")?.after.object as {
+            hotspots: { id: string; target: { serves?: { tray?: string } } }[];
+        };
+        expect(afterTray.hotspots.find((h) => h.id === "barmaid")!.target.serves?.tray).toBe("platter");
+
+        const rPal = renameInGame(game, "character", "pal", "mate");
+        const afterPal = rPal.changed.find((c) => c.after.kind === "room")?.after.object as {
+            hotspots: { id: string; target: { visit?: { with?: string[] } } }[];
+        };
+        expect(afterPal.hotspots.find((h) => h.id === "guest")!.target.visit?.with).toEqual(["mate"]);
+
+        const rBarmaid = renameInGame(game, "character", "barmaid", "server");
+        const afterBarmaid = rBarmaid.changed.find((c) => c.after.kind === "room")?.after.object as {
+            hotspots: { id: string; target: { patrol?: { path: unknown[] } } }[];
+        };
+        const poolStop = (afterBarmaid.hotspots.find((h) => h.id === "guest")!.target.patrol?.path[1] as { from: { queue?: { cashier?: string }; counterpart?: { character: string } }[] }).from[1];
+        expect(poolStop.queue?.cashier).toBe("server");
+        expect(poolStop.counterpart?.character).toBe("server");
+    });
 });
 
 describe("POST /api/projects/[id]/game/objects/[kind]/[objectId]/rename", () => {

@@ -6,7 +6,13 @@ import { DEV_SITE_ORIGIN } from "@/lib/dev-site";
  * lint knows a model's `file` is one the game has (openspec/specs/game-linter, "Model files the game has").
  */
 export type ModelIndex =
-    | { files: ReadonlySet<string>; site: string; at: Date }
+    | {
+          files: ReadonlySet<string>;
+          /** Optional GLB node names per model file, when Punland's `models/index.json` ships them. */
+          nodes?: Readonly<Record<string, ReadonlySet<string>>>;
+          site: string;
+          at: Date;
+      }
     | { unavailable: string; site: string };
 
 /** Where the list is read from: the dev site's, unless PUNLAND_MODEL_INDEX_URL says otherwise ("off" skips the check). */
@@ -38,9 +44,17 @@ export async function fetchModelIndex(fetcher: typeof fetch = fetch, now: () => 
     try {
         const res = await fetcher(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const body = (await res.json()) as { files?: unknown };
+        const body = (await res.json()) as { files?: unknown; nodes?: unknown };
         if (!Array.isArray(body.files) || !body.files.every((f) => typeof f === "string")) throw new Error("no list of files");
-        index = { files: new Set(body.files as string[]), site, at: new Date(now()) };
+        let nodes: Record<string, ReadonlySet<string>> | undefined;
+        if (typeof body.nodes === "object" && body.nodes !== null && !Array.isArray(body.nodes)) {
+            const parsed: Record<string, ReadonlySet<string>> = {};
+            for (const [file, list] of Object.entries(body.nodes as Record<string, unknown>)) {
+                if (Array.isArray(list) && list.every((n) => typeof n === "string")) parsed[file] = new Set(list as string[]);
+            }
+            if (Object.keys(parsed).length > 0) nodes = parsed;
+        }
+        index = { files: new Set(body.files as string[]), ...(nodes !== undefined && { nodes }), site, at: new Date(now()) };
     } catch (e) {
         index = { unavailable: e instanceof Error ? e.message : String(e), site };
     }

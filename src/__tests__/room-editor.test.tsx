@@ -6,7 +6,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { RoomEditor } from "@/components/room-editor/room-editor";
-import { HotspotFields, type Entities } from "@/components/room-editor/room-panel";
+import { HotspotFields, RoomFields, type Entities } from "@/components/room-editor/room-panel";
 import { EMPTY_REFS } from "@/components/game-editor/rule-editor";
 import type { Hotspot, Room } from "@/schemas/game-objects";
 
@@ -586,5 +586,171 @@ describe("HotspotFields' patrol prop actions (schema 1.45)", () => {
 
         const stateChanges = renderWaiter(waiter, (c) => c.querySelector<HTMLInputElement>('input[aria-label="Point 1: changes prop state"]')!.click());
         expect(stateChanges.at(-1)).toMatchObject({ target: { patrol: { path: [{ at: { x: 1, z: -1 }, propState: { state: "empty", at: "" } }] } } });
+    });
+});
+
+// Punland schemas 1.56-1.60: Room.props presentWhen + place dropdown, seatGroups, seated clip,
+// seat pools, visit.with, table service (serves / orders), Patrol.once, pools, hold.state, heldState, queue, counterpart.
+describe("RoomFields and HotspotFields for schemas 1.56-1.60", () => {
+    const refs = { ...EMPTY_REFS, flags: ["evening"], objects: ["pint", "tray"], characters: ["barmaid", "regular", "pal"] };
+    const entities: Entities = {
+        state: "loaded",
+        byId: new Map([
+            ["barmaid", { kind: "character", name: "Barmaid" }],
+            ["regular", { kind: "character", name: "Regular" }],
+            ["pal", { kind: "character", name: "Pal" }],
+        ]),
+    };
+    const pick = (c: HTMLElement, label: string, value: string) => {
+        const select = c.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+        select.value = value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const type = (c: HTMLElement, label: string, value: string) => {
+        const input = c.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const button = (c: HTMLElement, name: RegExp) =>
+        [...c.querySelectorAll("button")].find((b) => name.test(b.textContent ?? "") || name.test(b.getAttribute("aria-label") ?? ""))!;
+
+    it("edits Room.props with place datalist and presentWhen, plus Room.seatGroups", () => {
+        const renderRoom = (room: Room, interact: (c: HTMLDivElement) => void) => {
+            const container = document.createElement("div");
+            const root = createRoot(container);
+            const changes: Room[] = [];
+            act(() =>
+                root.render(
+                    <EditorLinkProvider projectId="proj-1">
+                        <RoomFields room={room} refs={refs} sceneModels={["scene/pub"]} onChange={(r) => changes.push(r)} />
+                    </EditorLinkProvider>,
+                ),
+            );
+            act(() => interact(container));
+            act(() => root.unmount());
+            return changes;
+        };
+
+        const withProp: Room = { ...pub, props: [{ object: "pint", at: "bar-1" }] };
+        let datalistOptions: string[] = [];
+        const condChanges = renderRoom(withProp, (c) => {
+            datalistOptions = [...c.querySelectorAll("datalist option")].map((o) => o.getAttribute("value") ?? "");
+            const addCond = [...c.querySelectorAll("button")].find((b) => /add condition/i.test(b.textContent ?? ""))!;
+            addCond.click();
+        });
+        expect(datalistOptions).toContain("bar-1");
+        expect(condChanges.at(-1)?.props?.[0].presentWhen).toHaveLength(1);
+
+        const groupAdded = renderRoom(pub, (c) => button(c, /add seat group/i).click());
+        expect(groupAdded.at(-1)?.seatGroups).toEqual([[]]);
+
+        const groupEdited = renderRoom({ ...pub, seatGroups: [[]] }, (c) => type(c, "Seat group 1", "stool-1, stool-2"));
+        expect(groupEdited.at(-1)?.seatGroups).toEqual([["stool-1", "stool-2"]]);
+    });
+
+    it("edits seats pool, seated clip, visit.with, customer orders, and server serves on HotspotFields", () => {
+        const door: Hotspot = { id: "front", name: "Front", verb: "Go", target: { node: "front" }, walkTo: { x: 0, z: -1 }, door: true, interactions: [] };
+        const palSpot: Hotspot = { id: "pal", verb: "Talk", target: { entity: "pal", at: { x: 1, z: -1 } }, walkTo: { x: 1, z: -1 }, interactions: [] };
+        const regular: Hotspot = {
+            id: "regular", verb: "Talk", walkTo: { x: 0, z: -1 }, interactions: [],
+            target: { entity: "regular", at: { x: 0, z: -1 }, seat: "stool-1" },
+        };
+        const renderHotspot = (hotspot: Hotspot, interact: (c: HTMLDivElement) => void) => {
+            const container = document.createElement("div");
+            const root = createRoot(container);
+            const changes: Hotspot[] = [];
+            act(() =>
+                root.render(
+                    <EditorLinkProvider projectId="proj-1">
+                        <HotspotFields
+                            hotspot={hotspot}
+                            room={{ ...pub, props: [{ object: "pint", at: "hatch" }], hotspots: [door, palSpot, hotspot] }}
+                            refs={refs}
+                            entities={entities}
+                            onChange={(h) => changes.push(h)}
+                            onRename={() => {}}
+                            onDelete={() => {}}
+                        />
+                    </EditorLinkProvider>,
+                ),
+            );
+            act(() => interact(container));
+            act(() => root.unmount());
+            return changes;
+        };
+
+        // Seated clip & seat pool toggle.
+        expect(renderHotspot(regular, (c) => pick(c, "Seated clip", "drink")).at(-1)?.target).toMatchObject({ seat: "stool-1", clip: "drink" });
+        expect(renderHotspot(regular, (c) => button(c, /use pool/i).click()).at(-1)?.target).toMatchObject({ seats: ["stool-1"] });
+
+        // Customer orders + place + consumeMs.
+        expect(renderHotspot(regular, (c) => type(c, "Customer orders", "pint")).at(-1)?.target).toMatchObject({ orders: ["pint"] });
+        const ordered: Hotspot = { ...regular, target: { ...regular.target, orders: ["pint"] } };
+        expect(renderHotspot(ordered, (c) => type(c, "Customer consumeMs", "15000")).at(-1)?.target).toMatchObject({ orders: ["pint"], consumeMs: 15000 });
+
+        // Visit toggle & visit.with companion.
+        const visited = renderHotspot(regular, (c) => c.querySelector<HTMLInputElement>('input[aria-label="Comes and goes (visit)"]')!.click());
+        expect(visited.at(-1)?.target).toMatchObject({ visit: { via: "front" } });
+        const withVisit: Hotspot = { ...regular, target: { ...regular.target, visit: { via: "front" } } };
+        expect(renderHotspot(withVisit, (c) => button(c, /add companion/i).click()).at(-1)?.target).toMatchObject({ visit: { via: "front", with: ["pal"] } });
+
+        // Server serves toggle replaces rounds.
+        const barmaid: Hotspot = { id: "barmaid", verb: "Talk", walkTo: { x: 0, z: -1 }, interactions: [], target: { entity: "barmaid", at: { x: 0, z: -1 } } };
+        const serving = renderHotspot(barmaid, (c) => c.querySelector<HTMLInputElement>('input[aria-label="Serves tables or bar"]')!.click());
+        expect(serving.at(-1)?.target).toMatchObject({ serves: { from: "hatch", tables: ["table-1"] } });
+    });
+
+    it("edits Patrol.once, stop pools, hold.state, heldState, pauseMs, queue and counterpart", () => {
+        const shopper: Hotspot = {
+            id: "regular", verb: "Talk", walkTo: { x: 0, z: -1 }, interactions: [],
+            target: {
+                entity: "regular",
+                at: { x: 0, z: -1 },
+                patrol: { path: [{ at: { x: 1, z: -1 }, hold: "pint" }] },
+            },
+        };
+        const renderShopper = (hotspot: Hotspot, interact: (c: HTMLDivElement) => void) => {
+            const container = document.createElement("div");
+            const root = createRoot(container);
+            const changes: Hotspot[] = [];
+            act(() =>
+                root.render(
+                    <EditorLinkProvider projectId="proj-1">
+                        <HotspotFields
+                            hotspot={hotspot}
+                            room={{ ...pub, hotspots: [hotspot] }}
+                            refs={refs}
+                            entities={entities}
+                            onChange={(h) => changes.push(h)}
+                            onRename={() => {}}
+                            onDelete={() => {}}
+                        />
+                    </EditorLinkProvider>,
+                ),
+            );
+            act(() => interact(container));
+            act(() => root.unmount());
+            return changes;
+        };
+
+        expect(renderShopper(shopper, (c) => c.querySelector<HTMLInputElement>('input[aria-label="One-shot errand"]')!.click()).at(-1)?.target).toMatchObject({ patrol: { once: true } });
+        expect(renderShopper(shopper, (c) => type(c, "Point 1: hold state", "full")).at(-1)?.target).toMatchObject({
+            patrol: { path: [{ at: { x: 1, z: -1 }, hold: { object: "pint", state: "full" } }] },
+        });
+        expect(renderShopper(shopper, (c) => type(c, "Point 1: heldState", "next")).at(-1)?.target).toMatchObject({
+            patrol: { path: [{ at: { x: 1, z: -1 }, hold: "pint", heldState: "next" }] },
+        });
+        expect(renderShopper(shopper, (c) => type(c, "Point 1: pause ms", "1200")).at(-1)?.target).toMatchObject({
+            patrol: { path: [{ at: { x: 1, z: -1 }, hold: "pint", pauseMs: 1200 }] },
+        });
+        expect(renderShopper(shopper, (c) => c.querySelector<HTMLInputElement>('input[aria-label="Point 1: queue"]')!.click()).at(-1)?.target).toMatchObject({
+            patrol: { path: [{ at: { x: 1, z: -1 }, hold: "pint", queue: true }] },
+        });
+        expect(renderShopper(shopper, (c) => pick(c, "Point 1: counterpart character", "barmaid")).at(-1)?.target).toMatchObject({
+            patrol: { path: [{ at: { x: 1, z: -1 }, hold: "pint", counterpart: { character: "barmaid", clip: "take" } }] },
+        });
+        expect(renderShopper(shopper, (c) => button(c, /add stop pool/i).click()).at(-1)?.target).toMatchObject({
+            patrol: { path: [{ at: { x: 1, z: -1 }, hold: "pint" }, { pick: 1, from: [{ x: 1, z: -1 }] }] },
+        });
     });
 });

@@ -43,12 +43,29 @@ export const PERFORMANCES = ["strum", "sing", "drum", "keys", "trumpet", "bass",
 export type Performance = (typeof PERFORMANCES)[number];
 
 /**
+ * Seated upper-body loops a character may play while seated on a placement or patrol stop
+ * (Punland's SEATED_CLIPS, schema 1.56, #598): `eat`, `drink`, `chat`, `laugh`.
+ */
+export const SEATED_CLIPS = ["eat", "drink", "chat", "laugh"] as const;
+export type SeatedClip = (typeof SEATED_CLIPS)[number];
+
+/** Whether `clip` is one of the seated upper-body loops (`eat`, `drink`, `chat`, `laugh`). */
+export function isSeatedClip(clip: string | undefined): clip is SeatedClip {
+  return clip !== undefined && (SEATED_CLIPS as readonly string[]).includes(clip);
+}
+
+/**
  * How a character may rest instead of standing idle (Punland's POSES, scenes spec "Sitting and
  * poses", schema 1.12): `sit`; `play` (1.37), the clip of the instrument it plays in the band;
- * `lean` on a counter, or a stage loop (1.38).
+ * `lean` on a counter, a seated loop (1.56), or a stage loop (1.38).
  */
-export const POSES = ["sit", "play", "lean", ...PERFORMANCES] as const;
+export const POSES = ["sit", "play", "lean", ...SEATED_CLIPS, ...PERFORMANCES] as const;
 export type Pose = (typeof POSES)[number];
+
+/** Whether `pose` is a seated resting pose (`sit` or one of `SEATED_CLIPS`). */
+export function isSeatedPose(pose: string | undefined): boolean {
+  return pose === "sit" || isSeatedClip(pose);
+}
 
 /**
  * How a character feels as it says a line (Punland's MOODS, schema 1.42): bored, curious, smug
@@ -248,8 +265,9 @@ export type Effect =
   /**
    * The protagonist, or the character `by`, holds an object in front of them, ready to play, until
    * a `putAway` (by the same one) or the room changes; the one on the protagonist's back is hidden meanwhile.
+   * Optional `state` picks the object's `state_<name>` variant (Punland schema 1.56).
    */
-  | { hold: string; by?: string }
+  | { hold: string; by?: string; state?: string }
   | { putAway: true; by?: string }
   /**
    * The protagonist writes a song (Punland worlds spec, "A song from the dream"):
@@ -387,26 +405,25 @@ const PlaceId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, "must be the id 
 /** A state variant of an object model: the `<name>` of its `state_<name>` child node (Punland schema 1.45). */
 const PropState = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, "must be the name of a prop state: the <name> of its state_<name> node");
 
-/**
- * A prop placed on a `place_<at>` node of a room's scene (Punland schema 1.45): either when the
- * room is entered (`Room.props`) or left there by a patrol stop (`PatrolStop.putDown`).
- */
-const RoomProp = z
-  .strictObject({
-    object: Id,
-    at: PlaceId,
-    state: PropState.optional(),
-    becomes: PropState.optional(),
-    afterMs: z.number().positive("must be more than 0").optional(),
-  })
-  .superRefine((prop, ctx) => {
-    if (prop.becomes !== undefined && prop.afterMs === undefined) {
-      ctx.addIssue({ code: "custom", message: "is required with becomes", path: ["afterMs"] });
-    } else if (prop.afterMs !== undefined && prop.becomes === undefined) {
-      ctx.addIssue({ code: "custom", message: "goes only with becomes", path: ["afterMs"] });
-    }
+/** A non-empty list of unique seat ids (Punland schema 1.60). */
+const SeatList = z
+  .array(SeatId)
+  .min(1, "must list at least one seat")
+  .superRefine((seats, ctx) => {
+    const seen = new Set<string>();
+    seats.forEach((id, i) => {
+      if (seen.has(id)) ctx.addIssue({ code: "custom", message: `lists seat "${id}" twice`, path: [i] });
+      seen.add(id);
+    });
   });
-export type RoomProp = z.infer<typeof RoomProp>;
+
+/** Where a placed character or patrol/service stop looks: a floor point or `"camera"`. */
+const Facing = z.union([FloorPoint, z.literal("camera")]);
+export type Facing = z.infer<typeof Facing>;
+
+/** A held object at a patrol stop, optionally with a `state_<name>` variant (Punland schema 1.56). */
+const HeldProp = z.strictObject({ object: Id, state: PropState.optional() });
+export type HeldProp = z.infer<typeof HeldProp>;
 
 /** A patrol stop's state change on a prop standing at `place_<at>` (Punland schema 1.45). */
 const PropStateChange = z.strictObject({ state: PropState, at: PlaceId });
@@ -554,7 +571,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     fade: z.strictObject({ fade: z.enum(["out", "in"]), ms: z.number().positive("A fade takes more than 0 ms").optional(), colour: z.enum(["black", "white"]).optional() }),
     chat: z.strictObject({ chat: Id }),
     face: z.strictObject({ face: z.union([FloorPoint, z.literal("player"), z.literal("camera")]), by: Id }),
-    hold: z.strictObject({ hold: Id, by: Id.optional() }),
+    hold: z.strictObject({ hold: Id, by: Id.optional(), state: PropState.optional() }),
     putAway: z.strictObject({ putAway: z.literal(true), by: Id.optional() }),
     compose: z
       .strictObject({
@@ -645,45 +662,139 @@ const Interaction = z
     }
   });
 
-/**
- * What a character on its rounds may busy itself with at each point (Punland's PATROL_CLIPS):
- * `use` and `pickup` once now and then, from schema 1.38 a gesture now and then, or `lean`, a loop it
- * keeps while it stands there.
- */
-export const PATROL_CLIPS = ["use", "pickup", "lean", ...GESTURES] as const;
+/** Shared becomes/afterMs check for a prop placed on a scene `place_<at>` node. */
+function checkBecomesAfterMs(prop: { becomes?: string; afterMs?: number }, ctx: z.RefinementCtx) {
+  if (prop.becomes !== undefined && prop.afterMs === undefined) {
+    ctx.addIssue({ code: "custom", message: "is required with becomes", path: ["afterMs"] });
+  } else if (prop.afterMs !== undefined && prop.becomes === undefined) {
+    ctx.addIssue({ code: "custom", message: "goes only with becomes", path: ["afterMs"] });
+  }
+}
+
+/** A prop left on a `place_<at>` node by a patrol stop (`PatrolStop.putDown`, Punland schema 1.45). */
+const PutDownProp = z
+  .strictObject({
+    object: Id,
+    at: PlaceId,
+    state: PropState.optional(),
+    becomes: PropState.optional(),
+    afterMs: z.number().positive("must be more than 0").optional(),
+  })
+  .superRefine(checkBecomesAfterMs);
+export type PutDownProp = z.infer<typeof PutDownProp>;
 
 /**
- * A character's rounds of its room (Punland scenes spec, "Characters walk their rounds", schema
- * 1.11): from where it stands it walks through each point of `path` in turn and back, round the
- * floor's dents, standing `pauseMs` at each (2500 when left out), playing `clip` there now and
- * then if given. It stops for the player and walks on after.
+ * A prop placed on a `place_<at>` node of a room's scene when entered (`Room.props`, Punland
+ * schema 1.45; `presentWhen` schema 1.56).
  */
+const RoomProp = z
+  .strictObject({
+    object: Id,
+    at: PlaceId,
+    state: PropState.optional(),
+    becomes: PropState.optional(),
+    afterMs: z.number().positive("must be more than 0").optional(),
+    presentWhen: Conditions.optional(),
+  })
+  .superRefine(checkBecomesAfterMs);
+export type RoomProp = z.infer<typeof RoomProp>;
+
 /**
- * A stop of a character's rounds (Punland #412, schema 1.29): its point `at`, a clip of its own
- * played there instead of the rounds' `clip`, where it faces (1.38), a seat it sits on (1.39), a
- * prop it holds (`hold`) or puts away (`putAway`), or (schema 1.45) puts down on a scene place
- * (`putDown`), picks up from a place (`pickUp`), or changes the state of (`propState`).
+ * What a character on its rounds may busy itself with at each point (Punland's PATROL_CLIPS):
+ * `use` and `pickup` once now and then, from schema 1.38 a gesture now and then, `lean` (a loop
+ * while standing), or (schema 1.56) a seated clip (`eat`, `drink`, `chat`, `laugh`).
+ */
+export const PATROL_CLIPS = ["use", "pickup", "lean", ...SEATED_CLIPS, ...GESTURES] as const;
+export type PatrolClip = (typeof PATROL_CLIPS)[number];
+
+/** Single-occupancy queue configuration on a patrol/errand stop (Punland schema 1.60). */
+const QueueConfig = z
+  .strictObject({
+    id: NonEmptyText.optional(),
+    spacing: z.number().positive("must be more than 0").optional(),
+    max: z.number().int("must be a whole number of at least 1").min(1, "must be a whole number of at least 1").optional(),
+    behind: FloorPoint.refine((pt) => Math.hypot(pt.x, "z" in pt ? pt.z : pt.y) >= 1e-6, "must be a non-zero direction").optional(),
+    cashier: Id.optional(),
+    cashierClip: z.enum(PATROL_CLIPS).optional(),
+  })
+  .superRefine((q, ctx) => {
+    if (q.cashierClip !== undefined && q.cashier === undefined) {
+      ctx.addIssue({ code: "custom", message: "goes only with cashier", path: ["cashierClip"] });
+    }
+  });
+export type QueueConfig = z.infer<typeof QueueConfig>;
+
+/** A responder character who plays a clip when a character arrives at a stop (Punland schema 1.60). */
+const StopCounterpart = z.strictObject({
+  character: Id,
+  clip: z.enum(PATROL_CLIPS),
+});
+export type StopCounterpart = z.infer<typeof StopCounterpart>;
+
+/**
+ * A stop of a character's rounds or errand (Punland #412, schema 1.29; seated clips and held
+ * state 1.56; table service `place`/`orders`/`consumeMs` 1.59; `seats`/`pauseMs`/`heldState`/
+ * `queue`/`counterpart` 1.60).
  */
 const PatrolStop = z
   .strictObject({
     at: FloorPoint,
     clip: z.enum(PATROL_CLIPS).optional(),
     /** Where it turns to there: a floor point of the room, or the camera; the back of the room when left out (schema 1.38). */
-    faces: z.union([FloorPoint, z.literal("camera")]).optional(),
-    /** A seat of the scene it sits on while it stops there, `at` being the seat's front (schema 1.39). Not with a clip. */
+    faces: Facing.optional(),
+    /** A seat of the scene it sits on while it stops there, `at` being the seat's front (schema 1.39). Only with a seated clip or none. */
     seat: SeatId.optional(),
-    hold: Id.optional(),
+    /** Candidate seats of the scene: claims an unclaimed seat at this stop (schema 1.60). Not with `seat` or a non-seated clip. */
+    seats: SeatList.optional(),
+    /** Per-stop pause duration in ms, overriding `patrol.pauseMs` (schema 1.60). */
+    pauseMs: z.number().min(0, "must not be less than 0").optional(),
+    /** Table or bar place paired with this stop's seat or leaning spot (schema 1.59). */
+    place: PlaceId.optional(),
+    /** Objects this customer orders on arriving at this stop (schema 1.59). */
+    orders: z.array(Id).min(1, "must have at least one object id").optional(),
+    /** Time in ms for each ordered prop to go full -> half -> empty (schema 1.59). */
+    consumeMs: z.number().positive("must be more than 0").optional(),
+    /** Object held on arrival: an object id, or `{ object, state? }` (schema 1.56). */
+    hold: z.union([Id, HeldProp]).optional(),
+    /** Optional `state_<name>` variant for a string `hold` (schema 1.56); use either this or `hold.state`. */
+    state: PropState.optional(),
+    /** Updates the `state_<name>` variant of the currently held object, or `"next"` to step (schema 1.60). */
+    heldState: z.union([z.literal("next"), PropState]).optional(),
+    /** Single-occupancy queue at this stop (schema 1.60). */
+    queue: z.union([z.literal(true), QueueConfig]).optional(),
+    /** Responder character who plays a clip when this stop is reached (schema 1.60). */
+    counterpart: StopCounterpart.optional(),
     putAway: z.literal(true).optional(),
     /** Leaves the held prop standing on the room scene's `place_<at>` node (schema 1.45). */
-    putDown: RoomProp.optional(),
+    putDown: PutDownProp.optional(),
     /** Picks up whatever prop stands on `place_<id>` into its hands (schema 1.45). */
     pickUp: PlaceId.optional(),
     /** Sets the state of the prop standing on `place_<at>` (schema 1.45). */
     propState: PropStateChange.optional(),
   })
   .superRefine((stop, ctx) => {
-    if (stop.seat !== undefined && stop.clip !== undefined) {
+    if (stop.state !== undefined) {
+      if (stop.hold === undefined) {
+        ctx.addIssue({ code: "custom", message: "goes only with hold", path: ["state"] });
+      } else if (typeof stop.hold === "object" && stop.hold.state !== undefined) {
+        ctx.addIssue({ code: "custom", message: "use either hold.state or state, not both", path: ["state"] });
+      }
+    }
+    if (stop.seat !== undefined && stop.clip !== undefined && !isSeatedClip(stop.clip)) {
       ctx.addIssue({ code: "custom", message: "a stop where the character sits has no clip of its own", path: ["seat"] });
+    }
+    if (stop.seats !== undefined) {
+      if (stop.seat !== undefined) {
+        ctx.addIssue({ code: "custom", message: "use either seat or seats, not both", path: ["seats"] });
+      } else if (stop.clip !== undefined && !isSeatedClip(stop.clip)) {
+        ctx.addIssue({ code: "custom", message: "a stop where the character sits has no clip of its own", path: ["seats"] });
+      }
+    }
+    if (stop.orders !== undefined && stop.seat === undefined && stop.seats === undefined && stop.place === undefined) {
+      ctx.addIssue({ code: "custom", message: "requires seat or place so the server knows which place to serve", path: ["orders"] });
+    }
+    if (stop.consumeMs !== undefined && stop.orders === undefined) {
+      ctx.addIssue({ code: "custom", message: "goes only with orders", path: ["consumeMs"] });
     }
     if (stop.hold !== undefined && stop.putAway) {
       ctx.addIssue({ code: "custom", message: "a stop puts away what the character holds, so it can't also hold something", path: ["putAway"] });
@@ -694,13 +805,59 @@ const PatrolStop = z
     if (stop.pickUp !== undefined && (stop.hold !== undefined || stop.putAway)) {
       ctx.addIssue({ code: "custom", message: "picks up a prop, so not at a stop that also holds or puts away", path: ["pickUp"] });
     }
+    if (stop.heldState !== undefined && (stop.putAway || stop.putDown !== undefined)) {
+      ctx.addIssue({ code: "custom", message: "changes the held object state, so not at a stop that puts it away or down", path: ["heldState"] });
+    }
+    if (stop.queue !== undefined && (stop.seat !== undefined || stop.seats !== undefined)) {
+      ctx.addIssue({ code: "custom", message: "cannot be combined with seat or seats", path: ["queue"] });
+    }
   });
 export type PatrolStop = z.infer<typeof PatrolStop>;
 /** A point of a character's rounds: a bare point on the floor, or a stop with more to it. */
 export type PatrolPoint = FloorPoint | PatrolStop;
 
-/** Whether a point of a character's rounds is a stop (has `at`) rather than a bare point. */
-export function isPatrolStop(point: PatrolPoint): point is PatrolStop {
+/** Normalizes a patrol stop's `hold` (object id or `{ object, state? }`, plus optional sibling `state`). */
+export function heldOf(stop: Pick<PatrolStop, "hold" | "state">): HeldProp | undefined {
+  if (stop.hold === undefined) return undefined;
+  if (typeof stop.hold === "string") {
+    return stop.state !== undefined ? { object: stop.hold, state: stop.state } : { object: stop.hold };
+  }
+  const state = stop.hold.state ?? stop.state;
+  return state !== undefined ? { object: stop.hold.object, state } : { object: stop.hold.object };
+}
+
+const PatrolPointSchema: z.ZodType<PatrolPoint> = z.unknown().transform((value, ctx): PatrolPoint =>
+  typeof value === "object" && value !== null && "at" in value ? parseAs(PatrolStop, value, ctx) : parseAs(FloorPoint, value, ctx),
+);
+
+/** A seeded `{ pick, from, heldStates? }` stop pool inside a patrol or errand (Punland schema 1.60). */
+const PatrolPool = z
+  .strictObject({
+    pick: z.number().int("must be a whole number of at least 1").min(1, "must be a whole number of at least 1"),
+    from: z.array(PatrolPointSchema).min(1, "must have at least one stop to pick from"),
+    heldStates: z.array(PropState).min(1, "must list at least one prop state").optional(),
+  })
+  .superRefine((pool, ctx) => {
+    if (pool.pick > pool.from.length) {
+      ctx.addIssue({
+        code: "custom",
+        message: `cannot pick ${pool.pick} from only ${pool.from.length} stop${pool.from.length === 1 ? "" : "s"}`,
+        path: ["pick"],
+      });
+    }
+  });
+export type PatrolPool = z.infer<typeof PatrolPool>;
+
+/** One entry in `Patrol.path`: a bare point, a stop, or a seeded stop pool (schema 1.60). */
+export type PatrolEntry = PatrolPoint | PatrolPool;
+
+/** Whether a `PatrolEntry` is a seeded `{ pick, from }` stop pool (schema 1.60). */
+export function isPatrolPool(entry: PatrolEntry): entry is PatrolPool {
+  return "pick" in entry && "from" in entry;
+}
+
+/** Whether a `PatrolEntry` is a stop (has `at`) rather than a bare point or pool. */
+export function isPatrolStop(point: PatrolEntry): point is PatrolStop {
   return "at" in point;
 }
 
@@ -709,18 +866,92 @@ export function patrolPointAt(point: PatrolPoint): FloorPoint {
   return isPatrolStop(point) ? point.at : point;
 }
 
+/** Iterates every point/stop in a patrol path, including stops nested inside `{ pick, from }` pools. */
+export function patrolPointsOf(patrol: Patrol | undefined): { point: PatrolPoint; path: Path }[] {
+  if (!patrol) return [];
+  const out: { point: PatrolPoint; path: Path }[] = [];
+  patrol.path.forEach((entry, i) => {
+    if (isPatrolPool(entry)) {
+      entry.from.forEach((point, j) => out.push({ point, path: ["path", i, "from", j] }));
+    } else {
+      out.push({ point: entry, path: ["path", i] });
+    }
+  });
+  return out;
+}
+
+const PatrolEntrySchema: z.ZodType<PatrolEntry> = z.unknown().transform((value, ctx): PatrolEntry => {
+  if (typeof value === "object" && value !== null && ("pick" in value || "from" in value)) {
+    return parseAs(PatrolPool, value, ctx);
+  }
+  return parseAs(PatrolPointSchema, value, ctx);
+});
+
 const Patrol = z.strictObject({
-  path: z.array(z.union([FloorPoint, PatrolStop])).min(1, "a patrol needs at least one point to walk to"),
+  path: z.array(PatrolEntrySchema).min(1, "a patrol needs at least one point to walk to"),
+  /** One-shot errand mode: walk the stops once per visit instead of looping (schema 1.60). */
+  once: z.literal(true, { error: () => "must be true" }).optional(),
   pauseMs: z.number().min(0).optional(),
   clip: z.enum(PATROL_CLIPS).optional(),
 });
 export type Patrol = z.infer<typeof Patrol>;
 
+/** A service station (`from` or `back`) in a server's `serves` config (Punland schema 1.59). */
+const ServiceStop = z.strictObject({
+  at: FloorPoint,
+  place: PlaceId.optional(),
+  faces: Facing.optional(),
+});
+export type ServiceStop = z.infer<typeof ServiceStop>;
+const ServicePoint = z.union([PlaceId, ServiceStop]);
+export type ServicePoint = z.infer<typeof ServicePoint>;
+
+/** One table or bar place a server looks after (Punland schema 1.59). */
+const TableStop = z.strictObject({
+  place: PlaceId,
+  at: FloorPoint,
+  faces: Facing.optional(),
+});
+export type TableStop = z.infer<typeof TableStop>;
+const ServiceTable = z.union([PlaceId, TableStop]);
+export type ServiceTable = z.infer<typeof ServiceTable>;
+
+/** The `PlaceId` named by a `ServicePoint`, if any. */
+export function servicePointPlace(point: ServicePoint): string | undefined {
+  return typeof point === "string" ? point : point.place;
+}
+
+/** The `PlaceId` of a `ServiceTable` entry. */
+export function serviceTablePlace(table: ServiceTable): string {
+  return typeof table === "string" ? table : table.place;
+}
+
+/** Table or bar service config on a server character (Punland schema 1.59). */
+const Serves = z
+  .strictObject({
+    from: ServicePoint,
+    tables: z.array(ServiceTable).min(1, "must have at least one table place"),
+    back: ServicePoint.optional(),
+    tray: Id.optional(),
+    capacity: z.number().int("must be a whole number of at least 1").min(1, "must be a whole number of at least 1").optional(),
+  })
+  .superRefine((serves, ctx) => {
+    const seen = new Set<string>();
+    serves.tables.forEach((entry, i) => {
+      const place = serviceTablePlace(entry);
+      if (seen.has(place)) {
+        ctx.addIssue({ code: "custom", message: `place "${place}" is listed more than once`, path: ["tables", i] });
+      }
+      seen.add(place);
+    });
+  });
+export type Serves = z.infer<typeof Serves>;
+
 /**
  * A character that comes and goes (Punland scenes spec, "Townsfolk come and go", schema 1.18): it
  * walks in from `from` (a door, on the room's 3D floor) to where it stands, stays about `stayMs`
  * (45000 when left out), walks back out to `from` and is away about `awayMs` (30000), and again.
- * For townsfolk, never for a character the story needs.
+ * Optional `with` names companion characters who visit together as a group (schema 1.60).
  */
 const Visit = z
   .strictObject({
@@ -729,9 +960,16 @@ const Visit = z
     via: Id.optional(),
     stayMs: z.number().min(0).optional(),
     awayMs: z.number().min(0).optional(),
+    /** Companion characters who arrive and leave together with this character (schema 1.60). */
+    with: z.array(Id).min(1, "must list at least one character").optional(),
   })
   .superRefine((visit, ctx) => {
     if (visit.from === undefined && visit.via === undefined) ctx.addIssue({ code: "custom", message: "say where it comes in: a floor point (from) or a door (via)", path: ["from"] });
+    const seen = new Set<string>();
+    visit.with?.forEach((charId, i) => {
+      if (seen.has(charId)) ctx.addIssue({ code: "custom", message: `lists "${charId}" twice`, path: ["with", i] });
+      seen.add(charId);
+    });
   });
 export type Visit = z.infer<typeof Visit>;
 
@@ -740,26 +978,68 @@ const EntityHotspot = z.strictObject({
   /** Its own name, which overrides its character's or object's; left out, it is called by theirs. */
   name: Name.optional(),
   verb: z.string(),
-  target: z.strictObject({
-    entity: Id,
-    at: FloorPoint,
-    /**
-     * Where a character looks while idle: a floor point of the room, or the camera (as when left
-     * out). It turns to the player to talk, then back (schema 1.32). Not for an object.
-     */
-    faces: z.union([FloorPoint, z.literal("camera")]).optional(),
-    patrol: Patrol.optional(),
-    pose: z.enum(POSES).optional(),
-    /** The seat of the scene it sits on (schema 1.39), with the pose sit or none: the `<id>` of its `seat_<id>` node. */
-    seat: SeatId.optional(),
-    visit: Visit.optional(),
-    /** A door hotspot of the room it walks in through when its presentWhen comes to hold, and out by (schema 1.40). */
-    via: Id.optional(),
-  }).superRefine((target, ctx) => {
-    if (target.seat !== undefined && target.pose !== undefined && target.pose !== "sit") {
-      ctx.addIssue({ code: "custom", message: `is sat on, so not with the pose ${target.pose}`, path: ["seat"] });
-    }
-  }),
+  target: z
+    .strictObject({
+      entity: Id,
+      at: FloorPoint,
+      /**
+       * Where a character looks while idle: a floor point of the room, or the camera (as when left
+       * out). It turns to the player to talk, then back (schema 1.32). Not for an object.
+       */
+      faces: Facing.optional(),
+      patrol: Patrol.optional(),
+      /** Table or bar service config on a server character (schema 1.59). Replaces `patrol`. */
+      serves: Serves.optional(),
+      pose: z.enum(POSES).optional(),
+      /** The seat of the scene it sits on (schema 1.39), with a seated pose or none: the `<id>` of its `seat_<id>` node. */
+      seat: SeatId.optional(),
+      /** Candidate seats of the scene: claims an unclaimed seat on arrival (schema 1.60). Not with `seat`. */
+      seats: SeatList.optional(),
+      /** Seated upper-body loop played over `sit` while resting on a seat or with `pose: "sit"` (schema 1.56). */
+      clip: oneOf(SEATED_CLIPS).optional(),
+      visit: Visit.optional(),
+      /** A door hotspot of the room it walks in through when its presentWhen comes to hold, and out by (schema 1.40). */
+      via: Id.optional(),
+      /** Table or bar place paired with this character's seat or leaning spot (schema 1.59). */
+      place: PlaceId.optional(),
+      /** Objects this customer orders once seated or leaning at the bar (schema 1.59). */
+      orders: z.array(Id).min(1, "must have at least one object id").optional(),
+      /** Time in ms for each ordered prop to go full -> half -> empty (schema 1.59). */
+      consumeMs: z.number().positive("must be more than 0").optional(),
+    })
+    .superRefine((target, ctx) => {
+      if (target.seat !== undefined && target.pose !== undefined && !isSeatedPose(target.pose)) {
+        ctx.addIssue({ code: "custom", message: `is sat on, so not with the pose ${target.pose}`, path: ["seat"] });
+      }
+      if (target.seats !== undefined) {
+        if (target.seat !== undefined) {
+          ctx.addIssue({ code: "custom", message: "use either seat or seats, not both", path: ["seats"] });
+        } else if (target.pose !== undefined && !isSeatedPose(target.pose)) {
+          ctx.addIssue({ code: "custom", message: `is sat on, so not with the pose ${target.pose}`, path: ["seats"] });
+        }
+      }
+      if (target.clip !== undefined) {
+        if (target.seat === undefined && target.seats === undefined && target.pose !== "sit") {
+          ctx.addIssue({ code: "custom", message: 'goes only on a seated placement (with seat, seats, or pose "sit")', path: ["clip"] });
+        } else if (target.pose !== undefined && target.pose !== "sit") {
+          ctx.addIssue({ code: "custom", message: `cannot be combined with pose "${target.pose}"`, path: ["clip"] });
+        }
+      }
+      if (target.serves !== undefined && target.patrol !== undefined) {
+        ctx.addIssue({ code: "custom", message: "replaces fixed rounds, so not with patrol", path: ["serves"] });
+      }
+      if (target.orders !== undefined && target.seat === undefined && target.seats === undefined && target.place === undefined) {
+        ctx.addIssue({ code: "custom", message: "requires seat or place so the server knows which place to serve", path: ["orders"] });
+      }
+      if (target.consumeMs !== undefined && target.orders === undefined) {
+        ctx.addIssue({ code: "custom", message: "goes only with orders", path: ["consumeMs"] });
+      }
+      target.visit?.with?.forEach((charId, i) => {
+        if (charId === target.entity) {
+          ctx.addIssue({ code: "custom", message: "cannot include the visiting character itself", path: ["visit", "with", i] });
+        }
+      });
+    }),
   walkTo: FloorPoint,
   interactions: z.array(Interaction),
   presentWhen: Conditions.optional(),
@@ -1514,7 +1794,9 @@ const Room = z
     /** The floor: a polygon whose edges don't cross; it may have dents, which the player walks round. */
     walkable: z.array(FloorPoint),
     hotspots: z.array(Hotspot),
-    /** Props standing on `place_<id>` nodes of the room's scene when entered (Punland schema 1.45). */
+    /** Groups of adjacent seats (a table's seats or neighbouring bar stools, schema 1.60) that `visit.with` groups can claim together. */
+    seatGroups: z.array(SeatList).optional(),
+    /** Props standing on `place_<id>` nodes of the room's scene when entered (Punland schema 1.45; `presentWhen` schema 1.56). */
     props: z.array(RoomProp).optional(),
     onStart: z.array(Reaction).optional(),
     /** A room bigger than one view (metres only): the camera follows the player within `bounds`, in metres. */
@@ -1540,12 +1822,33 @@ const Room = z
       if ("entity" in hotspot.target) {
         written(hotspot.target.at, ["hotspots", i, "target", "at"]);
         if (hotspot.target.faces !== "camera") written(hotspot.target.faces, ["hotspots", i, "target", "faces"]);
-        hotspot.target.patrol?.path.forEach((p, k) =>
-          isPatrolStop(p) ? written(p.at, ["hotspots", i, "target", "patrol", "path", k, "at"]) : written(p, ["hotspots", i, "target", "patrol", "path", k]),
-        );
-        hotspot.target.patrol?.path.forEach((p, k) => {
-          if (isPatrolStop(p) && typeof p.faces === "object") written(p.faces, ["hotspots", i, "target", "patrol", "path", k, "faces"]);
-        });
+        for (const { point, path } of patrolPointsOf(hotspot.target.patrol)) {
+          const base = ["hotspots", i, "target", "patrol", ...path];
+          if (isPatrolStop(point)) {
+            written(point.at, [...base, "at"]);
+            if (typeof point.faces === "object") written(point.faces, [...base, "faces"]);
+            if (typeof point.queue === "object" && point.queue.behind !== undefined) {
+              written(point.queue.behind, [...base, "queue", "behind"]);
+            }
+          } else {
+            written(point, base);
+          }
+        }
+        if (hotspot.target.serves) {
+          const { from, back, tables } = hotspot.target.serves;
+          const checkServicePoint = (sp: ServicePoint | undefined, path: Path) => {
+            if (typeof sp !== "object") return;
+            written(sp.at, [...path, "at"]);
+            if (typeof sp.faces === "object") written(sp.faces, [...path, "faces"]);
+          };
+          checkServicePoint(from, ["hotspots", i, "target", "serves", "from"]);
+          checkServicePoint(back, ["hotspots", i, "target", "serves", "back"]);
+          tables.forEach((entry, t) => {
+            if (typeof entry !== "object") return;
+            written(entry.at, ["hotspots", i, "target", "serves", "tables", t, "at"]);
+            if (typeof entry.faces === "object") written(entry.faces, ["hotspots", i, "target", "serves", "tables", t, "faces"]);
+          });
+        }
         if (hotspot.target.visit) written(hotspot.target.visit.from, ["hotspots", i, "target", "visit", "from"]);
       }
       hotspot.interactions.forEach((interaction, j) => roomPoints(interaction.effects, ["hotspots", i, "interactions", j, "effects"]));
@@ -1587,12 +1890,12 @@ const Room = z
       }
       seen.add(hotspot.id);
     });
-    const seenPlaces = new Set<string>();
+    const unconditionalPlaces = new Set<string>();
     room.props?.forEach((prop, i) => {
-      if (seenPlaces.has(prop.at)) {
+      if (unconditionalPlaces.has(prop.at)) {
         ctx.addIssue({ code: "custom", message: `place "${prop.at}" already has a prop`, path: ["props", i, "at"] });
       }
-      seenPlaces.add(prop.at);
+      if (prop.presentWhen === undefined) unconditionalPlaces.add(prop.at);
     });
   });
 
