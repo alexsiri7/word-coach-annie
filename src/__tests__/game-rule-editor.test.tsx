@@ -138,7 +138,7 @@ describe("rule editor", () => {
         expect(onChange).toHaveBeenLastCalledWith({ id: "hi", type: "line", speaker: "bartender", text: "Evening.", next: null });
     });
 
-    // Issue #1871 (Punland 1.43 & 1.46): talked condition, any nested condition list, and act-aware improv sheet fields.
+    // Issue #1871 / #1897 (Punland 1.43 & 1.53): talked condition, any nested condition list, and act-aware improv sheet fields.
     it("edits talked (character picker) and any (nested condition list)", () => {
         const onCondition = vi.fn();
         const c = render(<ConditionList value={[{ has: "map" }]} refs={refs} onChange={onCondition} />);
