@@ -5,7 +5,7 @@ import { checkedAt, type ModelIndex } from "@/lib/game/model-index";
 import { isOnFloor, pointLabel } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 import { entityNames, hotspotName } from "@/lib/game/hotspot-names";
-import { canGive } from "@/lib/game/knowledge";
+import { canGive, mayKnow } from "@/lib/game/knowledge";
 import { linksOf, modelKindMatches, modelKindText, modelLinksOf, nodeConditionsOf, nodeEffectsOf, referenceFound, referenceKindText, referencesOf, type Reference, type ReferenceKind } from "@/lib/game/references";
 import {
     CHOICE_TOKEN,
@@ -1074,7 +1074,8 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     // A question nobody can answer is a dead end: the player asks around for good.
     const characters = entries.flatMap((e) => (e.kind === "character" ? [e.object] : []));
     const knowledge = entries.flatMap((e) => (e.kind === "knowledge" ? [e] : []));
-    const givers = (k: Knowledge) => characters.filter((c) => canGive(c, k));
+    // A spread item (Punland schema 1.58) always has holders among its townsfolk.
+    const givers = (k: Knowledge) => characters.filter((c) => canGive(c, k) || mayKnow(c, k));
     const asked = new Set(allEffects.flatMap((e) => ("ask" in e ? [e.ask] : [])));
     for (const entry of entries) {
         if (entry.kind !== "question") continue;

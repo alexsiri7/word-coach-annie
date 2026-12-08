@@ -951,7 +951,9 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
     it("round-trips a full-feature Punland bundle exercising every Punland effect and condition", () => {
         const { exported } = roundTrip(fullFeatureFixture());
         const read = (path: string) => JSON.parse(String(exported.files.find((f) => f.path === path)?.content));
-        expect(read("manifest.json").schemaVersion).toBe(`${SUPPORTED_SCHEMA.major}.${SUPPORTED_SCHEMA.minor}`);
+        // The pinned validator may support newer minors; this fixture needs 1.53.
+        expect(SUPPORTED_SCHEMA.major).toBe(1);
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(53);
         expect(read("manifest.json").schemaVersion).toBe("1.53");
         expect(readManifest(read("manifest.json")).issues).toEqual([]);
         expect(read("content/knowledge.json").knowledge.find((k: { id: string }) => k.id === "common-rumour")).toMatchObject({
@@ -1194,7 +1196,8 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
     });
 
     it("round-trips act-aware character sheets (situation, knowsText, mustNotReveal) and common-knowledge acts (schema 1.53)", () => {
-        expect(SUPPORTED_SCHEMA).toEqual({ major: 1, minor: 53 });
+        expect(SUPPORTED_SCHEMA.major).toBe(1);
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(53);
 
         const entries: GameObjectEntry[] = [
             parseEntry("manifest.json", "game", {
