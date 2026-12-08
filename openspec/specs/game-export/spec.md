@@ -71,11 +71,11 @@ Annie MUST refuse an export that the game engine's content validator refuses, li
 - THEN the linter reports an error on the model's file in the engine's words, and the export is refused
 
 ### Requirement: Fetching the engine's validator
-Every build, test run, typecheck and dev server of Annie SHALL first have Punland's validator at the Punland commit pinned in `scripts/punland-validator.lock`, whose files match the sha256 recorded there. It SHALL fail, naming what could not be reached, when GitHub can't be, rather than use another copy; only a developer's machine MAY keep the copy it has, with a warning, when offline. A change to the validator on Punland main SHALL open a pull request in Annie that pins the new commit.
+Every build, test run, typecheck and dev server of Annie SHALL use Punland's validator at the commit pinned in `scripts/punland-validator.lock`, matching its sha256. It SHALL fail, naming what could not be reached, when GitHub is unreachable (only a developer's machine MAY keep an existing copy with a warning). Pin bumps SHALL happen in feature PRs via `npm run punland:bump`, and a nightly job SHALL export the live GAME project, run Punland main's validator, and alert on drift.
 
-#### Scenario: Punland changes its validator
-- WHEN a commit to Punland's main branch changes its content validator
-- THEN a pull request in Annie pins that commit, and once it is merged Annie is rebuilt with that validator and redeployed, through staging to production
+#### Scenario: Nightly drift against Punland main
+- WHEN Punland's main branch changes its validator so it refuses the live GAME project export
+- THEN the nightly check detects the drift and opens a validator-drift alert issue until a feature pull request bumps the pin and resolves the drift
 
 #### Scenario: Files that don't match the pin
 - WHEN the validator files fetched at the pinned commit don't match the sha256 in the lock

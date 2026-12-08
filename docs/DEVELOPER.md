@@ -210,6 +210,8 @@ Branch protection on `main` requires all gates to pass. The deploy job uses `DEP
 
 A separate **scheduled workflow** (`supabase-disk-monitor.yml`) checks Supabase disk usage every 6 hours and opens a GitHub Issue if usage exceeds 70% of the 500 MB free-tier quota. It requires two additional repository secrets: `ANNIE_DATABASE_URL` and `RELI_DATABASE_URL` (direct-port psql URLs — see `.env.example` for format).
 
+Another **scheduled workflow** (`punland-validator-drift.yml`) runs nightly to export the live GAME project and validate it against Punland `main`'s content validator (`scripts/punland-validator-drift.ts`), opening a `validator-drift` GitHub Issue (and optional `NTFY_URL` alert) on drift and auto-closing it once resolved. It requires two repository secrets: `ANNIE_EXPORT_TOKEN` (a personal API token with the `game-export` scope) and `ANNIE_GAME_PROJECT_ID` (the live GAME project ID). Validator pin bumps are made in feature PRs via `npm run punland:bump`, never by an auto-bump workflow.
+
 
 **Dependabot** opens weekly PRs for npm dependency updates (label: `dependencies`, prefix: `chore(deps)`). When upstream ships a fix for allowlisted advisories, the Audit step fails until the corresponding entries are removed from `.audit-allowlist` in the same PR.
 
