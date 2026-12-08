@@ -1525,5 +1525,73 @@ describe("exportGame", () => {
             expect(rankingsJson.rankings[0].entries[0].score[0].name).toBe("{band}");
             expect(rankingsJson.rankings[0].entries[0].score[1].name).toBe("{protagonist} (solo)");
         });
+
+        it("exports Goal.hints, Deal.hints, and Character.givesHints at schema 1.55 (including sheet givesHints)", () => {
+            const schemaOf = (entries: GameObjectEntry[]) => {
+                const result = exportGame(entries, clean);
+                if ("refused" in result) throw new Error(result.refused.join("\n"));
+                const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+                return { schemaVersion: read("manifest.json").schemaVersion as string, read };
+            };
+
+            // Goal.hints bumps schemaVersion to 1.55 and exports hints in content/acts.json.
+            const goalHints = [{ after: { steps: 3, asks: 1 }, text: "Try looking near the pub." }];
+            const withGoalHints = schemaOf([
+                ...playable([]).filter((entry) => entry.kind !== "act"),
+                e("act", { id: "1", name: "One", goals: [{ id: "g", name: "Goal", hints: goalHints }] }),
+            ]);
+            expect(withGoalHints.schemaVersion).toBe("1.55");
+            expect(withGoalHints.read("content/acts.json").acts[0].goals[0].hints).toEqual(goalHints);
+
+            // Character.givesHints: true bumps schemaVersion to 1.55 and emits givesHints: true in both characters.json and sheet.
+            const hintGiver = e("character", {
+                id: "bartender",
+                name: "Bartender",
+                model: "character/c",
+                givesHints: true,
+            });
+            const withHintGiver = schemaOf(playable([hintGiver, conversation("bartender-talk", [improvNode({ outcomes: [] })])]));
+            expect(withHintGiver.schemaVersion).toBe("1.55");
+            expect(withHintGiver.read("content/characters.json").characters[0].givesHints).toBe(true);
+            expect(withHintGiver.read("characters/bartender.json").givesHints).toBe(true);
+
+            // Character.givesHints: false is omitted from export and does NOT bump schemaVersion to 1.55.
+            const notHintGiver = e("character", {
+                id: "bartender",
+                name: "Bartender",
+                model: "character/c",
+                givesHints: false,
+            });
+            const withoutHints = schemaOf(playable([notHintGiver, conversation("bartender-talk", [improvNode({ outcomes: [] })])]));
+            expect(withoutHints.schemaVersion).toBe("1.0");
+            expect(withoutHints.read("content/characters.json").characters[0]).not.toHaveProperty("givesHints");
+            expect(withoutHints.read("characters/bartender.json")).not.toHaveProperty("givesHints");
+
+            // Deal.hints bumps schemaVersion to 1.55 and exports hints in content/characters.json only (not on sheet).
+            const dealHints = [{ after: { asks: 1 }, text: "Show her something loud." }];
+            const withDealHints = schemaOf(
+                playable([
+                    e("character", {
+                        id: "bartender",
+                        name: "Bartender",
+                        model: "character/c",
+                        deals: [
+                            {
+                                id: "gig",
+                                asks: "a loud instrument",
+                                judge: "model",
+                                say: "Let me play!",
+                                gives: { effects: [], line: "Sure." },
+                                hints: dealHints,
+                            },
+                        ],
+                    }),
+                    conversation("bartender-talk", [improvNode({ outcomes: [] })]),
+                ]),
+            );
+            expect(withDealHints.schemaVersion).toBe("1.55");
+            expect(withDealHints.read("content/characters.json").characters[0].deals[0].hints).toEqual(dealHints);
+            expect(withDealHints.read("characters/bartender.json")).not.toHaveProperty("deals");
+        });
     });
 });

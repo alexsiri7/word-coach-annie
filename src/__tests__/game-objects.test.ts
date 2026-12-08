@@ -1129,4 +1129,80 @@ describe("Punland Act 2 objects and rules (schemas 1.47 to 1.49)", () => {
             }),
         ).toMatch(/cannot be empty/);
     });
+
+    it("saves Goal.hints, Deal.hints, and Character.givesHints (1.55) and refuses invalid hint steps", async () => {
+        const { game, projectId } = await seededGame();
+        const goalHints = [
+            { after: { steps: 3 }, text: "Ask around the pub for someone who knows the street." },
+            { after: { steps: 6, asks: 2 }, text: "Try using the map to find the shop." },
+        ];
+        await game.save(projectId, "act", {
+            id: "1",
+            name: "Act 1",
+            goals: [{ id: "enter-shop", name: "Enter the shop", hints: goalHints }],
+        });
+        expect((await game.get(projectId, "act", "1")).goals[0].hints).toEqual(goalHints);
+
+        const dealHints = [
+            { after: { asks: 1 }, text: "Something to help you navigate." },
+            { after: { steps: 5, asks: 2 }, text: "Show them the map." },
+        ];
+        await game.save(projectId, "character", {
+            id: "bartender",
+            name: "Bartender",
+            model: "character/bartender",
+            givesHints: true,
+            deals: [
+                {
+                    id: "directions",
+                    reaches: "enter-shop",
+                    asks: "something that shows the way around town",
+                    judge: "engine",
+                    show: ["map"],
+                    gives: { effects: [{ reachGoal: "enter-shop" }], line: "Right down the lane." },
+                    hints: dealHints,
+                },
+            ],
+        });
+        const savedBartender = await game.get(projectId, "character", "bartender");
+        expect(savedBartender.givesHints).toBe(true);
+        expect(savedBartender.deals?.[0].hints).toEqual(dealHints);
+
+        // Refuses after with neither steps nor asks, negative or non-integer values, unknown keys, or empty text.
+        expect(
+            await game.saveRefusal(projectId, "act", {
+                id: "1",
+                name: "Act 1",
+                goals: [{ id: "enter-shop", name: "Enter", hints: [{ after: {}, text: "A hint." }] }],
+            }),
+        ).toMatch(/must give steps, asks or both/);
+        expect(
+            await game.saveRefusal(projectId, "act", {
+                id: "1",
+                name: "Act 1",
+                goals: [{ id: "enter-shop", name: "Enter", hints: [{ after: { steps: -1 }, text: "A hint." }] }],
+            }),
+        ).toMatch(/must be a whole number, 0 or more/);
+        expect(
+            await game.saveRefusal(projectId, "act", {
+                id: "1",
+                name: "Act 1",
+                goals: [{ id: "enter-shop", name: "Enter", hints: [{ after: { asks: 1.5 }, text: "A hint." }] }],
+            }),
+        ).toMatch(/must be a whole number, 0 or more/);
+        expect(
+            await game.saveRefusal(projectId, "act", {
+                id: "1",
+                name: "Act 1",
+                goals: [{ id: "enter-shop", name: "Enter", hints: [{ after: { steps: 2, turns: 1 } as unknown as { steps: number }, text: "A hint." }] }],
+            }),
+        ).toMatch(/Unrecognized key/);
+        expect(
+            await game.saveRefusal(projectId, "act", {
+                id: "1",
+                name: "Act 1",
+                goals: [{ id: "enter-shop", name: "Enter", hints: [{ after: { steps: 2 }, text: "   " }] }],
+            }),
+        ).toMatch(/cannot be empty/);
+    });
 });

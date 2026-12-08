@@ -1459,4 +1459,132 @@ describe("deals, memories and songs, and weeks lint (schemas 1.47 to 1.49)", () 
             ]),
         );
     });
+
+    it("lints hint ladders (schema 1.55): non-decreasing after, digits never, solution item allowed only on last step", () => {
+        const maneString = e("item", { id: "mane-string", name: "Mane string", noUse: "No." });
+        const goldenKey = e("item", { id: "golden-key", name: "Golden Key", noUse: "No." });
+        const actClean = e("act", {
+            id: "1",
+            name: "Act 1",
+            goals: [
+                {
+                    id: "fix-guitar",
+                    name: "Fix the guitar",
+                    hints: [
+                        { after: { steps: 3, asks: 1 }, text: "Someone near the stables has something long and strong." },
+                        { after: { steps: 6, asks: 2 }, text: "Try tying the Mane string onto your guitar." },
+                    ],
+                },
+                {
+                    id: "open-door",
+                    name: "Open the door",
+                    hints: [
+                        // Single-step ladder IS the last step: naming the solution item is allowed.
+                        { after: { steps: 4 }, text: "Show the bartender the Golden Key." },
+                    ],
+                },
+            ],
+        });
+        const cleanBartender = e("character", {
+            id: "bartender",
+            name: "Bartender",
+            model: "character/c",
+            givesHints: true,
+            deals: [
+                {
+                    id: "unlock",
+                    reaches: "open-door",
+                    asks: "something shiny that fits a lock",
+                    judge: "engine",
+                    show: ["golden-key"],
+                    gives: { effects: [{ reachGoal: "open-door" }], line: "Right in." },
+                    hints: [
+                        { after: { steps: 3 }, text: "Look for something shiny in the alley." },
+                        { after: { steps: 6, asks: 2 }, text: "Bring the Golden Key to the bartender." },
+                    ],
+                },
+            ],
+        });
+        const streetClean = room("street", [
+            {
+                id: "guitar-bench",
+                name: "Bench",
+                verb: "Use",
+                target: { node: "bench" },
+                walkTo: { x: 640, y: 600 },
+                interactions: [
+                    { verb: "look", effects: [{ give: "mane-string" }, { give: "golden-key" }] },
+                    { verb: "use", item: "mane-string", effects: [{ reachGoal: "fix-guitar" }] },
+                ],
+            },
+        ]);
+        const cleanResult = lintGame([
+            ...base.filter((x) => x.kind !== "act" && x.kind !== "character"),
+            maneString,
+            goldenKey,
+            actClean,
+            cleanBartender,
+            streetClean,
+        ]);
+        expect(cleanResult.errors).toEqual([]);
+        expect(cleanResult.warnings).toEqual([]);
+
+        // Violations: decreasing after.steps and after.asks, digits on any step (including last), and naming solution item on an earlier step.
+        const actBad = e("act", {
+            id: "1",
+            name: "Act 1",
+            goals: [
+                {
+                    id: "fix-guitar",
+                    name: "Fix the guitar",
+                    hints: [
+                        { after: { steps: 5, asks: 3 }, text: "Grab the Mane string after 2 turns." },
+                        { after: { steps: 2, asks: 1 }, text: "Tie the Mane string onto 1 guitar." },
+                    ],
+                },
+                { id: "open-door", name: "Open the door" },
+            ],
+        });
+        const badBartender = e("character", {
+            id: "bartender",
+            name: "Bartender",
+            model: "character/c",
+            givesHints: true,
+            deals: [
+                {
+                    id: "unlock",
+                    reaches: "open-door",
+                    asks: "something shiny that fits a lock",
+                    judge: "engine",
+                    show: ["golden-key"],
+                    gives: { effects: [{ reachGoal: "open-door" }], line: "Right in." },
+                    hints: [
+                        { after: { steps: 4, asks: 2 }, text: "Find the Golden Key in the alley." },
+                        { after: { steps: 2, asks: 1 }, text: "Bring the Golden Key in 3 steps." },
+                    ],
+                },
+            ],
+        });
+        const badResult = lintGame([
+            ...base.filter((x) => x.kind !== "act" && x.kind !== "character"),
+            maneString,
+            goldenKey,
+            actBad,
+            badBartender,
+            streetClean,
+        ]);
+        expect(badResult.errors).toEqual([]);
+        const warnLines = badResult.warnings.map((w) => `${w.object.kind}/${w.object.id}/${w.field}: ${w.message}`);
+        expect(warnLines).toEqual([
+            'act/1/goals[0].hints[0].text: contains digits; write hints in words, never as numbers',
+            'act/1/goals[0].hints[0].text: names solution item "Mane string"; only the last hint step may name the item',
+            "act/1/goals[0].hints[1].after.asks: after.asks (1) is less than an earlier hint step's (3); hint steps should be non-decreasing",
+            "act/1/goals[0].hints[1].after.steps: after.steps (2) is less than an earlier hint step's (5); hint steps should be non-decreasing",
+            'act/1/goals[0].hints[1].text: contains digits; write hints in words, never as numbers',
+            'character/bartender/deals[0].hints[0].text: names solution item "Golden Key"; only the last hint step may name the item',
+            "character/bartender/deals[0].hints[1].after.asks: after.asks (1) is less than an earlier hint step's (2); hint steps should be non-decreasing",
+            "character/bartender/deals[0].hints[1].after.steps: after.steps (2) is less than an earlier hint step's (4); hint steps should be non-decreasing",
+            'character/bartender/deals[0].hints[1].text: contains digits; write hints in words, never as numbers',
+        ]);
+    });
 });

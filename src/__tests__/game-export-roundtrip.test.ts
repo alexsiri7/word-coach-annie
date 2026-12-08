@@ -428,6 +428,7 @@ function fullFeatureFixture(): ContentFiles {
                     id: "bartender",
                     name: "Bartender",
                     model: "character/bartender",
+                    givesHints: true,
                     knows: ["pub-secret"],
                     doesNotKnow: ["common-rumour"],
                     playerObjective: "Win a slot on the stage.",
@@ -498,6 +499,10 @@ function fullFeatureFixture(): ContentFiles {
                             id: "main-goal",
                             name: "Play the pub",
                             ask: "How do I play here?",
+                            hints: [
+                                { after: { steps: 3 }, text: "Chat with the locals behind the bar." },
+                                { after: { steps: 6, asks: 2 }, text: "Show the bartender your guitar." },
+                            ],
                             goals: [
                                 {
                                     id: "sub-goal",
@@ -951,11 +956,17 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
     it("round-trips a full-feature Punland bundle exercising every Punland effect and condition", () => {
         const { exported } = roundTrip(fullFeatureFixture());
         const read = (path: string) => JSON.parse(String(exported.files.find((f) => f.path === path)?.content));
-        // The pinned validator may support newer minors; this fixture needs 1.54.
+        // The pinned validator may support newer minors; this fixture needs 1.55.
         expect(SUPPORTED_SCHEMA.major).toBe(1);
-        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(54);
-        expect(read("manifest.json").schemaVersion).toBe("1.54");
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(55);
+        expect(read("manifest.json").schemaVersion).toBe("1.55");
         expect(readManifest(read("manifest.json")).issues).toEqual([]);
+        expect(read("content/characters.json").characters[0].givesHints).toBe(true);
+        expect(read("characters/bartender.json").givesHints).toBe(true);
+        expect(read("content/acts.json").acts[0].goals[0].hints).toEqual([
+            { after: { steps: 3 }, text: "Chat with the locals behind the bar." },
+            { after: { steps: 6, asks: 2 }, text: "Show the bartender your guitar." },
+        ]);
         expect(read("content/knowledge.json").knowledge.find((k: { id: string }) => k.id === "common-rumour")).toMatchObject({
             common: true,
             acts: ["one"],
@@ -1814,6 +1825,109 @@ describe("Punland Act 2 PR round-trips: 1.47 deals (#594) and 1.48 memories & so
 
         expect((exportedFiles["manifest.json"] as { schemaVersion: string }).schemaVersion).toBe("1.54");
         expect(readManifest(exportedFiles["manifest.json"]).issues).toEqual([]);
+
+        const outputValidated = readContent(exportedFiles);
+        expect(outputValidated.issues, outputValidated.issues.map(describeIssue).join("\n")).toEqual([]);
+        expect(outputValidated.warnings).toEqual([]);
+        expect(outputValidated.content).toEqual(inputValidated.content);
+    });
+
+    it("round-trips Goal.hints, Deal.hints, and Character.givesHints at Punland schema 1.55", () => {
+        expect(SUPPORTED_SCHEMA.major).toBe(1);
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(55);
+        const metresFloor = [
+            { x: -4, z: 0 },
+            { x: 4, z: 0 },
+            { x: 4, z: -3 },
+            { x: -4, z: -3 },
+        ];
+        const goalHints = [
+            { after: { steps: 3 }, text: "Ask around the pub for someone who knows the ropes." },
+            { after: { steps: 6, asks: 2 }, text: "Show the bartender your guitar." },
+        ];
+        const dealHints = [
+            { after: { asks: 1 }, text: "Bring something loud to prove you can play." },
+            { after: { steps: 5, asks: 2 }, text: "Show the guitar to the bartender." },
+        ];
+        const inputFiles: ContentFiles = {
+            "content/worlds.json": { worlds: [{ id: "street", name: "Street", start: "pub" }] },
+            "content/items.json": {
+                start: ["guitar"],
+                items: { guitar: { name: "Guitar", noUse: "Not now." } },
+            },
+            "content/characters.json": {
+                protagonist: { name: "Paws Anka", model: "character/protagonist" },
+                characters: [
+                    {
+                        id: "bartender",
+                        name: "Bartender",
+                        model: "character/bartender",
+                        givesHints: true,
+                        deals: [
+                            {
+                                id: "audition",
+                                reaches: "gig",
+                                asks: "something loud you can play on stage",
+                                judge: "engine",
+                                show: ["guitar"],
+                                gives: { effects: [{ reachGoal: "gig" }], line: "You're on!" },
+                                hints: dealHints,
+                            },
+                        ],
+                    },
+                ],
+            },
+            "content/objects.json": { objects: [] },
+            "content/stats.json": { stats: [] },
+            "content/acts.json": {
+                acts: [
+                    {
+                        id: "one",
+                        name: "Act One",
+                        goals: [{ id: "gig", name: "Play a gig", hints: goalHints }],
+                    },
+                ],
+            },
+            "content/rooms/pub.json": {
+                world: "street",
+                model: "scene/pub",
+                label: "PUB",
+                place: { verb: "In", name: "the pub" },
+                hint: "",
+                start: { x: 0, z: -1 },
+                walkable: metresFloor,
+                hotspots: [
+                    {
+                        id: "bartender",
+                        name: "Bartender",
+                        verb: "Talk to",
+                        target: { entity: "bartender", at: { x: 1, z: -1 } },
+                        walkTo: { x: 0.5, z: -1 },
+                        interactions: [{ verb: "talk", effects: [{ talk: "bartender" }] }],
+                    },
+                ],
+            },
+        };
+
+        const inputValidated = readContent(inputFiles);
+        expect(inputValidated.issues, inputValidated.issues.map(describeIssue).join("\n")).toEqual([]);
+        expect(inputValidated.warnings).toEqual([]);
+
+        const entries = punlandFilesToEntries(inputFiles);
+        const exported = exportGame(entries, { errors: [], warnings: [] });
+        if ("refused" in exported) {
+            throw new Error(`Annie exportGame refused 1.55 bundle:\n${exported.refused.join("\n")}`);
+        }
+        const exportedFiles: ContentFiles = Object.fromEntries(
+            exported.bundle.files.map((f) => [f.path, JSON.parse(f.content)]),
+        );
+
+        expect((exportedFiles["manifest.json"] as { schemaVersion: string }).schemaVersion).toBe("1.55");
+        expect(readManifest(exportedFiles["manifest.json"]).issues).toEqual([]);
+        expect((exportedFiles["content/acts.json"] as { acts: { goals: { hints?: unknown }[] }[] }).acts[0].goals[0].hints).toEqual(goalHints);
+        expect(
+            (exportedFiles["content/characters.json"] as { characters: { givesHints?: boolean; deals?: { hints?: unknown }[] }[] }).characters[0],
+        ).toMatchObject({ givesHints: true, deals: [expect.objectContaining({ hints: dealHints })] });
 
         const outputValidated = readContent(exportedFiles);
         expect(outputValidated.issues, outputValidated.issues.map(describeIssue).join("\n")).toEqual([]);

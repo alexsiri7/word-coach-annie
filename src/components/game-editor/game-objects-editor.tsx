@@ -22,7 +22,7 @@ import {
 } from "@/lib/game/goal-tree";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 import { watchText } from "@/lib/game/watch-text";
-import { formatPath, idProblem, isDirectorPersonality, PERFORMANCES, type GameObjectEntry, type Act, type Goal, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type Weeks, type World, type Instrument } from "@/schemas/game-objects";
+import { DEAL_JUDGES, formatPath, idProblem, isDirectorPersonality, PERFORMANCES, type GameObjectEntry, type Act, type Deal, type DealJudge, type Goal, type HintAfter, type HintStep, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type Weeks, type World, type Instrument } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterOverview } from "./character-overview";
@@ -514,6 +514,7 @@ function GoalRow({ placed, goals, refs, fresh, onChange, onRearrange }: {
                 <TreeButton label={`Add a goal under ${noun}`} icon={CornerDownRight} text="Sub-goal" onClick={() => onChange(addChildGoal(goals, index, fresh()))} />
                 <TreeButton label={`Add a goal ${noun} opens`} icon={Plus} text="Opens" disabled={others.length === 0} onClick={() => set({ ...goal, opens: [...opens, others.find((id) => !opens.includes(id)) ?? others[0]] })} />
                 <TreeButton label={`Add what reaching ${noun} does`} icon={Plus} text="When reached" disabled={goal.onReach !== undefined} onClick={() => set({ ...goal, onReach: [{ effects: [] }] })} />
+                <TreeButton label={`Add hints for ${noun}`} icon={Plus} text="Hints" disabled={goal.hints !== undefined} onClick={() => set({ ...goal, hints: [{ after: { steps: 3 }, text: "" }] })} />
                 <AskField label={label} goal={goal} onChange={set} />
             </div>
             {opens.length > 0 && (
@@ -533,7 +534,99 @@ function GoalRow({ placed, goals, refs, fresh, onChange, onRearrange }: {
                     <ReactionList value={goal.onReach} refs={refs} label={`${label} when reached`} field={`${at}.onReach`} onChange={(onReach) => set(optional(goal, "onReach", onReach, (l) => l.length === 0))} />
                 </div>
             )}
+            {goal.hints !== undefined && (
+                <div className="space-y-1 text-xs text-text-muted" aria-label={`Hints for ${noun}`}>
+                    <span className="font-medium text-text-secondary">Hints</span>
+                    <HintLadder
+                        value={goal.hints}
+                        label={label}
+                        field={`${at}.hints`}
+                        onChange={(hints) => set(optional(goal, "hints", hints, (l) => l.length === 0))}
+                    />
+                </div>
+            )}
         </li>
+    );
+}
+
+/**
+ * A goal's or deal's hint ladder (Punland schema 1.55, #553): steps unlocked after story steps
+ * since shown and/or asks to any hint-giver. Earlier steps follow the qualities rule; only the
+ * last step may name the solution item; never use digits.
+ */
+function HintLadder({
+    value,
+    onChange,
+    label,
+    field,
+}: {
+    value: HintStep[];
+    onChange: (hints: HintStep[]) => void;
+    label: string;
+    field?: string;
+}) {
+    const nextSteps = () => {
+        const prev = value.reduce<number | undefined>((max, s) => (s.after.steps !== undefined ? Math.max(max ?? 0, s.after.steps) : max), undefined);
+        return (prev ?? 0) + 3;
+    };
+    const updateAfter = (i: number, key: "steps" | "asks", raw: string) => {
+        const step = value[i];
+        const parsed = raw === "" ? undefined : Number(raw);
+        const after: HintAfter = { ...step.after };
+        if (parsed === undefined || Number.isNaN(parsed)) delete after[key];
+        else after[key] = parsed;
+        onChange(replaceAt(value, i, { ...step, after }));
+    };
+    return (
+        <div className="space-y-2" aria-label={`${label} hints`} {...fieldProps(field)}>
+            <p className="text-[11px] text-text-muted">
+                Unlocks after story steps since shown or asks to a hint-giver (non-decreasing). Earlier steps describe qualities; only the last step may name the item. Never use digits.
+            </p>
+            {value.length === 0 && <p className="text-xs italic text-text-muted">No hints.</p>}
+            {value.map((step, i) => {
+                const stepLabel = `${label} hint ${i + 1}`;
+                return (
+                    <section key={i} aria-label={stepLabel} className="space-y-2 rounded-md border border-border p-2" {...fieldProps(field && `${field}[${i}]`)}>
+                        <div className="flex flex-wrap items-end gap-2">
+                            <label className="block" {...fieldProps(field && `${field}[${i}].after.steps`)}>
+                                <span className="mb-1 block text-[11px] text-text-muted">After steps</span>
+                                <Input
+                                    aria-label={`${stepLabel} after steps`}
+                                    type="number"
+                                    min={0}
+                                    className="h-7 w-20 text-xs"
+                                    value={step.after.steps ?? ""}
+                                    onChange={(e) => updateAfter(i, "steps", e.target.value)}
+                                />
+                            </label>
+                            <label className="block" {...fieldProps(field && `${field}[${i}].after.asks`)}>
+                                <span className="mb-1 block text-[11px] text-text-muted">After asks</span>
+                                <Input
+                                    aria-label={`${stepLabel} after asks`}
+                                    type="number"
+                                    min={0}
+                                    className="h-7 w-20 text-xs"
+                                    value={step.after.asks ?? ""}
+                                    onChange={(e) => updateAfter(i, "asks", e.target.value)}
+                                />
+                            </label>
+                            <label className="block flex-1 min-w-44" {...fieldProps(field && `${field}[${i}].text`)}>
+                                <span className="mb-1 block text-[11px] text-text-muted">Hint text</span>
+                                <Input
+                                    aria-label={`${stepLabel} text`}
+                                    className="h-7 text-xs"
+                                    placeholder={i === value.length - 1 ? "Final nudge (may name the item)" : "Nudge in qualities (no item name or digits)"}
+                                    value={step.text}
+                                    onChange={(e) => onChange(replaceAt(value, i, { ...step, text: e.target.value }))}
+                                />
+                            </label>
+                            <RemoveRow label={`Remove ${stepLabel.toLowerCase()}`} onClick={() => onChange(removeAt(value, i))} />
+                        </div>
+                    </section>
+                );
+            })}
+            <AddRow label="Add hint" onClick={() => onChange([...value, { after: { steps: nextSteps() }, text: "" }])} />
+        </div>
     );
 }
 
@@ -652,6 +745,14 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
                     options={refs.knowledge}
                     onChange={(doesNotKnow) => onChange(optional(value, "doesNotKnow", doesNotKnow, (l) => l.length === 0))}
                 />
+                <label className="flex items-center gap-2 text-sm" {...fieldProps("givesHints")}>
+                    <input
+                        type="checkbox"
+                        checked={value.givesHints === true}
+                        onChange={(e) => onChange(optional(value, "givesHints", e.target.checked || undefined))}
+                    />
+                    Gives hints: shares unlocked hint-ladder steps for open goals and deals
+                </label>
             </Group>
             <Group label="Improv: what the player wants">
                 <TextField
@@ -667,6 +768,9 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
             </Group>
             <Group label="Triggers the character can set off">
                 <TriggerList value={value.triggers ?? []} refs={refs} field="triggers" onChange={(triggers) => onChange(optional(value, "triggers", triggers, (l) => l.length === 0))} />
+            </Group>
+            <Group label="Deals" field="deals">
+                <DealList value={value.deals ?? []} refs={refs} field="deals" onChange={(deals) => onChange(optional(value, "deals", deals, (l) => l.length === 0))} />
             </Group>
             <Group label="In a band: what they play" field="plays">
                 <p className="text-[11px] text-text-muted">They can join the band on any of these. While they are in it, what they play raises these stats; leaving takes it back.</p>
@@ -811,6 +915,136 @@ function TriggerList({ value, refs, onChange, field }: { value: CharacterTrigger
                 );
             })}
             <AddRow label="Add trigger" onClick={() => onChange([...value, { id: freshId(), condition: "", onFire: [{ effects: [] }] }])} />
+        </div>
+    );
+}
+
+/**
+ * Character deals (Punland schema 1.47, hints schema 1.55): what the character asks for, how it
+ * is judged, what it gives, and its optional hint ladder.
+ */
+function DealList({ value, refs, onChange, field }: { value: Deal[]; refs: GameRefs; onChange: (value: Deal[]) => void; field?: string }) {
+    const freshId = () => {
+        for (let n = value.length + 1; ; n++) if (!value.some((d) => d.id === `deal-${n}`)) return `deal-${n}`;
+    };
+    return (
+        <div className="space-y-3" {...fieldProps(field)}>
+            {value.length === 0 && <p className="text-xs italic text-text-muted">No deals.</p>}
+            {value.map((deal, i) => {
+                const set = (next: Deal) => onChange(replaceAt(value, i, next));
+                const label = `Deal ${i + 1}`;
+                const base = field ? `${field}[${i}]` : undefined;
+                return (
+                    <section key={i} aria-label={label} className="space-y-2 rounded-lg border border-border p-2" {...fieldProps(base)}>
+                        <header className="flex items-end gap-2">
+                            <label className="block flex-1" {...fieldProps(base && `${base}.id`)}>
+                                <span className="mb-1 block text-xs font-medium text-text-muted">{label} id</span>
+                                <Input className="h-8" value={deal.id} onChange={(e) => set({ ...deal, id: e.target.value })} />
+                            </label>
+                            <Field label="Judge" field={base && `${base}.judge`}>
+                                <select
+                                    aria-label={`${label} judge`}
+                                    value={deal.judge}
+                                    onChange={(e) => {
+                                        const judge = e.target.value as DealJudge;
+                                        if (judge === "model") {
+                                            const { show: _s, ...rest } = deal;
+                                            set({ ...rest, judge, say: rest.say ?? "" });
+                                        } else {
+                                            const { say: _say, ...rest } = deal;
+                                            set({ ...rest, judge });
+                                        }
+                                    }}
+                                    className="h-8 rounded-md border border-border bg-surface-raised px-2 text-sm text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+                                >
+                                    {DEAL_JUDGES.map((j) => <option key={j} value={j}>{j}</option>)}
+                                </select>
+                            </Field>
+                            <RemoveRow label={`Remove ${label.toLowerCase()}`} onClick={() => onChange(removeAt(value, i))} />
+                        </header>
+                        <TextField
+                            label="Asks for (qualities, no digits or item names)"
+                            field={base && `${base}.asks`}
+                            value={deal.asks}
+                            onChange={(asks) => set({ ...deal, asks })}
+                        />
+                        <Field label="Reaches goal (optional)" field={base && `${base}.reaches`}>
+                            <RefSelect
+                                label={`${label} reaches`}
+                                value={deal.reaches}
+                                options={refs.goals}
+                                names={namesOf(refs, "goals")}
+                                allowNone="(no goal)"
+                                onChange={(reaches) => set(optional(deal, "reaches", reaches))}
+                            />
+                        </Field>
+                        {deal.judge === "engine" ? (
+                            <IdList
+                                field={base && `${base}.show`}
+                                label="Show items"
+                                noun="item"
+                                value={deal.show ?? []}
+                                options={refs.items}
+                                names={namesOf(refs, "items")}
+                                onChange={(show) => set(optional(deal, "show", show, (l) => l.length === 0))}
+                            />
+                        ) : (
+                            <TextField
+                                label="Player says (for model-judged deal)"
+                                field={base && `${base}.say`}
+                                value={deal.say ?? ""}
+                                onChange={(say) => set({ ...deal, say })}
+                            />
+                        )}
+                        <div>
+                            <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Only while</span>
+                            <ConditionList value={deal.when ?? []} refs={refs} emptyText="Any time" field={base && `${base}.when`} onChange={(when) => set(optional(deal, "when", when, (l) => l.length === 0))} />
+                        </div>
+                        <div>
+                            <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Requires</span>
+                            <ConditionList value={deal.requires ?? []} refs={refs} emptyText="No extra requirements" field={base && `${base}.requires`} onChange={(requires) => set(optional(deal, "requires", requires, (l) => l.length === 0))} />
+                        </div>
+                        <div>
+                            <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Not yet</span>
+                            <BriefList
+                                value={deal.notYet ?? []}
+                                refs={refs}
+                                field={base && `${base}.notYet`}
+                                noun="not-yet line"
+                                textLabel="Why not yet (qualities, no numbers)"
+                                emptyText="No not-yet lines."
+                                onChange={(notYet) => set(optional(deal, "notYet", notYet, (l) => l.length === 0))}
+                            />
+                        </div>
+                        <TextField
+                            label="Line said when fulfilled"
+                            field={base && `${base}.gives.line`}
+                            value={deal.gives.line}
+                            onChange={(line) => set({ ...deal, gives: { ...deal.gives, line } })}
+                        />
+                        <div>
+                            <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Gives effects</span>
+                            <EffectList value={deal.gives.effects} refs={refs} label={`${label} effect`} field={base && `${base}.gives.effects`} onChange={(effects) => set({ ...deal, gives: { ...deal.gives, effects } })} />
+                        </div>
+                        <TextField
+                            label="Line once done (optional)"
+                            field={base && `${base}.done`}
+                            value={deal.done ?? ""}
+                            onChange={(done) => set(optional(deal, "done", done, (t) => t.trim() === ""))}
+                        />
+                        <div className="space-y-1">
+                            <span className="block text-[11px] uppercase tracking-wide text-text-muted">Hints</span>
+                            <HintLadder
+                                value={deal.hints ?? []}
+                                label={label}
+                                field={base && `${base}.hints`}
+                                onChange={(hints) => set(optional(deal, "hints", hints, (l) => l.length === 0))}
+                            />
+                        </div>
+                    </section>
+                );
+            })}
+            <AddRow label="Add deal" onClick={() => onChange([...value, { id: freshId(), asks: "", judge: "model", say: "", gives: { effects: [], line: "" } }])} />
         </div>
     );
 }

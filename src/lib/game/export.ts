@@ -30,6 +30,8 @@ interface CharacterSheet {
     name: string;
     sheet: string;
     canned: string;
+    /** Whether this character gives hints from open goals' and deals' hint ladders (Punland #652, schema 1.55). */
+    givesHints?: true;
     /** Act-aware sheet parts (Punland #532 / #621, schema 1.53): included while their `when` holds. */
     situation?: { when?: Condition[]; text: string }[];
     knowsText?: { when?: Condition[]; text: string }[];
@@ -139,6 +141,7 @@ export function sheetOf(
         name,
         sheet,
         canned: node.canned,
+        ...(character?.givesHints === true && { givesHints: true as const }),
         ...(situation.length > 0 && { situation }),
         ...(knowsText.length > 0 && { knowsText }),
         ...(mustNotReveal.length > 0 && { mustNotReveal }),
