@@ -22,8 +22,8 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - THEN it has no start of its own, it is always the sum of their values, and Annie refuses a sum that names an unknown stat or the stat itself
 
 #### Scenario: A ranking
-- WHEN the author makes a ranking of the protagonist, a character and named entries, each scoring a number or a stat plus an offset under conditions
-- THEN its entries are ordered by score, highest first, a tie going to the entry listed first, and Annie refuses two entries with one id or two that are the protagonist
+- WHEN the author makes a ranking of the protagonist, a character and named entries, each scoring a number or a stat plus an offset under conditions, with an optional row `name` overriding the entry's display name while that row is in force (`{protagonist}`/`{band}` substitution applies; schema 1.54)
+- THEN its entries are ordered by score, highest first, a tie going to the entry listed first, and Annie refuses two entries with one id, two that are the protagonist, or a blank row name
 
 #### Scenario: An entry off the chart
 - WHEN the author gives a ranking entry only score rows with conditions, such as a musician who scores while not in the band
@@ -46,7 +46,7 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - THEN Annie lists where it is used and does not delete it until the author confirms
 
 ### Requirement: Conditions
-Rules SHALL be written only from the engine's vocabulary: has, wearing, pickedUp, gathered, flag (optional is), stat (against a number or another stat plus offset), highest (among), act, goal, shown, visited, world, known, talked, rank, inBand, bandHas, bandSize, bandNamed, songs, ago, week, day, showNight, dayOver, any (non-empty OR list) and not. Annie MUST refuse a condition outside that vocabulary or naming an object that does not exist.
+Rules SHALL be written only from the engine's vocabulary: has, wearing, pickedUp, gathered, flag (optional is), stat (against a number or another stat plus offset), highest (among, optional tie: "first" | "recent"), act, goal, shown, visited, world, known, talked, rank, inBand, bandHas, bandSize, bandNamed, songs, ago, week, day, showNight, dayOver, any (non-empty OR list) and not. Annie MUST refuse a condition outside that vocabulary or naming an object that does not exist.
 
 #### Scenario: Building a rule
 - WHEN the author gives an interaction the condition 'has the map' and the effect 'say a line'
@@ -61,8 +61,8 @@ Rules SHALL be written only from the engine's vocabulary: has, wearing, pickedUp
 - THEN it holds while Paws's score is ahead of the dog's, and Annie refuses it when either stat does not exist
 
 #### Scenario: The highest of four scores
-- WHEN an act's next entry needs looks to be the highest of music, looks, online and lyrics
-- THEN it holds while no other of them is above looks, a tie going to the one listed first, and Annie refuses it when looks is not among them or among names fewer than two stats
+- WHEN an act's next entry needs looks to be the highest of music, looks, online and lyrics (optionally with `tie: "first"` or `"recent"`, schema 1.54)
+- THEN it holds while no other of them is above looks, a tie going to the one listed first (or the one raised most recently when `tie` is `"recent"`), and Annie refuses it when looks is not among them, among names fewer than two stats, or tie is neither `"first"` nor `"recent"`
 
 ### Requirement: The band
 Annie SHALL let a character play instruments, each with a skill from 1 to 5 and the stats it raises while they are in the band. The effects join (a character, as an instrument) and leave, and the conditions inBand (a character), bandHas (an instrument, at a skill or better) and bandSize (at least, at most, or both) SHALL be part of the rule vocabulary. Annie MUST refuse an instrument the game does not have.
@@ -115,6 +115,10 @@ A rule's effects SHALL come only from the engine's vocabulary, the effects liste
 - THEN Annie saves it, the effect editor picks it per spot (standing when none), and moving the spot keeps it
 - AND Annie refuses a pose the engine does not have, in the engine's words (must be one of …)
 - AND a character candidate shown at the spot rests in that pose, while an object there stands
+
+#### Scenario: Computed stat amounts (schema 1.54)
+- WHEN a `changeStat` effect uses `{ stat, times?, plus?, max? }` as its `by` amount (computing `stat × (times ?? 1) + (plus ?? 0)` capped at `max`)
+- THEN Annie accepts it (including when `by.stat` is a `sumOf` stat), tracks and renames `by.stat` as a stat reference, and refuses an unknown `by.stat` or unknown keys
 
 #### Scenario: An unknown effect
 - WHEN a rule names an effect the engine does not have

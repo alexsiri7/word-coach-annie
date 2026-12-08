@@ -127,7 +127,10 @@ function effectRefs(effect: Effect, path: Path, allowChoice = false): Reference[
     if ("gesture" in effect || "perform" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
     // A call-out on the bag or the goals names no object; on any other button, a world.
     if ("announce" in effect) return isAnnounceButton(effect.at) ? [] : ref("world", effect.at, "at");
-    if ("changeStat" in effect) return ref("stat", effect.changeStat, "changeStat");
+    if ("changeStat" in effect) {
+        const source = typeof effect.by === "object" ? [{ kind: "stat" as const, id: effect.by.stat, path: [...path, "by", "stat"] }] : [];
+        return [...ref("stat", effect.changeStat, "changeStat"), ...source];
+    }
     if ("reachGoal" in effect) return ref("goal", effect.reachGoal, "reachGoal");
     if ("addGoal" in effect) return ref("goal", effect.addGoal, "addGoal");
     return [];

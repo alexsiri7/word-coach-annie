@@ -1393,4 +1393,70 @@ describe("deals, memories and songs, and weeks lint (schemas 1.47 to 1.49)", () 
             "show.hotspot: every interaction that can always hold during a week has endDay, which is blocked on show night, so the week could get stuck unable to close",
         );
     });
+
+    it("lints computed changeStat.by (allows sumOf source, refuses sumOf target, checks reachability) and schema 1.54 features", () => {
+        const stats = [
+            e("stat", { id: "music", name: "Music", start: 2 }),
+            e("stat", { id: "looks", name: "Looks", start: 1 }),
+            e("stat", { id: "total", name: "Total", sumOf: ["music", "looks"] }),
+            e("stat", { id: "fans", name: "Fans", start: 0 }),
+        ];
+        const act = e("act", { id: "1", name: "Act 1", goals: [{ id: "g", name: "Goal" }] });
+        const spot = (effects: object[], when?: object[]) => ({
+            id: "stage",
+            name: "Stage",
+            verb: "Play",
+            target: { node: "stage" },
+            walkTo: { x: 640, y: 600 },
+            interactions: [{ verb: "look", ...(when ? { when } : {}), effects }],
+        });
+
+        // Computed changeStat reading a sumOf stat is allowed, and uncapped computed gain does not falsely fail reachability.
+        const ok = lintGame([
+            ...base.filter((x) => x.kind !== "act"),
+            act,
+            ...stats,
+            e("ranking", {
+                id: "charts",
+                name: "Charts",
+                entries: [{ id: "paws", name: "Paws", player: true, score: [{ value: { stat: "fans" }, name: "{band}" }] }],
+            }),
+            room("street", [
+                spot([{ changeStat: "fans", by: { stat: "total", times: 5, plus: 10 } }, { reachGoal: "g" }], [{ highest: "music", among: ["music", "looks"], tie: "recent" }]),
+            ]),
+            e("puzzle", { id: "big", name: "Big", requires: [], solvedWhen: { stat: "fans", atLeast: 500 }, grants: [] }),
+        ]);
+        expect(ok.errors).toEqual([]);
+        expect(ok.warnings.filter((w) => w.message.includes("fans can reach"))).toEqual([]);
+
+        // Capped computed changeStat respects max as its single-application upper bound.
+        const capped = lintGame([
+            ...base.filter((x) => x.kind !== "act"),
+            act,
+            ...stats,
+            room("street", [spot([{ changeStat: "fans", by: { stat: "total", times: 5, max: 20 } }, { reachGoal: "g" }])]),
+            e("puzzle", { id: "too-high", name: "Too high", requires: [], solvedWhen: { stat: "fans", atLeast: 50 }, grants: [] }),
+        ]);
+        expect([...capped.errors, ...capped.warnings].some((f) => f.message.includes("fans can reach at most 20, not 50"))).toBe(true);
+
+        // Targeting a sumOf stat with computed changeStat is still an error, and unknown by.stat is an error.
+        const bad = lintGame([
+            ...base.filter((x) => x.kind !== "act"),
+            act,
+            ...stats,
+            room("street", [
+                spot([
+                    { changeStat: "total", by: { stat: "music", times: 2 } },
+                    { changeStat: "fans", by: { stat: "ghost-stat", times: 2 } },
+                    { reachGoal: "g" },
+                ]),
+            ]),
+        ]);
+        expect(bad.errors.map((err) => `${err.field}: ${err.message}`)).toEqual(
+            expect.arrayContaining([
+                expect.stringContaining("stat total is the sum of music, looks"),
+                expect.stringContaining('no stat "ghost-stat" exists'),
+            ]),
+        );
+    });
 });

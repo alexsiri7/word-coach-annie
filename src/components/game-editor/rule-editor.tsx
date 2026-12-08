@@ -19,7 +19,7 @@ import type { EditorTarget } from "@/lib/game/editor-href";
 import { cn } from "@/lib/utils";
 import {
     ANNOUNCE_BUTTONS, CONDITION_NAMES, EFFECT_NAMES, EXPRESSIONS, GESTURES, MOODS, PERFORMANCES, PLAY_MODES, POSES,
-    type ComposeSpot, type Condition, type Effect, type FlagValue, type FloorPoint, type GameObjectKind, type Gesture, type Mood, type Performance, type PlayMode, type Pose,
+    type ComposeSpot, type Condition, type Effect, type FlagValue, type FloorPoint, type GameObjectKind, type Gesture, type HighestTie, type Mood, type Performance, type PlayMode, type Pose,
 } from "@/schemas/game-objects";
 import { OpenLink } from "./editor-link";
 import { fieldProps } from "./field-focus";
@@ -356,13 +356,14 @@ export function optionText(id: string, names?: Record<string, string>): string {
     return name && name !== id ? `${name} \u2014 ${id}` : id;
 }
 
-function NumberInput({ value, onChange, label, min }: { value: number; onChange: (n: number) => void; label: string; min?: number }) {
+function NumberInput({ value, onChange, label, min, step }: { value: number; onChange: (n: number) => void; label: string; min?: number; step?: string }) {
     return (
         <input
             type="number"
             aria-label={label}
             value={Number.isFinite(value) ? value : 0}
             min={min}
+            step={step}
             onChange={(e) => onChange(e.target.value === "" ? 0 : Number(e.target.value))}
             className={cn(inputClass, "w-20")}
         />
@@ -524,11 +525,11 @@ function moved<T>(list: T[], from: number, to: number): T[] {
 
 /** The condition naming another object; a highest condition's stat joins its among, which must hold it. */
 function withRef(value: Condition, name: string, id: string): Condition {
-    if ("highest" in value) return { highest: id, among: value.among.includes(id) || id === "" ? value.among : [...value.among, id] };
+    if ("highest" in value) return { ...value, highest: id, among: value.among.includes(id) || id === "" ? value.among : [...value.among, id] };
     return { ...value, [name]: id } as Condition;
 }
 
-/** The stats a highest condition compares, in order: on a tie the one listed first counts as highest. */
+/** The stats a highest condition compares, in order. */
 function AmongList({ label, value, options, names, onChange }: { label: string; value: string[]; options: string[]; names?: Record<string, string>; onChange: (among: string[]) => void }) {
     const free = options.filter((id) => !value.includes(id));
     const swap = (i: number, j: number) => onChange(moved(value, i, j));
@@ -554,7 +555,71 @@ function AmongList({ label, value, options, names, onChange }: { label: string; 
                     <Plus className="h-3 w-3" />
                 </button>
             )}
-            <span>(a tie goes to the first)</span>
+        </span>
+    );
+}
+
+/** How much a `changeStat` effect changes its stat by: a number, or `{ stat, times?, plus?, max? }` (Punland schema 1.54). */
+function ChangeStatBy({ value, refs, label, onChange }: { value: Extract<Effect, { changeStat: string }>; refs: GameRefs; label: string; onChange: (e: Effect) => void }) {
+    const { changeStat, by } = value;
+    const isComputed = typeof by === "object";
+    return (
+        <span className="inline-flex flex-wrap items-center gap-1 text-xs text-text-muted">
+            by
+            <select
+                aria-label={`${label}: amount mode`}
+                value={isComputed ? "computed" : "number"}
+                onChange={(e) => onChange({ changeStat, by: e.target.value === "computed" ? { stat: refs.stats[0] ?? "" } : 1 })}
+                className={inputClass}
+            >
+                <option value="number">a number</option>
+                <option value="computed">from a stat</option>
+            </select>
+            {isComputed ? (
+                <>
+                    <RefSelect
+                        label={`${label}: source stat`}
+                        value={by.stat}
+                        options={refs.stats}
+                        names={namesOf(refs, "stats")}
+                        open="stat"
+                        onChange={(stat) => onChange({ changeStat, by: { ...by, stat: stat ?? "" } })}
+                    />
+                    ×
+                    <NumberInput
+                        label={`${label}: times`}
+                        step="any"
+                        value={by.times ?? 1}
+                        onChange={(times) => onChange({ changeStat, by: withOptional(by, "times", times === 1 ? undefined : times) })}
+                    />
+                    +
+                    <NumberInput
+                        label={`${label}: plus`}
+                        step="any"
+                        value={by.plus ?? 0}
+                        onChange={(plus) => onChange({ changeStat, by: withOptional(by, "plus", plus === 0 ? undefined : plus) })}
+                    />
+                    <label className="inline-flex items-center gap-1 text-xs text-text-muted">
+                        <input
+                            type="checkbox"
+                            aria-label={`${label}: max cap on`}
+                            checked={by.max !== undefined}
+                            onChange={(e) => onChange({ changeStat, by: withOptional(by, "max", e.target.checked ? 100 : undefined) })}
+                        />
+                        max
+                        {by.max !== undefined && (
+                            <NumberInput
+                                label={`${label}: max`}
+                                step="any"
+                                value={by.max}
+                                onChange={(max) => onChange({ changeStat, by: { ...by, max } })}
+                            />
+                        )}
+                    </label>
+                </>
+            ) : (
+                <NumberInput label={`${label}: by`} value={by} onChange={(next) => onChange({ changeStat, by: next })} />
+            )}
         </span>
     );
 }
@@ -751,15 +816,35 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
                     }} />
                 </span>
             )}
-            {name === "highest" && (
-                <AmongList
-                    label={label}
-                    value={(value as { among: string[] }).among}
-                    options={refs.stats}
-                    names={namesOf(refs, "stats")}
-                    onChange={(among) => onChange({ highest: (value as { highest: string }).highest, among })}
-                />
-            )}
+            {name === "highest" && (() => {
+                const c = value as Extract<Condition, { highest: string }>;
+                return (
+                    <>
+                        <AmongList
+                            label={label}
+                            value={c.among}
+                            options={refs.stats}
+                            names={namesOf(refs, "stats")}
+                            onChange={(among) => onChange({ ...c, among })}
+                        />
+                        <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                            on a tie
+                            <select
+                                aria-label={`${label}: tie`}
+                                value={c.tie ?? "first"}
+                                onChange={(e) => {
+                                    const tie = e.target.value as HighestTie;
+                                    onChange(withOptional(c, "tie", tie === "first" ? undefined : tie));
+                                }}
+                                className={inputClass}
+                            >
+                                <option value="first">first listed wins</option>
+                                <option value="recent">most recent wins</option>
+                            </select>
+                        </span>
+                    </>
+                );
+            })()}
             {name === "stat" && <StatBar value={value as Extract<Condition, { atLeast: unknown }>} refs={refs} label={label} onChange={onChange} />}
         </>
     );
@@ -1097,11 +1182,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
             {name === "show" && (
                 <PointInputs label={`${label}: appears at`} value={v.at as FloorPoint | undefined} units={refs.units} onChange={(at) => onChange(at === undefined ? { show: "player" } : { show: "player", at })} />
             )}
-            {name === "changeStat" && (
-                <span className="inline-flex items-center gap-1 text-xs text-text-muted">
-                    by <NumberInput label={`${label}: by`} value={Number(v.by)} onChange={(by) => onChange({ changeStat: String(v.changeStat ?? ""), by })} />
-                </span>
-            )}
+            {name === "changeStat" && <ChangeStatBy value={value as Extract<Effect, { changeStat: string }>} refs={refs} label={label} onChange={onChange} />}
         </>
     );
 }

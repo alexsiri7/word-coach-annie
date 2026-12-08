@@ -520,7 +520,7 @@ function fullFeatureFixture(): ContentFiles {
                         {
                             act: "two",
                             when: [
-                                { highest: "fame", among: ["fame", "style"] },
+                                { highest: "fame", among: ["fame", "style"], tie: "recent" },
                                 { rank: "charts", entry: "paws", atMost: 2 },
                             ],
                         },
@@ -589,7 +589,7 @@ function fullFeatureFixture(): ContentFiles {
                             name: "The Crows",
                             character: "crow",
                             score: [
-                                { when: [{ flag: "dream-open" }], value: 50 },
+                                { when: [{ flag: "dream-open" }], value: 50, name: "{band} & The Crows" },
                                 { value: { stat: "fame" } },
                             ],
                         },
@@ -627,7 +627,7 @@ function fullFeatureFixture(): ContentFiles {
             from: { act: "two" },
             until: { flag: "dream-open" },
             nudge: "Time to play this week's show, {protagonist}!",
-            onClose: [{ when: [{ week: { atLeast: 1 } }], effects: [{ changeStat: "fame", by: 5 }] }],
+            onClose: [{ when: [{ week: { atLeast: 1 } }], effects: [{ changeStat: "fame", by: { stat: "total", times: 2, plus: 5, max: 50 } }] }],
             day: {
                 endLine: "Long day, {protagonist}. Time to sleep.",
                 sleep: { room: "pub", at: { x: 0, z: -1 } },
@@ -951,10 +951,10 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
     it("round-trips a full-feature Punland bundle exercising every Punland effect and condition", () => {
         const { exported } = roundTrip(fullFeatureFixture());
         const read = (path: string) => JSON.parse(String(exported.files.find((f) => f.path === path)?.content));
-        // The pinned validator may support newer minors; this fixture needs 1.53.
+        // The pinned validator may support newer minors; this fixture needs 1.54.
         expect(SUPPORTED_SCHEMA.major).toBe(1);
-        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(53);
-        expect(read("manifest.json").schemaVersion).toBe("1.53");
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(54);
+        expect(read("manifest.json").schemaVersion).toBe("1.54");
         expect(readManifest(read("manifest.json")).issues).toEqual([]);
         expect(read("content/knowledge.json").knowledge.find((k: { id: string }) => k.id === "common-rumour")).toMatchObject({
             common: true,
@@ -1707,6 +1707,115 @@ describe("Punland Act 2 PR round-trips: 1.47 deals (#594) and 1.48 memories & so
         expect((exportedFiles["content/rooms/dream.json"] as { onStart: { effects: unknown[] }[] }).onStart[0].effects[0]).toEqual(memoryCompose);
 
         const outputValidated = pr595.readContent(exportedFiles);
+        expect(outputValidated.issues, outputValidated.issues.map(describeIssue).join("\n")).toEqual([]);
+        expect(outputValidated.warnings).toEqual([]);
+        expect(outputValidated.content).toEqual(inputValidated.content);
+    });
+
+    it("round-trips computed changeStat.by, highest.tie, and ranking score-row names at Punland schema 1.54", () => {
+        expect(SUPPORTED_SCHEMA.major).toBe(1);
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(54);
+        const metresFloor = [
+            { x: -4, z: 0 },
+            { x: 4, z: 0 },
+            { x: 4, z: -3 },
+            { x: -4, z: -3 },
+        ];
+        const inputFiles: ContentFiles = {
+            "content/worlds.json": { worlds: [{ id: "street", name: "Street", start: "pub" }] },
+            "content/items.json": { start: [], items: {} },
+            "content/characters.json": {
+                protagonist: { name: "Paws Anka", model: "character/protagonist" },
+                characters: [],
+            },
+            "content/objects.json": { objects: [] },
+            "content/stats.json": {
+                stats: [
+                    { id: "music", name: "Music", start: 2 },
+                    { id: "looks", name: "Looks", start: 2 },
+                    { id: "total", name: "Total", sumOf: ["music", "looks"] },
+                    { id: "fans", name: "Fans", start: 0 },
+                ],
+            },
+            "content/acts.json": {
+                acts: [{ id: "one", name: "Act One", goals: [{ id: "gig", name: "Play a gig" }] }],
+            },
+            "content/rankings.json": {
+                rankings: [
+                    {
+                        id: "charts",
+                        name: "Charts",
+                        entries: [
+                            {
+                                id: "paws",
+                                name: "{protagonist}",
+                                player: true,
+                                score: [
+                                    { when: [{ bandNamed: true }], value: { stat: "total", plus: 10 }, name: "{band}" },
+                                    { value: { stat: "fans" }, name: "{protagonist} (solo)" },
+                                ],
+                            },
+                            {
+                                id: "rival",
+                                name: "Bark Anthony",
+                                score: [{ value: 100 }],
+                            },
+                        ],
+                    },
+                ],
+            },
+            "content/rooms/pub.json": {
+                world: "street",
+                model: "scene/pub",
+                label: "PUB",
+                place: { verb: "In", name: "the pub" },
+                hint: "",
+                start: { x: 0, z: -1 },
+                walkable: metresFloor,
+                hotspots: [
+                    {
+                        id: "stage",
+                        name: "Stage",
+                        verb: "Play",
+                        target: { node: "stage" },
+                        walkTo: { x: 0, z: -1 },
+                        interactions: [
+                            {
+                                verb: "look",
+                                when: [{ highest: "looks", among: ["music", "looks"], tie: "recent" }],
+                                effects: [
+                                    { changeStat: "fans", by: { stat: "total", times: 2, plus: 5, max: 50 } },
+                                    { changeStat: "music", by: { stat: "looks" } },
+                                ],
+                            },
+                            {
+                                verb: "look",
+                                when: [{ highest: "music", among: ["music", "looks"], tie: "first" }],
+                                effects: [{ changeStat: "fans", by: 10 }],
+                            },
+                        ],
+                    },
+                ],
+            },
+        };
+
+        const inputValidated = readContent(inputFiles);
+        expect(inputValidated.issues, inputValidated.issues.map(describeIssue).join("\n")).toEqual([]);
+        expect(inputValidated.warnings).toEqual([]);
+
+        const entries = punlandFilesToEntries(inputFiles);
+        const exported = exportGame(entries, { errors: [], warnings: [] });
+        if ("refused" in exported) {
+            throw new Error(`Annie exportGame refused 1.54 bundle:\n${exported.refused.join("\n")}`);
+        }
+        const exportedFiles: ContentFiles = Object.fromEntries(
+            exported.bundle.files.map((f) => [f.path, JSON.parse(f.content)]),
+        );
+
+        expect((exportedFiles["manifest.json"] as { schemaVersion: string }).schemaVersion).toBe("1.54");
+        expect(readManifest(exportedFiles["manifest.json"]).issues).toEqual([]);
+
+        const outputValidated = readContent(exportedFiles);
         expect(outputValidated.issues, outputValidated.issues.map(describeIssue).join("\n")).toEqual([]);
         expect(outputValidated.warnings).toEqual([]);
         expect(outputValidated.content).toEqual(inputValidated.content);

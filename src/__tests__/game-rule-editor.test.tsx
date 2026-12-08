@@ -561,6 +561,61 @@ describe("rule editor", () => {
         pick(e, "Effect 1: kind", "endDay");
         expect(onEffect).toHaveBeenLastCalledWith([{ endDay: true }]);
     });
+
+    // Issue #1872 (Punland 1.54): computed changeStat.by and highest.tie selector.
+    it("edits computed changeStat.by amount mode and highest.tie selector (schema 1.54)", () => {
+        const multiStatRefs: GameRefs = { ...refs, stats: ["followers", "music", "looks", "total"] };
+
+        const onEffect = vi.fn();
+        const fixed = render(<EffectList value={[{ changeStat: "followers", by: 5 }]} refs={multiStatRefs} onChange={onEffect} />);
+        pick(fixed, "Effect 1: amount mode", "computed");
+        expect(onEffect).toHaveBeenLastCalledWith([{ changeStat: "followers", by: { stat: "followers" } }]);
+        act(() => root?.unmount());
+
+        const computed = render(
+            <EffectList value={[{ changeStat: "followers", by: { stat: "total", times: 2, plus: 5 } }]} refs={multiStatRefs} onChange={onEffect} />,
+        );
+        pick(computed, "Effect 1: source stat", "music");
+        expect(onEffect).toHaveBeenLastCalledWith([{ changeStat: "followers", by: { stat: "music", times: 2, plus: 5 } }]);
+        type(computed, "Effect 1: times", "1");
+        expect(onEffect).toHaveBeenLastCalledWith([{ changeStat: "followers", by: { stat: "total", plus: 5 } }]);
+        type(computed, "Effect 1: plus", "0");
+        expect(onEffect).toHaveBeenLastCalledWith([{ changeStat: "followers", by: { stat: "total", times: 2 } }]);
+        const maxToggle = computed.querySelector<HTMLInputElement>('input[aria-label="Effect 1: max cap on"]')!;
+        act(() => maxToggle.click());
+        expect(onEffect).toHaveBeenLastCalledWith([{ changeStat: "followers", by: { stat: "total", times: 2, plus: 5, max: 100 } }]);
+        pick(computed, "Effect 1: amount mode", "number");
+        expect(onEffect).toHaveBeenLastCalledWith([{ changeStat: "followers", by: 1 }]);
+        act(() => root?.unmount());
+
+        const capped = render(
+            <EffectList value={[{ changeStat: "followers", by: { stat: "total", max: 50 } }]} refs={multiStatRefs} onChange={onEffect} />,
+        );
+        type(capped, "Effect 1: max", "80");
+        expect(onEffect).toHaveBeenLastCalledWith([{ changeStat: "followers", by: { stat: "total", max: 80 } }]);
+        act(() => root?.unmount());
+
+        const onCondition = vi.fn();
+        const hi = render(
+            <ConditionList value={[{ highest: "music", among: ["music", "looks"] }]} refs={multiStatRefs} onChange={onCondition} />,
+        );
+        pick(hi, "Condition 1: tie", "recent");
+        expect(onCondition).toHaveBeenLastCalledWith([{ highest: "music", among: ["music", "looks"], tie: "recent" }]);
+        act(() => root?.unmount());
+
+        const hiRecent = render(
+            <ConditionList value={[{ highest: "music", among: ["music", "looks"], tie: "recent" }]} refs={multiStatRefs} onChange={onCondition} />,
+        );
+        // Changing highest or among preserves tie: "recent".
+        pick(hiRecent, "Condition 1: highest", "looks");
+        expect(onCondition).toHaveBeenLastCalledWith([{ highest: "looks", among: ["music", "looks"], tie: "recent" }]);
+        const addStat = hiRecent.querySelector<HTMLButtonElement>('button[aria-label="Condition 1: add a stat to compare"]')!;
+        act(() => addStat.click());
+        expect(onCondition).toHaveBeenLastCalledWith([{ highest: "music", among: ["music", "looks", "followers"], tie: "recent" }]);
+        // Switching back to "first" omits tie (default).
+        pick(hiRecent, "Condition 1: tie", "first");
+        expect(onCondition).toHaveBeenLastCalledWith([{ highest: "music", among: ["music", "looks"] }]);
+    });
 });
 
 describe("links to the referenced objects' editors (issue 1698)", () => {

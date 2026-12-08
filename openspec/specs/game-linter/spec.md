@@ -168,6 +168,13 @@ The linter SHALL inspect `weeks.day` reactions (`onEnd`, `onMorning`, `startWith
 - WHEN a hotspot, deal, trigger or `compose.onWritten` runs `endDay` and `weeks.day` reactions set or read flags and wake up in `weeks.day.sleep.room`
 - THEN the linter accepts them with no false unused-flag, unreachable-room or missing-endDay findings, and warns if every always-holding show hotspot interaction has `endDay`
 
+### Requirement: Computed stat amounts
+The linter SHALL check `changeStat.by.stat` as a stat reference, reporting an error when the source stat does not exist, while allowing a `sumOf` stat to be the source of a computed `changeStat.by` (and still reporting an error if `changeStat` targets a `sumOf` stat). For stat reachability bounds, a computed `changeStat.by` SHALL NOT trigger false unreachable-stat findings when uncapped, and SHALL use its `max` cap (when given) as its single-application upper bound.
+
+#### Scenario: Computed changeStat reading a sumOf stat
+- WHEN a rule has `{ changeStat: "fans", by: { stat: "total", times: 2, plus: 5, max: 50 } }` where `total` is a `sumOf` stat
+- THEN the linter reports no error on `by.stat` and still refuses targeting `total` itself
+
 ### Requirement: Fades
 The linter SHALL warn about a rule's effects that fade the screen out with no fade in after it, since the screen would stay dark.
 

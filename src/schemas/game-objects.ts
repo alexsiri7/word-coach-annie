@@ -98,8 +98,18 @@ export type FloorPoint = z.infer<typeof FloorPoint>;
 export type ComposeSpot = FloorPoint & { pose?: Pose };
 export type FlagValue = z.infer<typeof FlagValue>;
 
+/** How a `highest` condition breaks ties among equal top stats (Punland schema 1.54). */
+export const HIGHEST_TIES = ["first", "recent"] as const;
+export type HighestTie = (typeof HIGHEST_TIES)[number];
+
 /** Another stat's value plus an offset: { stat: "dog", plus: 1 } is one more than the dog's score. */
 export type StatOffset = { stat: string; plus?: number };
+
+/**
+ * A computed `changeStat.by` amount (Punland schema 1.54): `stat × (times ?? 1) + (plus ?? 0)`,
+ * capped at `max` when given. A `sumOf` stat may be the source.
+ */
+export type ComputedStatAmount = { stat: string; times?: number; plus?: number; max?: number };
 
 /** What an `ago` condition measures time since (Punland schema 1.49). */
 export type AgoTarget = { flag: string } | { talked: string } | { shown: string };
@@ -114,10 +124,12 @@ export type Condition =
   /** True when the stat is at least a number, or at least another stat plus an offset (Punland schema 1.21). */
   | { stat: string; atLeast: number | StatOffset }
   /**
-   * The stat is at least every other stat of `among` (Punland schema 1.22). On a tie the one listed
-   * first in `among` counts as highest, so exactly one of them is highest at any time.
+   * The stat is at least every other stat of `among` (Punland schema 1.22). On a tie, with
+   * `tie: "first"` (default) the one listed first in `among` counts as highest; with
+   * `tie: "recent"` (Punland schema 1.54) the one raised most recently wins (falling back to the
+   * one listed first).
    */
-  | { highest: string; among: string[] }
+  | { highest: string; among: string[]; tie?: HighestTie }
   | { act: string }
   | { goal: string }
   /** True once the goal shows: it is not hidden, or an effect has added or reached it. */
@@ -185,7 +197,8 @@ export type Effect =
   | { gather: string }
   | { set: string; to: FlagValue }
   | { talk: string }
-  | { changeStat: string; by: number }
+  /** Changes a stat by a fixed number, or a computed amount `{ stat, times?, plus?, max? }` (Punland schema 1.54). */
+  | { changeStat: string; by: number | ComputedStatAmount }
   | { reachGoal: string }
   /** Shows a hidden goal, with any hidden goals above it; reaching a hidden goal shows it too. */
   | { addGoal: string }
@@ -441,7 +454,11 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
     flag: z.strictObject({ flag: Id, is: FlagValue.optional() }),
     stat: z.strictObject({ stat: Id, atLeast: z.union([z.number(), z.strictObject({ stat: Id, plus: z.number().optional() })]) }),
     highest: z
-      .strictObject({ highest: Id, among: z.array(Id).min(2, "among needs at least two stats to compare") })
+      .strictObject({
+        highest: Id,
+        among: z.array(Id).min(2, "among needs at least two stats to compare"),
+        tie: z.enum(HIGHEST_TIES, { error: () => 'must be "first" or "recent"' }).optional(),
+      })
       .superRefine(({ highest, among }, ctx) => {
         if (!among.includes(highest)) ctx.addIssue({ code: "custom", message: `stat "${highest}" must be one of the stats in among`, path: ["among"] });
         among.forEach((id, i) => {
@@ -517,7 +534,13 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     gather: z.strictObject({ gather: Name }),
     set: z.strictObject({ set: Id, to: FlagValue }),
     talk: z.strictObject({ talk: Id }),
-    changeStat: z.strictObject({ changeStat: Id, by: z.number() }),
+    changeStat: z.strictObject({
+      changeStat: Id,
+      by: z.union([
+        z.number(),
+        z.strictObject({ stat: Id, times: z.number().optional(), plus: z.number().optional(), max: z.number().optional() }),
+      ]),
+    }),
     reachGoal: z.strictObject({ reachGoal: Id }),
     addGoal: z.strictObject({ addGoal: Id }),
     move: z.strictObject({ move: Id, to: FloorPoint, from: FloorPoint.optional() }),
@@ -1188,7 +1211,9 @@ const Ranking = z
           name: Name,
           character: Id.optional(),
           player: z.literal(true).optional(),
-          score: z.array(z.strictObject({ when: Conditions.optional(), value: ScoreValue })).min(1, "An entry needs a score"),
+          score: z
+            .array(z.strictObject({ when: Conditions.optional(), value: ScoreValue, name: NonEmptyText.optional() }))
+            .min(1, "An entry needs a score"),
         }),
       )
       .min(1, "A ranking needs an entry"),
@@ -1705,6 +1730,7 @@ export type Prop = z.infer<typeof Prop>;
 export type Question = z.infer<typeof Question>;
 export type Knowledge = z.infer<typeof Knowledge>;
 export type Ranking = z.infer<typeof Ranking>;
+export type ScoreRow = Ranking["entries"][number]["score"][number];
 export type ScoreValue = z.infer<typeof ScoreValue>;
 export type Watch = z.infer<typeof Watch>;
 export type Instrument = z.infer<typeof Instrument>;
