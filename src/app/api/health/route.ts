@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 
 type HealthStatus = "ok" | "degraded" | "error";
@@ -7,6 +8,10 @@ type HealthStatus = "ok" | "degraded" | "error";
 /** Anonymous callers can poll this freely, so the DB is queried at most once per window. */
 const CACHE_MS = 10_000;
 let cached: { at: number; status: Promise<HealthStatus> } | null = null;
+
+function deployedCommit(): string | null {
+    return env.COMMIT_SHA?.trim() || env.RAILWAY_GIT_COMMIT_SHA?.trim() || null;
+}
 
 // Quick data integrity check — ensure core tables have data.
 // If all rows disappeared, something catastrophic happened (bad migration, etc.).
@@ -29,12 +34,13 @@ export async function GET() {
         cached = { at: now, status: checkData() };
     }
     const status = await cached.status;
+    const commit = deployedCommit();
 
     if (status === "error") {
         return NextResponse.json(
-            { status, error: "database unavailable" },
+            { status, error: "database unavailable", commit },
             { status: 503 }
         );
     }
-    return NextResponse.json({ status }, { status: status === "ok" ? 200 : 503 });
+    return NextResponse.json({ status, commit }, { status: status === "ok" ? 200 : 503 });
 }

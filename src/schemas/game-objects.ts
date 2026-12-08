@@ -789,12 +789,12 @@ export function withoutEntityName(value: unknown): unknown {
   return rest;
 }
 
-/** A piece of text gated by optional conditions: a game-wide `says` line (1.44), a trigger's `notYet` (1.46) or a character sheet part (1.46). */
+/** A piece of text gated by optional conditions: a game-wide `says` line (1.44), a trigger's `notYet` (1.46) or a character sheet part (1.53). */
 const ConditionalText = z.strictObject({ when: Conditions.optional(), text: z.string() });
 export type ConditionalText = z.infer<typeof ConditionalText>;
 
 /**
- * Accepts either the structured list (`[{ when?, text }]`, Punland schema 1.46) or a legacy plain
+ * Accepts either the structured list (`[{ when?, text }]`, Punland schema 1.53) or a legacy plain
  * string, normalizing a non-empty string into one unconditional entry and an empty string into `[]`.
  */
 const SheetParts = z.preprocess(
@@ -1097,7 +1097,7 @@ const Character = z.preprocess(
        * (exported to `content/characters.json`).
        */
       personality: z.union([z.string(), CharacterPersonality]).optional(),
-      /** Act-aware situation entries for the character's sheet (Punland #532, schema 1.46). */
+      /** Act-aware situation entries for the character's sheet (Punland #532 / #621, schema 1.53). */
       situation: z.array(ConditionalText).optional(),
       goals: z.array(z.strictObject({ text: z.string(), when: Conditions.optional() })).optional(),
       knows: z.array(Id).optional(),
@@ -1245,7 +1245,7 @@ const Knowledge = z
     fact: z.string(),
     line: z.string().optional(),
     common: z.boolean().optional(),
-    /** When `common` is true, limits common knowledge to these acts (Punland #532, schema 1.46). */
+    /** When `common` is true, limits common knowledge to these acts (Punland #532 / #621, schema 1.53). */
     acts: z.array(Id).optional(),
     effects: Effects.optional(),
     /** Using one of these items on a character who can give it, while it answers an open question, gives it (the first carried). */
@@ -1575,11 +1575,11 @@ const DialogueNode = z.preprocess(
       type: z.literal("improv"),
       play: Play,
       persona: z.string(),
-      /** Act-aware situation entries for the character's sheet (Punland #532, schema 1.46). */
+      /** Act-aware situation entries for the character's sheet (Punland #532 / #621, schema 1.53). */
       situation: z.array(ConditionalText).default([]),
-      /** What the character knows, optionally gated by conditions (Punland #532, schema 1.46). */
+      /** What the character knows, optionally gated by conditions (Punland #532 / #621, schema 1.53). */
       knows: SheetParts.default([]),
-      /** What the character must not reveal, optionally gated by conditions (Punland #532, schema 1.46). */
+      /** What the character must not reveal, optionally gated by conditions (Punland #532 / #621, schema 1.53). */
       mustNotReveal: SheetParts.default([]),
       /** Lines the character knows only while every condition of the line holds. */
       brief: z.array(z.strictObject({ text: z.string(), when: Conditions.optional() })).default([]),

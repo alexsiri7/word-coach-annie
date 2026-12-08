@@ -20,6 +20,7 @@ describe("GET /api/health", () => {
 
     afterEach(() => {
         vi.useRealTimers();
+        vi.unstubAllEnvs();
     });
 
     it("returns status ok when data exists and does not expose counts", async () => {
@@ -31,9 +32,67 @@ describe("GET /api/health", () => {
 
         expect(res.status).toBe(200);
         expect(body.status).toBe("ok");
+        expect(body.commit).toBeNull();
         expect(body.db).toBeUndefined();
         expect(body.projects).toBeUndefined();
         expect(body.users).toBeUndefined();
+    });
+
+    it("returns the full RAILWAY_GIT_COMMIT_SHA on ok, degraded, and error responses", async () => {
+        const sha = "a1b2c3d4e5f6789012345678901234567890abcd";
+        vi.stubEnv("RAILWAY_GIT_COMMIT_SHA", sha);
+        (prisma.project.count as ReturnType<typeof vi.fn>).mockResolvedValue(5);
+        (prisma.user.count as ReturnType<typeof vi.fn>).mockResolvedValue(10);
+
+        const okRes = await GET();
+        expect(okRes.status).toBe(200);
+        expect(await okRes.json()).toEqual({ status: "ok", commit: sha });
+
+        vi.resetModules();
+        ({ GET } = await import("../app/api/health/route"));
+        (prisma.project.count as ReturnType<typeof vi.fn>).mockResolvedValue(0);
+        (prisma.user.count as ReturnType<typeof vi.fn>).mockResolvedValue(0);
+
+        const degradedRes = await GET();
+        expect(degradedRes.status).toBe(503);
+        expect(await degradedRes.json()).toEqual({ status: "degraded", commit: sha });
+
+        vi.resetModules();
+        ({ GET } = await import("../app/api/health/route"));
+        (prisma.project.count as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("down"));
+
+        const errRes = await GET();
+        expect(errRes.status).toBe(503);
+        expect(await errRes.json()).toEqual({
+            status: "error",
+            error: "database unavailable",
+            commit: sha,
+        });
+    });
+
+    it("prefers COMMIT_SHA over RAILWAY_GIT_COMMIT_SHA and trims whitespace", async () => {
+        vi.stubEnv("COMMIT_SHA", "  deadbeef0123456789abcdef0123456789abcdef  ");
+        vi.stubEnv("RAILWAY_GIT_COMMIT_SHA", "0000000000000000000000000000000000000000");
+        (prisma.project.count as ReturnType<typeof vi.fn>).mockResolvedValue(1);
+        (prisma.user.count as ReturnType<typeof vi.fn>).mockResolvedValue(0);
+
+        const res = await GET();
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({
+            status: "ok",
+            commit: "deadbeef0123456789abcdef0123456789abcdef",
+        });
+    });
+
+    it("returns commit null when commit env vars are blank", async () => {
+        vi.stubEnv("COMMIT_SHA", "   ");
+        vi.stubEnv("RAILWAY_GIT_COMMIT_SHA", "");
+        (prisma.project.count as ReturnType<typeof vi.fn>).mockResolvedValue(1);
+        (prisma.user.count as ReturnType<typeof vi.fn>).mockResolvedValue(1);
+
+        const res = await GET();
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ status: "ok", commit: null });
     });
 
     it("returns status degraded without the data-loss detail when both tables are empty", async () => {
@@ -44,7 +103,7 @@ describe("GET /api/health", () => {
         const body = await res.json();
 
         expect(res.status).toBe(503);
-        expect(body).toEqual({ status: "degraded" });
+        expect(body).toEqual({ status: "degraded", commit: null });
     });
 
     it("queries the DB at most once per 10s window across many calls", async () => {

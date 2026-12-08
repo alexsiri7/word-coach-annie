@@ -1184,8 +1184,8 @@ describe("exportGame", () => {
         });
     });
 
-    // Issue #1871 (Punland 1.43–1.46): talked, any, says lines, act-aware sheet, common knowledge acts, drop goal & onGoal.
-    describe("talked, any, says lines, act-aware sheet and dropping goal/onGoal (schema 1.43–1.46)", () => {
+    // Issue #1871 / #1897 (Punland 1.43–1.44 & 1.53): talked, any, says lines, act-aware sheet, common knowledge acts, drop goal & onGoal.
+    describe("talked, any, says lines, act-aware sheet and dropping goal/onGoal (schema 1.43–1.44, 1.53)", () => {
         it("names schema 1.43 for talked and any conditions and passes the engine validator", () => {
             const withTalked = exportGame(
                 playable([
@@ -1243,7 +1243,7 @@ describe("exportGame", () => {
             expect(without.bundle.files.map((f) => f.path)).not.toContain("content/says.json");
         });
 
-        it("emits structured sheet parts (situation, knowsText, mustNotReveal) in sheetOf and names schema 1.46", () => {
+        it("emits structured sheet parts (situation, knowsText, mustNotReveal) in sheetOf and names schema 1.53", () => {
             const starchy = e("character", {
                 id: "bartender",
                 name: "Bartender",
@@ -1291,7 +1291,7 @@ describe("exportGame", () => {
             );
             if ("refused" in result) throw new Error(result.refused.join("\n"));
             const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
-            expect(read("manifest.json").schemaVersion).toBe("1.46");
+            expect(read("manifest.json").schemaVersion).toBe("1.53");
             // Character situation stays in the sheet, not content/characters.json.
             expect(read("content/characters.json").characters[0]).not.toHaveProperty("situation");
             expect(read("characters/bartender.json")).toMatchObject({
@@ -1301,7 +1301,7 @@ describe("exportGame", () => {
             });
         });
 
-        it("supports act-limited common knowledge (acts), emits it in knowledge.json and sheets, and names schema 1.46", () => {
+        it("supports act-limited common knowledge (acts), emits it in knowledge.json and sheets, and names schema 1.53", () => {
             const q = e("question", { id: "where-strings", text: "Where are the strings?", opensWhen: [] });
             const k = e("knowledge", {
                 id: "shop-strings",
@@ -1322,7 +1322,7 @@ describe("exportGame", () => {
             );
             if ("refused" in result) throw new Error(result.refused.join("\n"));
             const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
-            expect(read("manifest.json").schemaVersion).toBe("1.46");
+            expect(read("manifest.json").schemaVersion).toBe("1.53");
             expect(read("content/knowledge.json").knowledge[0]).toMatchObject({ id: "shop-strings", common: true, acts: ["1"] });
             expect(read("characters/bartender.json").knowledge[0]).toMatchObject({ id: "shop-strings", acts: ["1"] });
             // `acts` without `common: true` is refused by the schema.

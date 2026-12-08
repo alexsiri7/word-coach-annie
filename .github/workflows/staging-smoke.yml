@@ -65,22 +65,33 @@ jobs:
 
       - name: Wait for healthy staging deploy
         run: |
+          HEALTH_URL="https://word-coach-annie-staging.up.railway.app/api/health"
           MAX_ATTEMPTS=20       # 20 × 30s = 10 minutes max
           INTERVAL=30
+          TMP_BODY=$(mktemp)
+          trap 'rm -f "$TMP_BODY"' EXIT
+
           echo "Polling staging health every ${INTERVAL}s (up to ${MAX_ATTEMPTS} attempts / 10 min)..."
-          for i in $(seq 1 $MAX_ATTEMPTS); do
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 \
-              https://word-coach-annie-staging.up.railway.app/api/health) || STATUS="000"
-            if [ "$STATUS" = "200" ] || [ "$STATUS" = "503" ]; then
-              echo "✓ Staging health check passed after $((i * INTERVAL))s"
+          for ((i = 1; i <= MAX_ATTEMPTS; i++)); do
+            : > "$TMP_BODY"
+            HTTP_CODE=$(curl -s -o "$TMP_BODY" -w "%{http_code}" --max-time 15 "$HEALTH_URL") || HTTP_CODE="000"
+            if [ "$HTTP_CODE" = "000" ]; then
+              STATUS="unreachable"
+            else
+              STATUS=$(jq -r '.status // "unknown"' "$TMP_BODY" 2>/dev/null || echo "unparseable")
+            fi
+
+            if [ "$HTTP_CODE" = "200" ] && [ "$STATUS" = "ok" ]; then
+              echo "✓ Staging health check passed on attempt $i/$MAX_ATTEMPTS"
               break
             fi
-            echo "Attempt $i/$MAX_ATTEMPTS: HTTP $STATUS, retrying in ${INTERVAL}s..."
-            sleep $INTERVAL
-            if [ "$i" = "$MAX_ATTEMPTS" ]; then
-              echo "::error::Staging health check failed after $MAX_ATTEMPTS attempts"
+
+            echo "Attempt $i/$MAX_ATTEMPTS: HTTP $HTTP_CODE (status=$STATUS), retrying in ${INTERVAL}s..."
+            if [ "$i" -eq "$MAX_ATTEMPTS" ]; then
+              echo "::error::Staging health check failed after $MAX_ATTEMPTS attempts (HTTP $HTTP_CODE, status=$STATUS)"
               exit 1
             fi
+            sleep "$INTERVAL"
           done
 
       - name: Verify API token authentication
@@ -123,6 +134,8 @@ jobs:
     name: Deploy to Production
     runs-on: ubuntu-latest
     needs: staging-e2e
+    outputs:
+      commit: ${{ steps.staging-check.outputs.commit }}
     steps:
       - name: Verify staging deployment succeeded
         id: staging-check
@@ -228,30 +241,64 @@ jobs:
     steps:
       - name: Poll for healthy production deploy
         id: check
+        env:
+          COMMIT: ${{ needs.deploy-production.outputs.commit }}
         run: |
           HEALTH_URL="https://annie.interstellarai.net/api/health"
           MAX_ATTEMPTS=20       # 20 × 30s = 10 minutes max
           INTERVAL=30
 
-          echo "Polling production health every ${INTERVAL}s (up to ${MAX_ATTEMPTS} attempts / 10 min)..."
-          for i in $(seq 1 $MAX_ATTEMPTS); do
-            BODY=$(curl -s --max-time 15 "$HEALTH_URL" || echo '{"status":"unreachable"}')
-            STATUS=$(echo "$BODY" | jq -r '.status // "unknown"')
-            echo "Attempt $i/$MAX_ATTEMPTS: status=$STATUS"
+          if [ -z "$COMMIT" ]; then
+            echo "healthy=false" >> "$GITHUB_OUTPUT"
+            echo "status=missing-commit" >> "$GITHUB_OUTPUT"
+            echo "::error::No expected commit SHA from deploy-production"
+            exit 0
+          fi
 
-            if [ "$STATUS" = "ok" ]; then
+          TMP_BODY=$(mktemp)
+          trap 'rm -f "$TMP_BODY"' EXIT
+
+          HTTP_CODE="000"
+          STATUS="unreachable"
+          DEPLOYED_COMMIT=""
+
+          echo "Polling production health for commit ${COMMIT:0:7} every ${INTERVAL}s (up to ${MAX_ATTEMPTS} attempts / 10 min)..."
+          for ((i = 1; i <= MAX_ATTEMPTS; i++)); do
+            : > "$TMP_BODY"
+            HTTP_CODE=$(curl -s -o "$TMP_BODY" -w "%{http_code}" --max-time 15 "$HEALTH_URL") || HTTP_CODE="000"
+            if [ "$HTTP_CODE" = "000" ]; then
+              STATUS="unreachable"
+              DEPLOYED_COMMIT=""
+            else
+              STATUS=$(jq -r '.status // "unknown"' "$TMP_BODY" 2>/dev/null || echo "unparseable")
+              DEPLOYED_COMMIT=$(jq -r '.commit // empty' "$TMP_BODY" 2>/dev/null || echo "")
+            fi
+
+            echo "Attempt $i/$MAX_ATTEMPTS: http=$HTTP_CODE status=$STATUS commit=${DEPLOYED_COMMIT:-none} (expected ${COMMIT:0:7})"
+
+            if [ "$HTTP_CODE" = "200" ] && [ "$STATUS" = "ok" ] && [ "$DEPLOYED_COMMIT" = "$COMMIT" ]; then
               echo "healthy=true" >> "$GITHUB_OUTPUT"
               echo "status=$STATUS" >> "$GITHUB_OUTPUT"
-              echo "✓ Production health check passed after $((i * INTERVAL))s"
+              echo "✓ Production health check passed for commit ${COMMIT:0:7} on attempt $i/$MAX_ATTEMPTS"
               exit 0
             fi
 
-            sleep $INTERVAL
+            if [ "$i" -lt "$MAX_ATTEMPTS" ]; then
+              sleep "$INTERVAL"
+            fi
           done
 
+          if [ "$HTTP_CODE" = "200" ] && [ "$STATUS" = "ok" ]; then
+            FINAL_STATUS="commit-mismatch"
+          elif [ "$STATUS" = "unparseable" ] || [ "$STATUS" = "unknown" ]; then
+            FINAL_STATUS="http-${HTTP_CODE}"
+          else
+            FINAL_STATUS="$STATUS"
+          fi
+
           echo "healthy=false" >> "$GITHUB_OUTPUT"
-          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
-          echo "::error::Production health check failed after $MAX_ATTEMPTS attempts (status: $STATUS)"
+          echo "status=$FINAL_STATUS" >> "$GITHUB_OUTPUT"
+          echo "::error::Production health check failed after $MAX_ATTEMPTS attempts (http: $HTTP_CODE, status: $FINAL_STATUS, commit: ${DEPLOYED_COMMIT:-none}, expected: ${COMMIT:0:7})"
 
   # ── Stage 4: Rollback if unhealthy ────────────────────────────────────
   rollback:

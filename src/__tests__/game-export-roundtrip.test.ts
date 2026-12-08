@@ -7,7 +7,7 @@ import { buildSync, transformSync } from "esbuild";
 import { describe, expect, it } from "vitest";
 import { bundleFile, bundleFilesOf, conversationFiles, objectsOf } from "@/lib/game/bundle";
 import { exportGame, sheetOf } from "@/lib/game/export";
-import { SUPPORTED_SCHEMA } from "@/lib/game/punland/content/manifest";
+import { readManifest, SUPPORTED_SCHEMA } from "@/lib/game/punland/content/manifest";
 import { PROTAGONIST } from "@/lib/game/punland/content/protagonist";
 import { readSheet, type ReadConditions } from "@/lib/game/punland/content/sheets";
 import { Field, readContent, type ContentFiles, type ContentIssue, type Known } from "@/lib/game/punland/content/validate";
@@ -567,6 +567,7 @@ function fullFeatureFixture(): ContentFiles {
                     fact: "Everyone plays the pub.",
                     line: "Everyone plays the pub.",
                     common: true,
+                    acts: ["one"],
                 },
             ],
         },
@@ -950,7 +951,15 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
     it("round-trips a full-feature Punland bundle exercising every Punland effect and condition", () => {
         const { exported } = roundTrip(fullFeatureFixture());
         const read = (path: string) => JSON.parse(String(exported.files.find((f) => f.path === path)?.content));
-        expect(read("manifest.json").schemaVersion).toBe("1.51");
+        // The pinned validator may support newer minors; this fixture needs 1.53.
+        expect(SUPPORTED_SCHEMA.major).toBe(1);
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(53);
+        expect(read("manifest.json").schemaVersion).toBe("1.53");
+        expect(readManifest(read("manifest.json")).issues).toEqual([]);
+        expect(read("content/knowledge.json").knowledge.find((k: { id: string }) => k.id === "common-rumour")).toMatchObject({
+            common: true,
+            acts: ["one"],
+        });
         expect(read("content/rooms/pub.json").hints).toEqual([
             { when: [{ bandNamed: true }, { songs: { atLeast: 1, atMost: 3 } }], text: "{band} already has a song ready." },
         ]);
@@ -994,9 +1003,9 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
     });
 
     it("preserves band-join character triggers in characters.json and the sheet, and improv outcomes in the conversation file", () => {
-        // Confirm the pinned validator is schema 1.51+ (includes #605 days in a week).
+        // Confirm the pinned validator is schema 1.53+ (includes #621 act-aware character sheets).
         expect(SUPPORTED_SCHEMA.major).toBe(1);
-        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(51);
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(53);
 
         const joinTrigger = {
             id: "elvis-parsley-joins-vocals",
@@ -1183,6 +1192,188 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
         };
         expect(readContent(withDriftedNotYet).issues.map(describeIssue)).toContain(
             'characters/elvis-parsley.json triggers[0].notYet: does not match trigger "elvis-parsley-joins-vocals" in content/characters.json',
+        );
+    });
+
+    it("round-trips act-aware character sheets (situation, knowsText, mustNotReveal) and common-knowledge acts (schema 1.53)", () => {
+        expect(SUPPORTED_SCHEMA.major).toBe(1);
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(53);
+
+        const entries: GameObjectEntry[] = [
+            parseEntry("manifest.json", "game", {
+                id: "game",
+                name: "Act Aware Check",
+                start: { room: "pub", items: [] },
+                protagonist: { name: "Paws Anka", model: "character/protagonist" },
+            }),
+            parseEntry("content/worlds.json", "world", { id: "street", name: "Street", start: "pub" }),
+            parseEntry("content/rooms/pub.json", "room", {
+                id: "pub",
+                world: "street",
+                model: "scene/pub",
+                label: "PUB",
+                place: { verb: "In", name: "the pub" },
+                hint: "",
+                start: { x: 0, z: -1 },
+                walkable: [
+                    { x: -3, z: -2 },
+                    { x: 3, z: -2 },
+                    { x: 3, z: 0 },
+                    { x: -3, z: 0 },
+                ],
+                hotspots: [
+                    {
+                        id: "bartender",
+                        name: "Bartender",
+                        verb: "Talk to",
+                        target: { entity: "bartender", at: { x: 1, z: -1 } },
+                        walkTo: { x: 0.5, z: -1 },
+                        interactions: [{ verb: "talk", effects: [{ talk: "bartender" }] }],
+                    },
+                ],
+            }),
+            parseEntry("content/acts.json", "act", {
+                id: "one",
+                name: "Act One",
+                goals: [{ id: "g1", name: "Goal one" }],
+                next: [{ act: "two" }],
+            }),
+            parseEntry("content/acts.json", "act", {
+                id: "two",
+                name: "Act Two",
+                goals: [{ id: "g2", name: "Goal two" }],
+            }),
+            parseEntry("content/knowledge.json", "question", {
+                id: "where-strings",
+                text: "Where are the strings?",
+                opensWhen: [],
+            }),
+            parseEntry("content/knowledge.json", "knowledge", {
+                id: "act-one-rumour",
+                answers: ["where-strings"],
+                fact: "The music shop is out of strings in Act 1.",
+                line: "Shop is out of strings.",
+                common: true,
+                acts: ["one"],
+            }),
+            parseEntry("content/characters.json", "character", {
+                id: "bartender",
+                name: "Bartender",
+                model: "character/bartender",
+                personality: "Watchful and dry.",
+                situation: [{ when: [{ act: "one" }], text: "Working the bar in Act 1." }],
+            }),
+            parseEntry("content/conversations/bartender-talk.json", "conversation", {
+                id: "bartender-talk",
+                character: "bartender",
+                entry: "improv",
+                nodes: [
+                    {
+                        id: "improv",
+                        type: "improv",
+                        persona: "Fallback persona.",
+                        situation: [{ when: [{ act: "two" }], text: "Checking the inbox in Act 2." }],
+                        knows: [
+                            { when: [{ act: "one" }], text: "The music shop is out of strings." },
+                            { text: "Regulars come in after six." },
+                        ],
+                        mustNotReveal: [{ when: [{ act: "one" }], text: "Do not mention the kitchen job until asked." }],
+                        brief: [],
+                        mustSay: [],
+                        escalation: [],
+                        outcomes: [],
+                        canned: "Busy night.",
+                        turnLimit: 8,
+                    },
+                ],
+            }),
+        ];
+
+        const exported = exportGame(entries, { errors: [], warnings: [] });
+        if ("refused" in exported) {
+            throw new Error(`Annie exportGame refused act-aware sheet:\n${exported.refused.join("\n")}`);
+        }
+
+        const exportedFiles: ContentFiles = Object.fromEntries(
+            exported.bundle.files.map((f) => [f.path, JSON.parse(f.content)]),
+        );
+        expect((exportedFiles["manifest.json"] as { schemaVersion: string }).schemaVersion).toBe("1.53");
+        expect(readManifest(exportedFiles["manifest.json"]).issues).toEqual([]);
+
+        const validated = readContent(exportedFiles);
+        expect(validated.issues, `Punland refused act-aware bundle:\n${validated.issues.map(describeIssue).join("\n")}`).toEqual([]);
+        expect(validated.warnings).toEqual([]);
+        expect(validated.content).not.toBeNull();
+        expect(validated.content!.knowledge["act-one-rumour"]).toMatchObject({ common: true, acts: ["one"] });
+
+        const sheetPath = "characters/bartender.json";
+        const sheetIssues: ContentIssue[] = [];
+        const sheetWarnings: ContentIssue[] = [];
+        const known: Known = {
+            protagonist: "Paws Anka",
+            room: new Set(["pub"]),
+            item: new Set(),
+            world: new Set(["street"]),
+            character: new Set(["bartender"]),
+            object: new Set(),
+            stat: new Set(),
+            sum: new Set(),
+            act: new Set(["one", "two"]),
+            question: new Set(["where-strings"]),
+            knowledge: new Set(["act-one-rumour"]),
+            instrument: new Set(),
+            ranking: new Set(),
+            entries: new Map(),
+            goal: new Set(["g1", "g2"]),
+            mover: new Set(["player", "bartender"]),
+            door: new Set(),
+            triggers: new Map(),
+            plays: new Map(),
+            conversation: new Map(),
+            goalAct: new Map(),
+            itemNames: new Map(),
+        };
+        const readSheetConditions: ReadConditions = (list) => list.list((entry) => entry.value as Condition);
+        const sheet = readSheet(
+            new Field(sheetIssues, sheetPath, "", exportedFiles[sheetPath], sheetWarnings),
+            "bartender",
+            validated.content!.characters.bartender,
+            known,
+            readSheetConditions,
+        );
+        expect(sheetIssues).toEqual([]);
+        expect(sheetWarnings).toEqual([]);
+        expect(sheet.situation).toEqual([
+            { when: [{ act: "one" }], text: "Working the bar in Act 1." },
+            { when: [{ act: "two" }], text: "Checking the inbox in Act 2." },
+        ]);
+        expect(sheet.knowsText).toEqual([
+            { when: [{ act: "one" }], text: "The music shop is out of strings." },
+            { text: "Regulars come in after six." },
+        ]);
+        expect(sheet.mustNotReveal).toEqual([
+            { when: [{ act: "one" }], text: "Do not mention the kitchen job until asked." },
+        ]);
+        expect(sheet.knowledge).toEqual([
+            {
+                id: "act-one-rumour",
+                answers: ["where-strings"],
+                fact: "The music shop is out of strings in Act 1.",
+                line: "Shop is out of strings.",
+                acts: ["one"],
+            },
+        ]);
+
+        // Confirm Punland's validator rejects an unknown act in sheet situation/knowledge.acts.
+        const withBadAct: ContentFiles = {
+            ...exportedFiles,
+            [sheetPath]: {
+                ...(exportedFiles[sheetPath] as Record<string, unknown>),
+                situation: [{ when: [{ act: "no-such-act" }], text: "Bad act." }],
+            },
+        };
+        expect(readContent(withBadAct).issues.map(describeIssue)).toContain(
+            'characters/bartender.json situation[0].when[0].act: "no-such-act" is not a known act',
         );
     });
 

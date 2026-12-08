@@ -30,7 +30,7 @@ interface CharacterSheet {
     name: string;
     sheet: string;
     canned: string;
-    /** Act-aware sheet parts (Punland #532, schema 1.46): included while their `when` holds. */
+    /** Act-aware sheet parts (Punland #532 / #621, schema 1.53): included while their `when` holds. */
     situation?: { when?: Condition[]; text: string }[];
     knowsText?: { when?: Condition[]; text: string }[];
     mustNotReveal?: { when?: Condition[]; text: string }[];
