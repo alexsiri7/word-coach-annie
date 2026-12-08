@@ -130,6 +130,34 @@ describe("exportGame", () => {
         expect(none.bundle.files.map((f) => f.path)).not.toContain("content/knowledge.json");
     });
 
+    it("puts spread knowledge on each of its townsfolk's sheets marked spread, and names schema 1.58 (Punland knowledge spread around town)", () => {
+        const spread = { among: ["bartender", "dog"], holders: 1, pointers: 1, refer: "Ask {name}, in {where}." };
+        const item = e("knowledge", { id: "mayor-office", answers: ["where-mayor"], fact: "Her office is off the High Street.", line: "Off the High Street.", spread });
+        const question = e("question", { id: "where-mayor", text: "Where do I find the Mayor?" });
+        const dog = e("character", { id: "dog", name: "Dog", model: "character/c" });
+        const stranger = e("character", { id: "cat", name: "Cat", model: "character/c" });
+        const world = { questions: [question.object], knowledge: [item.object] } as Parameters<typeof sheetOf>[3];
+        const sheet = (c: GameObjectEntry) => sheetOf(c.object as Character, "N", improvNode({ outcomes: [] }), world);
+        expect(sheet(dog).knowledge).toEqual([{ id: "mayor-office", answers: ["where-mayor"], fact: "Her office is off the High Street.", line: "Off the High Street.", spread: true }]);
+        expect(sheet(stranger).knowledge).toBeUndefined();
+        const result = exportGame(playable([bartender, dog, question, item, conversation("talk", [improvNode({ outcomes: [] })])]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.58");
+        expect(read("content/knowledge.json").knowledge[0].spread).toEqual(spread);
+        // Nobody has it in their knows, and it isn't common: its townsfolk still answer it.
+        expect(lintGame(playable([bartender, dog, question, item])).errors.filter((f) => f.message.includes("where-mayor"))).toEqual([]);
+    });
+
+    it("refuses a spread that is common, counts out of range, or a refer without {name}", () => {
+        const k = (spread: object, extra: object = {}) => GameObjectEntrySchema.safeParse({ kind: "knowledge", object: { id: "k", answers: ["q"], fact: "f", line: "l", spread, ...extra } });
+        expect(k({ among: ["a", "b"], holders: 1, pointers: 1 }).success).toBe(true);
+        expect(k({ among: ["a"], holders: 1 }, { common: true }).success).toBe(false);
+        expect(k({ among: ["a"], holders: 2 }).success).toBe(false);
+        expect(k({ among: ["a", "b"], holders: 1, pointers: 2 }).success).toBe(false);
+        expect(k({ among: ["a"], holders: 1, refer: "Ask around." }).success).toBe(false);
+    });
+
     it("names schema 1.17 and writes how a conversation plays: in the room or as a cutscene", () => {
         const nodes = [
             { id: "hello", type: "line", speaker: "bartender", text: "Hello.", next: "chat" },

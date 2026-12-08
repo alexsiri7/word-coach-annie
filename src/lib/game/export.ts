@@ -1,6 +1,6 @@
 import { bundleFile, bundleFilesOf, conversationFiles, isStructuredParts, objectsOf, SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
 import { describeEngineIssue, engineIssues } from "@/lib/game/engine";
-import { canGive } from "@/lib/game/knowledge";
+import { canGive, mayKnow } from "@/lib/game/knowledge";
 import type { Finding, LintResult } from "@/lib/game/lint";
 import type { Character, Condition, ConditionalText, Conversation, GameObjectEntry, ImprovNode, Instrument, Knowledge, Question } from "@/schemas/game-objects";
 import { skillWord } from "@/lib/game/band-text";
@@ -121,15 +121,18 @@ export function sheetOf(
     const mustSay = node.mustSay.map((must) => ({ ...lineOf(must), ...(must.unlessHas !== undefined && { unless_carrying: must.unlessHas }) }));
     const goals = (character?.goals ?? []).filter((g) => g.text.trim()).map(lineOf);
     const knowledge = world.knowledge
-        .filter((k) => canGive(character, k))
-        .map(({ id, answers, fact, line, memory, acts }) => {
+        .filter((k) => canGive(character, k) || mayKnow(character, k))
+        .map((k) => {
+            const { id, answers, fact, line, memory, acts } = k;
             const own = character?.knows?.includes(id) === true;
+            // Spread knowledge (Punland schema 1.58): the game says, per game, whether this character holds it.
+            const spread = !canGive(character, k);
             return {
                 id,
                 answers: answers ?? [],
                 fact,
                 line: line ?? memory?.reminisce ?? "",
-                ...(own ? { own: true as const } : acts && acts.length > 0 ? { acts } : {}),
+                ...(own ? { own: true as const } : spread ? { spread: true as const } : acts && acts.length > 0 ? { acts } : {}),
             };
         });
     return {

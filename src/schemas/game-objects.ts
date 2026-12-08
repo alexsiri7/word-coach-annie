@@ -1252,8 +1252,27 @@ const Knowledge = z
     useItems: z.array(Id).optional(),
     /** When set, this knowledge item is a dream memory that can be woven into a song (Punland schema 1.48). */
     memory: Memory.optional(),
+    /**
+     * Spread around town at random (Punland schema 1.58): each game picks `holders` of `among` who
+     * know it and `pointers` of the rest who know who does; `refer` is a pointer's offline line,
+     * naming the holder as {name} and where they are as {where}.
+     */
+    spread: z
+      .strictObject({
+        among: z.array(Id).min(1),
+        holders: z.number().int().min(1),
+        pointers: z.number().int().min(0).optional(),
+        refer: z.string().optional(),
+      })
+      .optional(),
   })
   .superRefine((k, ctx) => {
+    if (k.spread !== undefined) {
+      if (k.common === true) ctx.addIssue({ code: "custom", message: "spread goes only with knowledge that is not common", path: ["spread"] });
+      if (k.spread.holders > k.spread.among.length) ctx.addIssue({ code: "custom", message: "spread.holders can't be more than among lists", path: ["spread", "holders"] });
+      if ((k.spread.pointers ?? 0) > k.spread.among.length - k.spread.holders) ctx.addIssue({ code: "custom", message: "spread.pointers can't be more than the rest of among", path: ["spread", "pointers"] });
+      if (k.spread.refer !== undefined && !k.spread.refer.includes("{name}")) ctx.addIssue({ code: "custom", message: "spread.refer must name the holder as {name}", path: ["spread", "refer"] });
+    }
     if (k.memory === undefined) {
       if (k.answers === undefined) {
         ctx.addIssue({ code: "custom", message: "answers is required unless memory is set", path: ["answers"] });

@@ -69,10 +69,12 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * (`ago` and `week` conditions, `closeWeek` effect, `content/weeks.json`, and character
  * `personality` objects), minor 50 band name and songs written (`bandNamed` and `songs`
  * conditions, `nameBand` effect, `compose.onWritten`, conditional room `hints`, and `{band}`
- * text substitution), and minor 51 days in a week (`weeks.unit`, `weeks.day`, `startDay` and
- * `endDay` effects, `day`, `showNight` and `dayOver` conditions, and `ago` with `of: "day"`).
+ * text substitution), minor 51 days in a week (`weeks.unit`, `weeks.day`, `startDay` and
+ * `endDay` effects, `day`, `showNight` and `dayOver` conditions, and `ago` with `of: "day"`), and minor 58 knowledge spread around town (`Knowledge.spread`; 52 to 57
+ * are other Punland work in flight).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesSpreadKnowledge(entries)) return 58;
     if (usesDaysInWeek(entries)) return 51;
     if (usesBandNameAndSongs(entries)) return 50;
     if (usesWeeks(entries)) return 49;
@@ -309,6 +311,9 @@ function usesStructuredSheet(entries: GameObjectEntry[]): boolean {
         return false;
     });
 }
+
+/** Whether any knowledge item is spread around town at random (Punland schema 1.58). */
+const usesSpreadKnowledge = (entries: GameObjectEntry[]) => entries.some((e) => e.kind === "knowledge" && e.object.spread !== undefined);
 
 /** Whether any common knowledge item limits itself to specific acts (Punland #532, schema 1.46). */
 const usesCommonActs = (entries: GameObjectEntry[]) =>

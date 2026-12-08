@@ -10,3 +10,11 @@ export function canGive(character: Character | undefined, knowledge: Knowledge):
     if (character.knows?.includes(knowledge.id)) return true;
     return knowledge.common === true && !(character.doesNotKnow ?? []).includes(knowledge.id);
 }
+
+/**
+ * Whether the character is one of a spread knowledge item's townsfolk (Punland schema 1.58): some
+ * games make it a holder, others a pointer, so its sheet carries the item marked `spread`.
+ */
+export function mayKnow(character: Character | undefined, knowledge: Knowledge): boolean {
+    return character !== undefined && (knowledge.spread?.among ?? []).includes(character.id);
+}
