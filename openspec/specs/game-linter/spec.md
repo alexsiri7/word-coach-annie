@@ -168,6 +168,13 @@ The linter SHALL inspect `weeks.day` reactions (`onEnd`, `onMorning`, `startWith
 - WHEN a hotspot, deal, trigger or `compose.onWritten` runs `endDay` and `weeks.day` reactions set or read flags and wake up in `weeks.day.sleep.room`
 - THEN the linter accepts them with no false unused-flag, unreachable-room or missing-endDay findings, and warns if every always-holding show hotspot interaction has `endDay`
 
+### Requirement: Hint ladders (schema 1.55)
+The linter SHALL check every goal's and deal's `hints` ladder: it SHALL warn when `after.steps` or `after.asks` decreases relative to an earlier step, when any step's `text` contains digits, or when any step other than the last names an item from the goal's or deal's solution (only the last step may name the solution item).
+
+#### Scenario: Hint step naming a solution item on an earlier step vs the last step
+- WHEN a goal or deal has a two-step hint ladder whose solution uses the item "Mane string"
+- THEN naming "Mane string" on step 1 produces a warning, while naming "Mane string" on step 2 (the last step) does not; digits in either step warn, and a decreasing `after.steps` or `after.asks` warns
+
 ### Requirement: Computed stat amounts
 The linter SHALL check `changeStat.by.stat` as a stat reference, reporting an error when the source stat does not exist, while allowing a `sumOf` stat to be the source of a computed `changeStat.by` (and still reporting an error if `changeStat` targets a `sumOf` stat). For stat reachability bounds, a computed `changeStat.by` SHALL NOT trigger false unreachable-stat findings when uncapped, and SHALL use its `max` cap (when given) as its single-application upper bound.
 

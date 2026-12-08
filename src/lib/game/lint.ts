@@ -19,6 +19,7 @@ import {
     type GameObjectEntry,
     type GameObjectKind,
     type Goal,
+    type HintStep,
     type EntityHotspot,
     type Hotspot,
     type Room,
@@ -340,6 +341,18 @@ function hasRepeatGate(when: readonly Condition[] | undefined, requires: readonl
 function requiredHasItems(list: readonly Condition[] | undefined): string[] {
     if (!list) return [];
     return list.flatMap((c) => ("has" in c ? [c.has] : []));
+}
+
+/** Item ids positively required via `has` or `wearing` in `conditions` (skipping `not`, recursing into `any`). */
+function positiveConditionItems(list: readonly Condition[] | undefined): string[] {
+    if (!list) return [];
+    const walk = (c: Condition): string[] => {
+        if ("has" in c) return [c.has];
+        if ("wearing" in c) return [c.wearing];
+        if ("any" in c) return c.any.flatMap(walk);
+        return [];
+    };
+    return list.flatMap(walk);
 }
 
 /** Case-insensitive whole-phrase match for an item name inside qualities prose (Punland #594). */
@@ -700,12 +713,124 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         });
     }
 
-    // ── Deals (Punland schema 1.47, #594) ─────────────────────────────────────
+    // ── Deals (Punland schema 1.47, #594) & Hint ladders (schema 1.55, #652) ──
     const goalActMap = new Map(
         entries.flatMap((e) => (e.kind === "act" ? goalTree(e.object.goals).map(({ goal }) => [goal.id, e.object.id] as const) : [])),
     );
     const itemNames = new Map(entries.flatMap((e) => (e.kind === "item" ? [[e.object.id, e.object.name] as const] : [])));
+    // Solution items for each goal id: items used, required, shown, or useItem-bound by rules/deals/triggers/knowledge/outcomes that reach it.
+    const directGoalItems = new Map<string, Set<string>>();
+    const addGoalItems = (goalId: string, itemIds: Iterable<string>) => {
+        let bucket = directGoalItems.get(goalId);
+        if (!bucket) {
+            bucket = new Set<string>();
+            directGoalItems.set(goalId, bucket);
+        }
+        for (const id of itemIds) bucket.add(id);
+    };
+    const reachedBy = (effects: readonly Effect[]) =>
+        flatEffects(effects).flatMap((eff) => ("reachGoal" in eff ? [eff.reachGoal] : []));
+    for (const t of triggers) {
+        const hitGoals = reachedBy(t.effects);
+        if (hitGoals.length === 0) continue;
+        const used = [
+            ...(t.uses ? [t.uses] : []),
+            ...(t.entry.kind === "item" ? [t.entry.object.id] : []),
+            ...positiveConditionItems(t.when),
+        ];
+        if (used.length > 0) for (const gId of hitGoals) addGoalItems(gId, used);
+    }
     for (const entry of entries) {
+        if (entry.kind === "character") {
+            for (const trigger of entry.object.triggers ?? []) {
+                if (!trigger.useItem) continue;
+                const hitGoals = trigger.onFire.flatMap((r) => reachedBy(r.effects));
+                for (const gId of hitGoals) addGoalItems(gId, [trigger.useItem]);
+            }
+            for (const deal of entry.object.deals ?? []) {
+                const dealItems = [...(deal.show ?? []), ...positiveConditionItems(deal.requires)];
+                if (dealItems.length === 0) continue;
+                const hitGoals = new Set([...(deal.reaches ? [deal.reaches] : []), ...reachedBy(deal.gives.effects)]);
+                for (const gId of hitGoals) addGoalItems(gId, dealItems);
+            }
+        } else if (entry.kind === "knowledge" && (entry.object.useItems?.length ?? 0) > 0) {
+            for (const gId of reachedBy(entry.object.effects ?? [])) addGoalItems(gId, entry.object.useItems!);
+        } else if (entry.kind === "conversation") {
+            for (const node of entry.object.nodes) {
+                if (node.type !== "improv") continue;
+                for (const outcome of node.outcomes) {
+                    const hitGoals = reachedBy(outcome.effects);
+                    if (hitGoals.length === 0) continue;
+                    const used = [...(outcome.useItem ? [outcome.useItem] : []), ...positiveConditionItems(outcome.requires)];
+                    if (used.length > 0) for (const gId of hitGoals) addGoalItems(gId, used);
+                }
+            }
+        }
+    }
+    const goalSolutionItems = (goalId: string): Set<string> => {
+        const goal = goals.get(goalId);
+        const idsForGoal = new Set<string>();
+        const members = goal ? goalTree([goal]).map((p) => p.goal.id) : [goalId];
+        for (const id of members) {
+            for (const itemId of directGoalItems.get(id) ?? []) idsForGoal.add(itemId);
+        }
+        return idsForGoal;
+    };
+    const checkHintLadder = (entry: GameObjectEntry, hintsPath: Path, hints: readonly HintStep[] | undefined, solutionItemIds: ReadonlySet<string>) => {
+        if (!hints || hints.length === 0) return;
+        const solutionNames = [...solutionItemIds]
+            .map((id) => itemNames.get(id))
+            .filter((name): name is string => name !== undefined && name.trim().length > 0);
+        let prevSteps: number | undefined;
+        let prevAsks: number | undefined;
+        hints.forEach((step, i) => {
+            if (step.after.steps !== undefined) {
+                if (prevSteps !== undefined && step.after.steps < prevSteps) {
+                    warn(
+                        entry,
+                        [...hintsPath, i, "after", "steps"],
+                        `after.steps (${step.after.steps}) is less than an earlier hint step's (${prevSteps}); hint steps should be non-decreasing`,
+                    );
+                } else {
+                    prevSteps = step.after.steps;
+                }
+            }
+            if (step.after.asks !== undefined) {
+                if (prevAsks !== undefined && step.after.asks < prevAsks) {
+                    warn(
+                        entry,
+                        [...hintsPath, i, "after", "asks"],
+                        `after.asks (${step.after.asks}) is less than an earlier hint step's (${prevAsks}); hint steps should be non-decreasing`,
+                    );
+                } else {
+                    prevAsks = step.after.asks;
+                }
+            }
+            const textPath: Path = [...hintsPath, i, "text"];
+            if (!step.text.trim()) {
+                error(entry, textPath, "hint text is empty");
+                return;
+            }
+            if (/\d/.test(step.text)) {
+                warn(entry, textPath, "contains digits; write hints in words, never as numbers");
+            }
+            // Owner decision (#1875): only the last hint step may name a solution item; earlier steps follow the qualities rule.
+            if (i < hints.length - 1) {
+                for (const itemName of solutionNames) {
+                    if (mentionsName(step.text, itemName)) {
+                        warn(entry, textPath, `names solution item "${itemName}"; only the last hint step may name the item`);
+                    }
+                }
+            }
+        });
+    };
+    for (const entry of entries) {
+        if (entry.kind === "act") {
+            for (const { goal, path } of goalTree(entry.object.goals)) {
+                checkHintLadder(entry, [...path, "hints"], goal.hints, goalSolutionItems(goal.id));
+            }
+            continue;
+        }
         if (entry.kind !== "character") continue;
         (entry.object.deals ?? []).forEach((deal, dIndex) => {
             if (deal.reaches !== undefined) {
@@ -730,12 +855,21 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             };
             checkQualities(["deals", dIndex, "asks"], deal.asks);
             (deal.notYet ?? []).forEach((ny, nIndex) => checkQualities(["deals", dIndex, "notYet", nIndex, "text"], ny.text));
+            if (deal.choose !== undefined && (entry.object.plays?.length ?? 0) === 0) {
+                error(entry, ["deals", dIndex, "choose"], `character "${entry.object.id}" has no plays to choose from`);
+            }
             if (deal.choose !== undefined && !deal.gives.effects.some((eff) => "join" in eff && eff.as === CHOICE_TOKEN)) {
                 warn(entry, ["deals", dIndex, "choose"], `never uses "${CHOICE_TOKEN}" in gives.effects`);
             }
             if (deal.repeat === true && !hasRepeatGate(deal.when, deal.requires)) {
                 warn(entry, ["deals", dIndex, "repeat"], "has no gate (requires or a non-act condition in when); it would be given every turn");
             }
+            const dealSolutionIds = new Set<string>([
+                ...(deal.show ?? []),
+                ...positiveConditionItems(deal.requires),
+                ...(deal.reaches ? goalSolutionItems(deal.reaches) : []),
+            ]);
+            checkHintLadder(entry, ["deals", dIndex, "hints"], deal.hints, dealSolutionIds);
         });
     }
 

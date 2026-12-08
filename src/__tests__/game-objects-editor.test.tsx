@@ -559,6 +559,85 @@ describe("GameObjectsEditor", () => {
         expect((puts.at(-1)!.body.entries as { score: unknown }[])[0].score).toEqual([{ value: 0 }]);
     });
 
+    // Issue #1875 (Punland 1.55): goal hint ladder, character givesHints, and deal hint ladder.
+    it("edits a goal's hint ladder, and drops hints when the last step is removed", async () => {
+        await mount();
+        act(() => button("Acts").click());
+        act(() => button("Act 1").click());
+        const click = (label: string) => act(() => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click());
+
+        click("Add hints for goal 1");
+        typeInto(container.querySelector<HTMLInputElement>('input[aria-label="Goal 1 hint 1 text"]')!, "Ask around the pub.");
+        typeInto(container.querySelector<HTMLInputElement>('input[aria-label="Goal 1 hint 1 after asks"]')!, "1");
+        act(() => button("Add hint").click());
+        typeInto(container.querySelector<HTMLInputElement>('input[aria-label="Goal 1 hint 2 text"]')!, "Check the guitar.");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+
+        expect(puts.at(-1)!.body.goals).toEqual([
+            {
+                id: "own-song",
+                name: "A song of my own",
+                hints: [
+                    { after: { steps: 3, asks: 1 }, text: "Ask around the pub." },
+                    { after: { steps: 6 }, text: "Check the guitar." },
+                ],
+            },
+        ]);
+
+        click("Remove goal 1 hint 2");
+        click("Remove goal 1 hint 1");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(puts.at(-1)!.body.goals).toEqual([{ id: "own-song", name: "A song of my own" }]);
+    });
+
+    it("edits a character's givesHints toggle and a deal's hint ladder", async () => {
+        OBJECTS.character = [{ id: "bartender", name: "Bartender", model: "character/crow" }];
+        try {
+            await mount();
+            act(() => button("Characters").click());
+            act(() => button("Bartender").click());
+
+            const givesHintsBox = [...container.querySelectorAll("label")].find((l) => l.textContent?.startsWith("Gives hints"))!.querySelector("input")!;
+            act(() => givesHintsBox.click());
+
+            act(() => button("Add deal").click());
+            typeInto(labelled("Asks for (qualities, no digits or item names)"), "something loud");
+            typeInto(labelled("Player says (for model-judged deal)"), "Listen to this!");
+            typeInto(labelled("Line said when fulfilled"), "Sounds great.");
+
+            const dealSection = container.querySelector('section[aria-label="Deal 1"]')!;
+            act(() => [...dealSection.querySelectorAll("button")].find((b) => b.textContent?.includes("Add hint"))!.click());
+            typeInto(container.querySelector<HTMLInputElement>('input[aria-label="Deal 1 hint 1 text"]')!, "Ask at the music shop.");
+            typeInto(container.querySelector<HTMLInputElement>('input[aria-label="Deal 1 hint 1 after steps"]')!, "");
+            typeInto(container.querySelector<HTMLInputElement>('input[aria-label="Deal 1 hint 1 after asks"]')!, "2");
+            await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+
+            expect(puts.at(-1)?.body).toEqual({
+                id: "bartender",
+                name: "Bartender",
+                model: "character/crow",
+                givesHints: true,
+                deals: [
+                    {
+                        id: "deal-1",
+                        asks: "something loud",
+                        judge: "model",
+                        say: "Listen to this!",
+                        gives: { effects: [], line: "Sounds great." },
+                        hints: [{ after: { asks: 2 }, text: "Ask at the music shop." }],
+                    },
+                ],
+            });
+
+            // Unchecking givesHints omits it cleanly.
+            act(() => givesHintsBox.click());
+            await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+            expect(puts.at(-1)?.body).not.toHaveProperty("givesHints");
+        } finally {
+            delete OBJECTS.character;
+        }
+    });
+
     it("creates an object from its id", async () => {
         await mount();
         act(() => button("Flags").click());

@@ -116,6 +116,10 @@ A rule's effects SHALL come only from the engine's vocabulary, the effects liste
 - AND Annie refuses a pose the engine does not have, in the engine's words (must be one of …)
 - AND a character candidate shown at the spot rests in that pose, while an object there stands
 
+#### Scenario: Hint ladders (schema 1.55)
+- WHEN a goal or a character deal defines a hint ladder `hints: [{ after: { steps?, asks? }, text }]`, or a character sets `givesHints: true`
+- THEN Annie validates that each step's `after` gives non-negative whole numbers for `steps`, `asks` or both and non-empty `text`, lets the author edit them in the goal, deal and character editors, and exports `givesHints: true` on both `content/characters.json` and the character's sheet
+
 #### Scenario: Computed stat amounts (schema 1.54)
 - WHEN a `changeStat` effect uses `{ stat, times?, plus?, max? }` as its `by` amount (computing `stat × (times ?? 1) + (plus ?? 0)` capped at `max`)
 - THEN Annie accepts it (including when `by.stat` is a `sumOf` stat), tracks and renames `by.stat` as a stat reference, and refuses an unknown `by.stat` or unknown keys

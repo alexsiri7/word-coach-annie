@@ -73,11 +73,13 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * minor 53 act-aware character sheets (`situation`, conditional/multi-part
  * `knows`/`mustNotReveal`, and act-scoped common knowledge `acts`), minor 54 computed stat
  * amounts (`changeStat.by` as `{ stat, times?, plus?, max? }`), `highest.tie` (`"first"` |
- * `"recent"`), and ranking score-row display names (`ScoreRow.name`), and minor 58 knowledge
- * spread around town (`Knowledge.spread`; 55 to 57 are other Punland work in flight).
+ * `"recent"`), and ranking score-row display names (`ScoreRow.name`), minor 55 hint ladders
+ * (`Goal.hints`, `Deal.hints`, and `Character.givesHints: true`), and minor 58 knowledge
+ * spread around town (`Knowledge.spread`; 56 to 57 are other Punland work in flight).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
     if (usesSpreadKnowledge(entries)) return 58;
+    if (usesHintLadders(entries)) return 55;
     if (usesComputedStatAmount(entries) || usesHighestTie(entries) || usesRankingRowName(entries)) return 54;
     if (usesStructuredSheet(entries) || usesCommonActs(entries)) return 53;
     if (usesDaysInWeek(entries)) return 51;
@@ -345,6 +347,15 @@ function usesStructuredSheet(entries: GameObjectEntry[]): boolean {
     });
 }
 
+/** Whether any goal or deal defines a hint ladder, or any character has `givesHints: true` (Punland #652, schema 1.55). */
+function usesHintLadders(entries: GameObjectEntry[]): boolean {
+    return entries.some(
+        (e) =>
+            (e.kind === "act" && goalTree(e.object.goals).some(({ goal }) => (goal.hints?.length ?? 0) > 0)) ||
+            (e.kind === "character" && (e.object.givesHints === true || (e.object.deals ?? []).some((d) => (d.hints?.length ?? 0) > 0))),
+    );
+}
+
 /** Whether any knowledge item is spread around town at random (Punland schema 1.58). */
 const usesSpreadKnowledge = (entries: GameObjectEntry[]) => entries.some((e) => e.kind === "knowledge" && e.object.spread !== undefined);
 
@@ -547,9 +558,10 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
         // (schema 1.49) and `deals` (schema 1.47) live in content/characters.json.
         bundleFile(`${CONTENT}/characters.json`, {
             protagonist: game.protagonist,
-            characters: objectsOf(entries, "character").map(({ persona: _persona, personality, situation: _s, goals: _g, ...character }) => ({
+            characters: objectsOf(entries, "character").map(({ persona: _persona, personality, situation: _s, goals: _g, givesHints, ...character }) => ({
                 ...character,
                 ...(isDirectorPersonality(personality) && { personality }),
+                ...(givesHints === true && { givesHints: true }),
             })),
         }),
         ...(objectsOf(entries, "question").length > 0 || objectsOf(entries, "knowledge").length > 0

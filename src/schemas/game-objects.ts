@@ -863,6 +863,29 @@ const Stat = z
     });
   });
 
+/** Non-negative integer (0, 1, 2…). */
+const NonNegInt = z.number().int("must be a whole number, 0 or more").min(0, "must be a whole number, 0 or more");
+
+/** When a hint step unlocks: story steps since shown and/or asks to any hint-giver (Punland schema 1.55, #553). */
+const HintAfter = z
+  .strictObject({
+    steps: NonNegInt.optional(),
+    asks: NonNegInt.optional(),
+  })
+  .superRefine((after, ctx) => {
+    if (after.steps === undefined && after.asks === undefined) {
+      ctx.addIssue({ code: "custom", message: "must give steps, asks or both" });
+    }
+  });
+export type HintAfter = z.infer<typeof HintAfter>;
+
+/** One step in a goal's or deal's hint ladder (Punland schema 1.55, #553). */
+const HintStep = z.strictObject({
+  after: HintAfter,
+  text: NonEmptyText,
+});
+export type HintStep = z.infer<typeof HintStep>;
+
 /**
  * An objective. A parent is reached once all its children are, or by a reachGoal aimed at it. A
  * hidden goal does not show until an effect adds or reaches it, and still counts toward its act's end.
@@ -881,6 +904,11 @@ export interface Goal {
   onReach?: Reaction[];
   /** How the player asks about it while open (Punland schema 1.31): their words, or false for never. */
   ask?: string | false;
+  /**
+   * Hint ladder for this goal (Punland schema 1.55, #553): steps unlocked after story steps
+   * since the goal appeared or repeated asks to hint-givers.
+   */
+  hints?: HintStep[];
 }
 
 const GoalSchema: z.ZodType<Goal> = z.lazy(() =>
@@ -896,6 +924,8 @@ const GoalSchema: z.ZodType<Goal> = z.lazy(() =>
      * words, or false to keep it out of chats. Left out, the player asks about it by its name.
      */
     ask: z.union([z.string().min(1, "the words to ask with can't be empty: leave ask out to ask by the goal's name"), z.literal(false)]).optional(),
+    /** Hint ladder for this goal (Punland schema 1.55, #553). */
+    hints: z.array(HintStep).optional(),
   }),
 );
 
@@ -1045,6 +1075,8 @@ const Deal = z
     when: Conditions.optional(),
     choose: DealChoose.optional(),
     repeat: z.boolean().optional(),
+    /** Hint ladder for this deal (Punland schema 1.55, #553). */
+    hints: z.array(HintStep).optional(),
   })
   .superRefine((deal, ctx) => {
     if (deal.judge === "model") {
@@ -1132,6 +1164,8 @@ const Character = z.preprocess(
       triggers: z.array(Trigger).optional(),
       /** The character's deals (Punland schema 1.47): written once in `content/characters.json`. */
       deals: z.array(Deal).optional(),
+      /** Whether this character gives hints from open goals' and deals' hint ladders (Punland schema 1.55, #553). */
+      givesHints: z.boolean().optional(),
       /**
        * A band member's terms (Punland watches): while in the band, once `stays` stops holding they
        * leave and `onQuit` runs, such as a line and a flag that puts them in a rival band.
