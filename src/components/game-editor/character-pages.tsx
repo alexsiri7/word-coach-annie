@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useState } from "react";
 import Link from "next/link";
-import { Clapperboard, Gamepad2, MessagesSquare } from "lucide-react";
+import { Gamepad2, MessagesSquare } from "lucide-react";
 import { editorHref, type EditorTarget } from "@/lib/game/editor-href";
 import { cn } from "@/lib/utils";
 import { EditorLinkContext } from "./editor-link";
@@ -32,8 +32,8 @@ export function useConversationsByCharacter(projectId: string | null): Map<strin
 }
 
 /**
- * Every page a character has (issue 1698): its game object, its conversations (the character sheet
- * the game's backend reads) and its cutscenes. `except` leaves out the page this is shown on.
+ * Every page a character has (issue 1698): its game object and its conversations (the character
+ * sheet the game's backend reads). `except` leaves out the page this is shown on.
  */
 export function CharacterPages({ id, except, className }: { id: string; except?: "object" | "cutscene"; className?: string }) {
     const projectId = useContext(EditorLinkContext);
@@ -42,7 +42,6 @@ export function CharacterPages({ id, except, className }: { id: string; except?:
     const pages: { label: string; target: EditorTarget; icon: typeof Gamepad2 }[] = [
         ...(except === "object" ? [] : [{ label: "Game object", target: { kind: "character", id } as EditorTarget, icon: Gamepad2 }]),
         ...conversations.map((c) => ({ label: conversations.length > 1 ? `Conversation ${c}` : "Conversation", target: { kind: "conversation", id: c } as EditorTarget, icon: MessagesSquare })),
-        ...(except === "cutscene" ? [] : [{ label: "Cutscenes", target: { kind: "cutscene", owner: { kind: "character", id } } as EditorTarget, icon: Clapperboard }]),
     ];
     return (
         <nav aria-label={`${id}'s pages`} className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 text-xs", className)}>

@@ -16,10 +16,10 @@ const json = (body: unknown, status = 200) => ({ ok: status < 400, status, heade
 
 const OBJECTS: Record<string, unknown[]> = {
     item: [{ id: "map" }, { id: "guitar" }],
-    character: [{ id: "cop", onGoal: [{ effects: [] }] }, { id: "crow" }],
+    character: [{ id: "cop" }, { id: "crow" }],
     conversation: [{ id: "cop-talk" }],
     puzzle: [{ id: "p1" }, { id: "p2" }, { id: "p3" }],
-    room: [{ id: "pub", onStart: [{ effects: [] }] }, { id: "street" }],
+    room: [{ id: "pub", onStart: [{ effects: [] }, { effects: [] }] }, { id: "street" }],
 };
 
 describe("GameLanding", () => {

@@ -111,11 +111,17 @@ The linter SHALL report as an error a question that no knowledge item answers, o
 - THEN the linter does not warn that it never opens
 
 ### Requirement: The engine's own checks
-The linter SHALL run the game engine's content validator (game-export, "The engine's validator") over the bundle the game exports to, and report each problem it finds as an error at the object and field it is about, in the engine's words, unless it already reports an error at that field. The linter's own checks, such as reachability and softlocks, SHALL stay, so Annie is as strict as the engine or stricter.
+The linter SHALL run the game engine's content validator (game-export, "The engine's validator") over the bundle the game exports to, and report each problem it finds as an error and each warning as a warning at the object and field it is about, in the engine's words, unless it already reports a finding of the same severity at that field. The linter's own checks, such as reachability and softlocks, SHALL stay, so Annie is as strict as the engine or stricter.
 
 #### Scenario: A rule only the engine has
 - WHEN a world starts in a room of another world
 - THEN the linter reports an error at the world's start field, quoting the engine's problem with that file and field
+
+#### Scenario: Game-wide says lines with digits
+- WHEN a game's says line text contains digits
+- THEN the linter reports a warning on that says line's text without blocking export
+- WHEN a game's says line text is empty or its when condition names a missing object
+- THEN the linter reports an error on that field
 
 ### Requirement: Model files the game has
 The linter SHALL report as an error a model whose file is not in the list of model files the game ships (the engine's `models/index.json` on its dev site), saying where and when the list was read. It SHALL read that list at most every few minutes. When the list cannot be read, it SHALL give one warning that model files were not checked, and no error. An export SHALL run the same check.
@@ -125,12 +131,42 @@ The linter SHALL report as an error a model whose file is not in the list of mod
 - THEN the linter reports an error on the model's file, saying it is not in the game yet, and the export is refused
 
 #### Scenario: Clips and nodes inside a model
-- WHEN a rule, a line or a placement names a clip (a gesture, a mood, a pose, a stop's clip) or a node (a seat_<id>, a door's leaf_ and spawn_) a model might lack
+- WHEN a rule, a line, a room prop or a placement names a clip (a gesture, a mood, a pose, a stop's clip) or a node (a seat_<id>, a door's leaf_ and spawn_, a place_<id>, a prop's state_<name>) a model might lack
 - THEN the linter does not check it: the list says which model files the game has, not the clips and nodes inside them, so the engine's asset checks do
+
+#### Scenario: Props on places and trigger gate awareness
+- WHEN a room prop or patrol putDown names an object the game lacks, or a trigger's notYet entry has empty text or references a missing object in its when conditions
+- THEN the linter reports an error on that field
+- WHEN a patrol pickUp or propState names a place that nothing in the room places a prop on, or a trigger's notYet text contains digits
+- THEN the linter reports a warning on that field
+
+#### Scenario: Deals, memories and songs, and weeks (schemas 1.47 to 1.49)
+- WHEN a deal's reaches goal belongs to an act disallowed by when, its asks or notYet contains digits or names an item from show or requires.has, a memories compose quality stat or a weeks director score stat is a sumOf stat, a memory's model is a scene model, a weeks show hotspot is missing from its room, a director rival is not an entry of its ranking, or a recruitable musician does not play the named instrument
+- THEN the linter reports an error on that field
+- WHEN a choose deal never uses `$choice` in gives.effects, a repeat deal has no gate, a weeks show hotspot has no interaction whose when can always hold during a week, or a week director news template contains digits
+- THEN the linter reports a warning on that field
 
 #### Scenario: The list cannot be read
 - WHEN the game's list of model files cannot be fetched
 - THEN the linter gives one warning that model files were not checked, and reports no error for them
+
+### Requirement: Compose onWritten and room hints
+The linter SHALL inspect effects inside `compose.onWritten` and conditions inside room `hints` as part of the game's rules, so flags set or read, items given or taken, goals reached, stats changed and rooms reached there are never missed or falsely flagged.
+
+#### Scenario: Flags and goals inside compose onWritten and room hints
+- WHEN `compose.onWritten` sets a flag that a room's conditional hint reads, or reaches a goal
+- THEN the linter counts the flag as both set and read, counts the goal as reached, and reports no false unused-flag or unreachable-goal findings
+
+### Requirement: Days in a week
+The linter SHALL inspect `weeks.day` reactions (`onEnd`, `onMorning`, `startWith`) as rules and count `weeks.day.sleep.room` as reachable when `startDay` or `endDay` exists. It SHALL warn when `weeks.unit` is `"days"` and nothing has `endDay`, when `startDay` or `endDay` is used without a `weeks` config, or when every always-holding interaction on the show hotspot has `endDay`.
+
+#### Scenario: Weeks in days without endDay
+- WHEN `weeks.unit` is `"days"` and no rule or effect in the game has `endDay`
+- THEN the linter warns on `weeks.unit` that days will never advance toward the show
+
+#### Scenario: Big day action with endDay and day reactions
+- WHEN a hotspot, deal, trigger or `compose.onWritten` runs `endDay` and `weeks.day` reactions set or read flags and wake up in `weeks.day.sleep.room`
+- THEN the linter accepts them with no false unused-flag, unreachable-room or missing-endDay findings, and warns if every always-holding show hotspot interaction has `endDay`
 
 ### Requirement: Fades
 The linter SHALL warn about a rule's effects that fade the screen out with no fade in after it, since the screen would stay dark.

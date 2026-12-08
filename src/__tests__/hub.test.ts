@@ -32,13 +32,13 @@ describe("characterHub (issue 1819)", () => {
         const entries: GameObjectEntry[] = [
             { kind: "item", object: { id: "badge", name: "Badge", noUse: "", onUse: [{ effects: [{ say: "Hm", by: "cop" }, { chat: "cop" }] }] } },
             { kind: "watch", object: { id: "w", when: [{ flag: "f" }], effects: [{ talk: "barb" }] } },
-            { kind: "character", object: { ...cop, onGoal: [{ effects: [{ talk: "cop" }] }] } },
+            { kind: "room", object: room("pub", [], [{ effects: [{ talk: "cop" }] }]) },
             { kind: "conversation", object: { id: "cop-talk", character: "cop", nodes: [] } },
         ] as GameObjectEntry[];
         const hub = characterHub(cop, entries);
         expect(hub.talkedToBy.map(({ kind, id, where, target }) => ({ kind, id, where, target }))).toEqual([
             { kind: "item", id: "badge", where: "onUse[0].effects[1]", target: { kind: "item", id: "badge" } },
-            { kind: "character", id: "cop", where: "onGoal[0].effects[0]", target: { kind: "cutscene", owner: { kind: "character", id: "cop" }, scene: 0 } },
+            { kind: "room", id: "pub", where: "onStart[0].effects[0]", target: { kind: "cutscene", owner: { kind: "room", id: "pub" }, scene: 0 } },
         ]);
         expect(hub.conversations).toEqual(["cop-talk"]);
     });

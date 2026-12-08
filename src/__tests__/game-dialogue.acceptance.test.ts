@@ -62,7 +62,6 @@ describe("game-dialogue", () => {
             await game.save(projectId, "conversation", {
                 id: "stay", character: "bartender", entry: "improv",
                 nodes: [improvNode({
-                    goal: "convince her I am staying",
                     outcomes: [{ id: "stays", when: "she believes he is staying", effects: [{ set: "staying", to: true }], next: null }],
                 })],
             });
@@ -100,7 +99,8 @@ describe("game-dialogue", () => {
             const guitar = [{ id: "enter-shop", name: "Get into the shop" }, { id: "working-guitar", name: "Fix the cat's guitar" }];
             await game.save(projectId, "act", { id: "1", name: "Act 1", goals: guitar });
             await game.save(projectId, "character", {
-                id: "bartender", name: "Bartender", model: "character/bartender", onGoal: [{ effects: [{ reachGoal: "working-guitar" }] }],
+                id: "bartender", name: "Bartender", model: "character/bartender",
+                triggers: [{ id: "fixed", condition: "she hears the guitar works", onFire: [{ effects: [{ reachGoal: "working-guitar" }] }] }],
             });
             const brief = [
                 { text: "The cat's guitar works now: you heard it.", when: [{ goal: "working-guitar" }] },

@@ -52,7 +52,7 @@ describe("rename_game_object", () => {
         await game.save(projectId, "item", { id: "key", name: "Key", noUse: "No.", onUse: [{ when: [opened], effects: [{ say: "Open already." }] }], uses: [{ item: "map", when: [{ not: opened }], effects: [{ set: "door-open", to: true }] }] });
         await game.save(projectId, "character", {
             id: "bartender", name: "Bartender", model: "character/bartender",
-            onGoal: [{ when: [opened], effects: [{ set: "door-open", to: false }] }],
+            situation: [{ when: [opened], text: "Tending bar." }],
             briefs: [{ when: [opened], text: "The door is open." }],
             triggers: [{ id: "shut", condition: "the player asks", when: [opened], onFire: [{ effects: [{ set: "door-open", to: false }] }] }],
         });
@@ -81,7 +81,7 @@ describe("rename_game_object", () => {
         const now = { flag: "shop-door-open" };
         expect(await game.get(projectId, "item", "key")).toMatchObject({ onUse: [{ when: [now] }], uses: [{ when: [{ not: now }], effects: [{ set: "shop-door-open", to: true }] }] });
         expect(await game.get(projectId, "character", "bartender")).toMatchObject({
-            onGoal: [{ when: [now], effects: [{ set: "shop-door-open", to: false }] }],
+            situation: [{ when: [now], text: "Tending bar." }],
             briefs: [{ when: [now] }],
             triggers: [{ when: [now], onFire: [{ effects: [{ set: "shop-door-open", to: false }] }] }],
         });
@@ -256,6 +256,235 @@ describe("renameInGame", () => {
     it("leaves the objects it does not change as they were", () => {
         const game = [entry("flag", { id: "f" }), entry("flag", { id: "g" }), entry("model", model("scene/x"))];
         expect(renameInGame(game, "flag", "f", "h").changed).toEqual([{ before: game[0], after: entry("flag", { id: "h" }) }]);
+    });
+
+    it("renames prop objects in room.props and patrol putDown, and flags in trigger.notYet", () => {
+        const game: GameObjectEntry[] = [
+            entry("object", { id: "pint", name: "Pint", model: "object/pint" }),
+            entry("flag", { id: "vouched" }),
+            entry("character", {
+                id: "waiter", name: "Waiter", model: "character/waiter",
+                triggers: [{
+                    id: "join", condition: "join", when: [{ flag: "vouched" }],
+                    notYet: [{ when: [{ not: { flag: "vouched" } }], text: "Nobody vouched yet." }],
+                    onFire: [{ effects: [] }],
+                }],
+            }),
+            entry("room", room("pub", [{
+                ...FLYER, id: "waiter",
+                target: {
+                    entity: "waiter", at: { x: 300, y: 600 },
+                    patrol: { path: [{ at: { x: 400, y: 600 }, putDown: { object: "pint", at: "table-1" } }] },
+                },
+            }], { props: [{ object: "pint", at: "hatch" }] })),
+        ];
+        const renamedProp = renameInGame(game, "object", "pint", "ale");
+        const pubAfter = renamedProp.changed.find((c) => c.after.kind === "room")?.after.object as { props?: { object: string }[]; hotspots: { target: { patrol?: { path: { putDown?: { object: string } }[] } } }[] };
+        expect(pubAfter.props?.[0].object).toBe("ale");
+        expect(pubAfter.hotspots[0].target.patrol?.path[0].putDown?.object).toBe("ale");
+
+        const renamedFlag = renameInGame(game, "flag", "vouched", "trusted");
+        const waiterAfter = renamedFlag.changed.find((c) => c.after.kind === "character")?.after.object as { triggers?: { notYet?: { when?: unknown[] }[] }[] };
+        expect(waiterAfter.triggers?.[0].notYet?.[0].when).toEqual([{ not: { flag: "trusted" } }]);
+    });
+
+    it("renames references inside deals (1.47), memories/compose (1.48), and weeks/personality/ago (1.49), and refuses renaming weeks", () => {
+        const game: GameObjectEntry[] = [
+            entry("flag", { id: "vouched" }),
+            entry("stat", { id: "lyrics", name: "Lyrics", start: 0 }),
+            entry("item", { id: "badge", name: "Badge", noUse: "No." }),
+            entry("instrument", { id: "vocals", name: "Vocals" }),
+            entry("act", { id: "two", name: "Act Two", goals: [{ id: "recruit-elvis", name: "Recruit" }] }),
+            entry("model", { id: "object/feather", kind: "object", file: "models/objects/feather.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final" }),
+            entry("ranking", { id: "charts", name: "Charts", entries: [{ id: "paws", name: "Paws", player: true, score: [{ value: 0 }] }] }),
+            entry("character", { id: "rival", name: "Rival", model: "character/rival" }),
+            entry("character", {
+                id: "elvis",
+                name: "Elvis",
+                model: "character/elvis",
+                plays: [{ instrument: "vocals", skill: 4 }],
+                personality: { dislikes: ["rival"], happyWhen: [{ flag: "vouched" }] },
+                deals: [
+                    {
+                        id: "recruit",
+                        reaches: "recruit-elvis",
+                        asks: "real buzz",
+                        when: [{ act: "two" }],
+                        requires: [{ flag: "vouched" }],
+                        show: ["badge"],
+                        judge: "engine",
+                        choose: { from: "plays" },
+                        gives: { effects: [{ join: "elvis", as: "$choice" }], line: "In." },
+                    },
+                ],
+            }),
+            entry("knowledge", {
+                id: "mem-1",
+                fact: "A feather.",
+                memory: { model: "object/feather", reminisce: "Soft.", line: "Down", tags: ["bird"] },
+            }),
+            entry("room", room("pub", [], {
+                onStart: [
+                    {
+                        when: [{ ago: { flag: "vouched" }, steps: 2, of: "lyrics" }, { ago: { talked: "rival" }, steps: 1 }],
+                        effects: [{ compose: 3, memories: true, quality: "lyrics", spots: [{ x: 100, y: 600 }, { x: 200, y: 600 }, { x: 300, y: 600 }] }],
+                    },
+                ],
+            })),
+            entry("weeks", {
+                id: "weeks",
+                actions: 6,
+                show: { room: "pub", hotspot: "stage" },
+                from: { act: "two" },
+                until: { flag: "vouched" },
+                director: {
+                    ranking: "charts",
+                    scores: ["lyrics"],
+                    recruitable: [{ character: "elvis", instrument: "vocals", when: [{ flag: "vouched" }] }],
+                },
+            }),
+        ];
+
+        // Renaming weeks itself is refused.
+        expect(() => renameInGame(game, "weeks", "weeks", "other")).toThrow(/always "weeks"/);
+
+        // Renaming a flag updates deal.requires, personality.happyWhen, ago.flag, weeks.until, and director.recruitable.when.
+        const rFlag = renameInGame(game, "flag", "vouched", "trusted");
+        const elvisAfterFlag = rFlag.changed.find((c) => c.after.kind === "character")?.after.object as {
+            personality?: { happyWhen?: unknown[] };
+            deals?: { requires?: unknown[] }[];
+        };
+        expect(elvisAfterFlag.deals?.[0].requires).toEqual([{ flag: "trusted" }]);
+        expect(elvisAfterFlag.personality?.happyWhen).toEqual([{ flag: "trusted" }]);
+        const weeksAfterFlag = rFlag.changed.find((c) => c.after.kind === "weeks")?.after.object as {
+            until?: unknown;
+            director?: { recruitable?: { when?: unknown[] }[] };
+        };
+        expect(weeksAfterFlag.until).toEqual({ flag: "trusted" });
+        expect(weeksAfterFlag.director?.recruitable?.[0].when).toEqual([{ flag: "trusted" }]);
+        const pubAfterFlag = rFlag.changed.find((c) => c.after.kind === "room")?.after.object as { onStart?: { when?: unknown[] }[] };
+        expect(pubAfterFlag.onStart?.[0].when?.[0]).toEqual({ ago: { flag: "trusted" }, steps: 2, of: "lyrics" });
+
+        // Renaming a stat updates compose.quality, ago.of, and weeks.director.scores.
+        const rStat = renameInGame(game, "stat", "lyrics", "craft");
+        const pubAfterStat = rStat.changed.find((c) => c.after.kind === "room")?.after.object as {
+            onStart?: { when?: unknown[]; effects?: { quality?: string }[] }[];
+        };
+        expect(pubAfterStat.onStart?.[0].when?.[0]).toEqual({ ago: { flag: "vouched" }, steps: 2, of: "craft" });
+        expect(pubAfterStat.onStart?.[0].effects?.[0].quality).toBe("craft");
+        const weeksAfterStat = rStat.changed.find((c) => c.after.kind === "weeks")?.after.object as { director?: { scores?: string[] } };
+        expect(weeksAfterStat.director?.scores).toEqual(["craft"]);
+
+        // Renaming a character updates personality.dislikes, ago.talked, deal.gives.effects.join (keeping $choice!), and weeks.director.recruitable.
+        const rRival = renameInGame(game, "character", "rival", "dog");
+        const elvisAfterRival = rRival.changed.find((c) => c.after.kind === "character" && c.after.object.id === "elvis")?.after.object as {
+            personality?: { dislikes?: string[] };
+        };
+        expect(elvisAfterRival.personality?.dislikes).toEqual(["dog"]);
+        const pubAfterRival = rRival.changed.find((c) => c.after.kind === "room")?.after.object as { onStart?: { when?: unknown[] }[] };
+        expect(pubAfterRival.onStart?.[0].when?.[1]).toEqual({ ago: { talked: "dog" }, steps: 1 });
+
+        const rElvis = renameInGame(game, "character", "elvis", "elvis-parsley");
+        const elvisRenamed = rElvis.changed.find((c) => c.after.kind === "character")?.after.object as {
+            deals?: { gives: { effects: unknown[] } }[];
+        };
+        expect(elvisRenamed.deals?.[0].gives.effects).toEqual([{ join: "elvis-parsley", as: "$choice" }]);
+
+        // Renaming a model updates knowledge.memory.model, and renaming an item updates deal.show.
+        const rModel = renameInGame(game, "model", "object/feather", "object/plume");
+        const memAfter = rModel.changed.find((c) => c.after.kind === "knowledge")?.after.object as { memory?: { model: string } };
+        expect(memAfter.memory?.model).toBe("object/plume");
+
+        const rItem = renameInGame(game, "item", "badge", "pass");
+        const elvisAfterItem = rItem.changed.find((c) => c.after.kind === "character")?.after.object as { deals?: { show?: string[] }[] };
+        expect(elvisAfterItem.deals?.[0].show).toEqual(["pass"]);
+
+        // Renaming a goal updates deal.reaches, and renaming a ranking updates weeks.director.ranking.
+        const rGoal = renameInGame(game, "goal", "recruit-elvis", "sign-elvis");
+        const elvisAfterGoal = rGoal.changed.find((c) => c.after.kind === "character")?.after.object as { deals?: { reaches?: string }[] };
+        expect(elvisAfterGoal.deals?.[0].reaches).toBe("sign-elvis");
+
+        const rRanking = renameInGame(game, "ranking", "charts", "top-charts");
+        const weeksAfterRanking = rRanking.changed.find((c) => c.after.kind === "weeks")?.after.object as { director?: { ranking?: string } };
+        expect(weeksAfterRanking.director?.ranking).toBe("top-charts");
+    });
+
+    it("renames references inside compose.onWritten and room.hints (schema 1.50)", () => {
+        const game: GameObjectEntry[] = [
+            entry("flag", { id: "wrote-song" }),
+            entry("act", { id: "one", name: "Act One", goals: [{ id: "first-song", name: "Write first song" }] }),
+            entry("room", room("dream", [], {
+                hints: [{ when: [{ flag: "wrote-song" }], text: "{band} wrote a song." }],
+                onStart: [
+                    {
+                        effects: [
+                            {
+                                compose: 3,
+                                memories: true,
+                                spots: [{ x: 100, y: 600 }, { x: 200, y: 600 }, { x: 300, y: 600 }],
+                                onWritten: [{ set: "wrote-song", to: true }, { reachGoal: "first-song" }],
+                            },
+                        ],
+                    },
+                ],
+            })),
+        ];
+
+        const rFlag = renameInGame(game, "flag", "wrote-song", "song-done");
+        const dreamAfterFlag = rFlag.changed.find((c) => c.after.kind === "room")?.after.object as {
+            hints?: { when?: unknown[] }[];
+            onStart?: { effects?: { onWritten?: unknown[] }[] }[];
+        };
+        expect(dreamAfterFlag.hints?.[0].when).toEqual([{ flag: "song-done" }]);
+        expect(dreamAfterFlag.onStart?.[0].effects?.[0].onWritten?.[0]).toEqual({ set: "song-done", to: true });
+
+        const rGoal = renameInGame(game, "goal", "first-song", "debut-song");
+        const dreamAfterGoal = rGoal.changed.find((c) => c.after.kind === "room")?.after.object as {
+            onStart?: { effects?: { onWritten?: unknown[] }[] }[];
+        };
+        expect(dreamAfterGoal.onStart?.[0].effects?.[0].onWritten?.[1]).toEqual({ reachGoal: "debut-song" });
+    });
+
+    it("renames references inside weeks.day (sleep.room, onEnd, onMorning, startWith) and ago of day (schema 1.51)", () => {
+        const game: GameObjectEntry[] = [
+            entry("flag", { id: "slept" }),
+            entry("act", { id: "two", name: "Act Two", goals: [{ id: "g", name: "Goal" }] }),
+            entry("room", room("pub", [])),
+            entry("room", room("flat", [], {
+                onStart: [{ when: [{ ago: { flag: "slept" }, steps: 2, of: "day" }], effects: [{ endDay: true }] }],
+            })),
+            entry("weeks", {
+                id: "weeks",
+                actions: 6,
+                unit: "days",
+                show: { room: "pub", hotspot: "stage" },
+                from: { act: "two" },
+                day: {
+                    sleep: { room: "flat", at: { x: 640, y: 600 } },
+                    onEnd: [{ when: [{ flag: "slept" }], effects: [{ set: "slept", to: true }] }],
+                    onMorning: [{ when: [{ flag: "slept" }], effects: [{ say: "Morning." }] }],
+                    startWith: [{ effects: [{ set: "slept", to: false }] }],
+                },
+            }),
+        ];
+
+        const rRoom = renameInGame(game, "room", "flat", "bedroom");
+        const weeksAfterRoom = rRoom.changed.find((c) => c.after.kind === "weeks")?.after.object as {
+            day?: { sleep?: { room: string; at?: unknown } };
+        };
+        expect(weeksAfterRoom.day?.sleep).toEqual({ room: "bedroom", at: { x: 640, y: 600 } });
+
+        const rFlag = renameInGame(game, "flag", "slept", "rested");
+        const weeksAfterFlag = rFlag.changed.find((c) => c.after.kind === "weeks")?.after.object as {
+            day?: { onEnd?: unknown[]; onMorning?: unknown[]; startWith?: unknown[] };
+        };
+        expect(weeksAfterFlag.day?.onEnd).toEqual([{ when: [{ flag: "rested" }], effects: [{ set: "rested", to: true }] }]);
+        expect(weeksAfterFlag.day?.onMorning).toEqual([{ when: [{ flag: "rested" }], effects: [{ say: "Morning." }] }]);
+        expect(weeksAfterFlag.day?.startWith).toEqual([{ effects: [{ set: "rested", to: false }] }]);
+        const flatAfterFlag = rFlag.changed.find((c) => c.after.kind === "room")?.after.object as {
+            onStart?: { when?: unknown[] }[];
+        };
+        expect(flatAfterFlag.onStart?.[0].when).toEqual([{ ago: { flag: "rested" }, steps: 2, of: "day" }]);
     });
 });
 

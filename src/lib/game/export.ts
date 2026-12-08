@@ -1,8 +1,8 @@
-import { bundleFile, bundleFilesOf, conversationFiles, objectsOf, SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
+import { bundleFile, bundleFilesOf, conversationFiles, isStructuredParts, objectsOf, SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
 import { describeEngineIssue, engineIssues } from "@/lib/game/engine";
 import { canGive } from "@/lib/game/knowledge";
 import type { Finding, LintResult } from "@/lib/game/lint";
-import type { Character, Condition, Conversation, GameObjectEntry, ImprovNode, Instrument, Knowledge, Question } from "@/schemas/game-objects";
+import type { Character, Condition, ConditionalText, Conversation, GameObjectEntry, ImprovNode, Instrument, Knowledge, Question } from "@/schemas/game-objects";
 import { skillWord } from "@/lib/game/band-text";
 
 export { SCHEMA_VERSION, type BundleFile } from "@/lib/game/bundle";
@@ -30,19 +30,22 @@ interface CharacterSheet {
     name: string;
     sheet: string;
     canned: string;
-    goal?: string;
+    /** Act-aware sheet parts (Punland #532, schema 1.46): included while their `when` holds. */
+    situation?: { when?: Condition[]; text: string }[];
+    knowsText?: { when?: Condition[]; text: string }[];
+    mustNotReveal?: { when?: Condition[]; text: string }[];
     brief?: { line: string; when?: Condition[] }[];
     must_say?: { line: string; when?: Condition[]; unless_carrying?: string }[];
     player_objective?: string;
-    triggers?: { id: string; condition: string; when?: Condition[]; line?: string }[];
+    triggers?: { id: string; condition: string; when?: Condition[]; notYet?: { when?: Condition[]; text: string }[]; line?: string }[];
     /** The NPC model (Punland docs/CONVERSATIONS.md): its own goals, what it can tell, and every question's words. */
     goals?: { line: string; when?: Condition[] }[];
-    /** `own`: in the character's `knows`, not only common knowledge it can give. */
-    knowledge?: { id: string; answers: string[]; fact: string; line: string; own?: true }[];
+    /** `own`: in the character's `knows`, not only common knowledge it can give; `acts`: act limit for common knowledge. */
+    knowledge?: { id: string; answers: string[]; fact: string; line: string; own?: true; acts?: string[] }[];
     questions?: { id: string; text: string }[];
 }
 
-const where = ({ object }: Finding) => (object.kind === "game" ? "game settings" : `${object.kind} "${object.id}"`);
+const where = ({ object }: Finding) => (object.kind === "game" ? "game settings" : object.kind === "weeks" ? "weeks config" : `${object.kind} "${object.id}"`);
 
 /**
  * The improv node a conversation has (its character's sheet), or none for a scripted conversation,
@@ -66,37 +69,76 @@ export function sheetOf(
     node: ImprovNode,
     world: { questions: Question[]; knowledge: Knowledge[]; instruments?: Instrument[] } = { questions: [], knowledge: [] },
 ): CharacterSheet {
-    // The character's personality, once it has one, is how it talks wherever it improvises.
-    const persona = character?.personality?.trim() ? character.personality : node.persona;
+    // The character's improv voice (`persona`, or legacy string `personality`), once it has one, is
+    // how it talks wherever it improvises. A structured `personality` object (schema 1.49) is for
+    // the week director in content/characters.json, not the sheet's prose.
+    const voice = character?.persona?.trim()
+        ? character.persona
+        : typeof character?.personality === "string" && character.personality.trim()
+          ? character.personality
+          : "";
+    const persona = voice || node.persona;
     // What they play, so they can talk about it: "guitar (good), drums (can keep a beat)".
     const instrumentName = (id: string) => world.instruments?.find((i) => i.id === id)?.name ?? id;
     const plays = (character?.plays ?? []).map((p) => `${instrumentName(p.instrument)} (${skillWord(p.skill)})`).join(", ");
-    const sheet = [persona, plays && `What you play: ${plays}`, node.knows && `What you know: ${node.knows}`, node.mustNotReveal && `What you must not reveal: ${node.mustNotReveal}`]
+    const partOf = ({ text, when }: ConditionalText) => ({ ...(when && when.length > 0 && { when }), text });
+    const situation = [...(character?.situation ?? []), ...node.situation].filter((p) => p.text.trim()).map(partOf);
+    const knowsParts = node.knows.filter((p) => p.text.trim());
+    const mustNotRevealParts = node.mustNotReveal.filter((p) => p.text.trim());
+    const structuredKnows = isStructuredParts(knowsParts);
+    const structuredMustNotReveal = isStructuredParts(mustNotRevealParts);
+    const plainKnows = !structuredKnows && knowsParts.length === 1 ? knowsParts[0].text : "";
+    const plainMustNotReveal = !structuredMustNotReveal && mustNotRevealParts.length === 1 ? mustNotRevealParts[0].text : "";
+    const knowsText = structuredKnows ? knowsParts.map(partOf) : [];
+    const mustNotReveal = structuredMustNotReveal ? mustNotRevealParts.map(partOf) : [];
+    const sheet = [
+        persona,
+        plays && `What you play: ${plays}`,
+        plainKnows && `What you know: ${plainKnows}`,
+        plainMustNotReveal && `What you must not reveal: ${plainMustNotReveal}`,
+    ]
         .filter(Boolean)
         .join("\n\n");
     const lineOf = ({ text, when }: { text: string; when?: Condition[] }) => ({ line: text, ...(when && when.length > 0 && { when }) });
     // The conversation's own brief, then the character's improv instructions by situation.
     const brief = [...node.brief, ...(character?.briefs ?? [])].map(lineOf);
-    // The character's triggers, and the node's outcomes, which are triggers of its while the node plays.
-    const triggers = [
-        ...(character?.triggers ?? []),
-        ...node.outcomes.map(({ id, when, requires, line }) => ({ id, condition: when, when: requires, line })),
-    ].map(({ id, condition, when, line }) => ({
-        id,
-        condition,
-        ...(when && when.length > 0 && { when }),
-        ...(line !== undefined && { line }),
-    }));
+    // The character's triggers from content/characters.json (Punland's sheets.ts checks sheet triggers against characters.json).
+    const triggers = (character?.triggers ?? []).map(({ id, condition, when, notYet, line }) => {
+        const mappedNotYet = (notYet ?? []).map(({ text, when: nyWhen }) => ({
+            ...(nyWhen && nyWhen.length > 0 && { when: nyWhen }),
+            text,
+        }));
+        return {
+            id,
+            condition,
+            ...(when && when.length > 0 && { when }),
+            ...(mappedNotYet.length > 0 && { notYet: mappedNotYet }),
+            ...(line !== undefined && { line }),
+        };
+    });
+    // Deals (schema 1.47, Punland #594) are single-source in content/characters.json: the backend
+    // reads them directly from content/characters.json, so characters/<id>.json does not repeat them.
     const mustSay = node.mustSay.map((must) => ({ ...lineOf(must), ...(must.unlessHas !== undefined && { unless_carrying: must.unlessHas }) }));
     const goals = (character?.goals ?? []).filter((g) => g.text.trim()).map(lineOf);
     const knowledge = world.knowledge
         .filter((k) => canGive(character, k))
-        .map(({ id, answers, fact, line }) => ({ id, answers, fact, line, ...(character?.knows?.includes(id) && { own: true as const }) }));
+        .map(({ id, answers, fact, line, memory, acts }) => {
+            const own = character?.knows?.includes(id) === true;
+            return {
+                id,
+                answers: answers ?? [],
+                fact,
+                line: line ?? memory?.reminisce ?? "",
+                ...(own ? { own: true as const } : acts && acts.length > 0 ? { acts } : {}),
+            };
+        });
     return {
         name,
         sheet,
         canned: node.canned,
-        ...(node.goal && { goal: node.goal }),
+        ...(situation.length > 0 && { situation }),
+        ...(knowsText.length > 0 && { knowsText }),
+        ...(mustNotReveal.length > 0 && { mustNotReveal }),
         ...(brief.length > 0 && { brief }),
         ...(mustSay.length > 0 && { must_say: mustSay }),
         ...(character?.playerObjective && { player_objective: character.playerObjective }),

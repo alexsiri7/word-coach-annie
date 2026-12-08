@@ -9,7 +9,7 @@ import { NameLink } from "@/components/game-editor/editor-link";
 import { fieldProps } from "@/components/game-editor/field-focus";
 import { ConditionList, EffectList, ReactionList, RefSelect, namesOf, type GameRefs } from "@/components/game-editor/rule-editor";
 import { planeOf, pointIn, roomUnits } from "@/lib/game/floor";
-import { formatPath, GESTURES, idProblem, INTERACT_CLIPS, isEntityHotspot, isPatrolStop, PATROL_CLIPS, patrolPointAt, POSES, VERBS, type EntityHotspot, type FloorPoint, type Hotspot, type Interaction, type PatrolPoint, type PatrolStop, type Room } from "@/schemas/game-objects";
+import { formatPath, GESTURES, idProblem, INTERACT_CLIPS, isEntityHotspot, isPatrolStop, PATROL_CLIPS, patrolPointAt, POSES, VERBS, type EntityHotspot, type FloorPoint, type Hotspot, type Interaction, type PatrolPoint, type PatrolStop, type PropStateChange, type Room, type RoomProp } from "@/schemas/game-objects";
 import type { EntityRef } from "@/lib/game/hotspot-names";
 import { centroid, exitOf, replaceAt } from "./geometry";
 
@@ -62,7 +62,7 @@ const POSE_LABELS: Record<(typeof POSES)[number], string> = {
 };
 
 /** What a character does with a prop at a stop of its rounds. */
-type Carry = "" | "hold" | "putAway";
+type Carry = "" | "hold" | "putAway" | "putDown" | "pickUp";
 
 /** What a clip of a character's rounds is called in a picker: use, pickup, lean, then the gestures (Punland schema 1.38). */
 const PATROL_CLIP_LABELS: Record<(typeof PATROL_CLIPS)[number], string> = {
@@ -77,10 +77,23 @@ type StopFacing = "" | "camera" | "point";
 
 /**
  * A point of a character's rounds, kept a bare point until it has more to it: then a stop
- * (Punland #412) with its own clip or a seat (schema 1.39), where it faces (1.38), and a prop picked
- * up (`hold`) or put down (`putAway`) there.
+ * (Punland #412) with its own clip or a seat (schema 1.39), where it faces (1.38), a prop held
+ * (`hold`), put away (`putAway`), placed on a scene place (`putDown`, schema 1.45), picked up from
+ * a place (`pickUp`, 1.45), or a state change on a standing prop (`propState`, 1.45).
  */
-function withStop(point: PatrolPoint, stop: { clip?: (typeof PATROL_CLIPS)[number]; carry: Carry; hold?: string; faces?: PatrolStop["faces"]; seat?: string }): PatrolPoint {
+function withStop(
+    point: PatrolPoint,
+    stop: {
+        clip?: (typeof PATROL_CLIPS)[number];
+        carry: Carry;
+        hold?: string;
+        putDown?: RoomProp;
+        pickUp?: string;
+        propState?: PropStateChange;
+        faces?: PatrolStop["faces"];
+        seat?: string;
+    },
+): PatrolPoint {
     const at = patrolPointAt(point);
     const extra = {
         ...(stop.clip !== undefined && { clip: stop.clip }),
@@ -88,71 +101,227 @@ function withStop(point: PatrolPoint, stop: { clip?: (typeof PATROL_CLIPS)[numbe
         ...(stop.seat !== undefined && { seat: stop.seat }),
         ...(stop.carry === "hold" && { hold: stop.hold ?? "" }),
         ...(stop.carry === "putAway" && { putAway: true as const }),
+        ...(stop.carry === "putDown" && stop.putDown !== undefined && { putDown: stop.putDown }),
+        ...(stop.carry === "pickUp" && { pickUp: stop.pickUp ?? "" }),
+        ...(stop.propState !== undefined && { propState: stop.propState }),
     };
     return Object.keys(extra).length ? { at, ...extra } : at;
 }
 
+/** Updates a RoomProp's optional becomes/afterMs pair together so neither is left orphaned. */
+function withBecomes(prop: RoomProp, becomes: string, afterMs = prop.afterMs ?? 30000): RoomProp {
+    const { becomes: _b, afterMs: _a, ...rest } = prop;
+    return becomes ? { ...rest, becomes, afterMs } : rest;
+}
+
+function RoomPropInputs({
+    prefix,
+    value,
+    objects,
+    objectNames,
+    onChange,
+}: {
+    prefix: string;
+    value: RoomProp;
+    objects: string[];
+    objectNames?: Record<string, string>;
+    onChange: (next: RoomProp) => void;
+}) {
+    return (
+        <div className="flex flex-wrap items-center gap-1">
+            <RefSelect
+                label={`${prefix}: prop`}
+                value={value.object}
+                options={objects}
+                names={objectNames}
+                open="object"
+                onChange={(object) => onChange({ ...value, object: object ?? "" })}
+            />
+            <Input
+                className="h-8 w-28 font-mono"
+                aria-label={`${prefix}: place`}
+                placeholder="place id"
+                title="The <id> of the scene's place_<id> node"
+                value={value.at}
+                onChange={(e) => onChange({ ...value, at: e.target.value })}
+            />
+            <Input
+                className="h-8 w-24 font-mono"
+                aria-label={`${prefix}: state`}
+                placeholder="state"
+                title="Optional state_<name> variant shown at first"
+                value={value.state ?? ""}
+                onChange={(e) => {
+                    const { state: _s, ...rest } = value;
+                    onChange(e.target.value ? { ...rest, state: e.target.value } : rest);
+                }}
+            />
+            <Input
+                className="h-8 w-24 font-mono"
+                aria-label={`${prefix}: becomes`}
+                placeholder="becomes"
+                title="Optional state_<name> variant transitioned to after afterMs"
+                value={value.becomes ?? ""}
+                onChange={(e) => onChange(withBecomes(value, e.target.value))}
+            />
+            {value.becomes !== undefined && (
+                <Input
+                    type="number"
+                    min={1}
+                    step={1000}
+                    className="h-8 w-24"
+                    aria-label={`${prefix}: after ms`}
+                    placeholder="30000"
+                    title="Milliseconds until the prop becomes the target state"
+                    value={value.afterMs ?? 30000}
+                    onChange={(e) => onChange({ ...value, afterMs: Math.max(1, Number(e.target.value) || 1) })}
+                />
+            )}
+        </div>
+    );
+}
+
 function StopFields({ index, point, objects, objectNames, onChange }: { index: number; point: PatrolPoint; objects: string[]; objectNames?: Record<string, string>; onChange: (p: PatrolPoint) => void }) {
     const stop = isPatrolStop(point) ? point : undefined;
-    const carry: Carry = stop?.hold !== undefined ? "hold" : stop?.putAway ? "putAway" : "";
-    const current = { clip: stop?.clip, carry, hold: stop?.hold, faces: stop?.faces, seat: stop?.seat };
+    const carry: Carry =
+        stop?.hold !== undefined
+            ? "hold"
+            : stop?.putAway
+              ? "putAway"
+              : stop?.putDown !== undefined
+                ? "putDown"
+                : stop?.pickUp !== undefined
+                  ? "pickUp"
+                  : "";
+    const current = {
+        clip: stop?.clip,
+        carry,
+        hold: stop?.hold,
+        putDown: stop?.putDown,
+        pickUp: stop?.pickUp,
+        propState: stop?.propState,
+        faces: stop?.faces,
+        seat: stop?.seat,
+    };
     const facing: StopFacing = stop?.faces === undefined ? "" : stop.faces === "camera" ? "camera" : "point";
     const sits = stop?.seat !== undefined;
     return (
-        <div className="flex flex-wrap items-end gap-1 pl-2">
-            <select
-                aria-label={`Point ${index + 1}: busy with`}
-                className={inputClass + " w-auto"}
-                value={sits ? "sit" : (stop?.clip ?? "")}
-                onChange={(e) => {
-                    // A seat and a clip of its own don't go together (Punland schema 1.39).
-                    if (e.target.value === "sit") onChange(withStop(point, { ...current, clip: undefined, seat: stop?.seat ?? "" }));
-                    else onChange(withStop(point, { ...current, seat: undefined, clip: PATROL_CLIPS.find((c) => c === e.target.value) }));
-                }}
-            >
-                <option value="">as at every point</option>
-                {PATROL_CLIPS.map((c) => <option key={c} value={c}>{PATROL_CLIP_LABELS[c]}</option>)}
-                <option value="sit">sits on a seat</option>
-            </select>
-            {sits && (
-                <Input
-                    className="h-8 w-32 font-mono"
-                    aria-label={`Point ${index + 1}: seat`}
-                    placeholder="seat id"
-                    title="The <id> of the scene's seat_<id> node; the point is the seat's front"
-                    value={stop?.seat ?? ""}
-                    onChange={(e) => onChange(withStop(point, { ...current, seat: e.target.value }))}
+        <div className="space-y-1 pl-2">
+            <div className="flex flex-wrap items-end gap-1">
+                <select
+                    aria-label={`Point ${index + 1}: busy with`}
+                    className={inputClass + " w-auto"}
+                    value={sits ? "sit" : (stop?.clip ?? "")}
+                    onChange={(e) => {
+                        // A seat and a clip of its own don't go together (Punland schema 1.39).
+                        if (e.target.value === "sit") onChange(withStop(point, { ...current, clip: undefined, seat: stop?.seat ?? "" }));
+                        else onChange(withStop(point, { ...current, seat: undefined, clip: PATROL_CLIPS.find((c) => c === e.target.value) }));
+                    }}
+                >
+                    <option value="">as at every point</option>
+                    {PATROL_CLIPS.map((c) => <option key={c} value={c}>{PATROL_CLIP_LABELS[c]}</option>)}
+                    <option value="sit">sits on a seat</option>
+                </select>
+                {sits && (
+                    <Input
+                        className="h-8 w-32 font-mono"
+                        aria-label={`Point ${index + 1}: seat`}
+                        placeholder="seat id"
+                        title="The <id> of the scene's seat_<id> node; the point is the seat's front"
+                        value={stop?.seat ?? ""}
+                        onChange={(e) => onChange(withStop(point, { ...current, seat: e.target.value }))}
+                    />
+                )}
+                <select
+                    aria-label={`Point ${index + 1}: faces`}
+                    className={inputClass + " w-auto"}
+                    value={facing}
+                    onChange={(e) => {
+                        const faces = e.target.value === "camera" ? "camera" : e.target.value === "point" ? patrolPointAt(point) : undefined;
+                        onChange(withStop(point, { ...current, faces }));
+                    }}
+                >
+                    <option value="">faces the back of the room</option>
+                    <option value="camera">faces the camera</option>
+                    <option value="point">faces a point</option>
+                </select>
+                <select
+                    aria-label={`Point ${index + 1}: carries`}
+                    className={inputClass + " w-auto"}
+                    value={carry}
+                    onChange={(e) => {
+                        const v = e.target.value;
+                        const next: Carry = v === "hold" || v === "putAway" || v === "putDown" || v === "pickUp" ? v : "";
+                        onChange(
+                            withStop(point, {
+                                ...current,
+                                carry: next,
+                                hold: next === "hold" ? (stop?.hold ?? objects[0] ?? "") : undefined,
+                                putDown: next === "putDown" ? (stop?.putDown ?? { object: objects[0] ?? "", at: "" }) : undefined,
+                                pickUp: next === "pickUp" ? (stop?.pickUp ?? "") : undefined,
+                            }),
+                        );
+                    }}
+                >
+                    <option value="">carries nothing new</option>
+                    <option value="hold">picks up a prop</option>
+                    <option value="putAway">puts down what it holds</option>
+                    <option value="putDown">puts prop down on a place</option>
+                    <option value="pickUp">picks up prop from a place</option>
+                </select>
+                {carry === "hold" && (
+                    <RefSelect label={`Point ${index + 1}: prop`} value={stop?.hold} options={objects} names={objectNames} open="object" onChange={(hold) => onChange(withStop(point, { ...current, hold: hold ?? "" }))} />
+                )}
+                {carry === "pickUp" && (
+                    <Input
+                        className="h-8 w-28 font-mono"
+                        aria-label={`Point ${index + 1}: pickUp place`}
+                        placeholder="place id"
+                        title="The <id> of the scene's place_<id> node"
+                        value={stop?.pickUp ?? ""}
+                        onChange={(e) => onChange(withStop(point, { ...current, pickUp: e.target.value }))}
+                    />
+                )}
+            </div>
+            {carry === "putDown" && stop?.putDown && (
+                <RoomPropInputs
+                    prefix={`Point ${index + 1} putDown`}
+                    value={stop.putDown}
+                    objects={objects}
+                    objectNames={objectNames}
+                    onChange={(putDown) => onChange(withStop(point, { ...current, putDown }))}
                 />
             )}
-            <select
-                aria-label={`Point ${index + 1}: faces`}
-                className={inputClass + " w-auto"}
-                value={facing}
-                onChange={(e) => {
-                    const faces = e.target.value === "camera" ? "camera" : e.target.value === "point" ? patrolPointAt(point) : undefined;
-                    onChange(withStop(point, { ...current, faces }));
-                }}
-            >
-                <option value="">faces the back of the room</option>
-                <option value="camera">faces the camera</option>
-                <option value="point">faces a point</option>
-            </select>
-            <select
-                aria-label={`Point ${index + 1}: carries`}
-                className={inputClass + " w-auto"}
-                value={carry}
-                onChange={(e) => {
-                    const next = e.target.value === "hold" ? "hold" : e.target.value === "putAway" ? "putAway" : "";
-                    onChange(withStop(point, { ...current, carry: next, hold: next === "hold" ? (stop?.hold ?? objects[0] ?? "") : undefined }));
-                }}
-            >
-                <option value="">carries nothing new</option>
-                <option value="hold">picks up a prop</option>
-                <option value="putAway">puts down what it holds</option>
-            </select>
-            {carry === "hold" && (
-                <RefSelect label={`Point ${index + 1}: prop`} value={stop?.hold} options={objects} names={objectNames} open="object" onChange={(hold) => onChange(withStop(point, { ...current, hold: hold ?? "" }))} />
-            )}
+            <div className="flex flex-wrap items-center gap-1 text-xs text-text-muted">
+                <label className="inline-flex items-center gap-1">
+                    <input
+                        type="checkbox"
+                        aria-label={`Point ${index + 1}: changes prop state`}
+                        checked={stop?.propState !== undefined}
+                        onChange={(e) => onChange(withStop(point, { ...current, propState: e.target.checked ? { state: "empty", at: "" } : undefined }))}
+                    />
+                    sets prop state
+                </label>
+                {stop?.propState && (
+                    <>
+                        <Input
+                            className="h-7 w-24 font-mono"
+                            aria-label={`Point ${index + 1}: propState state`}
+                            placeholder="state"
+                            value={stop.propState.state}
+                            onChange={(e) => onChange(withStop(point, { ...current, propState: { ...stop.propState!, state: e.target.value } }))}
+                        />
+                        <span>at</span>
+                        <Input
+                            className="h-7 w-28 font-mono"
+                            aria-label={`Point ${index + 1}: propState place`}
+                            placeholder="place id"
+                            value={stop.propState.at}
+                            onChange={(e) => onChange(withStop(point, { ...current, propState: { ...stop.propState!, at: e.target.value } }))}
+                        />
+                    </>
+                )}
+            </div>
         </div>
     );
 }
@@ -356,6 +525,96 @@ export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: Room
                     Floor: {room.walkable.length} corners. Drag them on the picture; the + between two corners adds one.
                 </p>
                 {refs.units === "metres" && <CameraFields room={room} onChange={onChange} />}
+            </Section>
+            <Section title="Props on places">
+                <div className="space-y-2" {...fieldProps("props")}>
+                    {(room.props ?? []).length === 0 && (
+                        <p className="text-xs italic text-text-muted">No initial props standing on scene places.</p>
+                    )}
+                    {(room.props ?? []).map((prop, i) => (
+                        <div key={i} className="flex items-start gap-1 rounded-md border border-border p-2" {...fieldProps(`props[${i}]`)}>
+                            <RoomPropInputs
+                                prefix={`Room prop ${i + 1}`}
+                                value={prop}
+                                objects={refs.objects}
+                                objectNames={namesOf(refs, "objects")}
+                                onChange={(next) => onChange({ ...room, props: replaceAt(room.props ?? [], i, next) })}
+                            />
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 text-danger ml-auto"
+                                aria-label={`Remove room prop ${i + 1}`}
+                                onClick={() => {
+                                    const next = (room.props ?? []).filter((_, j) => j !== i);
+                                    const { props: _old, ...rest } = room;
+                                    onChange(next.length ? { ...rest, props: next } : rest);
+                                }}
+                            >
+                                <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                        </div>
+                    ))}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs gap-1"
+                        onClick={() => onChange({ ...room, props: [...(room.props ?? []), { object: refs.objects[0] ?? "", at: "" }] })}
+                    >
+                        <Plus className="h-3.5 w-3.5" /> Add prop on place
+                    </Button>
+                </div>
+            </Section>
+            <Section title="Conditional hints">
+                <div className="space-y-2" {...fieldProps("hints")}>
+                    {(room.hints ?? []).length === 0 && (
+                        <p className="text-xs italic text-text-muted">No conditional hints; the room shows its default hint.</p>
+                    )}
+                    {(room.hints ?? []).map((entry, i) => (
+                        <div key={i} className="space-y-1.5 rounded-md border border-border p-2" {...fieldProps(`hints[${i}]`)}>
+                            <div className="flex items-start gap-1">
+                                <Textarea
+                                    aria-label={`Conditional hint ${i + 1}`}
+                                    rows={2}
+                                    value={entry.text}
+                                    placeholder="Overrides the room hint when its conditions hold ({band} and {protagonist} supported)"
+                                    onChange={(e) => onChange({ ...room, hints: replaceAt(room.hints ?? [], i, { ...entry, text: e.target.value }) })}
+                                />
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 text-danger shrink-0"
+                                    aria-label={`Remove conditional hint ${i + 1}`}
+                                    onClick={() => {
+                                        const next = (room.hints ?? []).filter((_, j) => j !== i);
+                                        const { hints: _old, ...rest } = room;
+                                        onChange(next.length ? { ...rest, hints: next } : rest);
+                                    }}
+                                >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                            </div>
+                            <ConditionList
+                                value={entry.when ?? []}
+                                refs={refs}
+                                field={`hints[${i}].when`}
+                                emptyText="Always"
+                                onChange={(when) => {
+                                    const updated = when.length ? { ...entry, when } : { text: entry.text };
+                                    onChange({ ...room, hints: replaceAt(room.hints ?? [], i, updated) });
+                                }}
+                            />
+                        </div>
+                    ))}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs gap-1"
+                        onClick={() => onChange({ ...room, hints: [...(room.hints ?? []), { text: "" }] })}
+                    >
+                        <Plus className="h-3.5 w-3.5" /> Add conditional hint
+                    </Button>
+                </div>
             </Section>
             <Section title="On entering (cutscene)">
                 <ReactionList

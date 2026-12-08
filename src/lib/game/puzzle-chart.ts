@@ -1,6 +1,6 @@
 import type { Condition, Effect, Puzzle } from "@/schemas/game-objects";
 import { rankText } from "@/lib/game/rank-text";
-import { bandHasText, bandSizeText } from "@/lib/game/band-text";
+import { bandHasText, bandSizeText, songsText } from "@/lib/game/band-text";
 import { highestText } from "@/lib/game/highest-text";
 import { statConditionText } from "@/lib/game/stat-condition";
 import { puzzleDependencies } from "@/lib/game/references";
@@ -100,6 +100,7 @@ const byId = (id: string) => id;
 /** One condition in a few words, for a puzzle card. */
 export function conditionText(c: Condition, goalName: (id: string) => string = byId): string {
     if ("not" in c) return `not ${conditionText(c.not, goalName)}`;
+    if ("any" in c) return `(${c.any.map((sub) => conditionText(sub, goalName)).join(" or ")})`;
     if ("has" in c) return `has ${c.has}`;
     if ("wearing" in c) return `wears ${c.wearing}`;
     if ("pickedUp" in c) return `picked up ${c.pickedUp}`;
@@ -112,10 +113,30 @@ export function conditionText(c: Condition, goalName: (id: string) => string = b
     if ("shown" in c) return `${goalName(c.shown)} is shown`;
     if ("visited" in c) return `visited ${c.visited}`;
     if ("known" in c) return `knows ${c.known}`;
+    if ("talked" in c) return `talked to ${c.talked}`;
     if ("rank" in c) return rankText(c);
     if ("inBand" in c) return `${c.inBand} in the band`;
     if ("bandHas" in c) return bandHasText(c);
     if ("bandSize" in c) return bandSizeText(c.bandSize);
+    if ("bandNamed" in c) return "band is named";
+    if ("songs" in c) return songsText(c.songs);
+    if ("ago" in c) {
+        const target = "flag" in c.ago ? c.ago.flag : "talked" in c.ago ? `talked ${c.ago.talked}` : `${goalName(c.ago.shown)} shown`;
+        const unit = c.of === "week" ? "weeks" : c.of === "day" ? "days" : c.of ?? "steps";
+        return `${target} ${c.steps} ${unit} ago`;
+    }
+    if ("week" in c) {
+        const { atLeast, atMost } = c.week;
+        if (atLeast !== undefined && atMost !== undefined) return `week ${atLeast}–${atMost}`;
+        return atLeast !== undefined ? `week ${atLeast}+` : `week ≤ ${atMost}`;
+    }
+    if ("day" in c) {
+        const { atLeast, atMost } = c.day;
+        if (atLeast !== undefined && atMost !== undefined) return `day ${atLeast}–${atMost}`;
+        return atLeast !== undefined ? `day ${atLeast}+` : `day ≤ ${atMost}`;
+    }
+    if ("showNight" in c) return "show night";
+    if ("dayOver" in c) return "day is over";
     return `in ${c.world}`;
 }
 
@@ -135,7 +156,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("talk" in e) return `talk to ${e.talk}`;
     if ("chat" in e) return `chat with ${e.chat}`;
     if ("hold" in e) return `${e.by ?? "protagonist"} holds ${e.hold}`;
-    if ("compose" in e) return `pick ${e.compose} for a song`;
+    if ("compose" in e) return e.memories ? `weave ${e.compose} memories into a song` : `pick ${e.compose} for a song`;
     if ("sing" in e) return "sing the song";
     if ("putAway" in e) return `${e.by ?? "protagonist"} puts it away`;
     if ("changeStat" in e) return `${e.changeStat} ${e.by >= 0 ? "+" : ""}${e.by}`;
@@ -164,6 +185,11 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("perform" in e) return e.perform === null ? `${e.by ?? "protagonist"} stops performing` : `${e.by ?? "protagonist"} performs: ${e.perform}`;
     if ("sit" in e) return `sit on ${e.sit}`;
     if ("stand" in e) return "stand up";
+    if ("propState" in e) return `prop at ${e.at}: ${e.propState}`;
+    if ("closeWeek" in e) return "close week";
+    if ("nameBand" in e) return "name the band";
+    if ("startDay" in e) return "start day";
+    if ("endDay" in e) return "end day";
     return `goal ${e.reachGoal}`;
 }
 

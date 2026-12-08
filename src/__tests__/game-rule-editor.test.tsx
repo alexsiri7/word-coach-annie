@@ -7,7 +7,7 @@ import {
 } from "@/components/game-editor/rule-editor";
 import type { Condition, DialogueNode, Effect, Hotspot, Room } from "@/schemas/game-objects";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
-import { HotspotFields } from "@/components/room-editor/room-panel";
+import { HotspotFields, RoomFields } from "@/components/room-editor/room-panel";
 import { NodePanel } from "@/components/conversation-editor/node-panel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -112,6 +112,20 @@ describe("rule editor", () => {
         expect(onEffect).toHaveBeenLastCalledWith([{ goTo: "pub", via: "pub-door" }]);
     });
 
+    // Punland #588 (schema 1.45): changing the state of a prop standing on a scene place.
+    it("edits a propState effect's state and place", () => {
+        const onEffect = vi.fn();
+        const c = render(<EffectList value={[{ say: "" }]} refs={refs} onChange={onEffect} />);
+        pick(c, "Effect 1: kind", "propState");
+        expect(onEffect).toHaveBeenLastCalledWith([{ propState: "empty", at: "" }]);
+        act(() => root?.unmount());
+        const d = render(<EffectList value={[{ propState: "empty", at: "table-1" }]} refs={refs} onChange={onEffect} />);
+        type(d, "Effect 1: state", "half");
+        expect(onEffect).toHaveBeenLastCalledWith([{ propState: "half", at: "table-1" }]);
+        type(d, "Effect 1: place", "hatch");
+        expect(onEffect).toHaveBeenLastCalledWith([{ propState: "empty", at: "hatch" }]);
+    });
+
     it("gives a conversation's line a gesture and a mood, and takes them off again", () => {
         const onChange = vi.fn();
         const panel = (node: DialogueNode) => <NodePanel node={node} nodeIds={["hi"]} characterIds={["bartender"]} isEntry problems={[]} onChange={onChange} onRename={() => null} onSetEntry={() => {}} onDelete={() => {}} />;
@@ -122,6 +136,61 @@ describe("rule editor", () => {
         const d = render(panel({ id: "hi", type: "line", speaker: "bartender", text: "Evening.", next: null, mood: "bored" }));
         pick(d, "Line mood", "");
         expect(onChange).toHaveBeenLastCalledWith({ id: "hi", type: "line", speaker: "bartender", text: "Evening.", next: null });
+    });
+
+    // Issue #1871 (Punland 1.43 & 1.46): talked condition, any nested condition list, and act-aware improv sheet fields.
+    it("edits talked (character picker) and any (nested condition list)", () => {
+        const onCondition = vi.fn();
+        const c = render(<ConditionList value={[{ has: "map" }]} refs={refs} onChange={onCondition} />);
+        pick(c, "Condition 1: kind", "talked");
+        expect(onCondition).toHaveBeenLastCalledWith([{ talked: "bartender" }]);
+
+        pick(c, "Condition 1: kind", "any");
+        expect(onCondition).toHaveBeenLastCalledWith([{ any: [{ has: "map" }] }]);
+        act(() => root?.unmount());
+
+        const nested = render(<ConditionList value={[{ any: [{ has: "map" }] }]} refs={refs} onChange={onCondition} />);
+        const addBtn = [...nested.querySelectorAll("button")].find((b) => b.textContent?.includes("Add condition 1 option"))!;
+        act(() => addBtn.click());
+        expect(onCondition).toHaveBeenLastCalledWith([{ any: [{ has: "map" }, { has: "map" }] }]);
+    });
+
+    it("edits improv node situation, knows and mustNotReveal lists with optional when, and omits legacy goal", () => {
+        const onChange = vi.fn();
+        const improv: DialogueNode = {
+            id: "improv",
+            type: "improv",
+            persona: "Dry crow.",
+            situation: [{ text: "Behind the bar." }],
+            knows: [{ text: "Everyone in town." }],
+            mustNotReveal: [],
+            brief: [],
+            mustSay: [],
+            escalation: [],
+            outcomes: [],
+            canned: "Busy.",
+            turnLimit: 8,
+        };
+        const c = render(
+            <NodePanel
+                node={improv}
+                nodeIds={["improv"]}
+                characterIds={["bartender"]}
+                refs={refs}
+                isEntry
+                problems={[]}
+                onChange={onChange}
+                onRename={() => null}
+                onSetEntry={() => {}}
+                onDelete={() => {}}
+            />,
+        );
+        expect(c.textContent).not.toContain("Goal");
+        type(c, "Situation 1", "On stage.");
+        expect(onChange).toHaveBeenLastCalledWith({ ...improv, situation: [{ text: "On stage." }] });
+        const addMustNot = c.querySelector<HTMLButtonElement>('button[aria-label="Add must not reveal"]')!;
+        act(() => addMustNot.click());
+        expect(onChange).toHaveBeenLastCalledWith({ ...improv, mustNotReveal: [{ text: "" }] });
     });
 
     it("reads each room's door hotspots", () => {
@@ -403,6 +472,94 @@ describe("rule editor", () => {
         const c = render(<ReactionList value={reactions} refs={refs} onChange={onChange} />);
         act(() => c.querySelector<HTMLButtonElement>('button[aria-label="Remove condition 1"]')!.click());
         expect(onChange).toHaveBeenLastCalledWith([{ effects: [] }]);
+    });
+
+    // Punland #603 (schema 1.50): bandNamed, songs, nameBand, compose.onWritten, room.hints.
+    it("authors bandNamed, songs, nameBand, compose.onWritten, and conditional room hints (1.50)", () => {
+        const onCondition = vi.fn();
+        const c = render(<ConditionList value={[{ has: "map" }]} refs={refs} onChange={onCondition} />);
+        pick(c, "Condition 1: kind", "bandNamed");
+        expect(onCondition).toHaveBeenLastCalledWith([{ bandNamed: true }]);
+        pick(c, "Condition 1: kind", "songs");
+        expect(onCondition).toHaveBeenLastCalledWith([{ songs: { atLeast: 1 } }]);
+        act(() => root?.unmount());
+
+        const s = render(<ConditionList value={[{ songs: { atLeast: 1 } }]} refs={refs} onChange={onCondition} />);
+        type(s, "Condition 1: at least", "2");
+        expect(onCondition).toHaveBeenLastCalledWith([{ songs: { atLeast: 2 } }]);
+        act(() => root?.unmount());
+
+        const onEffect = vi.fn();
+        const e = render(<EffectList value={[{ say: "" }]} refs={refs} onChange={onEffect} />);
+        pick(e, "Effect 1: kind", "nameBand");
+        expect(onEffect).toHaveBeenLastCalledWith([{ nameBand: true }]);
+        act(() => root?.unmount());
+
+        const comp = render(
+            <EffectList
+                value={[{ compose: 3, memories: true, spots: [{ x: -1, z: -1 }, { x: 0, z: -1 }, { x: 1, z: -1 }] }]}
+                refs={refs}
+                onChange={onEffect}
+            />,
+        );
+        const addOnWritten = [...comp.querySelectorAll("button")].find((b) => b.textContent?.includes("Add effect 1 onwritten"))!;
+        act(() => addOnWritten.click());
+        expect(onEffect).toHaveBeenLastCalledWith([
+            {
+                compose: 3,
+                memories: true,
+                spots: [{ x: -1, z: -1 }, { x: 0, z: -1 }, { x: 1, z: -1 }],
+                onWritten: [{ say: "" }],
+            },
+        ]);
+        act(() => root?.unmount());
+
+        const onRoom = vi.fn();
+        const roomObj: Room = {
+            id: "feed",
+            world: "street",
+            model: "scene/feed",
+            label: "FEED",
+            place: { verb: "On", name: "the feed" },
+            hint: "Name the band.",
+            start: { x: 0, z: -1 },
+            walkable: [{ x: -2, z: -2 }, { x: 2, z: -2 }, { x: 2, z: 0 }, { x: -2, z: 0 }],
+            hotspots: [],
+        };
+        const r = render(<RoomFields room={roomObj} refs={refs} sceneModels={["scene/feed"]} onChange={onRoom} />);
+        const addHint = [...r.querySelectorAll("button")].find((b) => b.textContent?.includes("Add conditional hint"))!;
+        act(() => addHint.click());
+        expect(onRoom).toHaveBeenLastCalledWith({ ...roomObj, hints: [{ text: "" }] });
+    });
+
+    // Punland #605 (schema 1.51): day, showNight, dayOver, ago of day, startDay, endDay.
+    it("authors day, showNight, dayOver, ago of day, startDay, and endDay (1.51)", () => {
+        const onCondition = vi.fn();
+        const c = render(<ConditionList value={[{ has: "map" }]} refs={refs} onChange={onCondition} />);
+        pick(c, "Condition 1: kind", "day");
+        expect(onCondition).toHaveBeenLastCalledWith([{ day: { atLeast: 1 } }]);
+        pick(c, "Condition 1: kind", "showNight");
+        expect(onCondition).toHaveBeenLastCalledWith([{ showNight: true }]);
+        pick(c, "Condition 1: kind", "dayOver");
+        expect(onCondition).toHaveBeenLastCalledWith([{ dayOver: true }]);
+        act(() => root?.unmount());
+
+        const d = render(<ConditionList value={[{ day: { atLeast: 1 } }]} refs={refs} onChange={onCondition} />);
+        type(d, "Condition 1: at least", "3");
+        expect(onCondition).toHaveBeenLastCalledWith([{ day: { atLeast: 3 } }]);
+        act(() => root?.unmount());
+
+        const a = render(<ConditionList value={[{ ago: { flag: "door-open" }, steps: 2 }]} refs={refs} onChange={onCondition} />);
+        pick(a, "Condition 1: unit", "day");
+        expect(onCondition).toHaveBeenLastCalledWith([{ ago: { flag: "door-open" }, steps: 2, of: "day" }]);
+        act(() => root?.unmount());
+
+        const onEffect = vi.fn();
+        const e = render(<EffectList value={[{ say: "" }]} refs={refs} onChange={onEffect} />);
+        pick(e, "Effect 1: kind", "startDay");
+        expect(onEffect).toHaveBeenLastCalledWith([{ startDay: true }]);
+        pick(e, "Effect 1: kind", "endDay");
+        expect(onEffect).toHaveBeenLastCalledWith([{ endDay: true }]);
     });
 });
 

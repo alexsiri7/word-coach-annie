@@ -25,3 +25,4 @@ test-results
 e2e
 # Fetched at the pinned commit by `npm run build` (scripts/punland-validator.mjs); never bake in a local copy
 src/lib/game/punland
+src/__tests__/punland-fixtures

@@ -57,7 +57,7 @@ function excerpt(node: DialogueNode): string {
             case "branch":
                 return node.if.map((condition) => Object.keys(condition)[0]).join(", ");
             case "improv":
-                return node.goal;
+                return node.situation[0]?.text || node.persona || node.canned;
         }
     })();
     return text.length > EXCERPT_MAX ? `${text.slice(0, EXCERPT_MAX - 1)}…` : text;

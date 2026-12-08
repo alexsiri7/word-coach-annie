@@ -10,7 +10,7 @@ export type EditorTarget =
     | { kind: "cutscene"; owner?: { kind: "room" | "character"; id: string }; scene?: number };
 
 /** The kinds the game objects page edits. */
-export const GAME_PAGE_KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "instrument", "object", "model"] as const;
+export const GAME_PAGE_KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "instrument", "weeks", "object", "model"] as const;
 export type GamePageKind = (typeof GAME_PAGE_KINDS)[number];
 
 export function isGamePageKind(kind: string | null | undefined): kind is GamePageKind {
@@ -37,6 +37,8 @@ export function editorHref(projectId: string, target: EditorTarget): string {
             })}`;
         case "game":
             return `${base}/game?kind=game`;
+        case "weeks":
+            return `${base}/game?kind=weeks`;
         default:
             return `${base}/game${query({ kind: target.kind, id: target.id })}`;
     }

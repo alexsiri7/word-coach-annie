@@ -16,7 +16,7 @@ export interface RuleSite {
     path: Path;
     /** Where in the object, as an author finds it (`hotspots[door].interactions[0].effects[1]`). */
     where: string;
-    /** Where it is edited: a room's opening and a character's goal reactions are cutscenes. */
+    /** Where it is edited: a room's opening is a cutscene. */
     target: EditorTarget;
 }
 
@@ -31,8 +31,6 @@ export interface Placement {
 
 export interface CharacterHub {
     conversations: string[];
-    /** Its goal reactions: the conditions each runs on, as cutscenes. */
-    goalReactions: number;
     placements: Placement[];
     /** The knowledge it can tell: its own, and the common knowledge it is not a stranger to. */
     knowledge: { id: string; common: boolean }[];
@@ -60,7 +58,6 @@ function referencesIn(entry: GameObjectEntry) {
 export function ruleTarget(kind: GameObjectEntry["kind"], id: string, path: Path): EditorTarget {
     const scene = typeof path[1] === "number" ? path[1] : undefined;
     if (kind === "room" && path[0] === "onStart") return { kind: "cutscene", owner: { kind: "room", id }, scene };
-    if (kind === "character" && path[0] === "onGoal") return { kind: "cutscene", owner: { kind: "character", id }, scene };
     return { kind, id };
 }
 
@@ -82,7 +79,6 @@ export function characterHub(character: Character, entries: readonly GameObjectE
     );
     return {
         conversations: (of("conversation") as Conversation[]).filter((c) => c.character === character.id).map((c) => c.id),
-        goalReactions: character.onGoal?.length ?? 0,
         placements,
         knowledge: (of("knowledge") as Knowledge[]).filter((k) => canGive(character, k)).map((k) => ({ id: k.id, common: k.common === true && !(character.knows ?? []).includes(k.id) })),
         talkedToBy,
