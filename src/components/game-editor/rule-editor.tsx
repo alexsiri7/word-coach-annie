@@ -56,6 +56,8 @@ export interface GameRefs {
     hotspots?: string[];
     /** Each room's door hotspots (`door: true`, Punland schema 1.40): what a `goTo` can arrive through. */
     roomDoors?: Record<string, string[]>;
+    /** Each room's hotspots that walk a patrol: the errands a routine slot there can take (Punland schema 1.61). */
+    roomErrands?: Record<string, string[]>;
     /** In a room's editor, its own door hotspots: what an `enter` or `exit` goes by (every room's elsewhere). */
     doors?: string[];
     /** The act each goal is in: a goal's editor is its act's. */
@@ -144,6 +146,9 @@ export function refsFrom(
         movers: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).filter((h) => h.target && "entity" in h.target).map((h) => h.id)))],
         hotspots: [...new Set((byKind.room ?? []).flatMap((r) => (r.hotspots ?? []).map((h) => h.id)))],
         roomDoors: Object.fromEntries((byKind.room ?? []).map((r) => [r.id, (r.hotspots ?? []).filter((h) => h.door === true).map((h) => h.id)])),
+        roomErrands: Object.fromEntries(
+            (byKind.room ?? []).map((r) => [r.id, (r.hotspots ?? []).filter((h) => h.target && "patrol" in h.target).map((h) => h.id)]),
+        ),
         roomUnits: Object.fromEntries(
             (byKind.room ?? []).flatMap((r) => (r.start ? [[r.id, roomUnits({ walkable: r.walkable ?? [], start: r.start })]] : [])),
         ),
@@ -158,7 +163,7 @@ export function refsFrom(
     };
 }
 
-type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots" | "roomDoors" | "doors" | "goalActs" | "roomUnits" | "units" | "rankingEntries" | "characterInstruments" | "names" | "rankingEntryNames">;
+type RefKind = Exclude<keyof GameRefs, "goalDepths" | "hotspots" | "roomDoors" | "roomErrands" | "doors" | "goalActs" | "roomUnits" | "units" | "rankingEntries" | "characterInstruments" | "names" | "rankingEntryNames">;
 
 const REF_OBJECT_KIND: Partial<Record<RefKind, GameObjectKind>> = {
     items: "item", flags: "flag", stats: "stat", acts: "act", rooms: "room", worlds: "world", characters: "character", objects: "object", conversations: "conversation",

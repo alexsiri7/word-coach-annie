@@ -22,7 +22,7 @@ import {
 } from "@/lib/game/goal-tree";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 import { watchText } from "@/lib/game/watch-text";
-import { DEAL_JUDGES, formatPath, idProblem, isDirectorPersonality, PERFORMANCES, type GameObjectEntry, type Act, type Deal, type DealJudge, type Goal, type HintAfter, type HintStep, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type Weeks, type World, type Instrument } from "@/schemas/game-objects";
+import { DEAL_JUDGES, formatPath, idProblem, isDirectorPersonality, PERFORMANCES, type GameObjectEntry, type Act, type Deal, type DealJudge, type Goal, type HintAfter, type HintStep, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type Weeks, type World, type Instrument, type Routine, townMinutes } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterOverview } from "./character-overview";
@@ -36,14 +36,14 @@ import { RenameId } from "./rename-id";
 
 const AUTOSAVE_MS = 800;
 
-export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "instrument", "weeks", "object", "model"] as const;
+export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "instrument", "weeks", "routine", "object", "model"] as const;
 export type EditableKind = (typeof KINDS)[number];
 const isEditableKind = (kind: string): kind is EditableKind => (KINDS as readonly string[]).includes(kind);
 const isSingletonKind = (kind: EditableKind) => kind === "game" || kind === "weeks";
 
 export const KIND_LABELS: Record<EditableKind, string> = {
     game: "Game", item: "Items", flag: "Flags", stat: "Stats", act: "Acts", world: "Worlds",
-    character: "Characters", question: "Questions", knowledge: "Knowledge", ranking: "Rankings", watch: "Watches", instrument: "Instruments", weeks: "Weeks", object: "Props", model: "Models",
+    character: "Characters", question: "Questions", knowledge: "Knowledge", ranking: "Rankings", watch: "Watches", instrument: "Instruments", weeks: "Weeks", routine: "Routines", object: "Props", model: "Models",
 };
 
 const KIND_HINTS: Record<EditableKind, string> = {
@@ -60,6 +60,7 @@ const KIND_HINTS: Record<EditableKind, string> = {
     watch: "What happens by itself the moment its conditions come to hold, such as a band member walking out.",
     instrument: "What band members play: each character says which they play, and how well.",
     weeks: "The weekly cycle, show hotspot, close reactions and week director.",
+    routine: "A character's day: which room they are in when, the door they use, and the errand they walk there.",
     object: "Things placed in rooms that are not characters.",
     model: "The 3D model files the engine draws, by their path.",
 };
@@ -69,7 +70,7 @@ type AnyObject = { id: string } & Record<string, unknown>;
 const READ_ONLY_KINDS = ["room", "conversation", "puzzle"] as const;
 type Objects = Record<EditableKind | (typeof READ_ONLY_KINDS)[number], AnyObject[]>;
 
-const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], ranking: [], watch: [], instrument: [], weeks: [], object: [], model: [], room: [], conversation: [], puzzle: [] };
+const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], ranking: [], watch: [], instrument: [], weeks: [], routine: [], object: [], model: [], room: [], conversation: [], puzzle: [] };
 
 /** Fields a read adds that a write ignores; kept out of the editor's copy so saves send only the object. */
 const DERIVED: Partial<Record<EditableKind, string[]>> = { act: ["final"], model: ["placeholder", "storyObjectId"] };
@@ -98,6 +99,7 @@ export function newObject(kind: EditableKind, id: string, objects: Objects): Any
         case "ranking": return { id, name: id, entries: [{ id: "player", name: "The hero", player: true, score: [{ value: 0 }] }] };
         case "watch": return { id, when: [{ flag: objects.flag[0]?.id ?? "" }], effects: [] };
         case "instrument": return { id, name: id };
+        case "routine": return { id, slots: [{ from: "09:00", to: "17:00", room: firstRoom }] };
         case "weeks": return { id: "weeks", actions: 6, show: { room: firstRoom, hotspot: "" }, from: { act: objects.act[0]?.id ?? "" } };
         case "object": return { id, name: id, model: firstModel("object") };
         case "model": return { id, kind: "object", file: `models/objects/${id}.glb`, artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "placeholder" };
@@ -107,6 +109,7 @@ export function newObject(kind: EditableKind, id: string, objects: Objects): Any
 function objectLabel(kind: EditableKind, object: AnyObject): string {
     if (kind === "game") return String(object.name ?? "Game");
     if (kind === "weeks") return "Weeks";
+    if (kind === "routine") return `${String(object.id)}'s day`;
     if (kind === "question") return String(object.text ?? object.id);
     if (kind === "watch") return watchText(object as unknown as Watch);
     if (kind === "flag" || kind === "model") return object.id;
@@ -1345,6 +1348,72 @@ function InstrumentForm({ value, onChange }: FormProps<Instrument>) {
     );
 }
 
+type RoutineSlot = Routine["slots"][number];
+
+/** A time input, "HH:MM", for a routine slot. */
+function TimeField({ label, value, onChange, field }: { label: string; value: string; onChange: (v: string) => void; field?: string }) {
+    return (
+        <Field label={label} field={field}>
+            <Input aria-label={label} className="h-8 w-28" type="time" value={value === "24:00" ? "23:59" : value} onChange={(e) => onChange(e.target.value)} />
+        </Field>
+    );
+}
+
+/**
+ * A character's day (Punland `content/routines.json`, schema 1.61): its slots in order, each the
+ * room the character is in from one time to another, the door it comes and goes by, the errand it
+ * walks there (a hotspot of the room with a patrol), and when the slot counts.
+ */
+function RoutineForm({ value, refs, onChange }: FormProps<Routine>) {
+    const slots = value.slots;
+    const setSlot = (i: number, slot: RoutineSlot) => onChange({ ...value, slots: replaceAt(slots, i, slot) });
+    const optionalKey = <K extends keyof RoutineSlot>(slot: RoutineSlot, key: K, v: RoutineSlot[K] | undefined): RoutineSlot => {
+        const { [key]: _drop, ...rest } = slot;
+        return (v === undefined || v === "" ? rest : { ...rest, [key]: v }) as RoutineSlot;
+    };
+    return (
+        <>
+            <p className="text-xs text-text-muted">
+                The routine&apos;s id is the character&apos;s. Between slots the character is at home, in no room. A slot with conditions counts
+                only while they hold; the first slot that holds and covers the time wins.
+            </p>
+            {slots.map((slot, i) => {
+                const field = `slots[${i}]`;
+                return (
+                    <Group key={i} label={`${slot.from}–${slot.to}: ${namesOf(refs, "rooms")?.[slot.room] ?? slot.room}`} field={field}>
+                        <div className="flex flex-wrap items-end gap-3">
+                            <TimeField label="From" field={`${field}.from`} value={slot.from} onChange={(from) => setSlot(i, { ...slot, from })} />
+                            <TimeField label="To" field={`${field}.to`} value={slot.to} onChange={(to) => setSlot(i, { ...slot, to })} />
+                            <NumberField label="Up to so many minutes earlier or later each day" field={`${field}.jitter`} value={slot.jitter} onChange={(jitter) => setSlot(i, optionalKey(slot, "jitter", jitter))} />
+                        </div>
+                        <RefField label="Room" field={`${field}.room`} value={slot.room} options={refs.rooms} names={namesOf(refs, "rooms")} open="room" onChange={(room) => setSlot(i, { ...optionalKey(optionalKey(slot, "door", undefined), "errand", undefined), room })} />
+                        <Field label="Comes and goes by" field={`${field}.door`} hint="A door of the room; none: the room's first door.">
+                            <RefSelect label="Door" value={slot.door} options={refs.roomDoors?.[slot.room] ?? []} allowNone="(the room's first door)" onChange={(door) => setSlot(i, optionalKey(slot, "door", door))} />
+                        </Field>
+                        <Field label="Errand" field={`${field}.errand`} hint="A hotspot of the room with a patrol: the character walks its rounds there.">
+                            <RefSelect label="Errand" value={slot.errand} options={refs.roomErrands?.[slot.room] ?? []} names={namesOf(refs, "hotspots")} allowNone="(stands by the door)" onChange={(errand) => setSlot(i, optionalKey(slot, "errand", errand))} />
+                        </Field>
+                        <Field label="Only while all of these hold" field={`${field}.when`}>
+                            <ConditionList value={slot.when ?? []} refs={refs} field={`${field}.when`} onChange={(when) => setSlot(i, optionalKey(slot, "when", when.length > 0 ? when : undefined))} />
+                        </Field>
+                        <RemoveRow label={`Remove slot ${i + 1}`} onClick={() => onChange({ ...value, slots: removeAt(slots, i) })} />
+                    </Group>
+                );
+            })}
+            <AddRow
+                label="Add a slot"
+                onClick={() => {
+                    const last = slots[slots.length - 1];
+                    const from = last && last.to !== "24:00" ? last.to : "09:00";
+                    const end = Math.min(24 * 60, townMinutes(from) + 60);
+                    const to = `${String(Math.floor(end / 60)).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}`;
+                    onChange({ ...value, slots: [...slots, { from, to, room: last?.room ?? refs.rooms[0] ?? "" }] });
+                }}
+            />
+        </>
+    );
+}
+
 type Plays = NonNullable<Character["plays"]>;
 
 /** What a character plays in the band, how well, and what each raises while they play it. */
@@ -1520,6 +1589,7 @@ function KindForm({ kind, ...props }: { kind: EditableKind } & FormProps<AnyObje
         case "watch": return <WatchForm {...p} />;
         case "instrument": return <InstrumentForm {...p} />;
         case "weeks": return <WeeksForm {...p} />;
+        case "routine": return <RoutineForm {...p} />;
         case "object": return <PropForm {...p} />;
         case "model": return <ModelForm {...p} />;
     }
