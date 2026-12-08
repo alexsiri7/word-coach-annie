@@ -1031,7 +1031,7 @@ HTTP transport proxy for MCP protocol. Used by web-based MCP clients.
 ### `GET /api/health`
 Health check.
 
-**Response**: `{ ok: true }`
+**Response**: `{ status: "ok" | "degraded" | "error", commit: string | null, error?: string }` (HTTP 200 when `ok`, 503 otherwise)
 
 ---
 

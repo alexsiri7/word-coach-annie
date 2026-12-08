@@ -70,6 +70,9 @@ COPY --from=builder /app/scripts/encryption-keyring.mjs ./scripts/encryption-key
 COPY --from=builder /app/scripts/reencrypt.mjs ./scripts/reencrypt.mjs
 COPY --from=builder /app/prisma/migrations ./prisma/migrations
 
+ARG RAILWAY_GIT_COMMIT_SHA=""
+ENV RAILWAY_GIT_COMMIT_SHA=${RAILWAY_GIT_COMMIT_SHA}
+
 USER nextjs
 
 EXPOSE 3000
