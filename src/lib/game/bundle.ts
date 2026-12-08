@@ -71,11 +71,13 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * text substitution), minor 51 days in a week (`weeks.unit`, `weeks.day`, `startDay` and
  * `endDay` effects, `day`, `showNight` and `dayOver` conditions, and `ago` with `of: "day"`),
  * minor 53 act-aware character sheets (`situation`, conditional/multi-part
- * `knows`/`mustNotReveal`, and act-scoped common knowledge `acts`), and minor 54 computed stat
+ * `knows`/`mustNotReveal`, and act-scoped common knowledge `acts`), minor 54 computed stat
  * amounts (`changeStat.by` as `{ stat, times?, plus?, max? }`), `highest.tie` (`"first"` |
- * `"recent"`), and ranking score-row display names (`ScoreRow.name`).
+ * `"recent"`), and ranking score-row display names (`ScoreRow.name`), and minor 58 knowledge
+ * spread around town (`Knowledge.spread`; 55 to 57 are other Punland work in flight).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesSpreadKnowledge(entries)) return 58;
     if (usesComputedStatAmount(entries) || usesHighestTie(entries) || usesRankingRowName(entries)) return 54;
     if (usesStructuredSheet(entries) || usesCommonActs(entries)) return 53;
     if (usesDaysInWeek(entries)) return 51;
@@ -342,6 +344,9 @@ function usesStructuredSheet(entries: GameObjectEntry[]): boolean {
         return false;
     });
 }
+
+/** Whether any knowledge item is spread around town at random (Punland schema 1.58). */
+const usesSpreadKnowledge = (entries: GameObjectEntry[]) => entries.some((e) => e.kind === "knowledge" && e.object.spread !== undefined);
 
 /** Whether any common knowledge item limits itself to specific acts (Punland #532 / #621, schema 1.53). */
 const usesCommonActs = (entries: GameObjectEntry[]) =>

@@ -312,6 +312,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                 ...(object.acts ?? []).map((id, i) => ({ kind: "act" as const, id, path: ["acts", i] })),
                 ...effectsRefs(object.effects ?? [], ["effects"]),
                 ...(object.useItems ?? []).map((id, i) => ({ kind: "item" as const, id, path: ["useItems", i] })),
+                ...(object.spread?.among ?? []).map((id, i) => ({ kind: "character" as const, id, path: ["spread", "among", i] })),
             ];
         case "ranking":
             return object.entries.flatMap((entry, i) => [
