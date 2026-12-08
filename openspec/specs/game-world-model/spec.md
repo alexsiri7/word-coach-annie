@@ -90,7 +90,7 @@ Annie SHALL let the author give a character a personality, act-aware situation l
 A rule's effects SHALL come only from the engine's vocabulary, the effects listed below. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
 
 #### Scenario: The vocabulary
-- WHEN a rule names one of say, goTo, goBack, enter, exit, wait, pickUp, give, take, wear, takeOff, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold, putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, showRanking, sound, music, join, leave, face, gesture, perform, sit, stand, propState, closeWeek, nameBand, startDay or endDay
+- WHEN a rule names one of say, goTo, goBack, enter, exit, wait, pickUp, give, take, wear, takeOff, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold (with optional state), putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, showRanking, sound, music, join, leave, face, gesture, perform, sit, stand, propState, closeWeek, nameBand, startDay or endDay
 - THEN Annie accepts it with the fields the engine gives it
 
 #### Scenario: Deals, memories and songs, and weeks (schemas 1.47 to 1.49)

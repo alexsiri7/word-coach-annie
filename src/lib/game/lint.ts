@@ -10,9 +10,14 @@ import { linksOf, modelKindMatches, modelKindText, modelLinksOf, nodeConditionsO
 import {
     CHOICE_TOKEN,
     formatPath,
+    heldOf,
     isDirectorPersonality,
     isEntityHotspot,
+    isPatrolPool,
     isPatrolStop,
+    patrolPointsOf,
+    servicePointPlace,
+    serviceTablePlace,
     type Act,
     type Condition,
     type Effect,
@@ -282,6 +287,7 @@ function conditionsOf(entries: GameObjectEntry[]): Condition[] {
         }
         if (entry.kind === "room") {
             entry.object.hotspots.forEach((h) => (h.presentWhen ?? []).forEach(walk));
+            (entry.object.props ?? []).forEach((p) => (p.presentWhen ?? []).forEach(walk));
             (entry.object.hints ?? []).forEach((h) => (h.when ?? []).forEach(walk));
         }
         if (entry.kind === "conversation") entry.object.nodes.flatMap(nodeConditionsOf).forEach(({ when }) => (when ?? []).forEach(walk));
@@ -582,42 +588,290 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         });
     }
 
-    // ── Seats and doors (Punland schema 1.39, 1.40) ───────────────────────────
-    // Annie knows which model files the game has, not the nodes inside them, so whether a scene has
-    // the seat_<id> node a seat names, or the leaf_<node> and spawn_<node> a door needs, is left to
-    // the engine's asset checks.
+    // ── Seats, doors, service, queues and groups (schemas 1.39, 1.40, 1.56, 1.59, 1.60) ──
+    const NODE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+    const modelFiles = new Map(entries.flatMap((e) => (e.kind === "model" ? [[e.object.id, e.object.file] as const] : [])));
+    const objectModelFiles = new Map(
+        entries.flatMap((e) => {
+            if (e.kind !== "object") return [];
+            const file = modelFiles.get(e.object.model);
+            return file ? [[e.object.id, file] as const] : [];
+        }),
+    );
+    const modelNodes = options.modelIndex && "nodes" in options.modelIndex ? options.modelIndex.nodes : undefined;
+    const checkNodeId = (entry: GameObjectEntry, path: Path, value: string, kind: "place" | "seat" | "state") => {
+        if (!NODE_ID.test(value)) {
+            error(
+                entry,
+                path,
+                kind === "state"
+                    ? `must be the name of a prop state: the <name> of its state_<name> node`
+                    : `must be the id of a ${kind} of the scene: the <id> of its ${kind}_<id> node`,
+            );
+            return;
+        }
+        if (value.startsWith(`${kind}_`)) {
+            const noun = kind === "state" ? "name" : "id";
+            warn(entry, path, `"${value}" starts with "${kind}_": write only the <${noun}> without the "${kind}_" prefix (otherwise the engine looks for "${kind}_${value}")`);
+        }
+    };
+    const checkSceneNode = (entry: GameObjectEntry, path: Path, roomId: string, sceneFile: string | undefined, prefix: "place" | "seat", id: string) => {
+        if (!sceneFile || !modelNodes || !NODE_ID.test(id)) return;
+        const nodes = modelNodes[sceneFile];
+        if (nodes && !nodes.has(`${prefix}_${id}`)) {
+            error(entry, path, `Room ${roomId}: "${id}" is not a ${prefix} of ${sceneFile} (no node "${prefix}_${id}")`);
+        }
+    };
+    const checkObjectStateNode = (entry: GameObjectEntry, path: Path, objectId: string | undefined, state: string) => {
+        if (!objectId || !modelNodes || !NODE_ID.test(state)) return;
+        const objFile = objectModelFiles.get(objectId);
+        const nodes = objFile ? modelNodes[objFile] : undefined;
+        if (nodes && !nodes.has(`state_${state}`)) {
+            error(entry, path, `"${state}" is not a state of ${objFile} (no node "state_${state}")`);
+        }
+    };
+
     const roomsById = new Map(entries.flatMap((e) => (e.kind === "room" ? [[e.object.id, e.object] as const] : [])));
     const doorsIn = (room: Room) => new Set(room.hotspots.filter((h) => !isEntityHotspot(h) && h.door === true).map((h) => h.id));
     const characterIds = new Set(entries.filter((e) => e.kind === "character").map((e) => e.object.id));
     for (const room of entries) {
         if (room.kind !== "room") continue;
+        const sceneFile = modelFiles.get(room.object.model);
+        const sceneNodes = sceneFile && modelNodes ? modelNodes[sceneFile] : undefined;
         const doors = doorsIn(room.object);
         const seated = new Map<string, EntityHotspot[]>();
+        const placedCharacters = new Set<string>();
+        const servedPlaces = new Set<string>();
+        for (const h of room.object.hotspots) {
+            if (isEntityHotspot(h)) {
+                if (characterIds.has(h.target.entity)) placedCharacters.add(h.target.entity);
+                if (h.target.serves) {
+                    for (const t of h.target.serves.tables) servedPlaces.add(serviceTablePlace(t));
+                }
+            }
+        }
+        const claimedCompanions = new Map<string, string>();
+        room.object.seatGroups?.forEach((group, gIndex) => {
+            group.forEach((seat, sIndex) => {
+                checkNodeId(room, ["seatGroups", gIndex, sIndex], seat, "seat");
+                checkSceneNode(room, ["seatGroups", gIndex, sIndex], room.object.id, sceneFile, "seat", seat);
+            });
+        });
         room.object.hotspots.forEach((h, index) => {
-            if (!isEntityHotspot(h)) return;
+            if (!isEntityHotspot(h)) {
+                if (h.door === true) {
+                    const node = h.target.node;
+                    if (/^(?:leaf|spawn|hit)_/.test(node)) {
+                        warn(room, ["hotspots", index, "target", "node"], `Room ${room.object.id}: door "${h.id}" targets "${node}" — write the base node name without a prefix (the scene needs leaf_${node} and spawn_${node})`);
+                    }
+                    if (sceneNodes) {
+                        for (const part of [`leaf_${node}`, `spawn_${node}`]) {
+                            if (!sceneNodes.has(part)) {
+                                error(room, ["hotspots", index, "door"], `Room ${room.object.id}: door "${h.id}" needs node "${part}" in ${sceneFile}`);
+                            }
+                        }
+                    }
+                }
+                return;
+            }
             const at = ["hotspots", index, "target"];
             const who = hotspotName(h, entities);
-            if (h.target.seat !== undefined && props.has(h.target.entity)) {
-                error(room, [...at, "seat"], `Room ${room.object.id}: ${who} is a prop, so it can't sit on a seat: only a character sits`);
-            }
+            const isProp = props.has(h.target.entity);
             if (h.target.seat !== undefined) {
+                if (isProp) error(room, [...at, "seat"], `Room ${room.object.id}: ${who} is a prop, so it can't sit on a seat: only a character sits`);
+                checkNodeId(room, [...at, "seat"], h.target.seat, "seat");
+                checkSceneNode(room, [...at, "seat"], room.object.id, sceneFile, "seat", h.target.seat);
                 const earlier = seated.get(h.target.seat) ?? [];
                 seated.set(h.target.seat, [...earlier, h]);
                 const alongside = earlier.find((other) => !neverBoth(other.presentWhen ?? [], h.presentWhen ?? []));
                 if (alongside) warn(room, [...at, "seat"], `Room ${room.object.id}: ${hotspotName(alongside, entities)} and ${who} both sit on seat "${h.target.seat}" and can be there at once`);
+            }
+            if (h.target.seats !== undefined) {
+                if (isProp) error(room, [...at, "seats"], `Room ${room.object.id}: ${who} is a prop, so it can't sit on seats: only a character sits`);
+                h.target.seats.forEach((seat, sIndex) => {
+                    checkNodeId(room, [...at, "seats", sIndex], seat, "seat");
+                    checkSceneNode(room, [...at, "seats", sIndex], room.object.id, sceneFile, "seat", seat);
+                });
+            }
+            if (h.target.clip !== undefined && isProp) {
+                error(room, [...at, "clip"], `Room ${room.object.id}: ${who} is a prop, so it can't play a seated clip: only a character sits`);
+            }
+            if (h.target.patrol !== undefined && isProp) {
+                error(room, [...at, "patrol"], `Room ${room.object.id}: ${who} is a prop, so it can't walk rounds: only a character walks`);
+            }
+            if (h.target.visit !== undefined && isProp) {
+                error(room, [...at, "visit"], `Room ${room.object.id}: ${who} is a prop, so it can't come and go: only a character visits`);
+            }
+            if (h.target.serves !== undefined) {
+                if (isProp) error(room, [...at, "serves"], `Room ${room.object.id}: ${who} is a prop, so it can't serve tables: only a character serves`);
+                const fromPlace = servicePointPlace(h.target.serves.from);
+                if (fromPlace !== undefined) {
+                    const p = typeof h.target.serves.from === "string" ? [...at, "serves", "from"] : [...at, "serves", "from", "place"];
+                    checkNodeId(room, p, fromPlace, "place");
+                    checkSceneNode(room, p, room.object.id, sceneFile, "place", fromPlace);
+                }
+                const backPlace = h.target.serves.back ? servicePointPlace(h.target.serves.back) : undefined;
+                if (backPlace !== undefined) {
+                    const p = typeof h.target.serves.back === "string" ? [...at, "serves", "back"] : [...at, "serves", "back", "place"];
+                    checkNodeId(room, p, backPlace, "place");
+                    checkSceneNode(room, p, room.object.id, sceneFile, "place", backPlace);
+                }
+                h.target.serves.tables.forEach((t, tIndex) => {
+                    const place = serviceTablePlace(t);
+                    const p = typeof t === "string" ? [...at, "serves", "tables", tIndex] : [...at, "serves", "tables", tIndex, "place"];
+                    checkNodeId(room, p, place, "place");
+                    checkSceneNode(room, p, room.object.id, sceneFile, "place", place);
+                });
+            }
+            if (h.target.place !== undefined) {
+                if (isProp) error(room, [...at, "place"], `Room ${room.object.id}: ${who} is a prop, so it can't have a customer place: only a character orders`);
+                checkNodeId(room, [...at, "place"], h.target.place, "place");
+                checkSceneNode(room, [...at, "place"], room.object.id, sceneFile, "place", h.target.place);
+            }
+            if (h.target.orders !== undefined) {
+                if (isProp) error(room, [...at, "orders"], `Room ${room.object.id}: ${who} is a prop, so it can't order: only a character orders`);
+                const customerPlace = h.target.place ?? h.target.seat;
+                if (customerPlace !== undefined) {
+                    if (h.target.place === undefined) checkSceneNode(room, [...at, "seat"], room.object.id, sceneFile, "place", customerPlace);
+                    if (!servedPlaces.has(customerPlace)) {
+                        warn(room, [...at, "orders"], `Room ${room.object.id}: ${who} orders at place "${customerPlace}", which no server in this room serves`);
+                    }
+                } else if (h.target.seats !== undefined) {
+                    h.target.seats.forEach((seat, sIndex) => checkSceneNode(room, [...at, "seats", sIndex], room.object.id, sceneFile, "place", seat));
+                    if (!h.target.seats.some((seat) => servedPlaces.has(seat))) {
+                        warn(room, [...at, "orders"], `Room ${room.object.id}: ${who} orders at seats [${h.target.seats.join(", ")}], none of which a server in this room serves`);
+                    }
+                }
+            }
+            if (h.target.visit?.with) {
+                h.target.visit.with.forEach((charId, wi) => {
+                    const withPath = [...at, "visit", "with", wi];
+                    if (characterIds.has(charId) && !placedCharacters.has(charId)) {
+                        error(room, withPath, `Room ${room.object.id}: "${charId}" is not placed in this room`);
+                    } else if (claimedCompanions.has(charId)) {
+                        error(room, withPath, `Room ${room.object.id}: "${charId}" is already in another visit group in this room`);
+                    } else {
+                        claimedCompanions.set(charId, h.id);
+                    }
+                    const companion = room.object.hotspots.find((other) => isEntityHotspot(other) && other.target.entity === charId);
+                    if (companion && isEntityHotspot(companion) && companion.target.visit?.with) {
+                        error(room, withPath, `Room ${room.object.id}: "${charId}" already has its own visit.with group`);
+                    }
+                });
             }
             for (const [path, via] of [[[...at, "via"], h.target.via], [[...at, "visit", "via"], h.target.visit?.via]] as const) {
                 if (via !== undefined && !doors.has(via)) {
                     error(room, path, `Room ${room.object.id}: ${who} comes in by "${via}", which is not a door hotspot (door: true) of the room`);
                 }
             }
-            if ((h.target.via !== undefined || h.target.visit?.via !== undefined) && props.has(h.target.entity)) {
+            if ((h.target.via !== undefined || h.target.visit?.via !== undefined) && isProp) {
                 error(room, [...at, h.target.via !== undefined ? "via" : "visit"], `Room ${room.object.id}: ${who} is a prop, so it can't come and go by a door: only a character walks`);
             }
+            // Patrol / errand stops (including stops inside `{ pick, from }` pools).
+            let heldObject: string | undefined;
+            (h.target.patrol?.path ?? []).forEach((entry, pIndex) => {
+                const checkStop = (point: typeof entry, stopPath: Path, inPool: boolean) => {
+                    if (!isPatrolStop(point)) return;
+                    if (point.seat !== undefined) {
+                        checkNodeId(room, [...stopPath, "seat"], point.seat, "seat");
+                        checkSceneNode(room, [...stopPath, "seat"], room.object.id, sceneFile, "seat", point.seat);
+                    }
+                    if (point.seats !== undefined) {
+                        point.seats.forEach((seat, sIndex) => {
+                            checkNodeId(room, [...stopPath, "seats", sIndex], seat, "seat");
+                            checkSceneNode(room, [...stopPath, "seats", sIndex], room.object.id, sceneFile, "seat", seat);
+                        });
+                    }
+                    if (point.place !== undefined) {
+                        checkNodeId(room, [...stopPath, "place"], point.place, "place");
+                        checkSceneNode(room, [...stopPath, "place"], room.object.id, sceneFile, "place", point.place);
+                    }
+                    if (point.orders !== undefined) {
+                        const stopPlace = point.place ?? point.seat;
+                        if (stopPlace !== undefined) {
+                            if (point.place === undefined) checkSceneNode(room, [...stopPath, "seat"], room.object.id, sceneFile, "place", stopPlace);
+                            if (!servedPlaces.has(stopPlace)) {
+                                warn(room, [...stopPath, "orders"], `Room ${room.object.id}: ${who} orders at place "${stopPlace}", which no server in this room serves`);
+                            }
+                        } else if (point.seats !== undefined) {
+                            point.seats.forEach((seat, sIndex) => checkSceneNode(room, [...stopPath, "seats", sIndex], room.object.id, sceneFile, "place", seat));
+                            if (!point.seats.some((seat) => servedPlaces.has(seat))) {
+                                warn(room, [...stopPath, "orders"], `Room ${room.object.id}: ${who} orders at seats [${point.seats.join(", ")}], none of which a server in this room serves`);
+                            }
+                        }
+                    }
+                    const held = heldOf(point);
+                    if (held !== undefined) {
+                        if (!inPool) heldObject = held.object;
+                        if (held.state !== undefined) {
+                            const statePath = typeof point.hold === "object" && point.hold.state !== undefined ? [...stopPath, "hold", "state"] : [...stopPath, "state"];
+                            checkNodeId(room, statePath, held.state, "state");
+                            checkObjectStateNode(room, statePath, held.object, held.state);
+                        }
+                    } else if (!inPool && (point.putAway || point.putDown !== undefined || point.pickUp !== undefined)) {
+                        heldObject = undefined;
+                    }
+                    if (point.heldState !== undefined && point.heldState !== "next") {
+                        checkNodeId(room, [...stopPath, "heldState"], point.heldState, "state");
+                        checkObjectStateNode(room, [...stopPath, "heldState"], heldObject, point.heldState);
+                    }
+                    if (point.putDown !== undefined) {
+                        checkNodeId(room, [...stopPath, "putDown", "at"], point.putDown.at, "place");
+                        checkSceneNode(room, [...stopPath, "putDown", "at"], room.object.id, sceneFile, "place", point.putDown.at);
+                        if (point.putDown.state !== undefined) {
+                            checkNodeId(room, [...stopPath, "putDown", "state"], point.putDown.state, "state");
+                            checkObjectStateNode(room, [...stopPath, "putDown", "state"], point.putDown.object, point.putDown.state);
+                        }
+                        if (point.putDown.becomes !== undefined) {
+                            checkNodeId(room, [...stopPath, "putDown", "becomes"], point.putDown.becomes, "state");
+                            checkObjectStateNode(room, [...stopPath, "putDown", "becomes"], point.putDown.object, point.putDown.becomes);
+                        }
+                    }
+                    if (point.pickUp !== undefined) {
+                        checkNodeId(room, [...stopPath, "pickUp"], point.pickUp, "place");
+                        checkSceneNode(room, [...stopPath, "pickUp"], room.object.id, sceneFile, "place", point.pickUp);
+                    }
+                    if (point.propState !== undefined) {
+                        checkNodeId(room, [...stopPath, "propState", "at"], point.propState.at, "place");
+                        checkSceneNode(room, [...stopPath, "propState", "at"], room.object.id, sceneFile, "place", point.propState.at);
+                        checkNodeId(room, [...stopPath, "propState", "state"], point.propState.state, "state");
+                    }
+                    if (typeof point.queue === "object" && point.queue.cashier !== undefined && characterIds.has(point.queue.cashier) && !placedCharacters.has(point.queue.cashier)) {
+                        warn(room, [...stopPath, "queue", "cashier"], `Room ${room.object.id}: queue cashier "${point.queue.cashier}" is not placed in this room`);
+                    }
+                    if (point.counterpart !== undefined && characterIds.has(point.counterpart.character) && !placedCharacters.has(point.counterpart.character)) {
+                        warn(room, [...stopPath, "counterpart", "character"], `Room ${room.object.id}: counterpart "${point.counterpart.character}" is not placed in this room`);
+                    }
+                };
+                if (isPatrolPool(entry)) {
+                    entry.heldStates?.forEach((st, sIndex) => {
+                        checkNodeId(room, [...at, "patrol", "path", pIndex, "heldStates", sIndex], st, "state");
+                        checkObjectStateNode(room, [...at, "patrol", "path", pIndex, "heldStates", sIndex], heldObject, st);
+                    });
+                    entry.from.forEach((pt, j) => checkStop(pt, [...at, "patrol", "path", pIndex, "from", j], true));
+                } else {
+                    checkStop(entry, [...at, "patrol", "path", pIndex], false);
+                }
+            });
         });
     }
     for (const t of triggers) {
+        const roomObj = t.room ? roomsById.get(t.room) : undefined;
+        const sceneFile = roomObj ? modelFiles.get(roomObj.model) : undefined;
         for (const { effect: eff, path } of triggerEffects(t)) {
+            if ("sit" in eff) {
+                checkNodeId(t.entry, [...path, "sit"], eff.sit, "seat");
+                if (t.room) checkSceneNode(t.entry, [...path, "sit"], t.room, sceneFile, "seat", eff.sit);
+            }
+            if ("hold" in eff && eff.state !== undefined) {
+                checkNodeId(t.entry, [...path, "state"], eff.state, "state");
+                checkObjectStateNode(t.entry, [...path, "state"], eff.hold, eff.state);
+            }
+            if ("propState" in eff) {
+                checkNodeId(t.entry, [...path, "at"], eff.at, "place");
+                checkNodeId(t.entry, [...path, "propState"], eff.propState, "state");
+                if (t.room) checkSceneNode(t.entry, [...path, "at"], t.room, sceneFile, "place", eff.at);
+            }
             if ("goTo" in eff && eff.via !== undefined) {
                 const to = roomsById.get(eff.goTo);
                 if (to && !doorsIn(to).has(eff.via)) error(t.entry, [...path, "via"], `${t.label}: "${eff.via}" is not a door hotspot (door: true) of room ${eff.goTo}`);
@@ -636,34 +890,45 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         }
     }
 
-    // ── Props on places and prop states (Punland schema 1.45) ─────────────────
-    // Annie knows model files, not the place_<id> or state_<name> nodes inside them (left to the
-    // engine's asset checks), but it checks object references (via referencesOf) and warns when a
-    // room's pickUp or propState names a place that nothing in that room places a prop on.
+    // ── Props on places and prop states (Punland schema 1.45, 1.56, 1.59) ─────
     const placedPlacesByRoom = new Map<string, Set<string>>();
     for (const room of entries) {
         if (room.kind !== "room") continue;
+        const sceneFile = modelFiles.get(room.object.model);
         const placedPlaces = new Set<string>();
-        room.object.props?.forEach((p) => placedPlaces.add(p.at));
+        room.object.props?.forEach((p, pIndex) => {
+            placedPlaces.add(p.at);
+            checkNodeId(room, ["props", pIndex, "at"], p.at, "place");
+            checkSceneNode(room, ["props", pIndex, "at"], room.object.id, sceneFile, "place", p.at);
+            if (p.state !== undefined) {
+                checkNodeId(room, ["props", pIndex, "state"], p.state, "state");
+                checkObjectStateNode(room, ["props", pIndex, "state"], p.object, p.state);
+            }
+            if (p.becomes !== undefined) {
+                checkNodeId(room, ["props", pIndex, "becomes"], p.becomes, "state");
+                checkObjectStateNode(room, ["props", pIndex, "becomes"], p.object, p.becomes);
+            }
+        });
         room.object.hotspots.forEach((h) => {
             if (!isEntityHotspot(h)) return;
-            h.target.patrol?.path.forEach((point) => {
+            h.target.serves?.tables.forEach((t) => placedPlaces.add(serviceTablePlace(t)));
+            for (const { point } of patrolPointsOf(h.target.patrol)) {
                 if (isPatrolStop(point) && point.putDown !== undefined) placedPlaces.add(point.putDown.at);
-            });
+            }
         });
         placedPlacesByRoom.set(room.object.id, placedPlaces);
         room.object.hotspots.forEach((h, hIndex) => {
             if (!isEntityHotspot(h)) return;
-            h.target.patrol?.path.forEach((point, pIndex) => {
-                if (!isPatrolStop(point)) return;
-                const stopPath: Path = ["hotspots", hIndex, "target", "patrol", "path", pIndex];
+            for (const { point, path } of patrolPointsOf(h.target.patrol)) {
+                if (!isPatrolStop(point)) continue;
+                const stopPath: Path = ["hotspots", hIndex, "target", "patrol", ...path];
                 if (point.pickUp !== undefined && !placedPlaces.has(point.pickUp)) {
                     warn(room, [...stopPath, "pickUp"], `Room ${room.object.id}: place "${point.pickUp}" has no prop placed on it in this room (neither in room props nor by a patrol putDown)`);
                 }
                 if (point.propState !== undefined && !placedPlaces.has(point.propState.at)) {
                     warn(room, [...stopPath, "propState", "at"], `Room ${room.object.id}: place "${point.propState.at}" has no prop placed on it in this room (neither in room props nor by a patrol putDown)`);
                 }
-            });
+            }
         });
     }
     for (const t of triggers) {

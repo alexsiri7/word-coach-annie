@@ -1934,4 +1934,266 @@ describe("Punland Act 2 PR round-trips: 1.47 deals (#594) and 1.48 memories & so
         expect(outputValidated.warnings).toEqual([]);
         expect(outputValidated.content).toEqual(inputValidated.content);
     });
+
+    it("round-trips Room.props.presentWhen, seated clips, and hold.state at Punland schema 1.56", () => {
+        expect(SUPPORTED_SCHEMA.major).toBe(1);
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(56);
+        const metresFloor = [
+            { x: -4, z: 0 },
+            { x: 4, z: 0 },
+            { x: 4, z: -3 },
+            { x: -4, z: -3 },
+        ];
+        const inputFiles: ContentFiles = {
+            "content/worlds.json": { worlds: [{ id: "street", name: "Street", start: "pub" }] },
+            "content/items.json": { start: [], items: {} },
+            "content/characters.json": {
+                protagonist: { name: "Paws Anka", model: "character/protagonist" },
+                characters: [{ id: "regular", name: "Regular", model: "character/regular" }],
+            },
+            "content/objects.json": { objects: [{ id: "pint", name: "Pint", model: "object/pint" }] },
+            "content/stats.json": { stats: [] },
+            "content/acts.json": { acts: [{ id: "one", name: "Act One", goals: [{ id: "g", name: "G" }] }] },
+            "content/rooms/pub.json": {
+                world: "street",
+                model: "scene/pub",
+                label: "PUB",
+                place: { verb: "In", name: "the pub" },
+                hint: "",
+                start: { x: 0, z: -1 },
+                walkable: metresFloor,
+                props: [
+                    { object: "pint", at: "bar-1", state: "full", presentWhen: [{ flag: "open" }] },
+                    { object: "pint", at: "bar-1", state: "empty", presentWhen: [{ not: { flag: "open" } }] },
+                ],
+                onStart: [
+                    {
+                        effects: [
+                            { set: "open", to: true },
+                            { hold: "pint", state: "full", by: "regular" },
+                            { compose: 1, essentials: ["regular"], spots: [{ x: 0, z: -1, pose: "chat" }] },
+                        ],
+                    },
+                ],
+                hotspots: [
+                    {
+                        id: "regular",
+                        name: "Regular",
+                        verb: "Talk to",
+                        target: {
+                            entity: "regular",
+                            at: { x: 1, z: -1 },
+                            seat: "stool-1",
+                            clip: "drink",
+                            patrol: {
+                                path: [
+                                    { at: { x: 1.5, z: -1 }, hold: { object: "pint", state: "full" } },
+                                    { at: { x: 2, z: -1 }, seat: "stool-2", clip: "eat" },
+                                ],
+                            },
+                        },
+                        walkTo: { x: 0.5, z: -1 },
+                        interactions: [],
+                    },
+                ],
+            },
+        };
+
+        const { exported } = roundTrip(inputFiles);
+        const manifest = JSON.parse(String(exported.files.find((f) => f.path === "manifest.json")?.content));
+        expect(manifest.schemaVersion).toBe("1.56");
+        expect(readManifest(manifest).issues).toEqual([]);
+    });
+
+    it("round-trips table/bar service (serves, orders, place, consumeMs) at Punland schema 1.59", () => {
+        expect(SUPPORTED_SCHEMA.major).toBe(1);
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(59);
+        const metresFloor = [
+            { x: -4, z: 0 },
+            { x: 4, z: 0 },
+            { x: 4, z: -3 },
+            { x: -4, z: -3 },
+        ];
+        const inputFiles: ContentFiles = {
+            "content/worlds.json": { worlds: [{ id: "street", name: "Street", start: "pub" }] },
+            "content/items.json": { start: [], items: {} },
+            "content/characters.json": {
+                protagonist: { name: "Paws Anka", model: "character/protagonist" },
+                characters: [
+                    { id: "barmaid", name: "Barmaid", model: "character/barmaid" },
+                    { id: "regular", name: "Regular", model: "character/regular" },
+                ],
+            },
+            "content/objects.json": {
+                objects: [
+                    { id: "pint", name: "Pint", model: "object/pint" },
+                    { id: "tray", name: "Tray", model: "object/tray" },
+                ],
+            },
+            "content/stats.json": { stats: [] },
+            "content/acts.json": { acts: [{ id: "one", name: "Act One", goals: [{ id: "g", name: "G" }] }] },
+            "content/rooms/pub.json": {
+                world: "street",
+                model: "scene/pub",
+                label: "PUB",
+                place: { verb: "In", name: "the pub" },
+                hint: "",
+                start: { x: 0, z: -1 },
+                walkable: metresFloor,
+                hotspots: [
+                    {
+                        id: "barmaid",
+                        name: "Barmaid",
+                        verb: "Talk to",
+                        target: {
+                            entity: "barmaid",
+                            at: { x: -2, z: -1 },
+                            serves: {
+                                from: { place: "hatch", at: { x: -2, z: -1.5 } },
+                                tables: [
+                                    "table-1",
+                                    { place: "table-2", at: { x: 2, z: -1 }, faces: "camera" },
+                                ],
+                                back: "hatch",
+                                tray: "tray",
+                                capacity: 3,
+                            },
+                        },
+                        walkTo: { x: -1.5, z: -1 },
+                        interactions: [],
+                    },
+                    {
+                        id: "regular",
+                        name: "Regular",
+                        verb: "Talk to",
+                        target: {
+                            entity: "regular",
+                            at: { x: 2, z: -1 },
+                            seat: "stool-2",
+                            place: "table-2",
+                            orders: ["pint"],
+                            consumeMs: 15000,
+                        },
+                        walkTo: { x: 1.5, z: -1 },
+                        interactions: [],
+                    },
+                ],
+            },
+        };
+
+        const { exported } = roundTrip(inputFiles);
+        const manifest = JSON.parse(String(exported.files.find((f) => f.path === "manifest.json")?.content));
+        expect(manifest.schemaVersion).toBe("1.59");
+        expect(readManifest(manifest).issues).toEqual([]);
+    });
+
+    it("round-trips errands, pools, heldState, pauseMs, queues, counterpart, seat pools, seatGroups and visit.with at Punland schema 1.60", () => {
+        expect(SUPPORTED_SCHEMA.major).toBe(1);
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(60);
+        const metresFloor = [
+            { x: -4, z: 0 },
+            { x: 4, z: 0 },
+            { x: 4, z: -3 },
+            { x: -4, z: -3 },
+        ];
+        const inputFiles: ContentFiles = {
+            "content/worlds.json": { worlds: [{ id: "street", name: "Street", start: "coop" }] },
+            "content/items.json": { start: [], items: {} },
+            "content/characters.json": {
+                protagonist: { name: "Paws Anka", model: "character/protagonist" },
+                characters: [
+                    { id: "cashier", name: "Cashier", model: "character/cashier" },
+                    { id: "shopper", name: "Shopper", model: "character/shopper" },
+                    { id: "pal", name: "Pal", model: "character/pal" },
+                ],
+            },
+            "content/objects.json": { objects: [{ id: "basket", name: "Basket", model: "object/basket" }] },
+            "content/stats.json": { stats: [] },
+            "content/acts.json": { acts: [{ id: "one", name: "Act One", goals: [{ id: "g", name: "G" }] }] },
+            "content/rooms/coop.json": {
+                world: "street",
+                model: "scene/coop",
+                label: "CO-OP",
+                place: { verb: "In", name: "the Co-op" },
+                hint: "",
+                start: { x: 0, z: -1 },
+                walkable: metresFloor,
+                seatGroups: [["bench-1", "bench-2"]],
+                hotspots: [
+                    {
+                        id: "front",
+                        name: "Front door",
+                        verb: "Go out",
+                        target: { node: "front" },
+                        walkTo: { x: -3, z: -1 },
+                        door: true,
+                        interactions: [],
+                    },
+                    {
+                        id: "cashier",
+                        name: "Cashier",
+                        verb: "Talk to",
+                        target: { entity: "cashier", at: { x: 2.5, z: -1 } },
+                        walkTo: { x: 2, z: -1 },
+                        interactions: [],
+                    },
+                    {
+                        id: "shopper",
+                        name: "Shopper",
+                        verb: "Talk to",
+                        target: {
+                            entity: "shopper",
+                            at: { x: -2, z: -1 },
+                            seats: ["bench-1", "bench-2"],
+                            clip: "chat",
+                            visit: { via: "front", stayMs: 25000, awayMs: 12000, with: ["pal"] },
+                            patrol: {
+                                once: true,
+                                path: [
+                                    { at: { x: -1.5, z: -1 }, hold: { object: "basket", state: "empty" }, pauseMs: 1200 },
+                                    {
+                                        pick: 2,
+                                        from: [
+                                            { at: { x: -0.5, z: -1.5 }, clip: "use", heldState: "next" },
+                                            { at: { x: 0.5, z: -1.5 }, clip: "use", heldState: "next" },
+                                            { at: { x: 1.0, z: -1.5 }, clip: "use", heldState: "full" },
+                                        ],
+                                        heldStates: ["half", "full"],
+                                    },
+                                    {
+                                        at: { x: 1.8, z: -1 },
+                                        queue: {
+                                            id: "till",
+                                            spacing: 0.7,
+                                            max: 4,
+                                            behind: { x: -1, z: 0 },
+                                            cashier: "cashier",
+                                            cashierClip: "use",
+                                        },
+                                        counterpart: { character: "cashier", clip: "wave" },
+                                        pauseMs: 2000,
+                                    },
+                                ],
+                            },
+                        },
+                        walkTo: { x: -1.5, z: -1 },
+                        interactions: [],
+                    },
+                    {
+                        id: "pal",
+                        name: "Pal",
+                        verb: "Talk to",
+                        target: { entity: "pal", at: { x: -1.8, z: -1 } },
+                        walkTo: { x: -1.5, z: -1 },
+                        interactions: [],
+                    },
+                ],
+            },
+        };
+
+        const { exported } = roundTrip(inputFiles);
+        const manifest = JSON.parse(String(exported.files.find((f) => f.path === "manifest.json")?.content));
+        expect(manifest.schemaVersion).toBe("1.60");
+        expect(readManifest(manifest).issues).toEqual([]);
+    });
 });

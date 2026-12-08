@@ -263,15 +263,18 @@ A hotspot of a part of the scene MAY be a door that opens. A goTo MAY arrive thr
 - THEN Annie does not check it, as for seats: the engine's asset checks do
 
 ### Requirement: Props on places and prop states
-A room MAY list initial props standing on scene place_<id> nodes, with optional state, becomes and afterMs (> 0). A patrol stop MAY putDown a prop on a place, pickUp from a place, or change a place's propState; an effect MAY also set propState at a place. Annie SHALL refuse duplicate places in a room's props, unpaired becomes/afterMs, conflicting carry actions on a stop, or malformed place/state names.
+A room MAY list initial props on scene `place_<id>` nodes with optional `state`, `becomes`, `afterMs` (> 0) and `presentWhen` (schema 1.56; at most one unconditional prop per place). A patrol stop MAY `putDown` (without `presentWhen`), `pickUp`, `hold` with a `state`, step `heldState`, or set `propState`; effects MAY also set `propState` or `hold` with `state`. Annie MUST refuse duplicate unconditional places, unpaired `becomes`/`afterMs`, or conflicting carry actions.
 
-#### Scenario: Serving, emptying and clearing a prop (schema 1.45)
-- WHEN a room has an initial prop at a hatch, a patrol stop picks it up from the hatch, a later stop puts it down on a table with becomes and afterMs, and another stop or effect sets propState at that table
-- THEN Annie saves the room, checks every prop object reference, and exports it as schema 1.45
+#### Scenario: Serving, emptying and clearing a prop (schema 1.45 and 1.56)
+- WHEN a room has an initial prop at a hatch (optionally gated by presentWhen), a patrol stop picks it up or holds an object with a state, a later stop puts it down on a table with becomes and afterMs, and another stop or effect sets propState at that table
+- THEN Annie saves the room, checks every prop object and condition reference, and exports it as schema 1.45 (or 1.56 when presentWhen, seated clips or held prop state are used)
 
-#### Scenario: Place and state nodes are not checked
-- WHEN a place or state names a node the scene or object model may not have
-- THEN Annie does not check the model's internals: the engine's asset checks verify place_<id> and state_<name> nodes
+### Requirement: Table service, errands, queues and group visits (schemas 1.56 to 1.60)
+A placement MAY specify seated clips (`eat`, `drink`, `chat`, `laugh`), free-seat pools (`seats`), customer `orders`/`place`/`consumeMs`, server `serves` (mutually exclusive with `patrol`), and group visits (`visit.with`), and a room MAY define `seatGroups`. A patrol MAY set `once: true`, `{ pick, from, heldStates? }` stop pools, and per-stop `pauseMs`, `seats`, `heldState`, `queue`, `counterpart`, and `orders`. Annie SHALL edit, track references for, and export these at schema 1.59 or 1.60.
+
+#### Scenario: Pub table service and Co-op errand queue
+- WHEN a waitress serves tables from a hatch with a tray while seated patrons order pints, or a shopper runs a one-shot errand with a `{ pick, from, heldStates }` shelf pool and a till queue with a cashier, or a group visits together with `visit.with` and `Room.seatGroups`
+- THEN Annie validates all fields and references, allows editing them in the room editor, and exports a bundle Punland's validator accepts at schema 1.59 or 1.60
 
 ### Requirement: Conditional room hints
 A room MAY list conditional `hints` (`[{ when?, text }]`), where the first entry whose conditions hold overrides `hint`. Annie SHALL validate every condition reference in `hints` and report empty hint text as a lint error.

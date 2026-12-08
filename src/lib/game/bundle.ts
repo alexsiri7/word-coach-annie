@@ -1,5 +1,5 @@
 import { entityNames, withName } from "@/lib/game/hotspot-names";
-import { isDirectorPersonality, isPatrolStop, type Conversation, type GameObjectEntry, type Model, type Room } from "@/schemas/game-objects";
+import { isDirectorPersonality, isPatrolPool, isPatrolStop, isSeatedClip, patrolPointsOf, type Conversation, type GameObjectEntry, type Model, type Room } from "@/schemas/game-objects";
 import { roomUnits } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 
@@ -74,11 +74,18 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * `knows`/`mustNotReveal`, and act-scoped common knowledge `acts`), minor 54 computed stat
  * amounts (`changeStat.by` as `{ stat, times?, plus?, max? }`), `highest.tie` (`"first"` |
  * `"recent"`), and ranking score-row display names (`ScoreRow.name`), minor 55 hint ladders
- * (`Goal.hints`, `Deal.hints`, and `Character.givesHints: true`), and minor 58 knowledge
- * spread around town (`Knowledge.spread`; 56 to 57 are other Punland work in flight).
+ * (`Goal.hints`, `Deal.hints`, and `Character.givesHints: true`), minor 56 living places round 2
+ * (`Room.props` `presentWhen`, seated `eat`/`drink`/`chat`/`laugh` clips on placements and patrol
+ * stops, and `state` on `hold` effects and patrol stops), minor 58 knowledge spread around town
+ * (`Knowledge.spread`), minor 59 table and bar service (`serves`, `orders`, `place`, `consumeMs`),
+ * and minor 60 errands, queues and groups (`Patrol.once`, `{ pick, from }` stop pools, `heldState`,
+ * `pauseMs`, `queue`, `counterpart`, `seats`, `Room.seatGroups`, and `visit.with`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesErrandsQueuesGroups(entries)) return 60;
+    if (usesTableService(entries)) return 59;
     if (usesSpreadKnowledge(entries)) return 58;
+    if (usesLivingPlaces2(entries)) return 56;
     if (usesHintLadders(entries)) return 55;
     if (usesComputedStatAmount(entries) || usesHighestTie(entries) || usesRankingRowName(entries)) return 54;
     if (usesStructuredSheet(entries) || usesCommonActs(entries)) return 53;
@@ -359,6 +366,85 @@ function usesHintLadders(entries: GameObjectEntry[]): boolean {
 /** Whether any knowledge item is spread around town at random (Punland schema 1.58). */
 const usesSpreadKnowledge = (entries: GameObjectEntry[]) => entries.some((e) => e.kind === "knowledge" && e.object.spread !== undefined);
 
+/** Whether any `hold` effect specifies a `state_<name>` variant (Punland #598, schema 1.56). */
+function usesHoldEffectState(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean => {
+        if (Array.isArray(value)) return value.some(has);
+        if (typeof value !== "object" || value === null) return false;
+        const eff = value as { hold?: unknown; state?: unknown };
+        if (typeof eff.hold === "string" && typeof eff.state === "string") return true;
+        return Object.values(value).some(has);
+    };
+    return entries.some((e) => has(e.object));
+}
+
+/** Whether the game uses living places round 2 features (Punland #598, schema 1.56). */
+function usesLivingPlaces2(entries: GameObjectEntry[]): boolean {
+    return (
+        usesHoldEffectState(entries) ||
+        composeSpotPoses(entries).some((pose) => isSeatedClip(pose)) ||
+        entries.some(
+            (e) =>
+                e.kind === "room" &&
+                ((e.object.props ?? []).some((p) => p.presentWhen !== undefined) ||
+                    placements(e.object).some(
+                        (t) =>
+                            t.clip !== undefined ||
+                            isSeatedClip(t.pose) ||
+                            isSeatedClip(t.patrol?.clip) ||
+                            patrolPointsOf(t.patrol).some(
+                                ({ point }) =>
+                                    isPatrolStop(point) &&
+                                    (isSeatedClip(point.clip) || typeof point.hold === "object" || point.state !== undefined),
+                            ),
+                    )),
+        )
+    );
+}
+
+/** Whether the game uses table and bar service (`serves`, `orders`, `place`, `consumeMs`; Punland #582, schema 1.59). */
+function usesTableService(entries: GameObjectEntry[]): boolean {
+    return entries.some(
+        (e) =>
+            e.kind === "room" &&
+            placements(e.object).some(
+                (t) =>
+                    t.serves !== undefined ||
+                    t.place !== undefined ||
+                    t.orders !== undefined ||
+                    t.consumeMs !== undefined ||
+                    patrolPointsOf(t.patrol).some(
+                        ({ point }) => isPatrolStop(point) && (point.place !== undefined || point.orders !== undefined || point.consumeMs !== undefined),
+                    ),
+            ),
+    );
+}
+
+/** Whether the game uses errands, queues, free-seat pools or group visits (Punland #583, schema 1.60). */
+function usesErrandsQueuesGroups(entries: GameObjectEntry[]): boolean {
+    return entries.some(
+        (e) =>
+            e.kind === "room" &&
+            (e.object.seatGroups !== undefined ||
+                placements(e.object).some(
+                    (t) =>
+                        t.seats !== undefined ||
+                        t.visit?.with !== undefined ||
+                        t.patrol?.once === true ||
+                        (t.patrol?.path ?? []).some(isPatrolPool) ||
+                        patrolPointsOf(t.patrol).some(
+                            ({ point }) =>
+                                isPatrolStop(point) &&
+                                (point.seats !== undefined ||
+                                    point.pauseMs !== undefined ||
+                                    point.heldState !== undefined ||
+                                    point.queue !== undefined ||
+                                    point.counterpart !== undefined),
+                        ),
+                )),
+    );
+}
+
 /** Whether any common knowledge item limits itself to specific acts (Punland #532 / #621, schema 1.53). */
 const usesCommonActs = (entries: GameObjectEntry[]) =>
     entries.some((e) => e.kind === "knowledge" && (e.object.acts?.length ?? 0) > 0);
@@ -380,8 +466,8 @@ function usesPropsOnPlaces(entries: GameObjectEntry[]): boolean {
                 e.kind === "room" &&
                 ((e.object.props?.length ?? 0) > 0 ||
                     placements(e.object).some((t) =>
-                        (t.patrol?.path ?? []).some(
-                            (p) => isPatrolStop(p) && (p.putDown !== undefined || p.pickUp !== undefined || p.propState !== undefined),
+                        patrolPointsOf(t.patrol).some(
+                            ({ point }) => isPatrolStop(point) && (point.putDown !== undefined || point.pickUp !== undefined || point.propState !== undefined),
                         ),
                     )),
         )
@@ -415,7 +501,7 @@ function usesClipsFromContent(entries: GameObjectEntry[]): boolean {
                     (t) =>
                         (t.pose !== undefined && t.pose !== "sit" && t.pose !== "play") ||
                         !older(t.patrol?.clip) ||
-                        (t.patrol?.path ?? []).some((p) => isPatrolStop(p) && (!older(p.clip) || p.faces !== undefined)),
+                        patrolPointsOf(t.patrol).some(({ point }) => isPatrolStop(point) && (!older(point.clip) || point.faces !== undefined)),
                 ),
         )
     );
@@ -438,7 +524,7 @@ function usesAskableGoals(entries: GameObjectEntry[]): boolean {
 /** Whether a character's rounds stop somewhere with more than a point (Punland #412, schema 1.29). */
 function usesPatrolStops(entries: GameObjectEntry[]): boolean {
     return entries.some(
-        (e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && (h.target.patrol?.path ?? []).some(isPatrolStop)),
+        (e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && patrolPointsOf(h.target.patrol).some(({ point }) => isPatrolStop(point))),
     );
 }
 

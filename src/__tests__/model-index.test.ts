@@ -62,4 +62,18 @@ describe("the game's list of model files", () => {
         expect(await fetchModelIndex(fetcher)).toBeNull();
         expect(fetcher).not.toHaveBeenCalled();
     });
+
+    it("parses optional per-model GLB node lists when present in models/index.json", async () => {
+        const fetcher = vi.fn(async () => ({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                files: ["models/scenes/pub.glb"],
+                nodes: { "models/scenes/pub.glb": ["place_bar", "seat_stool-1", "leaf_front", "spawn_front"] },
+            }),
+        }) as unknown as Response);
+        const index = await fetchModelIndex(fetcher);
+        expect(index && "nodes" in index && index.nodes?.["models/scenes/pub.glb"]?.has("place_bar")).toBe(true);
+        expect(index && "nodes" in index && index.nodes?.["models/scenes/pub.glb"]?.has("leaf_front")).toBe(true);
+    });
 });

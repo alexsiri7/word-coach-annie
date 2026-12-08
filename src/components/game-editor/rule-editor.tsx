@@ -933,6 +933,17 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                     onChange((by === undefined ? rest : { ...rest, by }) as Effect);
                 }} />
             )}
+            {name === "hold" && (
+                <TextInput
+                    label={`${label}: state`}
+                    placeholder="state (optional)"
+                    value={String(v.state ?? "")}
+                    onChange={(state) => {
+                        const { state: _, ...rest } = value as { state?: string };
+                        onChange((state ? { ...rest, state } : rest) as Effect);
+                    }}
+                />
+            )}
             {name === "compose" && (() => {
                 const c = value as Extract<Effect, { compose: number }>;
                 const units = refs.units;

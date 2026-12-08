@@ -1,4 +1,4 @@
-import { CHOICE_TOKEN, isAnnounceButton, isDirectorPersonality, type Condition, type DialogueNode, type Effect, type FloorPoint, type GameObjectEntry, type Model, type Path, type Puzzle, type WeekGate } from "@/schemas/game-objects";
+import { CHOICE_TOKEN, isAnnounceButton, isDirectorPersonality, isPatrolStop, patrolPointsOf, type Condition, type DialogueNode, type Effect, type FloorPoint, type GameObjectEntry, type Model, type Path, type Puzzle, type WeekGate } from "@/schemas/game-objects";
 import { goalTree } from "@/lib/game/goal-tree";
 
 /** What an object can name: an object of one of these kinds, or a goal of any act. */
@@ -325,7 +325,10 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
         case "room":
             return [
                 ...(object.hints ?? []).flatMap((hint, i) => conditionsRefs(hint.when, ["hints", i, "when"])),
-                ...(object.props ?? []).map((prop, i) => ({ kind: "object" as const, id: prop.object, path: ["props", i, "object"] })),
+                ...(object.props ?? []).flatMap((prop, i) => [
+                    { kind: "object" as const, id: prop.object, path: ["props", i, "object"] },
+                    ...conditionsRefs(prop.presentWhen, ["props", i, "presentWhen"]),
+                ]),
                 ...object.hotspots.flatMap((hotspot, h) => [
                     ...hotspot.interactions.flatMap((interaction, i) => {
                         const path = ["hotspots", h, "interactions", i];
@@ -336,16 +339,38 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                     }),
                     ...conditionsRefs(hotspot.presentWhen, ["hotspots", h, "presentWhen"]),
                     ...(hotspot.board === undefined ? [] : [{ kind: "ranking" as const, id: hotspot.board, path: ["hotspots", h, "board"] }]),
-                    // A prop a character picks up (`hold`, #412) or puts down on a place (`putDown`, schema 1.45) at a stop of its rounds.
+                    // Character placement and patrol/errand/service/group references (schemas 1.29, 1.45, 1.56, 1.59, 1.60).
                     ...("entity" in hotspot.target
-                        ? (hotspot.target.patrol?.path ?? []).flatMap((point, k) => [
-                              ...("hold" in point && point.hold !== undefined
-                                  ? [{ kind: "object" as const, id: point.hold, path: ["hotspots", h, "target", "patrol", "path", k, "hold"] }]
+                        ? [
+                              ...(hotspot.target.serves?.tray !== undefined
+                                  ? [{ kind: "object" as const, id: hotspot.target.serves.tray, path: ["hotspots", h, "target", "serves", "tray"] }]
                                   : []),
-                              ...("putDown" in point && point.putDown !== undefined
-                                  ? [{ kind: "object" as const, id: point.putDown.object, path: ["hotspots", h, "target", "patrol", "path", k, "putDown", "object"] }]
-                                  : []),
-                          ])
+                              ...(hotspot.target.orders ?? []).map((id, o) => ({ kind: "object" as const, id, path: ["hotspots", h, "target", "orders", o] })),
+                              ...(hotspot.target.visit?.with ?? []).map((id, w) => ({ kind: "character" as const, id, path: ["hotspots", h, "target", "visit", "with", w] })),
+                              ...patrolPointsOf(hotspot.target.patrol).flatMap(({ point, path: stopPath }) => {
+                                  if (!isPatrolStop(point)) return [];
+                                  const base: Path = ["hotspots", h, "target", "patrol", ...stopPath];
+                                  return [
+                                      ...(point.hold !== undefined
+                                          ? [
+                                                typeof point.hold === "string"
+                                                    ? { kind: "object" as const, id: point.hold, path: [...base, "hold"] }
+                                                    : { kind: "object" as const, id: point.hold.object, path: [...base, "hold", "object"] },
+                                            ]
+                                          : []),
+                                      ...(point.putDown !== undefined
+                                          ? [{ kind: "object" as const, id: point.putDown.object, path: [...base, "putDown", "object"] }]
+                                          : []),
+                                      ...(point.orders ?? []).map((id, o) => ({ kind: "object" as const, id, path: [...base, "orders", o] })),
+                                      ...(typeof point.queue === "object" && point.queue.cashier !== undefined
+                                          ? [{ kind: "character" as const, id: point.queue.cashier, path: [...base, "queue", "cashier"] }]
+                                          : []),
+                                      ...(point.counterpart !== undefined
+                                          ? [{ kind: "character" as const, id: point.counterpart.character, path: [...base, "counterpart", "character"] }]
+                                          : []),
+                                  ];
+                              }),
+                          ]
                         : []),
                 ]),
                 ...reactionsRefs(object.onStart, ["onStart"]),

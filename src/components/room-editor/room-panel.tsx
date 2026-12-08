@@ -9,7 +9,44 @@ import { NameLink } from "@/components/game-editor/editor-link";
 import { fieldProps } from "@/components/game-editor/field-focus";
 import { ConditionList, EffectList, ReactionList, RefSelect, namesOf, type GameRefs } from "@/components/game-editor/rule-editor";
 import { planeOf, pointIn, roomUnits } from "@/lib/game/floor";
-import { formatPath, GESTURES, idProblem, INTERACT_CLIPS, isEntityHotspot, isPatrolStop, PATROL_CLIPS, patrolPointAt, POSES, VERBS, type EntityHotspot, type FloorPoint, type Hotspot, type Interaction, type PatrolPoint, type PatrolStop, type PropStateChange, type Room, type RoomProp } from "@/schemas/game-objects";
+import {
+    formatPath,
+    GESTURES,
+    heldOf,
+    idProblem,
+    INTERACT_CLIPS,
+    isEntityHotspot,
+    isPatrolPool,
+    isPatrolStop,
+    isSeatedClip,
+    isSeatedPose,
+    PATROL_CLIPS,
+    patrolPointAt,
+    patrolPointsOf,
+    POSES,
+    SEATED_CLIPS,
+    servicePointPlace,
+    serviceTablePlace,
+    VERBS,
+    type EntityHotspot,
+    type FloorPoint,
+    type HeldProp,
+    type Hotspot,
+    type Interaction,
+    type PatrolClip,
+    type PatrolEntry,
+    type PatrolPoint,
+    type PatrolPool,
+    type PatrolStop,
+    type PropStateChange,
+    type PutDownProp,
+    type QueueConfig,
+    type Room,
+    type RoomProp,
+    type SeatedClip,
+    type Serves,
+    type StopCounterpart,
+} from "@/schemas/game-objects";
 import type { EntityRef } from "@/lib/game/hotspot-names";
 import { centroid, exitOf, replaceAt } from "./geometry";
 
@@ -57,6 +94,10 @@ const POSE_LABELS: Record<(typeof POSES)[number], string> = {
     sit: "sitting (stands at the seat's front edge)",
     play: "playing its band instrument (on stage)",
     lean: "leaning on a counter",
+    eat: "seated: eating",
+    drink: "seated: drinking",
+    chat: "seated: chatting",
+    laugh: "seated: laughing",
     strum: "performing: strum", sing: "performing: sing", drum: "performing: drum", keys: "performing: keys",
     trumpet: "performing: trumpet", bass: "performing: bass", tambourine: "performing: tambourine", bongos: "performing: bongos",
 };
@@ -64,68 +105,153 @@ const POSE_LABELS: Record<(typeof POSES)[number], string> = {
 /** What a character does with a prop at a stop of its rounds. */
 type Carry = "" | "hold" | "putAway" | "putDown" | "pickUp";
 
-/** What a clip of a character's rounds is called in a picker: use, pickup, lean, then the gestures (Punland schema 1.38). */
+/** What a clip of a character's rounds is called in a picker: use, pickup, lean, seated clips, then gestures (Punland schema 1.38 / 1.56). */
 const PATROL_CLIP_LABELS: Record<(typeof PATROL_CLIPS)[number], string> = {
     use: "use (tidying, arranging)",
     pickup: "pickup (picking things up)",
     lean: "lean on a counter (the whole time)",
+    eat: "seated: eating",
+    drink: "seated: drinking",
+    chat: "seated: chatting",
+    laugh: "seated: laughing",
     ...(Object.fromEntries(GESTURES.map((g) => [g, `gesture: ${g}`])) as Record<(typeof GESTURES)[number], string>),
 };
+
+/** Distinct non-empty place ids referenced anywhere in a room (for the place dropdown suggestions). */
+export function knownPlacesOf(room: Room): string[] {
+    const places = new Set<string>();
+    const add = (p: string | undefined) => {
+        if (p && p.trim()) places.add(p.trim());
+    };
+    room.props?.forEach((p) => add(p.at));
+    room.hotspots.forEach((h) => {
+        if (!isEntityHotspot(h)) return;
+        add(h.target.place);
+        add(h.target.seat);
+        h.target.seats?.forEach(add);
+        if (h.target.serves) {
+            add(servicePointPlace(h.target.serves.from));
+            if (h.target.serves.back) add(servicePointPlace(h.target.serves.back));
+            h.target.serves.tables.forEach((t) => add(serviceTablePlace(t)));
+        }
+        for (const { point } of patrolPointsOf(h.target.patrol)) {
+            if (!isPatrolStop(point)) continue;
+            add(point.place);
+            add(point.seat);
+            point.seats?.forEach(add);
+            add(point.putDown?.at);
+            add(point.pickUp);
+            add(point.propState?.at);
+        }
+    });
+    return [...places].sort();
+}
+
+/** Distinct non-empty seat ids referenced anywhere in a room (for seat dropdown suggestions). */
+export function knownSeatsOf(room: Room): string[] {
+    const seats = new Set<string>();
+    const add = (s: string | undefined) => {
+        if (s && s.trim()) seats.add(s.trim());
+    };
+    room.seatGroups?.forEach((g) => g.forEach(add));
+    room.hotspots.forEach((h) => {
+        if (!isEntityHotspot(h)) return;
+        add(h.target.seat);
+        h.target.seats?.forEach(add);
+        for (const { point } of patrolPointsOf(h.target.patrol)) {
+            if (!isPatrolStop(point)) continue;
+            add(point.seat);
+            point.seats?.forEach(add);
+        }
+    });
+    return [...seats].sort();
+}
+
+/** Splits a comma-separated list of ids into trimmed non-empty strings. */
+const splitIds = (text: string): string[] =>
+    text
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
 
 /** Where the character turns at a stop: the back of the room, the camera, or a point (Punland schema 1.38). */
 type StopFacing = "" | "camera" | "point";
 
 /**
- * A point of a character's rounds, kept a bare point until it has more to it: then a stop
- * (Punland #412) with its own clip or a seat (schema 1.39), where it faces (1.38), a prop held
- * (`hold`), put away (`putAway`), placed on a scene place (`putDown`, schema 1.45), picked up from
- * a place (`pickUp`, 1.45), or a state change on a standing prop (`propState`, 1.45).
+ * A point of a character's rounds or errand, kept a bare point until it has more to it: then a stop
+ * (schemas 1.29, 1.38, 1.39, 1.45, 1.56, 1.59, 1.60).
  */
 function withStop(
     point: PatrolPoint,
     stop: {
-        clip?: (typeof PATROL_CLIPS)[number];
+        clip?: PatrolClip;
         carry: Carry;
-        hold?: string;
-        putDown?: RoomProp;
+        hold?: string | HeldProp;
+        putDown?: PutDownProp;
         pickUp?: string;
         propState?: PropStateChange;
         faces?: PatrolStop["faces"];
         seat?: string;
+        seats?: string[];
+        pauseMs?: number;
+        heldState?: string;
+        queue?: true | QueueConfig;
+        counterpart?: StopCounterpart;
+        place?: string;
+        orders?: string[];
+        consumeMs?: number;
     },
 ): PatrolPoint {
     const at = patrolPointAt(point);
+    const holdValue =
+        stop.carry === "hold"
+            ? typeof stop.hold === "object"
+                ? stop.hold.state
+                    ? { object: stop.hold.object, state: stop.hold.state }
+                    : stop.hold.object
+                : (stop.hold ?? "")
+            : undefined;
     const extra = {
         ...(stop.clip !== undefined && { clip: stop.clip }),
         ...(stop.faces !== undefined && { faces: stop.faces }),
         ...(stop.seat !== undefined && { seat: stop.seat }),
-        ...(stop.carry === "hold" && { hold: stop.hold ?? "" }),
+        ...(stop.seats !== undefined && { seats: stop.seats }),
+        ...(stop.pauseMs !== undefined && { pauseMs: stop.pauseMs }),
+        ...(stop.place !== undefined && { place: stop.place }),
+        ...(stop.orders !== undefined && stop.orders.length > 0 && { orders: stop.orders }),
+        ...(stop.consumeMs !== undefined && stop.orders !== undefined && stop.orders.length > 0 && { consumeMs: stop.consumeMs }),
+        ...(stop.carry === "hold" && { hold: holdValue }),
         ...(stop.carry === "putAway" && { putAway: true as const }),
         ...(stop.carry === "putDown" && stop.putDown !== undefined && { putDown: stop.putDown }),
         ...(stop.carry === "pickUp" && { pickUp: stop.pickUp ?? "" }),
+        ...(stop.heldState !== undefined && stop.carry !== "putAway" && stop.carry !== "putDown" && { heldState: stop.heldState }),
+        ...(stop.queue !== undefined && stop.seat === undefined && stop.seats === undefined && { queue: stop.queue }),
+        ...(stop.counterpart !== undefined && { counterpart: stop.counterpart }),
         ...(stop.propState !== undefined && { propState: stop.propState }),
     };
     return Object.keys(extra).length ? { at, ...extra } : at;
 }
 
 /** Updates a RoomProp's optional becomes/afterMs pair together so neither is left orphaned. */
-function withBecomes(prop: RoomProp, becomes: string, afterMs = prop.afterMs ?? 30000): RoomProp {
+function withBecomes<T extends PutDownProp>(prop: T, becomes: string, afterMs = prop.afterMs ?? 30000): T {
     const { becomes: _b, afterMs: _a, ...rest } = prop;
-    return becomes ? { ...rest, becomes, afterMs } : rest;
+    return (becomes ? { ...rest, becomes, afterMs } : rest) as T;
 }
 
-function RoomPropInputs({
+function RoomPropInputs<T extends PutDownProp>({
     prefix,
     value,
     objects,
     objectNames,
+    placesListId,
     onChange,
 }: {
     prefix: string;
-    value: RoomProp;
+    value: T;
     objects: string[];
     objectNames?: Record<string, string>;
-    onChange: (next: RoomProp) => void;
+    placesListId?: string;
+    onChange: (next: T) => void;
 }) {
     return (
         <div className="flex flex-wrap items-center gap-1">
@@ -139,6 +265,7 @@ function RoomPropInputs({
             />
             <Input
                 className="h-8 w-28 font-mono"
+                list={placesListId}
                 aria-label={`${prefix}: place`}
                 placeholder="place id"
                 title="The <id> of the scene's place_<id> node"
@@ -153,7 +280,7 @@ function RoomPropInputs({
                 value={value.state ?? ""}
                 onChange={(e) => {
                     const { state: _s, ...rest } = value;
-                    onChange(e.target.value ? { ...rest, state: e.target.value } : rest);
+                    onChange((e.target.value ? { ...rest, state: e.target.value } : rest) as T);
                 }}
             />
             <Input
@@ -181,8 +308,29 @@ function RoomPropInputs({
     );
 }
 
-function StopFields({ index, point, objects, objectNames, onChange }: { index: number; point: PatrolPoint; objects: string[]; objectNames?: Record<string, string>; onChange: (p: PatrolPoint) => void }) {
+function StopFields({
+    prefix,
+    point,
+    objects,
+    objectNames,
+    characters,
+    characterNames,
+    placesListId,
+    seatsListId,
+    onChange,
+}: {
+    prefix: string;
+    point: PatrolPoint;
+    objects: string[];
+    objectNames?: Record<string, string>;
+    characters: string[];
+    characterNames?: Record<string, string>;
+    placesListId?: string;
+    seatsListId?: string;
+    onChange: (p: PatrolPoint) => void;
+}) {
     const stop = isPatrolStop(point) ? point : undefined;
+    const held = stop ? heldOf(stop) : undefined;
     const carry: Carry =
         stop?.hold !== undefined
             ? "hold"
@@ -196,44 +344,98 @@ function StopFields({ index, point, objects, objectNames, onChange }: { index: n
     const current = {
         clip: stop?.clip,
         carry,
-        hold: stop?.hold,
+        hold: held ? (held.state ? held : held.object) : undefined,
         putDown: stop?.putDown,
         pickUp: stop?.pickUp,
         propState: stop?.propState,
         faces: stop?.faces,
         seat: stop?.seat,
+        seats: stop?.seats,
+        pauseMs: stop?.pauseMs,
+        heldState: stop?.heldState,
+        queue: stop?.queue,
+        counterpart: stop?.counterpart,
+        place: stop?.place,
+        orders: stop?.orders,
+        consumeMs: stop?.consumeMs,
     };
     const facing: StopFacing = stop?.faces === undefined ? "" : stop.faces === "camera" ? "camera" : "point";
     const sits = stop?.seat !== undefined;
+    const usesSeatPool = stop?.seats !== undefined;
+    const isSeated = sits || usesSeatPool;
+    const busyValue = sits ? "sit" : usesSeatPool ? "seats" : (stop?.clip ?? "");
+    const queueCfg: QueueConfig | undefined = typeof stop?.queue === "object" ? stop.queue : undefined;
+    const setQueueCfg = (patch: Partial<QueueConfig>) => {
+        const next: QueueConfig = { ...(queueCfg ?? {}), ...patch };
+        const cleaned: QueueConfig = {
+            ...(next.id && { id: next.id }),
+            ...(next.spacing !== undefined && { spacing: next.spacing }),
+            ...(next.max !== undefined && { max: next.max }),
+            ...(next.behind !== undefined && { behind: next.behind }),
+            ...(next.cashier && { cashier: next.cashier }),
+            ...(next.cashier && next.cashierClip && { cashierClip: next.cashierClip }),
+        };
+        onChange(withStop(point, { ...current, queue: Object.keys(cleaned).length > 0 ? cleaned : true }));
+    };
     return (
         <div className="space-y-1 pl-2">
             <div className="flex flex-wrap items-end gap-1">
                 <select
-                    aria-label={`Point ${index + 1}: busy with`}
+                    aria-label={`${prefix}: busy with`}
                     className={inputClass + " w-auto"}
-                    value={sits ? "sit" : (stop?.clip ?? "")}
+                    value={busyValue}
                     onChange={(e) => {
-                        // A seat and a clip of its own don't go together (Punland schema 1.39).
-                        if (e.target.value === "sit") onChange(withStop(point, { ...current, clip: undefined, seat: stop?.seat ?? "" }));
-                        else onChange(withStop(point, { ...current, seat: undefined, clip: PATROL_CLIPS.find((c) => c === e.target.value) }));
+                        const v = e.target.value;
+                        if (v === "sit") {
+                            const keptClip = isSeatedClip(stop?.clip) ? stop.clip : undefined;
+                            onChange(withStop(point, { ...current, clip: keptClip, seats: undefined, queue: undefined, seat: stop?.seat ?? "" }));
+                        } else if (v === "seats") {
+                            const keptClip = isSeatedClip(stop?.clip) ? stop.clip : undefined;
+                            onChange(withStop(point, { ...current, clip: keptClip, seat: undefined, queue: undefined, seats: stop?.seats ?? [] }));
+                        } else {
+                            onChange(withStop(point, { ...current, seat: undefined, seats: undefined, clip: PATROL_CLIPS.find((c) => c === v) }));
+                        }
                     }}
                 >
                     <option value="">as at every point</option>
                     {PATROL_CLIPS.map((c) => <option key={c} value={c}>{PATROL_CLIP_LABELS[c]}</option>)}
                     <option value="sit">sits on a seat</option>
+                    <option value="seats">sits on a seat pool</option>
                 </select>
                 {sits && (
                     <Input
                         className="h-8 w-32 font-mono"
-                        aria-label={`Point ${index + 1}: seat`}
+                        list={seatsListId}
+                        aria-label={`${prefix}: seat`}
                         placeholder="seat id"
                         title="The <id> of the scene's seat_<id> node; the point is the seat's front"
                         value={stop?.seat ?? ""}
                         onChange={(e) => onChange(withStop(point, { ...current, seat: e.target.value }))}
                     />
                 )}
+                {usesSeatPool && (
+                    <Input
+                        className="h-8 w-44 font-mono"
+                        aria-label={`${prefix}: seats`}
+                        placeholder="seat-1, seat-2"
+                        title="Candidate seat ids (comma-separated) for a free-seat pool"
+                        value={(stop?.seats ?? []).join(", ")}
+                        onChange={(e) => onChange(withStop(point, { ...current, seats: splitIds(e.target.value) }))}
+                    />
+                )}
+                {isSeated && (
+                    <select
+                        aria-label={`${prefix}: seated clip`}
+                        className={inputClass + " w-auto"}
+                        value={isSeatedClip(stop?.clip) ? stop.clip : ""}
+                        onChange={(e) => onChange(withStop(point, { ...current, clip: SEATED_CLIPS.find((c) => c === e.target.value) }))}
+                    >
+                        <option value="">seated: sit idle</option>
+                        {SEATED_CLIPS.map((c) => <option key={c} value={c}>{PATROL_CLIP_LABELS[c]}</option>)}
+                    </select>
+                )}
                 <select
-                    aria-label={`Point ${index + 1}: faces`}
+                    aria-label={`${prefix}: faces`}
                     className={inputClass + " w-auto"}
                     value={facing}
                     onChange={(e) => {
@@ -246,7 +448,7 @@ function StopFields({ index, point, objects, objectNames, onChange }: { index: n
                     <option value="point">faces a point</option>
                 </select>
                 <select
-                    aria-label={`Point ${index + 1}: carries`}
+                    aria-label={`${prefix}: carries`}
                     className={inputClass + " w-auto"}
                     value={carry}
                     onChange={(e) => {
@@ -256,7 +458,7 @@ function StopFields({ index, point, objects, objectNames, onChange }: { index: n
                             withStop(point, {
                                 ...current,
                                 carry: next,
-                                hold: next === "hold" ? (stop?.hold ?? objects[0] ?? "") : undefined,
+                                hold: next === "hold" ? (held ? (held.state ? held : held.object) : (objects[0] ?? "")) : undefined,
                                 putDown: next === "putDown" ? (stop?.putDown ?? { object: objects[0] ?? "", at: "" }) : undefined,
                                 pickUp: next === "pickUp" ? (stop?.pickUp ?? "") : undefined,
                             }),
@@ -270,12 +472,40 @@ function StopFields({ index, point, objects, objectNames, onChange }: { index: n
                     <option value="pickUp">picks up prop from a place</option>
                 </select>
                 {carry === "hold" && (
-                    <RefSelect label={`Point ${index + 1}: prop`} value={stop?.hold} options={objects} names={objectNames} open="object" onChange={(hold) => onChange(withStop(point, { ...current, hold: hold ?? "" }))} />
+                    <>
+                        <RefSelect
+                            label={`${prefix}: prop`}
+                            value={held?.object}
+                            options={objects}
+                            names={objectNames}
+                            open="object"
+                            onChange={(object) =>
+                                onChange(
+                                    withStop(point, {
+                                        ...current,
+                                        hold: held?.state ? { object: object ?? "", state: held.state } : (object ?? ""),
+                                    }),
+                                )
+                            }
+                        />
+                        <Input
+                            className="h-8 w-24 font-mono"
+                            aria-label={`${prefix}: hold state`}
+                            placeholder="state"
+                            title="Optional state_<name> variant of the held prop"
+                            value={held?.state ?? ""}
+                            onChange={(e) => {
+                                const obj = held?.object ?? objects[0] ?? "";
+                                onChange(withStop(point, { ...current, hold: e.target.value ? { object: obj, state: e.target.value } : obj }));
+                            }}
+                        />
+                    </>
                 )}
                 {carry === "pickUp" && (
                     <Input
                         className="h-8 w-28 font-mono"
-                        aria-label={`Point ${index + 1}: pickUp place`}
+                        list={placesListId}
+                        aria-label={`${prefix}: pickUp place`}
                         placeholder="place id"
                         title="The <id> of the scene's place_<id> node"
                         value={stop?.pickUp ?? ""}
@@ -285,18 +515,51 @@ function StopFields({ index, point, objects, objectNames, onChange }: { index: n
             </div>
             {carry === "putDown" && stop?.putDown && (
                 <RoomPropInputs
-                    prefix={`Point ${index + 1} putDown`}
+                    prefix={`${prefix} putDown`}
                     value={stop.putDown}
                     objects={objects}
                     objectNames={objectNames}
+                    placesListId={placesListId}
                     onChange={(putDown) => onChange(withStop(point, { ...current, putDown }))}
                 />
             )}
-            <div className="flex flex-wrap items-center gap-1 text-xs text-text-muted">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-text-muted">
+                {carry !== "putAway" && carry !== "putDown" && (
+                    <Input
+                        className="h-7 w-28 font-mono"
+                        aria-label={`${prefix}: heldState`}
+                        placeholder="heldState / next"
+                        title="Update held prop state (state name or 'next')"
+                        value={stop?.heldState ?? ""}
+                        onChange={(e) => onChange(withStop(point, { ...current, heldState: e.target.value || undefined }))}
+                    />
+                )}
+                <Input
+                    type="number"
+                    min={0}
+                    step={100}
+                    className="h-7 w-24"
+                    aria-label={`${prefix}: pause ms`}
+                    placeholder="pause ms"
+                    title="Per-stop pause duration in ms (overrides patrol pauseMs)"
+                    value={stop?.pauseMs ?? ""}
+                    onChange={(e) => onChange(withStop(point, { ...current, pauseMs: e.target.value === "" ? undefined : Math.max(0, Number(e.target.value)) }))}
+                />
+                {!isSeated && (
+                    <label className="inline-flex items-center gap-1">
+                        <input
+                            type="checkbox"
+                            aria-label={`${prefix}: queue`}
+                            checked={stop?.queue !== undefined}
+                            onChange={(e) => onChange(withStop(point, { ...current, queue: e.target.checked ? true : undefined }))}
+                        />
+                        queue
+                    </label>
+                )}
                 <label className="inline-flex items-center gap-1">
                     <input
                         type="checkbox"
-                        aria-label={`Point ${index + 1}: changes prop state`}
+                        aria-label={`${prefix}: changes prop state`}
                         checked={stop?.propState !== undefined}
                         onChange={(e) => onChange(withStop(point, { ...current, propState: e.target.checked ? { state: "empty", at: "" } : undefined }))}
                     />
@@ -306,7 +569,7 @@ function StopFields({ index, point, objects, objectNames, onChange }: { index: n
                     <>
                         <Input
                             className="h-7 w-24 font-mono"
-                            aria-label={`Point ${index + 1}: propState state`}
+                            aria-label={`${prefix}: propState state`}
                             placeholder="state"
                             value={stop.propState.state}
                             onChange={(e) => onChange(withStop(point, { ...current, propState: { ...stop.propState!, state: e.target.value } }))}
@@ -314,7 +577,8 @@ function StopFields({ index, point, objects, objectNames, onChange }: { index: n
                         <span>at</span>
                         <Input
                             className="h-7 w-28 font-mono"
-                            aria-label={`Point ${index + 1}: propState place`}
+                            list={placesListId}
+                            aria-label={`${prefix}: propState place`}
                             placeholder="place id"
                             value={stop.propState.at}
                             onChange={(e) => onChange(withStop(point, { ...current, propState: { ...stop.propState!, at: e.target.value } }))}
@@ -322,23 +586,161 @@ function StopFields({ index, point, objects, objectNames, onChange }: { index: n
                     </>
                 )}
             </div>
+            {stop?.queue !== undefined && (
+                <div className="flex flex-wrap items-center gap-1 rounded border border-border/70 p-1 text-xs text-text-muted">
+                    <span>Queue:</span>
+                    <Input
+                        className="h-7 w-24 font-mono"
+                        aria-label={`${prefix}: queue id`}
+                        placeholder="id"
+                        value={queueCfg?.id ?? ""}
+                        onChange={(e) => setQueueCfg({ id: e.target.value || undefined })}
+                    />
+                    <Input
+                        type="number"
+                        min={0.1}
+                        step={0.1}
+                        className="h-7 w-20"
+                        aria-label={`${prefix}: queue spacing`}
+                        placeholder="spacing m"
+                        value={queueCfg?.spacing ?? ""}
+                        onChange={(e) => setQueueCfg({ spacing: e.target.value === "" ? undefined : Math.max(0.1, Number(e.target.value)) })}
+                    />
+                    <Input
+                        type="number"
+                        min={1}
+                        className="h-7 w-16"
+                        aria-label={`${prefix}: queue max`}
+                        placeholder="max"
+                        value={queueCfg?.max ?? ""}
+                        onChange={(e) => setQueueCfg({ max: e.target.value === "" ? undefined : Math.max(1, Math.floor(Number(e.target.value))) })}
+                    />
+                    <RefSelect
+                        label={`${prefix}: queue cashier`}
+                        value={queueCfg?.cashier}
+                        options={characters}
+                        names={characterNames}
+                        allowNone="(no cashier)"
+                        open="character"
+                        onChange={(cashier) => setQueueCfg({ cashier, ...(cashier === undefined && { cashierClip: undefined }) })}
+                    />
+                    {queueCfg?.cashier && (
+                        <select
+                            aria-label={`${prefix}: cashier clip`}
+                            className={inputClass + " h-7 w-auto text-xs"}
+                            value={queueCfg.cashierClip ?? ""}
+                            onChange={(e) => setQueueCfg({ cashierClip: PATROL_CLIPS.find((c) => c === e.target.value) })}
+                        >
+                            <option value="">take (default)</option>
+                            {PATROL_CLIPS.map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                    )}
+                </div>
+            )}
+            <div className="flex flex-wrap items-center gap-1 text-xs text-text-muted">
+                <span>Responder:</span>
+                <RefSelect
+                    label={`${prefix}: counterpart character`}
+                    value={stop?.counterpart?.character}
+                    options={characters}
+                    names={characterNames}
+                    allowNone="(none)"
+                    open="character"
+                    onChange={(character) =>
+                        onChange(withStop(point, { ...current, counterpart: character ? { character, clip: stop?.counterpart?.clip ?? "take" } : undefined }))
+                    }
+                />
+                {stop?.counterpart && (
+                    <select
+                        aria-label={`${prefix}: counterpart clip`}
+                        className={inputClass + " h-7 w-auto text-xs"}
+                        value={stop.counterpart.clip}
+                        onChange={(e) => {
+                            const clip = PATROL_CLIPS.find((c) => c === e.target.value) ?? "take";
+                            onChange(withStop(point, { ...current, counterpart: { ...stop.counterpart!, clip } }));
+                        }}
+                    >
+                        {PATROL_CLIPS.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                )}
+            </div>
+            {(isSeated || stop?.place !== undefined || (stop?.orders?.length ?? 0) > 0) && (
+                <div className="flex flex-wrap items-center gap-1 text-xs text-text-muted">
+                    <span>Orders:</span>
+                    <Input
+                        className="h-7 w-24 font-mono"
+                        list={placesListId}
+                        aria-label={`${prefix}: place`}
+                        placeholder="place"
+                        title="Table or bar place id (defaults to seat when seated)"
+                        value={stop?.place ?? ""}
+                        onChange={(e) => onChange(withStop(point, { ...current, place: e.target.value || undefined }))}
+                    />
+                    <Input
+                        className="h-7 w-36 font-mono"
+                        aria-label={`${prefix}: orders`}
+                        placeholder="pint, plate-of-chips"
+                        title="Comma-separated object ids ordered at this stop"
+                        value={(stop?.orders ?? []).join(", ")}
+                        onChange={(e) => {
+                            const nextOrders = splitIds(e.target.value);
+                            onChange(withStop(point, { ...current, orders: nextOrders.length ? nextOrders : undefined }));
+                        }}
+                    />
+                    {(stop?.orders?.length ?? 0) > 0 && (
+                        <Input
+                            type="number"
+                            min={1}
+                            step={1000}
+                            className="h-7 w-24"
+                            aria-label={`${prefix}: consume ms`}
+                            placeholder="20000"
+                            title="Consume duration in ms"
+                            value={stop?.consumeMs ?? ""}
+                            onChange={(e) => onChange(withStop(point, { ...current, consumeMs: e.target.value === "" ? undefined : Math.max(1, Number(e.target.value)) }))}
+                        />
+                    )}
+                </div>
+            )}
         </div>
     );
 }
 
 /**
- * A character's rounds of the room (Punland's `patrol`, "Characters walk their rounds"): the
- * points it walks through from where it stands and back, how long it stands at each, and what it
- * busies itself with there. Left with no points, the character stands still. Each point can be a
- * stop with its own clip and a prop picked up or put down there (Punland #412).
+ * A character's rounds or one-shot errand (`patrol`, schemas 1.11, 1.29, 1.45, 1.56, 1.59, 1.60).
+ * Supports bare points, stops, and seeded `{ pick, from, heldStates? }` stop pools.
  */
-function PatrolFields({ hotspot, objects, objectNames, onChange }: { hotspot: EntityHotspot; objects: string[]; objectNames?: Record<string, string>; onChange: (h: EntityHotspot) => void }) {
+function PatrolFields({
+    hotspot,
+    objects,
+    objectNames,
+    characters,
+    characterNames,
+    placesListId,
+    seatsListId,
+    onChange,
+}: {
+    hotspot: EntityHotspot;
+    objects: string[];
+    objectNames?: Record<string, string>;
+    characters: string[];
+    characterNames?: Record<string, string>;
+    placesListId?: string;
+    seatsListId?: string;
+    onChange: (h: EntityHotspot) => void;
+}) {
     const patrol = hotspot.target.patrol;
     const set = (next: EntityHotspot["target"]["patrol"]) => {
         const { patrol: _p, ...target } = hotspot.target;
         onChange({ ...hotspot, target: next && next.path.length ? { ...target, patrol: next } : target });
     };
-    const path = patrol?.path ?? [];
+    const path: PatrolEntry[] = patrol?.path ?? [];
+    const lastPoint = (): FloorPoint => {
+        const tail = path.at(-1);
+        if (!tail) return hotspot.target.at;
+        if (isPatrolPool(tail)) return tail.from.length ? patrolPointAt(tail.from.at(-1)!) : hotspot.target.at;
+        return patrolPointAt(tail);
+    };
     return (
         <div className="space-y-2 rounded-md border border-border p-2" role="group" aria-label="Rounds">
             <p className="text-xs text-text-muted">
@@ -346,70 +748,316 @@ function PatrolFields({ hotspot, objects, objectNames, onChange }: { hotspot: En
                     ? "Walks from where it stands through these points and back, round the furniture, and stops for the player."
                     : "Stands still. Add a point to have it walk rounds of the room."}
             </p>
-            {path.map((point, i) => (
-                <div key={i} className="space-y-1">
-                    <div className="flex items-end gap-1">
-                        <PointFields
-                            label={`Point ${i + 1}`}
-                            value={patrolPointAt(point)}
-                            onChange={(p) => set({ ...patrol!, path: replaceAt(path, i, isPatrolStop(point) ? { ...point, at: p } : p) })}
-                        />
-                        <Button variant="ghost" size="sm" className="h-8 text-danger" aria-label={`Remove point ${i + 1}`} onClick={() => set({ ...patrol!, path: path.filter((_, j) => j !== i) })}>
-                            <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                    </div>
-                    <StopFields index={i} point={point} objects={objects} objectNames={objectNames} onChange={(p) => set({ ...patrol!, path: replaceAt(path, i, p) })} />
-                    {isPatrolStop(point) && typeof point.faces === "object" && (
-                        <PointFields
-                            label={`Point ${i + 1} looks at`}
-                            value={point.faces}
-                            onChange={(faces) => set({ ...patrol!, path: replaceAt(path, i, { ...point, faces }) })}
-                        />
-                    )}
-                </div>
-            ))}
-            <Button
-                variant="outline"
-                size="sm"
-                className="h-7 text-xs"
-                onClick={() => set({ ...(patrol ?? {}), path: [...path, path.length ? patrolPointAt(path.at(-1)!) : hotspot.target.at] })}
-            >
-                <Plus className="h-3.5 w-3.5 mr-1" /> Add a point to its rounds
-            </Button>
-            {path.length > 0 && (
-                <div className="flex items-end gap-2">
-                    <Field label="Stands at each (ms)">
-                        <Input
-                            type="number"
-                            min={0}
-                            step={100}
-                            className="h-8 w-24"
-                            aria-label="Stands at each point (ms)"
-                            placeholder="2500"
-                            value={patrol?.pauseMs ?? ""}
-                            onChange={(e) => {
-                                const { pauseMs: _m, ...rest } = patrol!;
-                                set(e.target.value === "" ? rest : { ...rest, pauseMs: Math.max(0, Number(e.target.value)) });
-                            }}
-                        />
-                    </Field>
-                    <Field label="Busy there with">
-                        <select
-                            aria-label="Busy at each point with"
-                            className={inputClass}
-                            value={patrol?.clip ?? ""}
-                            onChange={(e) => {
-                                const { clip: _c, ...rest } = patrol!;
-                                const clip = PATROL_CLIPS.find((c) => c === e.target.value);
-                                set(clip ? { ...rest, clip } : rest);
+            {path.map((entry, i) =>
+                isPatrolPool(entry) ? (
+                    <div key={i} className="space-y-1.5 rounded border border-border/80 bg-surface-raised/30 p-2">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="font-medium text-text-secondary">Pool {i + 1}: pick</span>
+                            <Input
+                                type="number"
+                                min={1}
+                                max={Math.max(1, entry.from.length)}
+                                className="h-7 w-16"
+                                aria-label={`Pool ${i + 1}: pick`}
+                                value={entry.pick}
+                                onChange={(e) => {
+                                    const pick = Math.max(1, Math.min(entry.from.length || 1, Math.floor(Number(e.target.value) || 1)));
+                                    set({ ...patrol!, path: replaceAt(path, i, { ...entry, pick }) });
+                                }}
+                            />
+                            <span className="text-text-muted">of {entry.from.length}</span>
+                            <Input
+                                className="h-7 w-32 font-mono"
+                                aria-label={`Pool ${i + 1}: heldStates`}
+                                placeholder="heldStates: some, full"
+                                title="Optional held-prop state progression applied to picked stops"
+                                value={(entry.heldStates ?? []).join(", ")}
+                                onChange={(e) => {
+                                    const heldStates = splitIds(e.target.value);
+                                    const { heldStates: _h, ...rest } = entry;
+                                    const updated: PatrolPool = heldStates.length ? { ...rest, heldStates } : rest;
+                                    set({ ...patrol!, path: replaceAt(path, i, updated) });
+                                }}
+                            />
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="ml-auto h-7 text-danger"
+                                aria-label={`Remove pool ${i + 1}`}
+                                onClick={() => set({ ...patrol!, path: path.filter((_, j) => j !== i) })}
+                            >
+                                <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                        </div>
+                        {entry.from.map((pt, j) => (
+                            <div key={j} className="space-y-1 pl-2 border-l border-border">
+                                <div className="flex items-end gap-1">
+                                    <PointFields
+                                        label={`Pool ${i + 1} stop ${j + 1}`}
+                                        value={patrolPointAt(pt)}
+                                        onChange={(p) => {
+                                            const nextFrom = replaceAt(entry.from, j, isPatrolStop(pt) ? { ...pt, at: p } : p);
+                                            set({ ...patrol!, path: replaceAt(path, i, { ...entry, from: nextFrom }) });
+                                        }}
+                                    />
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-8 text-danger"
+                                        aria-label={`Remove pool ${i + 1} stop ${j + 1}`}
+                                        onClick={() => {
+                                            const nextFrom = entry.from.filter((_, k) => k !== j);
+                                            if (nextFrom.length === 0) {
+                                                set({ ...patrol!, path: path.filter((_, k) => k !== i) });
+                                            } else {
+                                                set({ ...patrol!, path: replaceAt(path, i, { ...entry, pick: Math.min(entry.pick, nextFrom.length), from: nextFrom }) });
+                                            }
+                                        }}
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                </div>
+                                <StopFields
+                                    prefix={`Pool ${i + 1} stop ${j + 1}`}
+                                    point={pt}
+                                    objects={objects}
+                                    objectNames={objectNames}
+                                    characters={characters}
+                                    characterNames={characterNames}
+                                    placesListId={placesListId}
+                                    seatsListId={seatsListId}
+                                    onChange={(updatedPt) => {
+                                        const nextFrom = replaceAt(entry.from, j, updatedPt);
+                                        set({ ...patrol!, path: replaceAt(path, i, { ...entry, from: nextFrom }) });
+                                    }}
+                                />
+                            </div>
+                        ))}
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-6 text-xs"
+                            onClick={() => {
+                                const fallback = entry.from.length ? patrolPointAt(entry.from.at(-1)!) : hotspot.target.at;
+                                set({ ...patrol!, path: replaceAt(path, i, { ...entry, from: [...entry.from, fallback] }) });
                             }}
                         >
-                            <option value="">nothing: stands idle</option>
-                            {PATROL_CLIPS.map((c) => <option key={c} value={c}>{PATROL_CLIP_LABELS[c]}</option>)}
-                        </select>
-                    </Field>
+                            <Plus className="h-3 w-3 mr-1" /> Add pool stop
+                        </Button>
+                    </div>
+                ) : (
+                    <div key={i} className="space-y-1">
+                        <div className="flex items-end gap-1">
+                            <PointFields
+                                label={`Point ${i + 1}`}
+                                value={patrolPointAt(entry)}
+                                onChange={(p) => set({ ...patrol!, path: replaceAt(path, i, isPatrolStop(entry) ? { ...entry, at: p } : p) })}
+                            />
+                            <Button variant="ghost" size="sm" className="h-8 text-danger" aria-label={`Remove point ${i + 1}`} onClick={() => set({ ...patrol!, path: path.filter((_, j) => j !== i) })}>
+                                <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                        </div>
+                        <StopFields
+                            prefix={`Point ${i + 1}`}
+                            point={entry}
+                            objects={objects}
+                            objectNames={objectNames}
+                            characters={characters}
+                            characterNames={characterNames}
+                            placesListId={placesListId}
+                            seatsListId={seatsListId}
+                            onChange={(p) => set({ ...patrol!, path: replaceAt(path, i, p) })}
+                        />
+                        {isPatrolStop(entry) && typeof entry.faces === "object" && (
+                            <PointFields
+                                label={`Point ${i + 1} looks at`}
+                                value={entry.faces}
+                                onChange={(faces) => set({ ...patrol!, path: replaceAt(path, i, { ...entry, faces }) })}
+                            />
+                        )}
+                    </div>
+                ),
+            )}
+            <div className="flex flex-wrap gap-1.5">
+                <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => set({ ...(patrol ?? {}), path: [...path, lastPoint()] })}
+                >
+                    <Plus className="h-3.5 w-3.5 mr-1" /> Add a point to its rounds
+                </Button>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => set({ ...(patrol ?? {}), path: [...path, { pick: 1, from: [lastPoint()] }] })}
+                >
+                    <Plus className="h-3.5 w-3.5 mr-1" /> Add stop pool
+                </Button>
+            </div>
+            {path.length > 0 && (
+                <div className="space-y-2">
+                    <label className="flex items-center gap-2 text-xs">
+                        <input
+                            type="checkbox"
+                            aria-label="One-shot errand"
+                            checked={patrol?.once === true}
+                            onChange={(e) => {
+                                const { once: _o, ...rest } = patrol!;
+                                set(e.target.checked ? { ...rest, once: true } : rest);
+                            }}
+                        />
+                        One-shot errand (walks stops once per visit, then leaves or rests)
+                    </label>
+                    <div className="flex items-end gap-2">
+                        <Field label="Stands at each (ms)">
+                            <Input
+                                type="number"
+                                min={0}
+                                step={100}
+                                className="h-8 w-24"
+                                aria-label="Stands at each point (ms)"
+                                placeholder="2500"
+                                value={patrol?.pauseMs ?? ""}
+                                onChange={(e) => {
+                                    const { pauseMs: _m, ...rest } = patrol!;
+                                    set(e.target.value === "" ? rest : { ...rest, pauseMs: Math.max(0, Number(e.target.value)) });
+                                }}
+                            />
+                        </Field>
+                        <Field label="Busy there with">
+                            <select
+                                aria-label="Busy at each point with"
+                                className={inputClass}
+                                value={patrol?.clip ?? ""}
+                                onChange={(e) => {
+                                    const { clip: _c, ...rest } = patrol!;
+                                    const clip = PATROL_CLIPS.find((c) => c === e.target.value);
+                                    set(clip ? { ...rest, clip } : rest);
+                                }}
+                            >
+                                <option value="">nothing: stands idle</option>
+                                {PATROL_CLIPS.map((c) => <option key={c} value={c}>{PATROL_CLIP_LABELS[c]}</option>)}
+                            </select>
+                        </Field>
+                    </div>
                 </div>
             )}
+        </div>
+    );
+}
+
+/** Table or bar service configuration editor (`serves`, Punland schema 1.59). */
+function ServesFields({
+    serves,
+    objects,
+    objectNames,
+    placesListId,
+    onChange,
+}: {
+    serves: Serves;
+    objects: string[];
+    objectNames?: Record<string, string>;
+    placesListId?: string;
+    onChange: (next: Serves) => void;
+}) {
+    const fromPlace = servicePointPlace(serves.from) ?? "";
+    const backPlace = serves.back ? (servicePointPlace(serves.back) ?? "") : "";
+    return (
+        <div className="space-y-2 rounded-md border border-border p-2" role="group" aria-label="Table service">
+            <div className="flex flex-wrap gap-2">
+                <Field label="Pickup station (from)">
+                    <Input
+                        className="h-8 w-32 font-mono"
+                        list={placesListId}
+                        aria-label="Serves from place"
+                        placeholder="hatch"
+                        value={fromPlace}
+                        onChange={(e) => {
+                            const nextFrom = typeof serves.from === "object" ? { ...serves.from, ...(e.target.value ? { place: e.target.value } : {}) } : e.target.value;
+                            onChange({ ...serves, from: nextFrom });
+                        }}
+                    />
+                </Field>
+                <Field label="Return empties (back)">
+                    <Input
+                        className="h-8 w-32 font-mono"
+                        list={placesListId}
+                        aria-label="Serves back place"
+                        placeholder="same as from"
+                        value={backPlace}
+                        onChange={(e) => {
+                            const { back: _b, ...rest } = serves;
+                            if (!e.target.value) return onChange(rest);
+                            const nextBack = typeof serves.back === "object" ? { ...serves.back, place: e.target.value } : e.target.value;
+                            onChange({ ...rest, back: nextBack });
+                        }}
+                    />
+                </Field>
+            </div>
+            <div className="space-y-1">
+                <span className="block text-xs font-medium text-text-muted">Tables / places served</span>
+                {serves.tables.map((entry, tIndex) => (
+                    <div key={tIndex} className="flex items-center gap-1">
+                        <Input
+                            className="h-8 w-36 font-mono"
+                            list={placesListId}
+                            aria-label={`Serves table ${tIndex + 1}`}
+                            placeholder="table-1"
+                            value={serviceTablePlace(entry)}
+                            onChange={(e) => {
+                                const updated = typeof entry === "object" ? { ...entry, place: e.target.value } : e.target.value;
+                                onChange({ ...serves, tables: replaceAt(serves.tables, tIndex, updated) });
+                            }}
+                        />
+                        {serves.tables.length > 1 && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 text-danger"
+                                aria-label={`Remove served table ${tIndex + 1}`}
+                                onClick={() => onChange({ ...serves, tables: serves.tables.filter((_, j) => j !== tIndex) })}
+                            >
+                                <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                        )}
+                    </div>
+                ))}
+                <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => onChange({ ...serves, tables: [...serves.tables, ""] })}>
+                    <Plus className="h-3.5 w-3.5 mr-1" /> Add table place
+                </Button>
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+                <Field label="Tray prop (optional)">
+                    <RefSelect
+                        label="Serves tray"
+                        value={serves.tray}
+                        options={objects}
+                        names={objectNames}
+                        allowNone="(no tray)"
+                        open="object"
+                        onChange={(tray) => {
+                            const { tray: _t, ...rest } = serves;
+                            onChange(tray ? { ...rest, tray } : rest);
+                        }}
+                    />
+                </Field>
+                <Field label="Capacity">
+                    <Input
+                        type="number"
+                        min={1}
+                        className="h-8 w-20"
+                        aria-label="Serves capacity"
+                        placeholder={serves.tray ? "2" : "1"}
+                        value={serves.capacity ?? ""}
+                        onChange={(e) => {
+                            const { capacity: _c, ...rest } = serves;
+                            onChange(e.target.value === "" ? rest : { ...rest, capacity: Math.max(1, Math.floor(Number(e.target.value))) });
+                        }}
+                    />
+                </Field>
+            </div>
         </div>
     );
 }
@@ -484,8 +1132,13 @@ export const doorsOf = (room: Room) => room.hotspots.filter((h) => !isEntityHots
 export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: RoomFieldsProps) {
     // The room's own effects (a cutscene's moves) are written in its units; an enter or exit goes by its doors.
     const refs = { ...gameRefs, units: roomUnits(room), doors: doorsOf(room) };
+    const knownPlaces = knownPlacesOf(room);
+    const placesListId = `room-places-${room.id}`;
     return (
         <div className="space-y-4">
+            <datalist id={placesListId}>
+                {knownPlaces.map((p) => <option key={p} value={p} />)}
+            </datalist>
             <Section title="Room">
                 <Field label="Label (top of the screen)" field="label">
                     <Input className="h-8" value={room.label} onChange={(e) => onChange({ ...room, label: e.target.value })} />
@@ -532,23 +1185,80 @@ export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: Room
                         <p className="text-xs italic text-text-muted">No initial props standing on scene places.</p>
                     )}
                     {(room.props ?? []).map((prop, i) => (
-                        <div key={i} className="flex items-start gap-1 rounded-md border border-border p-2" {...fieldProps(`props[${i}]`)}>
-                            <RoomPropInputs
-                                prefix={`Room prop ${i + 1}`}
-                                value={prop}
-                                objects={refs.objects}
-                                objectNames={namesOf(refs, "objects")}
-                                onChange={(next) => onChange({ ...room, props: replaceAt(room.props ?? [], i, next) })}
+                        <div key={i} className="space-y-1.5 rounded-md border border-border p-2" {...fieldProps(`props[${i}]`)}>
+                            <div className="flex items-start gap-1">
+                                <RoomPropInputs
+                                    prefix={`Room prop ${i + 1}`}
+                                    value={prop}
+                                    objects={refs.objects}
+                                    objectNames={namesOf(refs, "objects")}
+                                    placesListId={placesListId}
+                                    onChange={(next) => onChange({ ...room, props: replaceAt(room.props ?? [], i, next) })}
+                                />
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 text-danger ml-auto shrink-0"
+                                    aria-label={`Remove room prop ${i + 1}`}
+                                    onClick={() => {
+                                        const next = (room.props ?? []).filter((_, j) => j !== i);
+                                        const { props: _old, ...rest } = room;
+                                        onChange(next.length ? { ...rest, props: next } : rest);
+                                    }}
+                                >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                            </div>
+                            <ConditionList
+                                value={prop.presentWhen ?? []}
+                                refs={refs}
+                                field={`props[${i}].presentWhen`}
+                                emptyText="Always there"
+                                onChange={(presentWhen) => {
+                                    const { presentWhen: _pw, ...rest } = prop;
+                                    const updated: RoomProp = presentWhen.length ? { ...rest, presentWhen } : rest;
+                                    onChange({ ...room, props: replaceAt(room.props ?? [], i, updated) });
+                                }}
+                            />
+                        </div>
+                    ))}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs gap-1"
+                        onClick={() => onChange({ ...room, props: [...(room.props ?? []), { object: refs.objects[0] ?? "", at: "" }] })}
+                    >
+                        <Plus className="h-3.5 w-3.5" /> Add prop on place
+                    </Button>
+                </div>
+            </Section>
+            <Section title="Seat groups">
+                <div className="space-y-2" {...fieldProps("seatGroups")}>
+                    {(room.seatGroups ?? []).length === 0 && (
+                        <p className="text-xs italic text-text-muted">No adjacent seat groups for visiting groups.</p>
+                    )}
+                    {(room.seatGroups ?? []).map((group, gIndex) => (
+                        <div key={gIndex} className="flex items-center gap-1" {...fieldProps(`seatGroups[${gIndex}]`)}>
+                            <Input
+                                className="h-8 font-mono"
+                                aria-label={`Seat group ${gIndex + 1}`}
+                                placeholder="table-1-a, table-1-b, table-1-c"
+                                title="Comma-separated adjacent seat_<id> names for group visits"
+                                value={group.join(", ")}
+                                onChange={(e) => {
+                                    const next = replaceAt(room.seatGroups ?? [], gIndex, splitIds(e.target.value));
+                                    onChange({ ...room, seatGroups: next });
+                                }}
                             />
                             <Button
                                 variant="ghost"
                                 size="sm"
-                                className="h-8 text-danger ml-auto"
-                                aria-label={`Remove room prop ${i + 1}`}
+                                className="h-8 text-danger shrink-0"
+                                aria-label={`Remove seat group ${gIndex + 1}`}
                                 onClick={() => {
-                                    const next = (room.props ?? []).filter((_, j) => j !== i);
-                                    const { props: _old, ...rest } = room;
-                                    onChange(next.length ? { ...rest, props: next } : rest);
+                                    const next = (room.seatGroups ?? []).filter((_, j) => j !== gIndex);
+                                    const { seatGroups: _old, ...rest } = room;
+                                    onChange(next.length ? { ...rest, seatGroups: next } : rest);
                                 }}
                             >
                                 <Trash2 className="h-3.5 w-3.5" />
@@ -559,9 +1269,9 @@ export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: Room
                         variant="outline"
                         size="sm"
                         className="h-7 text-xs gap-1"
-                        onClick={() => onChange({ ...room, props: [...(room.props ?? []), { object: refs.objects[0] ?? "", at: "" }] })}
+                        onClick={() => onChange({ ...room, seatGroups: [...(room.seatGroups ?? []), []] })}
                     >
-                        <Plus className="h-3.5 w-3.5" /> Add prop on place
+                        <Plus className="h-3.5 w-3.5" /> Add seat group
                     </Button>
                 </div>
             </Section>
@@ -796,10 +1506,21 @@ interface HotspotFieldsProps {
 export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChange, onRename, onDelete, onDuplicate }: HotspotFieldsProps) {
     const doors = doorsOf(room);
     const refs = { ...gameRefs, units: roomUnits(room), doors };
+    const knownPlaces = knownPlacesOf(room);
+    const knownSeats = knownSeatsOf(room);
+    const placesListId = `hotspot-places-${room.id}`;
+    const seatsListId = `hotspot-seats-${room.id}`;
     // The hotspot's path in the room, as the linter writes it.
     const at = formatPath(["hotspots", room.hotspots.indexOf(hotspot)], room);
     const exit = exitOf(hotspot);
     const byId = entities.state === "loaded" ? entities.byId : new Map<string, EntityRef>();
+    const roomCompanionCharacters = [
+        ...new Set(
+            room.hotspots
+                .filter((h): h is EntityHotspot => isEntityHotspot(h) && h.id !== hotspot.id && byId.get(h.target.entity)?.kind !== "object")
+                .map((h) => h.target.entity),
+        ),
+    ];
     const placeable = [...new Set([...refs.characters, ...byId.keys()])];
     const placeableNames = { ...namesOf(refs, "characters"), ...Object.fromEntries([...byId].map(([id, e]) => [id, e.name])) };
     // Until the props load, the hotspot's own pick is not "(missing)": EntitiesStatus says why it is unconfirmed.
@@ -816,6 +1537,12 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
     };
     return (
         <div className="space-y-4">
+            <datalist id={placesListId}>
+                {knownPlaces.map((p) => <option key={p} value={p} />)}
+            </datalist>
+            <datalist id={seatsListId}>
+                {knownSeats.map((s) => <option key={s} value={s} />)}
+            </datalist>
             <Section title={exit ? <>Exit to <NameLink target={exit.to ? { kind: "room", id: exit.to } : null}>{exit.to}</NameLink></> : "Hotspot"}>
                 <HotspotIdField id={hotspot.id} field={`${at}.id`} taken={room.hotspots.filter((h) => h.id !== hotspot.id).map((h) => h.id)} onRename={rename} />
                 {isEntityHotspot(hotspot) ? (
@@ -871,9 +1598,15 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                                         onChange={(e) => {
                                             const { pose: _p, ...kept } = hotspot.target;
                                             const pose = POSES.find((p) => p === e.target.value);
-                                            // A seat goes only with sitting (Punland schema 1.39).
-                                            const { seat: _s, ...unseated } = kept;
-                                            const target = pose === undefined || pose === "sit" ? kept : unseated;
+                                            // A seat/seats goes only with sitting (schema 1.39/1.56/1.60); seated clip cannot combine with non-"sit" pose.
+                                            const { seat: _s, seats: _ss, clip: _c, ...unseated } = kept;
+                                            const { clip: _c2, ...withoutClip } = kept;
+                                            const target =
+                                                pose === undefined || pose === "sit"
+                                                    ? kept
+                                                    : isSeatedClip(pose)
+                                                      ? withoutClip
+                                                      : unseated;
                                             onChange({ ...hotspot, target: pose ? { ...target, pose } : target });
                                         }}
                                     >
@@ -881,19 +1614,84 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                                         {POSES.map((p) => <option key={p} value={p}>{POSE_LABELS[p]}</option>)}
                                     </select>
                                 </Field>
-                                {(hotspot.target.pose === undefined || hotspot.target.pose === "sit") && (
-                                    <Field label="Sits on the seat (the <id> of the scene's seat_<id> node)" field={`${at}.target.seat`}>
-                                        <Input
-                                            className="h-8 font-mono"
-                                            aria-label="Seat"
-                                            placeholder="none"
-                                            value={hotspot.target.seat ?? ""}
-                                            onChange={(e) => {
-                                                const { seat: _s, ...target } = hotspot.target;
-                                                onChange({ ...hotspot, target: e.target.value ? { ...target, seat: e.target.value } : target });
-                                            }}
-                                        />
-                                    </Field>
+                                {(hotspot.target.pose === undefined || isSeatedPose(hotspot.target.pose)) && (
+                                    <div className="space-y-2">
+                                        {hotspot.target.seats === undefined ? (
+                                            <Field label="Sits on the seat (the <id> of the scene's seat_<id> node)" field={`${at}.target.seat`}>
+                                                <div className="flex items-center gap-1">
+                                                    <Input
+                                                        className="h-8 font-mono"
+                                                        list={seatsListId}
+                                                        aria-label="Seat"
+                                                        placeholder="none"
+                                                        value={hotspot.target.seat ?? ""}
+                                                        onChange={(e) => {
+                                                            const { seat: _s, clip: _c, ...target } = hotspot.target;
+                                                            const keepClip = e.target.value || hotspot.target.pose === "sit" ? hotspot.target.clip : undefined;
+                                                            onChange({
+                                                                ...hotspot,
+                                                                target: e.target.value
+                                                                    ? { ...target, seat: e.target.value, ...(keepClip && { clip: keepClip }) }
+                                                                    : { ...target, ...(keepClip && { clip: keepClip }) },
+                                                            });
+                                                        }}
+                                                    />
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 text-xs shrink-0"
+                                                        onClick={() => {
+                                                            const { seat, ...rest } = hotspot.target;
+                                                            onChange({ ...hotspot, target: { ...rest, seats: seat ? [seat] : [] } });
+                                                        }}
+                                                    >
+                                                        Use pool
+                                                    </Button>
+                                                </div>
+                                            </Field>
+                                        ) : (
+                                            <Field label="Seat pool (comma-separated seat_<id> names)" field={`${at}.target.seats`}>
+                                                <div className="flex items-center gap-1">
+                                                    <Input
+                                                        className="h-8 font-mono"
+                                                        aria-label="Seats"
+                                                        placeholder="seat-1, seat-2"
+                                                        value={hotspot.target.seats.join(", ")}
+                                                        onChange={(e) => onChange({ ...hotspot, target: { ...hotspot.target, seats: splitIds(e.target.value) } })}
+                                                    />
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 text-xs shrink-0"
+                                                        onClick={() => {
+                                                            const { seats, ...rest } = hotspot.target;
+                                                            onChange({ ...hotspot, target: seats?.[0] ? { ...rest, seat: seats[0] } : rest });
+                                                        }}
+                                                    >
+                                                        Single seat
+                                                    </Button>
+                                                </div>
+                                            </Field>
+                                        )}
+                                        {(hotspot.target.seat !== undefined || hotspot.target.seats !== undefined || hotspot.target.pose === "sit") &&
+                                            (hotspot.target.pose === undefined || hotspot.target.pose === "sit") && (
+                                                <Field label="Seated clip" field={`${at}.target.clip`}>
+                                                    <select
+                                                        aria-label="Seated clip"
+                                                        className={inputClass}
+                                                        value={hotspot.target.clip ?? ""}
+                                                        onChange={(e) => {
+                                                            const { clip: _c, ...rest } = hotspot.target;
+                                                            const clip = SEATED_CLIPS.find((c) => c === e.target.value) as SeatedClip | undefined;
+                                                            onChange({ ...hotspot, target: clip ? { ...rest, clip } : rest });
+                                                        }}
+                                                    >
+                                                        <option value="">sit idle</option>
+                                                        {SEATED_CLIPS.map((c) => <option key={c} value={c}>{PATROL_CLIP_LABELS[c]}</option>)}
+                                                    </select>
+                                                </Field>
+                                            )}
+                                    </div>
                                 )}
                                 <Field label="Comes and goes by the door (while its present-when changes)" field={`${at}.target.via`}>
                                     <RefSelect label="Comes in by" value={hotspot.target.via} options={doors} names={namesOf(refs, "hotspots")} allowNone="(no door)" onChange={(via) => {
@@ -901,15 +1699,113 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                                         onChange({ ...hotspot, target: via ? { ...target, via } : target });
                                     }} />
                                 </Field>
-                                {hotspot.target.visit && (
-                                    <Field label="Visits: comes in and goes out by" field={`${at}.target.visit.via`}>
-                                        <RefSelect label="Visits by" value={hotspot.target.visit.via} options={doors} names={namesOf(refs, "hotspots")} allowNone="(its from point)" onChange={(via) => {
-                                            const { via: _v, ...visit } = hotspot.target.visit!;
-                                            const next = via ? { ...visit, via } : visit.from ? visit : { ...visit, from: hotspot.walkTo };
-                                            onChange({ ...hotspot, target: { ...hotspot.target, visit: next } });
-                                        }} />
-                                    </Field>
-                                )}
+                                <div className="space-y-1.5" {...fieldProps(`${at}.target.visit`)}>
+                                    <label className="flex items-center gap-2 text-xs">
+                                        <input
+                                            type="checkbox"
+                                            aria-label="Comes and goes (visit)"
+                                            checked={hotspot.target.visit !== undefined}
+                                            onChange={(e) => {
+                                                const { visit: _v, ...rest } = hotspot.target;
+                                                const initial = doors[0] ? { via: doors[0] } : { from: hotspot.walkTo };
+                                                onChange({ ...hotspot, target: e.target.checked ? { ...rest, visit: initial } : rest });
+                                            }}
+                                        />
+                                        Comes and goes (visitor / group visit)
+                                    </label>
+                                    {hotspot.target.visit && (
+                                        <div className="space-y-2 rounded-md border border-border p-2">
+                                            <Field label="Visits: comes in and goes out by" field={`${at}.target.visit.via`}>
+                                                <RefSelect label="Visits by" value={hotspot.target.visit.via} options={doors} names={namesOf(refs, "hotspots")} allowNone="(its from point)" onChange={(via) => {
+                                                    const { via: _v, ...visit } = hotspot.target.visit!;
+                                                    const next = via ? { ...visit, via } : visit.from ? visit : { ...visit, from: hotspot.walkTo };
+                                                    onChange({ ...hotspot, target: { ...hotspot.target, visit: next } });
+                                                }} />
+                                            </Field>
+                                            <div className="flex flex-wrap gap-2">
+                                                <Field label="Stays (ms)">
+                                                    <Input
+                                                        type="number"
+                                                        min={0}
+                                                        step={1000}
+                                                        className="h-8 w-24"
+                                                        aria-label="Visit stayMs"
+                                                        placeholder="45000"
+                                                        value={hotspot.target.visit.stayMs ?? ""}
+                                                        onChange={(e) => {
+                                                            const { stayMs: _s, ...visit } = hotspot.target.visit!;
+                                                            onChange({ ...hotspot, target: { ...hotspot.target, visit: e.target.value === "" ? visit : { ...visit, stayMs: Math.max(0, Number(e.target.value)) } } });
+                                                        }}
+                                                    />
+                                                </Field>
+                                                <Field label="Away (ms)">
+                                                    <Input
+                                                        type="number"
+                                                        min={0}
+                                                        step={1000}
+                                                        className="h-8 w-24"
+                                                        aria-label="Visit awayMs"
+                                                        placeholder="30000"
+                                                        value={hotspot.target.visit.awayMs ?? ""}
+                                                        onChange={(e) => {
+                                                            const { awayMs: _a, ...visit } = hotspot.target.visit!;
+                                                            onChange({ ...hotspot, target: { ...hotspot.target, visit: e.target.value === "" ? visit : { ...visit, awayMs: Math.max(0, Number(e.target.value)) } } });
+                                                        }}
+                                                    />
+                                                </Field>
+                                            </div>
+                                            <div className="space-y-1" {...fieldProps(`${at}.target.visit.with`)}>
+                                                <span className="block text-xs font-medium text-text-muted">Visits with (group companions)</span>
+                                                {(hotspot.target.visit.with ?? []).map((charId, wi) => (
+                                                    <div key={wi} className="flex items-center gap-1">
+                                                        <RefSelect
+                                                            label={`Visit companion ${wi + 1}`}
+                                                            value={charId}
+                                                            options={[...new Set([...roomCompanionCharacters, ...refs.characters.filter((c) => c !== hotspot.target.entity)])]}
+                                                            names={namesOf(refs, "characters")}
+                                                            open="character"
+                                                            onChange={(nextChar) => {
+                                                                const list = replaceAt(hotspot.target.visit!.with ?? [], wi, nextChar ?? "");
+                                                                onChange({ ...hotspot, target: { ...hotspot.target, visit: { ...hotspot.target.visit!, with: list } } });
+                                                            }}
+                                                        />
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            className="h-8 text-danger"
+                                                            aria-label={`Remove visit companion ${wi + 1}`}
+                                                            onClick={() => {
+                                                                const list = (hotspot.target.visit!.with ?? []).filter((_, j) => j !== wi);
+                                                                const { with: _w, ...visit } = hotspot.target.visit!;
+                                                                onChange({ ...hotspot, target: { ...hotspot.target, visit: list.length ? { ...visit, with: list } : visit } });
+                                                            }}
+                                                        >
+                                                            <Trash2 className="h-3.5 w-3.5" />
+                                                        </Button>
+                                                    </div>
+                                                ))}
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="h-7 text-xs"
+                                                    onClick={() => {
+                                                        const existing = new Set(hotspot.target.visit!.with ?? []);
+                                                        const candidate =
+                                                            roomCompanionCharacters.find((c) => !existing.has(c)) ??
+                                                            refs.characters.find((c) => c !== hotspot.target.entity && !existing.has(c)) ??
+                                                            "";
+                                                        onChange({
+                                                            ...hotspot,
+                                                            target: { ...hotspot.target, visit: { ...hotspot.target.visit!, with: [...(hotspot.target.visit!.with ?? []), candidate] } },
+                                                        });
+                                                    }}
+                                                >
+                                                    <Plus className="h-3.5 w-3.5 mr-1" /> Add companion
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
                                 <Field label="Faces" field={`${at}.target.faces`}>
                                     <select
                                         aria-label="Faces"
@@ -927,7 +1823,106 @@ export function HotspotFields({ hotspot, room, refs: gameRefs, entities, onChang
                                 {typeof hotspot.target.faces === "object" && (
                                     <PointFields label="Looks at" field={`${at}.target.faces`} value={hotspot.target.faces} onChange={(faces) => onChange({ ...hotspot, target: { ...hotspot.target, faces } })} />
                                 )}
-                                <div {...fieldProps(`${at}.target.patrol`)}><PatrolFields hotspot={hotspot} objects={refs.objects} objectNames={namesOf(refs, "objects")} onChange={onChange} /></div>
+                                {(hotspot.target.seat !== undefined || hotspot.target.seats !== undefined || hotspot.target.pose === "lean" || hotspot.target.place !== undefined || hotspot.target.orders !== undefined) && (
+                                    <div className="space-y-1.5 rounded-md border border-border p-2" role="group" aria-label="Customer orders" {...fieldProps(`${at}.target.orders`)}>
+                                        <span className="block text-xs font-medium text-text-muted">Customer orders (table / bar service)</span>
+                                        <div className="flex flex-wrap gap-2">
+                                            <Field label="Place (optional; defaults to seat)" field={`${at}.target.place`}>
+                                                <Input
+                                                    className="h-8 w-32 font-mono"
+                                                    list={placesListId}
+                                                    aria-label="Customer place"
+                                                    placeholder={hotspot.target.seat ?? "table-1"}
+                                                    value={hotspot.target.place ?? ""}
+                                                    onChange={(e) => {
+                                                        const { place: _p, ...rest } = hotspot.target;
+                                                        onChange({ ...hotspot, target: e.target.value ? { ...rest, place: e.target.value } : rest });
+                                                    }}
+                                                />
+                                            </Field>
+                                            <Field label="Orders (object ids, comma-separated)">
+                                                <Input
+                                                    className="h-8 w-44 font-mono"
+                                                    aria-label="Customer orders"
+                                                    placeholder="pint, plate-of-chips"
+                                                    value={(hotspot.target.orders ?? []).join(", ")}
+                                                    onChange={(e) => {
+                                                        const orders = splitIds(e.target.value);
+                                                        const { orders: _o, consumeMs: _c, ...rest } = hotspot.target;
+                                                        onChange({
+                                                            ...hotspot,
+                                                            target: orders.length
+                                                                ? { ...rest, orders, ...(hotspot.target.consumeMs !== undefined && { consumeMs: hotspot.target.consumeMs }) }
+                                                                : rest,
+                                                        });
+                                                    }}
+                                                />
+                                            </Field>
+                                            {(hotspot.target.orders?.length ?? 0) > 0 && (
+                                                <Field label="Consume (ms)" field={`${at}.target.consumeMs`}>
+                                                    <Input
+                                                        type="number"
+                                                        min={1}
+                                                        step={1000}
+                                                        className="h-8 w-24"
+                                                        aria-label="Customer consumeMs"
+                                                        placeholder="20000"
+                                                        value={hotspot.target.consumeMs ?? ""}
+                                                        onChange={(e) => {
+                                                            const { consumeMs: _c, ...rest } = hotspot.target;
+                                                            onChange({
+                                                                ...hotspot,
+                                                                target: e.target.value === "" ? rest : { ...rest, consumeMs: Math.max(1, Number(e.target.value)) },
+                                                            });
+                                                        }}
+                                                    />
+                                                </Field>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                                {hotspot.target.patrol === undefined && (
+                                    <div className="space-y-1.5" {...fieldProps(`${at}.target.serves`)}>
+                                        <label className="flex items-center gap-2 text-xs">
+                                            <input
+                                                type="checkbox"
+                                                aria-label="Serves tables or bar"
+                                                checked={hotspot.target.serves !== undefined}
+                                                onChange={(e) => {
+                                                    const { serves: _s, ...rest } = hotspot.target;
+                                                    onChange({
+                                                        ...hotspot,
+                                                        target: e.target.checked ? { ...rest, serves: { from: knownPlaces[0] ?? "hatch", tables: [knownPlaces[1] ?? "table-1"] } } : rest,
+                                                    });
+                                                }}
+                                            />
+                                            Serves tables / bar (replaces rounds)
+                                        </label>
+                                        {hotspot.target.serves && (
+                                            <ServesFields
+                                                serves={hotspot.target.serves}
+                                                objects={refs.objects}
+                                                objectNames={namesOf(refs, "objects")}
+                                                placesListId={placesListId}
+                                                onChange={(serves) => onChange({ ...hotspot, target: { ...hotspot.target, serves } })}
+                                            />
+                                        )}
+                                    </div>
+                                )}
+                                {hotspot.target.serves === undefined && (
+                                    <div {...fieldProps(`${at}.target.patrol`)}>
+                                        <PatrolFields
+                                            hotspot={hotspot}
+                                            objects={refs.objects}
+                                            objectNames={namesOf(refs, "objects")}
+                                            characters={refs.characters}
+                                            characterNames={namesOf(refs, "characters")}
+                                            placesListId={placesListId}
+                                            seatsListId={seatsListId}
+                                            onChange={onChange}
+                                        />
+                                    </div>
+                                )}
                             </>
                         )}
                     </>

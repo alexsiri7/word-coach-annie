@@ -117,7 +117,8 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("announce" in effect) return direction(`Called out on the ${isAnnounceButton(effect.at) ? effect.at : `${effect.at} world's`} button: "${effect.announce}"`);
         if ("hold" in effect) {
             const who = effect.by ? names.character(effect.by) : names.protagonist;
-            return direction(`${who} holds ${called(names.object, effect.hold)}, ready to play.`, ...(effect.by ? [named("character", effect.by)] : []));
+            const state = effect.state ? ` (${effect.state})` : "";
+            return direction(`${who} holds ${called(names.object, effect.hold)}${state}, ready to play.`, ...(effect.by ? [named("character", effect.by)] : []));
         }
         if ("compose" in effect) {
             return direction(

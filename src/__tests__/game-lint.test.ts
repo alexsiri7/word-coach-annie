@@ -1587,4 +1587,123 @@ describe("deals, memories and songs, and weeks lint (schemas 1.47 to 1.49)", () 
             'character/bartender/deals[0].hints[1].text: contains digits; write hints in words, never as numbers',
         ]);
     });
+
+    it("lints 1.56-1.60 props, table service, queues, groups, and bad place_/seat_/state_/door node ids", () => {
+        const pint = e("object", { id: "pint", name: "Pint", model: "object/pint" });
+        const tray = e("object", { id: "tray", name: "Tray", model: "object/tray" });
+        const lamp = e("object", { id: "lamp", name: "Lamp", model: "object/lamp" });
+        const server = e("character", { id: "server", name: "Server", model: "character/c" });
+        const guest = e("character", { id: "guest", name: "Guest", model: "character/c" });
+        const pal = e("character", { id: "pal", name: "Pal", model: "character/c" });
+        const ghost = e("character", { id: "ghost", name: "Ghost", model: "character/c" });
+        const evening = e("flag", { id: "evening" });
+        const door = (id: string, node: string) => ({
+            id, name: "Door", verb: "Go in", target: { node }, walkTo: { x: 640, y: 600 }, door: true, interactions: [],
+        });
+
+        // 1. Accidental prefixes warn; Room.props[].presentWhen reads its flag; prop-only errors; visit.with & unserved orders & unplaced cashier/counterpart.
+        const messy = e("room", {
+            ...roomObject("street", [
+                door("front", "leaf_front"),
+                {
+                    id: "lamp-spot", verb: "Look", walkTo: { x: 640, y: 600 }, interactions: [],
+                    target: { entity: "lamp", at: { x: 640, y: 600 }, serves: { from: "place_hatch", tables: ["table-1"] } },
+                },
+                {
+                    id: "guest", verb: "Talk", walkTo: { x: 640, y: 600 }, interactions: [],
+                    target: {
+                        entity: "guest", at: { x: 640, y: 600 },
+                        seat: "seat_stool-1",
+                        place: "place_table-1",
+                        orders: ["pint"],
+                        visit: { via: "front", with: ["ghost", "pal"] },
+                        patrol: {
+                            path: [
+                                {
+                                    at: { x: 640, y: 600 },
+                                    hold: { object: "pint", state: "state_full" },
+                                    queue: { cashier: "ghost" },
+                                    counterpart: { character: "ghost", clip: "wave" },
+                                },
+                            ],
+                        },
+                    },
+                },
+                {
+                    id: "pal", verb: "Talk", walkTo: { x: 640, y: 600 }, interactions: [],
+                    target: { entity: "pal", at: { x: 640, y: 600 }, visit: { via: "front", with: ["guest"] } },
+                },
+            ]),
+            props: [{ object: "pint", at: "place_bar", state: "state_empty", presentWhen: [{ flag: "evening" }] }],
+            onStart: [{ effects: [{ set: "evening", to: true }] }],
+        });
+
+        const res = lintGame([...base, pint, tray, lamp, server, guest, pal, ghost, evening, messy]);
+        const errMsgs = res.errors.map((f) => `${f.field}: ${f.message}`);
+        const warnMsgs = res.warnings.map((f) => `${f.field}: ${f.message}`);
+
+        expect(errMsgs).toEqual(expect.arrayContaining([
+            expect.stringContaining("hotspots[lamp-spot].target.serves"),
+            expect.stringContaining("hotspots[guest].target.visit.with[0]"),
+            expect.stringContaining("hotspots[guest].target.visit.with[1]"),
+        ]));
+        expect(warnMsgs).toEqual(expect.arrayContaining([
+            expect.stringContaining("leaf_front"),
+            expect.stringContaining("place_bar"),
+            expect.stringContaining("state_empty"),
+            expect.stringContaining("seat_stool-1"),
+            expect.stringContaining("place_table-1"),
+            expect.stringContaining("state_full"),
+            expect.stringContaining("no server in this room serves"),
+            expect.stringContaining("queue cashier"),
+            expect.stringContaining("counterpart"),
+        ]));
+        // evening is read by Room.props[].presentWhen, so no unused-flag warning.
+        expect(warnMsgs.filter((m) => m.includes("evening") && m.includes("never"))).toEqual([]);
+
+        // 2. When modelIndex.nodes is supplied, missing place_/seat_/state_/leaf_/spawn_ nodes are reported as errors.
+        const sceneModel = e("model", { id: "scene/pub", kind: "scene", file: "models/scenes/pub.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final" });
+        const pintModel = e("model", { id: "object/pint", kind: "object", file: "models/objects/pint.glb", artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "final" });
+        const pubRoom = e("room", {
+            ...roomObject("street", [
+                door("front", "front"),
+                {
+                    id: "guest", verb: "Talk", walkTo: { x: 640, y: 600 }, interactions: [],
+                    target: {
+                        entity: "guest", at: { x: 640, y: 600 },
+                        seat: "missing-seat",
+                        place: "missing-place",
+                        orders: ["pint"],
+                        patrol: { path: [{ at: { x: 640, y: 600 }, hold: { object: "pint", state: "missing-state" } }] },
+                    },
+                },
+            ]),
+            model: "scene/pub",
+            props: [{ object: "pint", at: "bar-1", state: "full" }],
+        });
+        const checked = lintGame(
+            [...base, sceneModel, pintModel, pint, guest, pubRoom],
+            {
+                modelIndex: {
+                    files: new Set(["models/scenes/pub.glb", "models/objects/pint.glb"]),
+                    nodes: {
+                        "models/scenes/pub.glb": new Set(["place_bar-1", "seat_stool-1", "hit_front"]),
+                        "models/objects/pint.glb": new Set(["state_full"]),
+                    },
+                    site: "https://game.example",
+                    at: new Date(Date.UTC(2026, 11, 6, 14, 5)),
+                },
+            },
+        );
+        const nodeErrs = checked.errors.map((f) => `${f.field}: ${f.message}`);
+        expect(nodeErrs).toEqual(expect.arrayContaining([
+            expect.stringContaining('door "front" needs node "leaf_front"'),
+            expect.stringContaining('door "front" needs node "spawn_front"'),
+            expect.stringContaining('no node "seat_missing-seat"'),
+            expect.stringContaining('no node "place_missing-place"'),
+            expect.stringContaining('no node "state_missing-state"'),
+        ]));
+        // Existing nodes (place_bar-1 and state_full) do not error.
+        expect(nodeErrs.filter((m) => m.includes("place_bar-1") || m.includes("state_full"))).toEqual([]);
+    });
 });
