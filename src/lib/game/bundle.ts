@@ -70,10 +70,13 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * conditions, `nameBand` effect, `compose.onWritten`, conditional room `hints`, and `{band}`
  * text substitution), minor 51 days in a week (`weeks.unit`, `weeks.day`, `startDay` and
  * `endDay` effects, `day`, `showNight` and `dayOver` conditions, and `ago` with `of: "day"`),
- * and minor 53 act-aware character sheets (`situation`, conditional/multi-part
- * `knows`/`mustNotReveal`, and act-scoped common knowledge `acts`).
+ * minor 53 act-aware character sheets (`situation`, conditional/multi-part
+ * `knows`/`mustNotReveal`, and act-scoped common knowledge `acts`), and minor 54 computed stat
+ * amounts (`changeStat.by` as `{ stat, times?, plus?, max? }`), `highest.tie` (`"first"` |
+ * `"recent"`), and ranking score-row display names (`ScoreRow.name`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesComputedStatAmount(entries) || usesHighestTie(entries) || usesRankingRowName(entries)) return 54;
     if (usesStructuredSheet(entries) || usesCommonActs(entries)) return 53;
     if (usesDaysInWeek(entries)) return 51;
     if (usesBandNameAndSongs(entries)) return 50;
@@ -296,6 +299,34 @@ export function isStructuredParts(parts: readonly { when?: unknown[]; text: stri
     const nonEmpty = (parts ?? []).filter((p) => p.text.trim() !== "");
     return nonEmpty.length > 1 || nonEmpty.some((p) => (p.when?.length ?? 0) > 0);
 }
+
+/** Whether any `changeStat` effect uses a computed amount `{ stat, times?, plus?, max? }` (Punland #619, schema 1.54). */
+function usesComputedStatAmount(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean => {
+        if (Array.isArray(value)) return value.some(has);
+        if (typeof value !== "object" || value === null) return false;
+        const eff = value as { changeStat?: unknown; by?: unknown };
+        if (typeof eff.changeStat === "string" && typeof eff.by === "object" && eff.by !== null) return true;
+        return Object.values(value).some(has);
+    };
+    return entries.some((e) => has(e.object));
+}
+
+/** Whether any `highest` condition sets `tie` (Punland #619, schema 1.54). */
+function usesHighestTie(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean => {
+        if (Array.isArray(value)) return value.some(has);
+        if (typeof value !== "object" || value === null) return false;
+        const cond = value as { highest?: unknown; tie?: unknown };
+        if (typeof cond.highest === "string" && cond.tie !== undefined) return true;
+        return Object.values(value).some(has);
+    };
+    return entries.some((e) => has(e.object));
+}
+
+/** Whether any ranking score row sets an overriding `name` (Punland #619, schema 1.54). */
+const usesRankingRowName = (entries: GameObjectEntry[]) =>
+    entries.some((e) => e.kind === "ranking" && e.object.entries.some((entry) => entry.score.some((row) => row.name !== undefined)));
 
 /** Whether any character or improv node uses act-aware sheet parts (Punland #532 / #621, schema 1.53). */
 function usesStructuredSheet(entries: GameObjectEntry[]): boolean {

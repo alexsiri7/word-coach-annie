@@ -544,6 +544,21 @@ describe("GameObjectsEditor", () => {
         expect(offChart()).toBe(true);
     });
 
+    // Issue #1872 (Punland 1.54): ranking score row optional display name.
+    it("edits a ranking score row's optional overriding name and omits it when blank", async () => {
+        await mount();
+        act(() => button("Rankings").click());
+        act(() => button("Charts").click());
+        const rowNameInput = container.querySelector<HTMLInputElement>('input[aria-label="Entry 1 row 1: name"]')!;
+        typeInto(rowNameInput, "{band}");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect((puts.at(-1)!.body.entries as { score: unknown }[])[0].score).toEqual([{ value: 0, name: "{band}" }]);
+
+        typeInto(rowNameInput, "   ");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect((puts.at(-1)!.body.entries as { score: unknown }[])[0].score).toEqual([{ value: 0 }]);
+    });
+
     it("creates an object from its id", async () => {
         await mount();
         act(() => button("Flags").click());

@@ -2,7 +2,7 @@ import type { Condition, Effect, Puzzle } from "@/schemas/game-objects";
 import { rankText } from "@/lib/game/rank-text";
 import { bandHasText, bandSizeText, songsText } from "@/lib/game/band-text";
 import { highestText } from "@/lib/game/highest-text";
-import { statConditionText } from "@/lib/game/stat-condition";
+import { changeStatAmountText, statConditionText } from "@/lib/game/stat-condition";
 import { puzzleDependencies } from "@/lib/game/references";
 import { fadeText } from "@/lib/game/fade-text";
 import { pointLabel } from "@/lib/game/floor";
@@ -159,7 +159,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("compose" in e) return e.memories ? `weave ${e.compose} memories into a song` : `pick ${e.compose} for a song`;
     if ("sing" in e) return "sing the song";
     if ("putAway" in e) return `${e.by ?? "protagonist"} puts it away`;
-    if ("changeStat" in e) return `${e.changeStat} ${e.by >= 0 ? "+" : ""}${e.by}`;
+    if ("changeStat" in e) return `${e.changeStat} ${changeStatAmountText(e.by)}`;
     if ("move" in e) return `move ${moverName(e.move)}`;
     if ("hide" in e) return "hide player";
     if ("zoom" in e) return `zoom on ${e.zoom}`;

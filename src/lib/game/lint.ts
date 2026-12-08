@@ -816,7 +816,19 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     /** The items some `wear` puts on (Punland schema 1.36). */
     const worn = new Set<string>();
     for (const eff of allEffects) {
-        if ("changeStat" in eff && eff.by > 0) statGain.set(eff.changeStat, (statGain.get(eff.changeStat) ?? 0) + eff.by);
+        if ("changeStat" in eff) {
+            if (typeof eff.by === "number") {
+                if (eff.by > 0) statGain.set(eff.changeStat, (statGain.get(eff.changeStat) ?? 0) + eff.by);
+            } else {
+                // A computed amount `stat * times + plus` capped at `max` (schema 1.54):
+                // if `times === 0`, the gain is constant (`plus`, capped at `max`); otherwise
+                // capped at `max` when given, or unbounded (`Infinity`) without `max`.
+                const times = eff.by.times ?? 1;
+                const plus = eff.by.plus ?? 0;
+                const cap = times === 0 ? (eff.by.max !== undefined ? Math.min(plus, eff.by.max) : plus) : (eff.by.max ?? Infinity);
+                if (cap > 0) statGain.set(eff.changeStat, (statGain.get(eff.changeStat) ?? 0) + cap);
+            }
+        }
         // A memories-based compose raises its `quality` stat by up to 5 × 20 = 100 per song (schema 1.48).
         if ("compose" in eff && eff.memories && eff.quality !== undefined) statGain.set(eff.quality, (statGain.get(eff.quality) ?? 0) + 100);
         if ("set" in eff) flagValues.set(eff.set, [...(flagValues.get(eff.set) ?? []), eff.to]);

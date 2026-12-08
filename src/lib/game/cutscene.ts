@@ -2,7 +2,7 @@ import { pointLabel } from "@/lib/game/floor";
 import { rankText } from "@/lib/game/rank-text";
 import { bandHasText, bandSizeText, songsText, withBandName } from "@/lib/game/band-text";
 import { highestText } from "@/lib/game/highest-text";
-import { statConditionText } from "@/lib/game/stat-condition";
+import { changeStatAmountText, statConditionText } from "@/lib/game/stat-condition";
 import { isAnnounceButton, type Condition, type Effect, type FloorPoint } from "@/schemas/game-objects";
 import { fadeText } from "@/lib/game/fade-text";
 
@@ -93,8 +93,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("talk" in effect) return direction(`Starts talking to ${names.character(effect.talk)}.`, named("character", effect.talk));
         if ("chat" in effect) return direction(`Chats with ${names.character(effect.chat)}: the lines go in the conversation bar, close up.`, named("character", effect.chat));
         if ("changeStat" in effect) {
-            const by = effect.by >= 0 ? `+${effect.by}` : String(effect.by);
-            return direction(`${names.stat(effect.changeStat)} ${by}.`, named("stat", effect.changeStat));
+            return direction(`${names.stat(effect.changeStat)} ${changeStatAmountText(effect.by, names.stat)}.`, named("stat", effect.changeStat));
         }
         if ("hide" in effect) return direction(`${names.protagonist} is out of sight.`);
         if ("zoom" in effect) return direction(`The camera moves in on ${effect.zoom === "player" ? names.protagonist : called(names.hotspot, effect.zoom)}.`);

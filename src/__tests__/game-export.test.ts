@@ -1425,5 +1425,77 @@ describe("exportGame", () => {
             const weeksJson = JSON.parse(String(withWeeksDay.files.find((f) => f.path === "content/weeks.json")?.content));
             expect(weeksJson).toMatchObject({ actions: 6, unit: "days", day: weeksDay.day });
         });
+
+        it("exports computed changeStat.by, highest.tie, and ranking score row names as schema 1.54", () => {
+            const schemaOf = (entries: GameObjectEntry[]) => {
+                const result = exportGame(entries, clean);
+                if ("refused" in result) throw new Error(result.refused.join("\n"));
+                const manifest = JSON.parse(String(result.bundle.files.find((f) => f.path === "manifest.json")?.content));
+                return { schemaVersion: manifest.schemaVersion, files: result.bundle.files };
+            };
+            const stats = [
+                e("stat", { id: "music", name: "Music", start: 1 }),
+                e("stat", { id: "looks", name: "Looks", start: 1 }),
+                e("stat", { id: "total", name: "Total", sumOf: ["music", "looks"] }),
+                e("stat", { id: "fans", name: "Fans", start: 0 }),
+            ];
+            const streetWith = (effects: object[], when?: object[]) => [
+                ...playable([]).filter((entry) => entry.kind !== "room"),
+                ...stats,
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "STREET", place: { verb: "On", name: "the street" }, hint: "",
+                    start: { x: 640, y: 600 }, walkable: [{ x: 100, y: 560 }, { x: 1180, y: 560 }, { x: 1180, y: 630 }, { x: 100, y: 630 }],
+                    hotspots: [{
+                        id: "spot", name: "Spot", verb: "Look at", target: { node: "spot" }, walkTo: { x: 640, y: 600 },
+                        interactions: [{ verb: "look", ...(when ? { when } : {}), effects }],
+                    }],
+                }),
+            ];
+
+            // Fixed changeStat, plain highest, and plain ranking rows stay below 1.54.
+            expect(schemaOf(streetWith([{ changeStat: "fans", by: 5 }])).schemaVersion).toBe("1.20");
+            expect(schemaOf(streetWith([{ say: "Hi." }], [{ highest: "music", among: ["music", "looks"] }])).schemaVersion).toBe("1.22");
+            expect(
+                schemaOf([
+                    ...streetWith([{ say: "Hi." }]),
+                    e("ranking", { id: "charts", name: "Charts", entries: [{ id: "paws", name: "Paws", player: true, score: [{ value: 10 }] }] }),
+                ]).schemaVersion,
+            ).toBe("1.24");
+
+            // Computed changeStat.by (including sumOf source), highest.tie, and ranking score row name each stamp 1.54.
+            const computed = schemaOf(streetWith([{ changeStat: "fans", by: { stat: "total", times: 2, plus: 5, max: 100 } }]));
+            expect(computed.schemaVersion).toBe("1.54");
+            const computedRoom = JSON.parse(String(computed.files.find((f) => f.path === "content/rooms/street.json")?.content));
+            expect(computedRoom.hotspots[0].interactions[0].effects[0]).toEqual({
+                changeStat: "fans",
+                by: { stat: "total", times: 2, plus: 5, max: 100 },
+            });
+
+            expect(schemaOf(streetWith([{ say: "Hi." }], [{ highest: "music", among: ["music", "looks"], tie: "recent" }])).schemaVersion).toBe("1.54");
+            expect(schemaOf(streetWith([{ say: "Hi." }], [{ highest: "music", among: ["music", "looks"], tie: "first" }])).schemaVersion).toBe("1.54");
+
+            const withRowName = schemaOf([
+                ...streetWith([{ say: "Hi." }]),
+                e("ranking", {
+                    id: "charts",
+                    name: "Charts",
+                    entries: [
+                        {
+                            id: "paws",
+                            name: "{protagonist}",
+                            player: true,
+                            score: [
+                                { when: [{ bandNamed: true }], value: { stat: "total" }, name: "{band}" },
+                                { value: 10, name: "{protagonist} (solo)" },
+                            ],
+                        },
+                    ],
+                }),
+            ]);
+            expect(withRowName.schemaVersion).toBe("1.54");
+            const rankingsJson = JSON.parse(String(withRowName.files.find((f) => f.path === "content/rankings.json")?.content));
+            expect(rankingsJson.rankings[0].entries[0].score[0].name).toBe("{band}");
+            expect(rankingsJson.rankings[0].entries[0].score[1].name).toBe("{protagonist} (solo)");
+        });
     });
 });

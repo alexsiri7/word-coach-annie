@@ -1075,4 +1075,58 @@ describe("Punland Act 2 objects and rules (schemas 1.47 to 1.49)", () => {
             await game.saveRefusal(projectId, "room", streetWith({ verb: "look", effects: [{ endDay: false as unknown as true }] })),
         ).toMatch(/must be true/);
     });
+
+    it("saves computed changeStat.by, highest.tie, and ranking score row names (1.54)", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "stat", { id: "music", name: "Music", start: 1 });
+        await game.save(projectId, "stat", { id: "looks", name: "Looks", start: 1 });
+        await game.save(projectId, "stat", { id: "total", name: "Total", sumOf: ["music", "looks"] });
+
+        const interaction154 = {
+            verb: "look" as const,
+            when: [{ highest: "looks", among: ["music", "looks"], tie: "recent" as const }],
+            effects: [
+                { changeStat: "followers", by: { stat: "total", times: 2, plus: 5, max: 50 } },
+                { changeStat: "music", by: { stat: "followers" } },
+            ],
+        };
+        await game.save(projectId, "room", streetWith(interaction154));
+        expect((await game.get(projectId, "room", "street")).hotspots.find((h) => h.id === "sign")?.interactions[0]).toEqual(interaction154);
+
+        const charts154 = {
+            id: "charts",
+            name: "Charts",
+            entries: [
+                {
+                    id: "paws",
+                    name: "{protagonist}",
+                    player: true as const,
+                    score: [
+                        { when: [{ bandNamed: true as const }], value: { stat: "total" }, name: "{band}" },
+                        { value: { stat: "followers", plus: 5 }, name: "{protagonist} (solo)" },
+                    ],
+                },
+            ],
+        };
+        await game.save(projectId, "ranking", charts154);
+        expect(await game.get(projectId, "ranking", "charts")).toEqual(charts154);
+
+        // Refuses invalid 1.54 shapes and unknown stat references.
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "look", when: [{ highest: "looks", among: ["music", "looks"], tie: "last" as unknown as "recent" }], effects: [] })),
+        ).toMatch(/must be "first" or "recent"/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "look", effects: [{ changeStat: "followers", by: { stat: "ghost-stat", times: 2 } }] })),
+        ).toMatch(/there is no stat "ghost-stat"/);
+        expect(
+            await game.saveRefusal(projectId, "room", streetWith({ verb: "look", effects: [{ changeStat: "followers", by: { stat: "music", min: 5 } as unknown as { stat: string } }] })),
+        ).toMatch(/Unrecognized key/);
+        expect(
+            await game.saveRefusal(projectId, "ranking", {
+                id: "charts",
+                name: "Charts",
+                entries: [{ id: "paws", name: "Paws", player: true, score: [{ value: 10, name: "   " }] }],
+            }),
+        ).toMatch(/cannot be empty/);
+    });
 });

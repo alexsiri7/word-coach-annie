@@ -486,6 +486,27 @@ describe("renameInGame", () => {
         };
         expect(flatAfterFlag.onStart?.[0].when).toEqual([{ ago: { flag: "rested" }, steps: 2, of: "day" }]);
     });
+
+    it("renames source stat inside computed changeStat.by and preserves highest.tie (1.54)", () => {
+        const game: GameObjectEntry[] = [
+            entry("stat", { id: "fans", name: "Fans", start: 0 }),
+            entry("stat", { id: "gigs", name: "Gigs", start: 0 }),
+            entry("room", room("pub", [], {
+                onStart: [
+                    {
+                        when: [{ highest: "gigs", among: ["fans", "gigs"], tie: "recent" }],
+                        effects: [{ changeStat: "fans", by: { stat: "gigs", times: 10, plus: 5, max: 100 } }],
+                    },
+                ],
+            })),
+        ];
+        const renamed = renameInGame(game, "stat", "gigs", "shows");
+        const pubAfter = renamed.changed.find((c) => c.after.kind === "room")?.after.object as {
+            onStart?: { when?: unknown[]; effects: unknown[] }[];
+        };
+        expect(pubAfter.onStart?.[0].when).toEqual([{ highest: "shows", among: ["fans", "shows"], tie: "recent" }]);
+        expect(pubAfter.onStart?.[0].effects).toEqual([{ changeStat: "fans", by: { stat: "shows", times: 10, plus: 5, max: 100 } }]);
+    });
 });
 
 describe("POST /api/projects/[id]/game/objects/[kind]/[objectId]/rename", () => {

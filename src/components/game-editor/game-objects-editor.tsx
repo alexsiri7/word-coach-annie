@@ -953,7 +953,7 @@ function RankingForm({ value, refs, onChange }: FormProps<Ranking>) {
         <>
             <TextField label="Name" field="name" value={value.name} onChange={(name) => onChange({ ...value, name })} />
             <Group label="Entries" field="entries">
-                <p className="text-[11px] text-text-muted">Ordered by score, highest first; a tie goes to the entry listed first. Each entry scores its first row whose conditions hold; while none holds it is off the chart, not listed or placed, as a musician who has joined the band.</p>
+                <p className="text-[11px] text-text-muted">Ordered by score, highest first; a tie goes to the entry listed first. Each entry scores its first row whose conditions hold (an optional row name overrides the entry&apos;s name while that row is in force; supports {"{protagonist}"} and {"{band}"}); while none holds it is off the chart, not listed or placed, as a musician who has joined the band.</p>
                 {value.entries.map((entry, i) => {
                     const who = entry.player ? "player" : entry.character !== undefined ? "character" : "name";
                     return (
@@ -996,6 +996,16 @@ function RankingForm({ value, refs, onChange }: FormProps<Ranking>) {
                                         {entry.score.length > 1 && (
                                             <span className="ml-auto"><RemoveRow label={`Remove entry ${i + 1} row ${j + 1}`} onClick={() => setEntry(i, { ...entry, score: removeAt(entry.score, j) })} /></span>
                                         )}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                                        Shown as
+                                        <Input
+                                            aria-label={`Entry ${i + 1} row ${j + 1}: name`}
+                                            className="h-7 w-56 text-text-primary"
+                                            placeholder={entry.name || "Entry name"}
+                                            value={row.name ?? ""}
+                                            onChange={(e) => setEntry(i, { ...entry, score: replaceAt(entry.score, j, optional(row, "name", e.target.value, (s) => !s.trim())) })}
+                                        />
                                     </div>
                                     <ConditionList
                                         value={row.when ?? []}
