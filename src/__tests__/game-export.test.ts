@@ -1711,3 +1711,28 @@ describe("daily routines (Punland schema 1.61)", () => {
         expect(lint(routine({ errand: "door" })).warnings).toContainEqual(expect.objectContaining({ field: "slots[0].errand" }));
     });
 });
+
+describe("title cards and going into a world (Punland schema 1.62)", () => {
+    const online = e("world", { id: "online", name: "Online", start: "feed" });
+    const feed = e("room", { id: "feed", world: "online", model: "scene/s", label: "Feed", place: { verb: "On", name: "the feed" }, hint: "", start: { x: 640, y: 600 }, walkable: floor, hotspots: [] });
+    const home = (effects: object[]) => e("room", {
+        id: "home", world: "street", model: "scene/s", label: "Home", place: { verb: "At", name: "home" }, hint: "", start: { x: 640, y: 600 }, walkable: floor, hotspots: [],
+        onStart: [{ effects }],
+    });
+
+    it("exports caption and enterWorld as authored and names schema 1.62", () => {
+        const effects = [{ fade: "out" }, { caption: "Three months later.", ms: 3000 }, { fade: "in" }, { enterWorld: "online" }];
+        const result = exportGame(playable([online, feed, home(effects)]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.62");
+        expect(read("content/rooms/home.json").onStart[0].effects).toEqual(effects);
+    });
+
+    it("refuses an empty title card, or one that takes no time", () => {
+        const parsed = (effect: object) => GameObjectEntrySchema.safeParse({ kind: "watch", object: { id: "w", when: [{ flag: "x" }], effects: [effect] } });
+        expect(parsed({ caption: "Later." }).success).toBe(true);
+        expect(parsed({ caption: " " }).success).toBe(false);
+        expect(parsed({ caption: "Later.", ms: 0 }).success).toBe(false);
+    });
+});

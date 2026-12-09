@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "any", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "propState", "closeWeek", "nameBand", "startDay", "endDay",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "propState", "closeWeek", "nameBand", "startDay", "endDay", "caption", "enterWorld",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go", "sit", "write"] as const;
 
@@ -297,6 +297,17 @@ export type Effect =
    * goals panel's header) or a world's id (its button in the world switcher).
    */
   | { announce: string; at: string }
+  /**
+   * A title card, such as "Three months later.", in large letters in the middle of the view, for
+   * `ms` (2500 unless given); the effects after it wait for it (Punland schema 1.62).
+   */
+  | { caption: string; ms?: number }
+  /**
+   * The player goes into a world as its button in the world switcher takes them: where they left
+   * it, or its start. Its room plays its cutscene after the rest (Punland schema 1.62). Goes where
+   * a goTo may.
+   */
+  | { enterWorld: string }
   /** A conversation plays in the panel with its character, from its entry or the node `at` (Punland schema 1.15). */
   | { converse: string; at?: string; play?: PlayMode }
   /** Opens the player's question until it is answered or closed (Punland schema 1.16). */
@@ -436,7 +447,7 @@ const Skill = z.number().int().min(1, "A skill is 1 to 5").max(5, "A skill is 1 
 const NonEmptyText = z.string().refine((s) => s.trim().length > 0, "cannot be empty");
 
 /** Effects that only belong in a hotspot's interactions (Punland's HOTSPOT_ONLY). */
-const HOTSPOT_ONLY_EFFECTS = ["goTo", "goBack", "pickUp", "talk", "compose", "converse"] as const;
+const HOTSPOT_ONLY_EFFECTS = ["goTo", "goBack", "enterWorld", "pickUp", "talk", "compose", "converse"] as const;
 
 const AGO_TARGETS = ["flag", "talked", "shown"] as const;
 const AgoTargetSchema: z.ZodType<AgoTarget> = z.unknown().transform((value, ctx): AgoTarget => {
@@ -623,6 +634,8 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     dollyZoom: z.strictObject({ dollyZoom: Id, ms: z.number().positive("A dolly zoom takes more than 0 ms").optional() }),
     expression: z.strictObject({ expression: z.enum(EXPRESSIONS), by: Id.optional() }),
     announce: z.strictObject({ announce: z.string().trim().min(1, "A call-out says something"), at: Id }),
+    caption: z.strictObject({ caption: z.string().trim().min(1, "A title card says something"), ms: z.number().positive("A title card stays up more than 0 ms").optional() }),
+    enterWorld: z.strictObject({ enterWorld: Id }),
     converse: z.strictObject({ converse: Id, at: Id.optional(), play: Play }),
     ask: z.strictObject({ ask: Id }),
     learn: z.strictObject({ learn: Id }),
@@ -1786,7 +1799,7 @@ const Routine = z
   });
 export type Routine = z.infer<typeof Routine>;
 
-/** `onClose` and `day` reactions allow `goTo`, `goBack` and `converse`, forbidding `pickUp`, `talk` and `compose`. */
+/** `onClose` and `day` reactions allow `goTo`, `goBack`, `enterWorld` and `converse`, forbidding `pickUp`, `talk` and `compose`. */
 const WEEKS_ON_CLOSE_FORBIDDEN = ["pickUp", "talk", "compose"] as const;
 
 /** The project's optional single `weeks` object: exported as `content/weeks.json` (Punland schema 1.49, 1.51). */

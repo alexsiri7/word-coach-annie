@@ -79,10 +79,12 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * stops, and `state` on `hold` effects and patrol stops), minor 58 knowledge spread around town
  * (`Knowledge.spread`), minor 59 table and bar service (`serves`, `orders`, `place`, `consumeMs`),
  * minor 60 errands, queues and groups (`Patrol.once`, `{ pick, from }` stop pools, `heldState`,
- * `pauseMs`, `queue`, `counterpart`, `seats`, `Room.seatGroups`, and `visit.with`), and minor 61
- * the town clock and daily routines (`content/routines.json`).
+ * `pauseMs`, `queue`, `counterpart`, `seats`, `Room.seatGroups`, and `visit.with`), minor 61
+ * the town clock and daily routines (`content/routines.json`), and minor 62 the `caption` (a
+ * title card) and `enterWorld` effects.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesRule(entries, "caption") || usesRule(entries, "enterWorld")) return 62;
     if (entries.some((e) => e.kind === "routine")) return 61;
     if (usesErrandsQueuesGroups(entries)) return 60;
     if (usesTableService(entries)) return 59;

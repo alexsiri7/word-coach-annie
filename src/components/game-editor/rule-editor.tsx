@@ -193,6 +193,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     ask: "open question", learn: "learn", fade: "fade", sound: "play sound", music: "change music", showRanking: "show ranking", join: "join the band", leave: "leave the band",
     face: "turn to look at", enter: "character comes in by a door", exit: "character goes out by a door",
     gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", propState: "set prop state", closeWeek: "close week", nameBand: "name the band", startDay: "start day 1", endDay: "end the day",
+    caption: "title card", enterWorld: "go into world",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -206,7 +207,7 @@ export function conditionRefName(refs: GameRefs, condition: string, id: string):
 }
 
 const EFFECT_REF: Partial<Record<(typeof EFFECT_NAMES)[number], RefKind>> = {
-    goTo: "rooms", pickUp: "items", give: "items", take: "items", wear: "items", takeOff: "items", set: "flags", talk: "characters", chat: "characters", converse: "conversations", ask: "questions", learn: "knowledge", showRanking: "rankings", join: "characters", leave: "characters", changeStat: "stats", reachGoal: "goals", addGoal: "goals", hold: "objects",
+    goTo: "rooms", pickUp: "items", give: "items", take: "items", wear: "items", takeOff: "items", set: "flags", talk: "characters", chat: "characters", converse: "conversations", ask: "questions", learn: "knowledge", showRanking: "rankings", join: "characters", leave: "characters", changeStat: "stats", reachGoal: "goals", addGoal: "goals", hold: "objects", enterWorld: "worlds",
 };
 
 const inputClass =
@@ -280,6 +281,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "nameBand": return { nameBand: true };
         case "startDay": return { startDay: true };
         case "endDay": return { endDay: true };
+        case "caption": return { caption: "" };
         case "join": {
             const join = first("characters");
             return { join, as: refs.characterInstruments?.[join]?.[0] ?? first("instruments") };
@@ -1017,6 +1019,14 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                     </>
                 );
             })()}
+            {name === "caption" && (
+                <>
+                    <LineInput label={`${label}: title card`} value={String(v.caption ?? "")} onChange={(caption) => onChange({ ...(value as { ms?: number }), caption })} />
+                    <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                        for <NumberInput label={`${label}: milliseconds`} min={1} value={Number(v.ms ?? 2500)} onChange={(ms) => onChange({ caption: String(v.caption ?? ""), ms })} /> ms
+                    </span>
+                </>
+            )}
             {name === "sing" && (
                 <LineInput label={`${label}: line without a song`} value={String(v.sing ?? "")} onChange={(sing) => onChange({ sing })} />
             )}
