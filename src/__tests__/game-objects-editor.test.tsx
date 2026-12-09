@@ -274,6 +274,8 @@ describe("GameObjectsEditor", () => {
             await mount();
             act(() => button("Acts").click());
             act(() => button("Act 1").click());
+            // At the top of the act, above its form, so it needs no scrolling to.
+            expect(button("Play from this act").compareDocumentPosition(labelled("Name")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
             typeInto(labelled("Name"), "The second act");
             await act(async () => { button("Play from this act").click(); });
             await act(async () => { await vi.runOnlyPendingTimersAsync(); });
