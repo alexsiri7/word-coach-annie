@@ -413,7 +413,7 @@ function fullFeatureFixture(): ContentFiles {
                         },
                         {
                             when: [{ world: "dream" }],
-                            effects: [{ goBack: true }],
+                            effects: [{ caption: "Later.", ms: 1200 }, { goBack: true }, { enterWorld: "street" }],
                         },
                     ],
                 },
@@ -956,10 +956,10 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
     it("round-trips a full-feature Punland bundle exercising every Punland effect and condition", () => {
         const { exported } = roundTrip(fullFeatureFixture());
         const read = (path: string) => JSON.parse(String(exported.files.find((f) => f.path === path)?.content));
-        // The pinned validator may support newer minors; this fixture needs 1.55.
+        // The pinned validator may support newer minors; this fixture needs 1.62 (caption, enterWorld).
         expect(SUPPORTED_SCHEMA.major).toBe(1);
-        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(55);
-        expect(read("manifest.json").schemaVersion).toBe("1.55");
+        expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(62);
+        expect(read("manifest.json").schemaVersion).toBe("1.62");
         expect(readManifest(read("manifest.json")).issues).toEqual([]);
         expect(read("content/characters.json").characters[0].givesHints).toBe(true);
         expect(read("characters/bartender.json").givesHints).toBe(true);

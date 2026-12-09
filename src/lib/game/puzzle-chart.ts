@@ -171,6 +171,8 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("dollyZoom" in e) return `dolly zoom on ${e.dollyZoom}`;
     if ("face" in e) return `${e.by} turns to ${typeof e.face === "string" ? e.face : pointLabel(e.face)}`;
     if ("expression" in e) return `${e.by ?? "protagonist"} looks ${e.expression}`;
+    if ("caption" in e) return `title card "${e.caption}"`;
+    if ("enterWorld" in e) return `go into world ${e.enterWorld}`;
     if ("announce" in e) return `call out "${e.announce}" on ${e.at}`;
     if ("show" in e) return "show player";
     if ("addGoal" in e) return `New objective: ${goalName(e.addGoal)}`;
