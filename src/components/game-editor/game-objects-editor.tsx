@@ -1974,13 +1974,8 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                                         onDeleteAnyway={() => void remove(kind, selected.id, true)}
                                         deleteError={deleteError}
                                         usedBy={usedByTarget && <UsedBy target={usedByTarget} game={game} />}
-                                        extra={
-                                            kind === "model" ? (
-                                                <ModelRenders projectId={projectId} storyObjectId={modelObjects.get(selected.id) ?? null} />
-                                            ) : kind === "act" ? (
-                                                <ActPlay key={selected.id} projectId={projectId} act={selected as Act} prepare={playFromAct} />
-                                            ) : undefined
-                                        }
+                                        top={kind === "act" ? <ActPlay key={selected.id} projectId={projectId} act={selected as Act} prepare={playFromAct} /> : undefined}
+                                        extra={kind === "model" ? <ModelRenders projectId={projectId} storyObjectId={modelObjects.get(selected.id) ?? null} /> : undefined}
                                     />
                                     </>
                                 ) : (
@@ -2018,7 +2013,9 @@ function SaveIndicator({ save }: { save: SaveState }) {
     );
 }
 
-function ObjectPanel({ kind, object, refs, models, onChange, onRename, onDelete, onDuplicate, duplicateError, blocked, onDeleteAnyway, deleteError, usedBy, extra }: {
+function ObjectPanel({ kind, object, refs, models, onChange, onRename, onDelete, onDuplicate, duplicateError, blocked, onDeleteAnyway, deleteError, usedBy, top, extra }: {
+    /** Shown above the form, under the object's id: an act's "Play from this act". */
+    top?: ReactNode;
     /** Shown below the form: what names the object. */
     usedBy?: ReactNode;
     /** Shown below the form: a model's renders and the notes on them. */
@@ -2060,6 +2057,7 @@ function ObjectPanel({ kind, object, refs, models, onChange, onRename, onDelete,
                     <Button size="sm" variant="outline" className="h-7 text-danger" onClick={onDeleteAnyway}>Delete anyway</Button>
                 </div>
             )}
+            {top}
             <KindForm kind={kind} value={object} refs={refs} models={models} onChange={onChange} />
             {usedBy}
             {extra}

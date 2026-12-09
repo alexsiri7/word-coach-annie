@@ -1769,6 +1769,20 @@ test.describe('Visual regression – Annie', () => {
     })
   })
 
+  test('game objects page with an act selected', async ({ page }) => {
+    await mockGameObjectsApi(page)
+    await page.goto('/project/proj-1/game?kind=act&id=1')
+    await page.getByTestId('game-objects-editor').waitFor({ state: 'visible', timeout: 20_000 })
+    await disableAnimations(page)
+    // "Play from this act" sits at the top of the act, above its form.
+    await page.getByRole('button', { name: 'Play from this act' }).waitFor({ state: 'visible', timeout: 20_000 })
+
+    await expect(page).toHaveScreenshot('game-objects-act.png', {
+      animations: 'disabled',
+      maxDiffPixelRatio: 0.01,
+    })
+  })
+
   test("game objects page with a character's improv and triggers", async ({ page }) => {
     await mockGameObjectsApi(page)
     await page.goto('/project/proj-1/game?kind=character&id=sheryl-caw')
