@@ -1771,3 +1771,24 @@ describe("lying down, running and a world's press (Punland schema 1.63)", () => 
         expect(parsed({ lie: "bed", allow: ["phone"] }).success).toBe(true);
     });
 });
+
+describe("an act's look over the view (Punland schema 1.64)", () => {
+    const room = e("room", { id: "home", world: "street", model: "scene/s", label: "Home", place: { verb: "At", name: "home" }, hint: "", start: { x: 640, y: 600 }, walkable: floor, hotspots: [] });
+
+    it("exports an act's filter as authored and names schema 1.64", () => {
+        const entries = playable([room]).map((entry) =>
+            entry.kind === "act" ? { ...entry, object: { ...entry.object, filter: "sepia" as const } } : entry,
+        );
+        const result = exportGame(entries, clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.64");
+        expect(file("content/acts.json").acts.every((a: { filter?: string }) => a.filter === "sepia")).toBe(true);
+    });
+
+    it("refuses any other filter", () => {
+        const parsed = (filter: string) => GameObjectEntrySchema.safeParse({ kind: "act", object: { id: "1", name: "One", goals: [], filter } });
+        expect(parsed("glitter").success).toBe(true);
+        expect(parsed("vhs").success).toBe(false);
+    });
+});
