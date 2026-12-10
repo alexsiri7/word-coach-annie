@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { bundleFilesOf, conversationFiles } from "@/lib/game/bundle";
 import { exportGame, sheetOf } from "@/lib/game/export";
 import { lintGame } from "@/lib/game/lint";
-import { GameObjectEntrySchema, type Character, type GameObjectEntry } from "@/schemas/game-objects";
+import { EffectSchema, GameObjectEntrySchema, type Character, type GameObjectEntry } from "@/schemas/game-objects";
 import { improvNode } from "./game-fixtures";
 
 const e = (kind: string, object: object) => GameObjectEntrySchema.parse({ kind, object }) as GameObjectEntry;
@@ -1790,6 +1790,44 @@ describe("an act's look over the view (Punland schema 1.64)", () => {
         const parsed = (filter: string) => GameObjectEntrySchema.safeParse({ kind: "act", object: { id: "1", name: "One", goals: [], filter } });
         expect(parsed("glitter").success).toBe(true);
         expect(parsed("vhs").success).toBe(false);
+    });
+});
+
+describe("a string board (Punland schema 1.66)", () => {
+    const pins = [
+        { id: "carton", name: "A carton", picture: "pictures/home/carton.webp" },
+        { id: "stain", name: "The red on the floor", picture: "pictures/home/stain.webp" },
+        { id: "cuffs", name: "Handcuffs", picture: "pictures/home/cuffs.webp" },
+    ];
+    const board = (extra: Record<string, unknown> = {}) => ({
+        connect: pins,
+        links: [["carton", "stain"]],
+        onSolved: [{ set: "solved", to: true }],
+        ...extra,
+    });
+    const room = (effect: unknown) =>
+        e("room", {
+            id: "home", world: "street", model: "scene/s", label: "Home", place: { verb: "At", name: "home" }, hint: "", start: { x: 640, y: 600 }, walkable: floor,
+            hotspots: [{ id: "board", name: "Board", verb: "Look at", target: { node: "board" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [effect] }] }],
+            onStart: [{ when: [{ flag: "solved" }], effects: [{ say: "Solved." }] }],
+        });
+
+    it("exports the board as authored and names schema 1.66", () => {
+        const result = exportGame(playable([room(board())]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.66");
+        expect(file("content/rooms/home.json").hotspots[0].interactions[0].effects[0]).toEqual(board());
+    });
+
+    it("refuses a link to a missing pin, a pin to itself, a pair twice and a photo that isn't a .webp under pictures/", () => {
+        const parsed = (effect: unknown) => EffectSchema.safeParse(effect);
+        expect(parsed(board()).success).toBe(true);
+        expect(parsed(board({ links: [["carton", "ghost"]] })).success).toBe(false);
+        expect(parsed(board({ links: [["carton", "carton"]] })).success).toBe(false);
+        expect(parsed(board({ links: [["carton", "stain"], ["stain", "carton"]] })).success).toBe(false);
+        expect(parsed(board({ connect: [...pins.slice(1), { id: "carton", name: "A carton", picture: "carton.png" }] })).success).toBe(false);
+        expect(parsed(board({ onSolved: [board()] })).success).toBe(false);
     });
 });
 
