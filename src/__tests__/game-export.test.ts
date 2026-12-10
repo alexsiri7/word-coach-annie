@@ -1830,3 +1830,22 @@ describe("a string board (Punland schema 1.66)", () => {
         expect(parsed(board({ onSolved: [board()] })).success).toBe(false);
     });
 });
+
+describe("a stranger until named (Punland schema 1.65)", () => {
+    it("exports a character's stranger description and names schema 1.65", () => {
+        const stew = e("character", { id: "stew", name: "Stew Brock", model: "character/c", stranger: "Badger in a flat cap" });
+        const result = exportGame(playable([stew]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.65");
+        const exported = file("content/characters.json").characters.find((c: { id: string }) => c.id === "stew");
+        expect(exported.stranger).toBe("Badger in a flat cap");
+    });
+
+    it("refuses an empty description", () => {
+        const parsed = (stranger: string) =>
+            GameObjectEntrySchema.safeParse({ kind: "character", object: { id: "stew", name: "Stew Brock", model: "character/c", stranger } });
+        expect(parsed("Badger in a flat cap").success).toBe(true);
+        expect(parsed("  ").success).toBe(false);
+    });
+});
