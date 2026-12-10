@@ -757,6 +757,15 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
                     Gives hints: shares unlocked hint-ladder steps for open goals and deals
                 </label>
             </Group>
+            <Group label="Before the player knows their name">
+                <TextField
+                    label="Called until they're named"
+                    field="stranger"
+                    value={value.stranger ?? ""}
+                    hint="E.g. “Badger in a flat cap”: shown on hover and over the chat until a line the player hears says the name. Leave empty if the player knows the name from the start."
+                    onChange={(stranger) => onChange(optional(value, "stranger", stranger.trim() === "" ? undefined : stranger))}
+                />
+            </Group>
             <Group label="Improv: what the player wants">
                 <TextField
                     label="The player is trying to"
