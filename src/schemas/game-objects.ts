@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "any", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "propState", "closeWeek", "nameBand", "startDay", "endDay", "caption", "enterWorld",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "startDay", "endDay", "caption", "enterWorld",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go", "sit", "write"] as const;
 
@@ -224,7 +224,7 @@ export type Effect =
    * "player", moves to `to`, first put at `from` when given. Points are scene points and may be
    * off-screen, except the player's, which stay on the floor.
    */
-  | { move: string; to: FloorPoint; from?: FloorPoint }
+  | { move: string; to: FloorPoint; from?: FloorPoint; run?: true }
   /**
    * The player leaves the scene (`hide`) or comes back into it (`show`), at a floor point `at`
    * when given: for a cutscene, such as the cat stepping off a coach. Every hide needs a show
@@ -326,6 +326,11 @@ export type Effect =
   | { sit: string }
   /** The protagonist stands up from the seat they sit on (schema 1.39). */
   | { stand: true }
+  /**
+   * The protagonist lies on a seat of the room's scene, at once (Punland schema 1.63): while they
+   * lie, a click that would move them says `stay`, and the `allow` hotspots run where they lie.
+   */
+  | { lie: string; stay?: string; allow?: string[] }
   /** Sets the state of the prop standing on the room scene's `place_<at>` node (schema 1.45): shows its `state_<propState>` variant. */
   | { propState: string; at: string }
   /** Closes the current week right away: runs `onClose` reactions and the week director, saves and shows news, and advances the week (schema 1.49). */
@@ -571,7 +576,9 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     }),
     reachGoal: z.strictObject({ reachGoal: Id }),
     addGoal: z.strictObject({ addGoal: Id }),
-    move: z.strictObject({ move: Id, to: FloorPoint, from: FloorPoint.optional() }),
+    move: z
+      .strictObject({ move: Id, to: FloorPoint, from: FloorPoint.optional(), run: z.literal(true, { error: () => "must be true" }).optional() })
+      .refine((m) => m.run === undefined || m.move === "player", { message: "only the player runs", path: ["run"] }),
     hide: z.strictObject({ hide: z.literal("player") }),
     show: z.strictObject({ show: z.literal("player"), at: FloorPoint.optional() }),
     zoom: z.strictObject({ zoom: Id }),
@@ -645,6 +652,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     perform: z.strictObject({ perform: oneOf(PERFORMANCES).nullable(), by: Id.optional() }),
     sit: z.strictObject({ sit: SeatId }),
     stand: z.strictObject({ stand: z.literal(true) }),
+    lie: z.strictObject({ lie: SeatId, stay: z.string().trim().min(1, "A stay line says something").optional(), allow: z.array(Id).optional() }),
     propState: z.strictObject({ propState: PropState, at: PlaceId }),
     closeWeek: z.strictObject({ closeWeek: z.literal(true) }),
     nameBand: z.strictObject({ nameBand: z.literal(true, { error: () => "must be true" }) }),
@@ -1297,7 +1305,7 @@ const Act = z
   });
 
 const World = z
-  .strictObject({ id: Id, name: Name, start: Id, locked: z.string().optional(), unlockWhen: Conditions.optional() })
+  .strictObject({ id: Id, name: Name, start: Id, locked: z.string().optional(), unlockWhen: Conditions.optional(), press: z.array(Reaction).optional() })
   .superRefine((world, ctx) => {
     if (world.unlockWhen !== undefined && world.locked === undefined) {
       ctx.addIssue({ code: "custom", message: "only a locked world has unlock conditions", path: ["unlockWhen"] });

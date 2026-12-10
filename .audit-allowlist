@@ -54,3 +54,14 @@ GHSA-g3hv-75wg-m249
 # App risk: LOW — app code never calls minimatch.escape(), so the mis-escaping bug is
 # unreachable through any path this app triggers.
 GHSA-c859-jr93-m5j4
+
+# css-what <8.1.0 (moderate, 2026-12): selector delimiter re-emission and stack overflow on deeply
+# nested selectors. Reached only via epub-gen-memory -> css-select@4 -> css-what@6.
+# Upgrade path: npm's only fix is epub-gen-memory 1.0.4 (a semver-major downgrade); no css-select 4.x
+# accepts css-what 8.x.
+# App risk: LOW — epub-gen-memory runs selectors fixed in its own code over the author's own
+# manuscript HTML at export; no untrusted selector reaches css-what.
+# Allowlisted by the owner, 2026-12-10.
+GHSA-4x64-245j-54h4
+GHSA-2xp8-p559-r942
+GHSA-9j36-46c5-8qff

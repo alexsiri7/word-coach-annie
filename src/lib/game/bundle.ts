@@ -81,9 +81,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * minor 60 errands, queues and groups (`Patrol.once`, `{ pick, from }` stop pools, `heldState`,
  * `pauseMs`, `queue`, `counterpart`, `seats`, `Room.seatGroups`, and `visit.with`), minor 61
  * the town clock and daily routines (`content/routines.json`), and minor 62 the `caption` (a
- * title card) and `enterWorld` effects.
+ * title card) and `enterWorld` effects, and minor 63 the `lie` effect, a `move`'s `run` and a
+ * world's `press` reactions.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesRule(entries, "lie") || usesRule(entries, "run") || entries.some((e) => e.kind === "world" && e.object.press !== undefined)) return 63;
     if (usesRule(entries, "caption") || usesRule(entries, "enterWorld")) return 62;
     if (entries.some((e) => e.kind === "routine")) return 61;
     if (usesErrandsQueuesGroups(entries)) return 60;

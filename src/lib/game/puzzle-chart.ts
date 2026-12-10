@@ -187,6 +187,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("perform" in e) return e.perform === null ? `${e.by ?? "protagonist"} stops performing` : `${e.by ?? "protagonist"} performs: ${e.perform}`;
     if ("sit" in e) return `sit on ${e.sit}`;
     if ("stand" in e) return "stand up";
+    if ("lie" in e) return `lie on ${e.lie}`;
     if ("propState" in e) return `prop at ${e.at}: ${e.propState}`;
     if ("closeWeek" in e) return "close week";
     if ("nameBand" in e) return "name the band";

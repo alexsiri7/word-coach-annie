@@ -227,7 +227,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                 ]),
             ];
         case "world":
-            return conditionsRefs(object.unlockWhen, ["unlockWhen"]);
+            return [...conditionsRefs(object.unlockWhen, ["unlockWhen"]), ...reactionsRefs(object.press, ["press"])];
         case "puzzle":
             return [
                 ...conditionsRefs(object.requires, ["requires"]),
