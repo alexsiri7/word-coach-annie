@@ -193,7 +193,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     ask: "open question", learn: "learn", fade: "fade", sound: "play sound", music: "change music", showRanking: "show ranking", join: "join the band", leave: "leave the band",
     face: "turn to look at", enter: "character comes in by a door", exit: "character goes out by a door",
     gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", lie: "lie on a seat", propState: "set prop state", closeWeek: "close week", nameBand: "name the band", startDay: "start day 1", endDay: "end the day",
-    caption: "title card", enterWorld: "go into world",
+    caption: "title card", enterWorld: "go into world", connect: "string board",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -283,6 +283,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "startDay": return { startDay: true };
         case "endDay": return { endDay: true };
         case "caption": return { caption: "" };
+        case "connect": return { connect: [{ id: "a", name: "First photo", picture: "pictures/room/a.webp" }, { id: "b", name: "Second photo", picture: "pictures/room/b.webp" }], links: [["a", "b"]] };
         case "join": {
             const join = first("characters");
             return { join, as: refs.characterInstruments?.[join]?.[0] ?? first("instruments") };

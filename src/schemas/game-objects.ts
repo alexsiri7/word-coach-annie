@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "any", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "startDay", "endDay", "caption", "enterWorld",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "startDay", "endDay", "caption", "enterWorld", "connect",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go", "sit", "write"] as const;
 
@@ -340,7 +340,15 @@ export type Effect =
   /** Begins day 1 after the current reaction or conversation finishes (while weeks are active and day is 0), playing `weeks.day` without counting toward the week (schema 1.51). */
   | { startDay: true }
   /** Ends the current day after the current reaction or conversation finishes (while weeks are active), incrementing `day` and playing `weeks.day` (schema 1.51). */
-  | { endDay: true };
+  | { endDay: true }
+  /**
+   * A string board (Punland schema 1.66): photo pins the player ties red string between; a pair
+   * `links` names stays, any other snaps. Once all are tied, `onSolved` runs, then what follows.
+   */
+  | { connect: StringPin[]; links: [string, string][]; onSolved?: Effect[] };
+
+/** A pin on a `connect` string board: its id, the name under its photo, and the photo's path. */
+export type StringPin = { id: string; name: string; picture: string };
 
 /**
  * How a conversation plays (Punland's PLAY_MODES, docs/CONVERSATIONS.md "Play modes", schema 1.17):
@@ -658,6 +666,39 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     nameBand: z.strictObject({ nameBand: z.literal(true, { error: () => "must be true" }) }),
     startDay: z.strictObject({ startDay: z.literal(true, { error: () => "must be true" }) }),
     endDay: z.strictObject({ endDay: z.literal(true, { error: () => "must be true" }) }),
+    connect: z
+      .strictObject({
+        connect: z
+          .array(
+            z.strictObject({
+              id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "must be lowercase-kebab-case"),
+              name: NonEmptyText,
+              picture: z.string().regex(/^pictures\/[a-z0-9-]+\/[a-z0-9-]+\.webp$/, "must be the path of a .webp under pictures/, e.g. pictures/detectives-office/fridge.webp"),
+            }),
+          )
+          .min(2, "must list at least two pins"),
+        links: z.array(z.tuple([z.string(), z.string()])).min(1, "must list at least one link"),
+        onSolved: z.array(EffectSchema).optional(),
+      })
+      .superRefine((c, ctx) => {
+        const ids = c.connect.map((p) => p.id);
+        ids.forEach((id, i) => {
+          if (ids.indexOf(id) !== i) ctx.addIssue({ code: "custom", message: `"${id}" is another pin's id too`, path: ["connect", i, "id"] });
+        });
+        const seen = new Set<string>();
+        c.links.forEach(([a, b], i) => {
+          [a, b].forEach((end, j) => {
+            if (!ids.includes(end)) ctx.addIssue({ code: "custom", message: `"${end}" is not one of the board's pins`, path: ["links", i, j] });
+          });
+          if (a === b) ctx.addIssue({ code: "custom", message: "must be two different pins", path: ["links", i] });
+          const key = [a, b].sort().join(" ");
+          if (seen.has(key)) ctx.addIssue({ code: "custom", message: "ties the same two pins as another link", path: ["links", i] });
+          seen.add(key);
+        });
+        c.onSolved?.forEach((eff, i) => {
+          if ("connect" in eff) ctx.addIssue({ code: "custom", message: "cannot open another string board inside onSolved", path: ["onSolved", i] });
+        });
+      }),
   }),
 );
 
@@ -1947,7 +1988,7 @@ const Room = z
         else if ("compose" in effect) {
           effect.spots.forEach((spot, s) => written(spot, [...path, k, "spots", s]));
           if (effect.onWritten) roomPoints(effect.onWritten, [...path, k, "onWritten"]);
-        }
+        } else if ("connect" in effect && effect.onSolved) roomPoints(effect.onSolved, [...path, k, "onSolved"]);
       });
     }
     if (room.camera) {

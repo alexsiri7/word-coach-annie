@@ -111,12 +111,13 @@ const neverBoth = (a: Condition[], b: Condition[]) => a.some((x) => b.some((y) =
 /** The path of a trigger's `i`th effect: a character's onQuit and an act's onStart hold their effects directly. */
 const effectPath = (t: Trigger, i: number): Path => (t.path.at(-1) === "onQuit" || t.path.at(-1) === "onStart" ? [...t.path, i] : [...t.path, "effects", i]);
 
-/** All effects in `effects`, including any nested `compose.onWritten` effects, in execution order. */
+/** All effects in `effects`, including any nested `compose.onWritten` and `connect.onSolved` effects, in execution order. */
 function flatEffects(effects: readonly Effect[]): Effect[] {
     const out: Effect[] = [];
     for (const eff of effects) {
         out.push(eff);
         if ("compose" in eff && eff.onWritten) out.push(...flatEffects(eff.onWritten));
+        if ("connect" in eff && eff.onSolved) out.push(...flatEffects(eff.onSolved));
     }
     return out;
 }
@@ -130,6 +131,9 @@ function triggerEffects(t: Trigger): { effect: Effect; path: Path }[] {
             out.push({ effect, path });
             if ("compose" in effect && effect.onWritten) {
                 walk(effect.onWritten, (j) => [...path, "onWritten", j]);
+            }
+            if ("connect" in effect && effect.onSolved) {
+                walk(effect.onSolved, (j) => [...path, "onSolved", j]);
             }
         });
     };
