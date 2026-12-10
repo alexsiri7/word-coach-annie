@@ -1272,6 +1272,8 @@ const Act = z
      * may goTo but not pickUp, talk or compose.
      */
     onStart: Effects.optional(),
+    /** A look over the whole view while the act plays (Punland schema 1.64): glitter or sepia. */
+    filter: z.enum(["glitter", "sepia"]).optional(),
   })
   .superRefine((act, ctx) => {
     act.startWith?.forEach((condition, i) => {
