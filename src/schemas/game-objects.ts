@@ -1470,6 +1470,11 @@ const Character = z.preprocess(
       /** Whether this character gives hints from open goals' and deals' hint ladders (Punland schema 1.55, #553). */
       givesHints: z.boolean().optional(),
       /**
+       * What the player calls the character until its name is said in a line they hear (Punland
+       * schema 1.65), e.g. "Badger in a flat cap". Left out, the player knows the name from the start.
+       */
+      stranger: z.string().trim().min(1).optional(),
+      /**
        * A band member's terms (Punland watches): while in the band, once `stays` stops holding they
        * leave and `onQuit` runs, such as a line and a flag that puts them in a rival band.
        */

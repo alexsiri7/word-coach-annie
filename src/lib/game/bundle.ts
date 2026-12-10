@@ -82,9 +82,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * `pauseMs`, `queue`, `counterpart`, `seats`, `Room.seatGroups`, and `visit.with`), minor 61
  * the town clock and daily routines (`content/routines.json`), and minor 62 the `caption` (a
  * title card) and `enterWorld` effects, and minor 63 the `lie` effect, a `move`'s `run` and a
- * world's `press` reactions, and minor 64 an act's look over the view (`filter`).
+ * world's `press` reactions, and minor 64 an act's look over the view (`filter`), and minor 65
+ * a character's `stranger` description, what the player calls it until they hear its name.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "character" && e.object.stranger !== undefined)) return 65;
     if (entries.some((e) => e.kind === "act" && e.object.filter !== undefined)) return 64;
     if (usesRule(entries, "lie") || usesRule(entries, "run") || entries.some((e) => e.kind === "world" && e.object.press !== undefined)) return 63;
     if (usesRule(entries, "caption") || usesRule(entries, "enterWorld")) return 62;
