@@ -165,6 +165,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         }
         if ("sit" in effect) return direction(`${names.protagonist} sits down (seat ${effect.sit}).`);
         if ("stand" in effect) return direction(`${names.protagonist} stands up.`);
+        if ("lie" in effect) return direction(`${names.protagonist} lies down (seat ${effect.lie}).`);
         if ("propState" in effect) return direction(`Prop at ${effect.at} changes to ${effect.propState}.`);
         if ("closeWeek" in effect) return direction("Closes the week and plays the week's results.");
         if ("nameBand" in effect) return direction("Prompts the player to name the band.");

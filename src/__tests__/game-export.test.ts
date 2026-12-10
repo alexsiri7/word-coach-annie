@@ -1736,3 +1736,38 @@ describe("title cards and going into a world (Punland schema 1.62)", () => {
         expect(parsed({ caption: "Later.", ms: 0 }).success).toBe(false);
     });
 });
+
+describe("lying down, running and a world's press (Punland schema 1.63)", () => {
+    const online = (press?: object[]) => e("world", { id: "online", name: "Online", start: "feed", ...(press && { press }) });
+    const feed = e("room", { id: "feed", world: "online", model: "scene/s", label: "Feed", place: { verb: "On", name: "the feed" }, hint: "", start: { x: 640, y: 600 }, walkable: floor, hotspots: [] });
+    const home = (effects: object[]) => e("room", {
+        id: "home", world: "street", model: "scene/s", label: "Home", place: { verb: "At", name: "home" }, hint: "", start: { x: 640, y: 600 }, walkable: floor, hotspots: [],
+        onStart: [{ effects }],
+    });
+    const read = (entries: GameObjectEntry[]) => {
+        const result = exportGame(playable(entries), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        return (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+    };
+
+    it("exports lie and a running move as authored and names schema 1.63", () => {
+        const effects = [{ lie: "bed", stay: "Don't want to move right now." }, { stand: true }, { move: "player", to: { x: 600, y: 600 }, run: true }];
+        const file = read([online(), feed, home(effects)]);
+        expect(file("manifest.json").schemaVersion).toBe("1.63");
+        expect(file("content/rooms/home.json").onStart[0].effects).toEqual(effects);
+    });
+
+    it("exports a world's press and names schema 1.63", () => {
+        const press = [{ when: [{ not: { flag: "warned" } }], effects: [{ say: "Not in months." }, { set: "warned", to: true }] }];
+        const file = read([online(press), feed, home([{ say: "Home." }])]);
+        expect(file("manifest.json").schemaVersion).toBe("1.63");
+        expect(file("content/worlds.json").worlds.find((w: { id: string }) => w.id === "online").press).toEqual(press);
+    });
+
+    it("refuses run on anything but the player", () => {
+        const parsed = (effect: object) => GameObjectEntrySchema.safeParse({ kind: "watch", object: { id: "w", when: [{ flag: "x" }], effects: [effect] } });
+        expect(parsed({ move: "player", to: { x: 1, y: 1 }, run: true }).success).toBe(true);
+        expect(parsed({ move: "cat", to: { x: 1, y: 1 }, run: true }).success).toBe(false);
+        expect(parsed({ lie: "bed", allow: ["phone"] }).success).toBe(true);
+    });
+});

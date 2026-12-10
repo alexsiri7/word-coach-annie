@@ -178,6 +178,8 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
                 })),
                 ...reactions(entry.object.onUse, ["onUse"], `using ${entry.object.id}`),
             ];
+        case "world":
+            return reactions(entry.object.press, ["press"], `pressing ${entry.object.id}`);
         case "watch":
             return [{ object, entry, path: [], when: entry.object.when, effects: entry.object.effects, label: `watch ${entry.object.id}` }];
         case "character":
@@ -265,7 +267,7 @@ function conditionsOf(entries: GameObjectEntry[]): Condition[] {
         for (const t of triggersOf(entry)) t.when.forEach(walk);
         if (entry.kind === "game") (entry.object.says ?? []).flatMap((s) => s.when ?? []).forEach(walk);
         if (entry.kind === "act") (entry.object.next ?? []).forEach((n) => (n.when ?? []).forEach(walk));
-        if (entry.kind === "world") (entry.object.unlockWhen ?? []).forEach(walk);
+        if (entry.kind === "world") [...(entry.object.unlockWhen ?? []), ...(entry.object.press ?? []).flatMap((r) => r.when ?? [])].forEach(walk);
         if (entry.kind === "question") [...(entry.object.opensWhen ?? []), ...(entry.object.closesWhen ?? [])].forEach(walk);
         if (entry.kind === "character") {
             [
@@ -882,6 +884,10 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             if ("sit" in eff) {
                 checkNodeId(t.entry, [...path, "sit"], eff.sit, "seat");
                 if (t.room) checkSceneNode(t.entry, [...path, "sit"], t.room, sceneFile, "seat", eff.sit);
+            }
+            if ("lie" in eff) {
+                checkNodeId(t.entry, [...path, "lie"], eff.lie, "seat");
+                if (t.room) checkSceneNode(t.entry, [...path, "lie"], t.room, sceneFile, "seat", eff.lie);
             }
             if ("hold" in eff && eff.state !== undefined) {
                 checkNodeId(t.entry, [...path, "state"], eff.state, "state");
