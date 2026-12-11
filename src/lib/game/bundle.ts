@@ -84,9 +84,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * title card) and `enterWorld` effects, and minor 63 the `lie` effect, a `move`'s `run` and a
  * world's `press` reactions, and minor 64 an act's look over the view (`filter`), and minor 65
  * a character's `stranger` description, what the player calls it until they hear its name, and
- * minor 66 the `connect` string board.
+ * minor 66 the `connect` string board, and minor 67 a hotspot's `names`, what it goes by as the
+ * player learns more.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => h.names !== undefined))) return 67;
     if (usesRule(entries, "connect")) return 66;
     if (entries.some((e) => e.kind === "character" && e.object.stranger !== undefined)) return 65;
     if (entries.some((e) => e.kind === "act" && e.object.filter !== undefined)) return 64;
