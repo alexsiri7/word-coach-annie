@@ -1105,6 +1105,11 @@ const EntityHotspot = z.strictObject({
   walkTo: FloorPoint,
   interactions: z.array(Interaction),
   presentWhen: Conditions.optional(),
+  /**
+   * Names it goes by as the player learns more (Punland schema 1.67): the first whose conditions
+   * hold is what the player sees, else its name, e.g. "Door" until the flyer names whose it is.
+   */
+  names: z.array(z.strictObject({ when: Conditions, name: Name })).optional(),
   /** Looking at it opens a ranking's chart: places and names, the player's line highlighted (Punland ranking boards). */
   board: Id.optional(),
   /** How many places the board shows: 10 when left out. */
@@ -1124,6 +1129,11 @@ const NodeHotspot = z.strictObject({
    * behind it) for whoever goes through it, and a goTo in its own interactions walks the player through.
    */
   door: z.literal(true).optional(),
+  /**
+   * Names it goes by as the player learns more (Punland schema 1.67): the first whose conditions
+   * hold is what the player sees, else its name, e.g. "Door" until the flyer names whose it is.
+   */
+  names: z.array(z.strictObject({ when: Conditions, name: Name })).optional(),
   /** Looking at it opens a ranking's chart: places and names, the player's line highlighted (Punland ranking boards). */
   board: Id.optional(),
   /** How many places the board shows: 10 when left out. */

@@ -1849,3 +1849,30 @@ describe("a stranger until named (Punland schema 1.65)", () => {
         expect(parsed("  ").success).toBe(false);
     });
 });
+
+describe("a hotspot's names as the player learns more (Punland schema 1.67)", () => {
+    const door = (extra: object) => ({
+        id: "door", name: "Door", verb: "Go up", target: { node: "door" }, walkTo: { x: 640, y: 600 }, interactions: [], ...extra,
+    });
+    const room = (hotspot: object) =>
+        ({ id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "", start: { x: 640, y: 600 }, walkable: floor, hotspots: [hotspot] });
+    const street = (hotspot: object) => e("room", room(hotspot));
+
+    it("exports a hotspot's names and names schema 1.67", () => {
+        const names = [{ when: [{ flag: "flyer" }], name: "Song Master's door" }];
+        const result = exportGame(
+            [settings, e("world", { id: "street", name: "Street", start: "street" }), street(door({ names })), e("flag", { id: "flyer" }), e("act", { id: "1", name: "One", goals: [{ id: "start", name: "Start" }] })],
+            clean,
+        );
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.67");
+        expect(file("content/rooms/street.json").hotspots[0].names).toEqual(names);
+    });
+
+    it("refuses a name without its conditions", () => {
+        const parsed = (names: object) => GameObjectEntrySchema.safeParse({ kind: "room", object: room(door({ names })) });
+        expect(parsed([{ when: [{ flag: "flyer" }], name: "Song Master's door" }]).success).toBe(true);
+        expect(parsed([{ name: "Song Master's door" }]).success).toBe(false);
+    });
+});
