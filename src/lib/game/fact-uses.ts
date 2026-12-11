@@ -16,6 +16,8 @@ import type { Condition, Effect, GameObjectEntry, Path } from "@/schemas/game-ob
 /** A place where effects run, as lint.ts finds them, with each effect's path. */
 export interface EffectPlace {
     entry: GameObjectEntry;
+    /** The room it is in, if any: a fact learned on entering the room is known there. */
+    room?: string;
     when: Condition[];
     effects: Effect[];
     label: string;
@@ -69,7 +71,7 @@ function learns(effects: readonly Effect[], fact: string): boolean {
  * For one fact, whether a list of conditions makes sure it is known: a greatest fixed point over
  * the conditions the game sets, each implying the fact while every place that sets it does.
  */
-function knowsFact(entries: GameObjectEntry[], places: readonly EffectPlace[], fact: string): (when: readonly Condition[], effects?: readonly Effect[]) => boolean {
+function knowsFact(entries: GameObjectEntry[], places: readonly EffectPlace[], fact: string): (when: readonly Condition[], effects?: readonly Effect[], room?: string) => boolean {
     const setters = new Map<Atom, EffectPlace[]>();
     const add = (atom: Atom, place: EffectPlace) => setters.set(atom, [...(setters.get(atom) ?? []), place]);
     for (const place of places) {
@@ -88,8 +90,12 @@ function knowsFact(entries: GameObjectEntry[], places: readonly EffectPlace[], f
     for (const atom of setters.keys()) implies.set(atom, !(atom.startsWith("item:") && startItems.has(atom.slice(5))));
     for (const id of children.keys()) if (!implies.has(`goal:${id}`)) implies.set(`goal:${id}`, true);
 
-    const holds = (when: readonly Condition[], effects: readonly Effect[] = []): boolean =>
-        learns(effects, fact) || when.some((c) => ("known" in c && c.known === fact) || atomHolds(atomOf(c)));
+    // Rooms whose entering always learns it: anything there happens with the fact known.
+    const learnedIn = new Set(
+        entries.flatMap((e) => (e.kind === "room" && (e.object.onStart ?? []).some((r) => (r.when ?? []).length === 0 && learns(r.effects, fact)) ? [e.object.id] : [])),
+    );
+    const holds = (when: readonly Condition[], effects: readonly Effect[] = [], room?: string): boolean =>
+        (room !== undefined && learnedIn.has(room)) || learns(effects, fact) || when.some((c) => ("known" in c && c.known === fact) || atomHolds(atomOf(c)));
     const atomHolds = (atom: Atom | undefined): boolean => {
         if (atom === undefined) return false;
         if (atom.startsWith("act:")) {
@@ -107,7 +113,7 @@ function knowsFact(entries: GameObjectEntry[], places: readonly EffectPlace[], f
             const kids = atom.startsWith("goal:") ? (children.get(atom.slice(5)) ?? []) : [];
             const byKids = kids.some((k) => implies.get(`goal:${k}`) === true);
             const set = setters.get(atom) ?? [];
-            const bySetters = set.every((p) => holds(p.when, p.effects));
+            const bySetters = set.every((p) => holds(p.when, p.effects, p.room));
             // Each way the game can make it hold must know the fact: all its sub-goals, or what sets it.
             const ways = [...(kids.length > 0 ? [byKids] : []), ...(set.length > 0 ? [bySetters] : [])];
             const next = ways.length > 0 && ways.every(Boolean);
@@ -126,10 +132,10 @@ export function earlyFactUses(entries: GameObjectEntry[], places: readonly Effec
     if (facts.length === 0) return [];
     const knows = new Map(facts.map((f) => [f.id, knowsFact(entries, places, f.id)]));
     const uses: EarlyFactUse[] = [];
-    const check = (entry: GameObjectEntry, path: Path, text: string, when: readonly Condition[], effects: readonly Effect[] = [], holder?: readonly string[]) => {
+    const check = (entry: GameObjectEntry, path: Path, text: string, when: readonly Condition[], effects: readonly Effect[] = [], holder?: readonly string[], room?: string) => {
         for (const { fact, word } of wordsIn(text, facts)) {
             if (holder?.includes(fact)) continue;
-            if (knows.get(fact)?.(when, effects)) continue;
+            if (knows.get(fact)?.(when, effects, room)) continue;
             const quote = text.length > 60 ? `${text.slice(0, 57)}...` : text;
             uses.push({
                 entry,
@@ -141,8 +147,8 @@ export function earlyFactUses(entries: GameObjectEntry[], places: readonly Effec
 
     for (const place of places) {
         for (const { effect, path } of place.said) {
-            if ("say" in effect) check(place.entry, [...path, "say"], effect.say, place.when, place.effects);
-            if ("caption" in effect) check(place.entry, [...path, "caption"], effect.caption, place.when, place.effects);
+            if ("say" in effect) check(place.entry, [...path, "say"], effect.say, place.when, place.effects, undefined, place.room);
+            if ("caption" in effect) check(place.entry, [...path, "caption"], effect.caption, place.when, place.effects, undefined, place.room);
         }
     }
     const knowsOf = new Map(entries.flatMap((e) => (e.kind === "character" ? [[e.object.id, e.object.knows ?? []] as const] : [])));
@@ -150,8 +156,8 @@ export function earlyFactUses(entries: GameObjectEntry[], places: readonly Effec
         if (entry.kind === "room") {
             entry.object.hotspots.forEach((h, i) => {
                 const present = h.presentWhen ?? [];
-                if (h.name !== undefined) check(entry, ["hotspots", i, "name"], h.name, present);
-                h.names?.forEach((n, j) => check(entry, ["hotspots", i, "names", j, "name"], n.name, [...present, ...n.when]));
+                if (h.name !== undefined) check(entry, ["hotspots", i, "name"], h.name, present, [], undefined, entry.object.id);
+                h.names?.forEach((n, j) => check(entry, ["hotspots", i, "names", j, "name"], n.name, [...present, ...n.when], [], undefined, entry.object.id));
             });
         } else if (entry.kind === "item") {
             const has: Condition[] = [{ has: entry.object.id }];

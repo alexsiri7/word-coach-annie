@@ -1734,6 +1734,11 @@ describe("facts given away too early (Punland schema 1.68)", () => {
         expect(early([street([say("No cheese, no visitors.", [{ flag: "sm-said-cheese" }])], [other])])).toEqual(["hotspots[door].interactions[0].effects[0].say"]);
     });
 
+    it("lets a room say it once entering the room learns it", () => {
+        const kitchen = e("room", { ...roomObject("kitchen", [{ id: "glass", name: "Cheese he wants", verb: "Look", target: { node: "glass" }, walkTo: { x: 640, y: 600 }, interactions: [] }]), onStart: [{ effects: [{ learn: "sm-wants-cheese" }] }] });
+        expect(early([kitchen])).toEqual([]);
+    });
+
     it("checks hotspot names, and lets a character's sheet say what it knows itself", () => {
         const names = { id: "shelf", name: "Cheese shelf", verb: "Look", target: { node: "shelf" }, walkTo: { x: 640, y: 600 }, interactions: [] };
         expect(early([street([], [names])])).toEqual(["hotspots[shelf].name"]);
