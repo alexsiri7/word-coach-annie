@@ -123,6 +123,8 @@ export function sheetOf(
     const mustSay = node.mustSay.map((must) => ({ ...lineOf(must), ...(must.unlessHas !== undefined && { unless_carrying: must.unlessHas }) }));
     const goals = (character?.goals ?? []).filter((g) => g.text.trim()).map(lineOf);
     const knowledge = world.knowledge
+        // A fact the player finds out by himself (Punland schema 1.68) answers nothing: no character gives it.
+        .filter((k) => k.memory !== undefined || (k.answers ?? []).length > 0)
         .filter((k) => canGive(character, k) || mayKnow(character, k))
         .map((k) => {
             const { id, answers, fact, line, memory, acts } = k;

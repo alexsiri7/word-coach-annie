@@ -141,7 +141,7 @@ describe("lintGame", () => {
             'where-crows: question "where-crows" can\'t be answered: no character knows "crows-at-pub", and it isn\'t common knowledge',
         ]);
         expect(of(warnings)).toEqual([
-            'loose: knowledge item "loose" answers no question or goal',
+            'loose: fact "loose" is never learned: no effect learns it, and it answers no question or goal',
             'meet-mayor: knowledge item "meet-mayor" can\'t be asked for: its holder "bartender" is not in a room the player can reach with an improvised conversation',
             'nothing: knowledge item "nothing" has no fact for the AI to tell',
             'nothing: knowledge item "nothing" has no line to say without the AI',
@@ -1705,5 +1705,46 @@ describe("deals, memories and songs, and weeks lint (schemas 1.47 to 1.49)", () 
         ]));
         // Existing nodes (place_bar-1 and state_full) do not error.
         expect(nodeErrs.filter((m) => m.includes("place_bar-1") || m.includes("state_full"))).toEqual([]);
+    });
+});
+
+describe("facts given away too early (Punland schema 1.68)", () => {
+    const fact = e("knowledge", { id: "sm-wants-cheese", fact: "The Song Master wants cheese.", mentions: ["cheese"] });
+    const flag = e("flag", { id: "sm-said-cheese" });
+    const act1 = e("act", { id: "1", name: "One", goals: [{ id: "start", name: "Start" }] });
+    const say = (text: string, when?: Condition[], extra: object[] = []) => ({ verb: "look", ...(when && { when }), effects: [...extra, { say: text }] });
+    const street = (interactions: object[], more: object[] = []) =>
+        room("street", [{ id: "door", name: "Door", verb: "Knock", target: { node: "door" }, walkTo: { x: 640, y: 600 }, interactions }, ...more]);
+    const early = (entries: GameObjectEntry[]) =>
+        lintGame([...base, act1, fact, flag, ...entries]).warnings.filter((w) => w.message.includes("gives away")).map((w) => w.field);
+
+    it("flags a line that says the fact's word before it can be known", () => {
+        expect(early([street([say("Locked. No cheese, no visitors.")])])).toEqual(["hotspots[door].interactions[0].effects[0].say"]);
+    });
+
+    it("lets it be once the fact is known, learned there, or behind a flag set only where it is learned", () => {
+        expect(early([street([say("Still no cheese.", [{ known: "sm-wants-cheese" }])])])).toEqual([]);
+        expect(early([street([say("He wants cheese!", undefined, [{ learn: "sm-wants-cheese" }])])])).toEqual([]);
+        const buzzer = { id: "buzzer", name: "Buzzer", verb: "Press", target: { node: "buzzer" }, walkTo: { x: 640, y: 600 }, interactions: [say("Cheese?", undefined, [{ learn: "sm-wants-cheese" }, { set: "sm-said-cheese", to: true }])] };
+        expect(early([street([say("No cheese, no visitors.", [{ flag: "sm-said-cheese" }])], [buzzer])])).toEqual([]);
+    });
+
+    it("flags it behind a flag also set where the fact may not be known", () => {
+        const other = { id: "bin", name: "Bin", verb: "Look", target: { node: "bin" }, walkTo: { x: 640, y: 600 }, interactions: [say("A bin.", undefined, [{ set: "sm-said-cheese", to: true }])] };
+        expect(early([street([say("No cheese, no visitors.", [{ flag: "sm-said-cheese" }])], [other])])).toEqual(["hotspots[door].interactions[0].effects[0].say"]);
+    });
+
+    it("lets a room say it once entering the room learns it", () => {
+        const kitchen = e("room", { ...roomObject("kitchen", [{ id: "glass", name: "Cheese he wants", verb: "Look", target: { node: "glass" }, walkTo: { x: 640, y: 600 }, interactions: [] }]), onStart: [{ effects: [{ learn: "sm-wants-cheese" }] }] });
+        expect(early([kitchen])).toEqual([]);
+    });
+
+    it("checks hotspot names, and lets a character's sheet say what it knows itself", () => {
+        const names = { id: "shelf", name: "Cheese shelf", verb: "Look", target: { node: "shelf" }, walkTo: { x: 640, y: 600 }, interactions: [] };
+        expect(early([street([], [names])])).toEqual(["hotspots[shelf].name"]);
+        const sm = e("character", { id: "sm", name: "Song Master", model: "character/c", knows: ["sm-wants-cheese"] });
+        const landlord = e("character", { id: "landlord", name: "Landlord", model: "character/c" });
+        const talk = (id: string, character: string) => e("conversation", { id, character, entry: "improv", nodes: [improvNode({ persona: "Loves cheese." })] });
+        expect(early([sm, landlord, talk("sm-talk", "sm"), talk("landlord-talk", "landlord")])).toEqual(["nodes[improv].persona"]);
     });
 });
