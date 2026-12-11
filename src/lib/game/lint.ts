@@ -3,6 +3,7 @@ import { engineFindings } from "@/lib/game/engine";
 import { modelFileProblem } from "@/lib/game/punland/domain";
 import { checkedAt, type ModelIndex } from "@/lib/game/model-index";
 import { isOnFloor, pointLabel } from "@/lib/game/floor";
+import { earlyFactUses } from "@/lib/game/fact-uses";
 import { goalTree } from "@/lib/game/goal-tree";
 import { entityNames, hotspotName } from "@/lib/game/hotspot-names";
 import { canGive, mayKnow } from "@/lib/game/knowledge";
@@ -1560,12 +1561,21 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             warn(entry, [], `knowledge item "${entry.object.id}" can't be asked for: ${holders.length === 1 ? `its holder ${who} is not` : `none of its holders ${who} is`} in a room the player can reach with an improvised conversation`);
         }
     }
+    const learned = new Set(allEffects.flatMap((eff) => ("learn" in eff ? [eff.learn] : [])));
     for (const entry of knowledge) {
         if (entry.object.memory === undefined) {
-            if ((entry.object.answers ?? []).length === 0) warn(entry, ["answers"], `knowledge item "${entry.object.id}" answers no question or goal`);
-            if (!(entry.object.line ?? "").trim()) warn(entry, ["line"], `knowledge item "${entry.object.id}" has no line to say without the AI`);
+            // One that answers nothing is a fact the player finds out by himself (Punland schema 1.68).
+            if ((entry.object.answers ?? []).length === 0) {
+                if (!learned.has(entry.object.id)) warn(entry, [], `fact "${entry.object.id}" is never learned: no effect learns it, and it answers no question or goal`);
+            } else if (!(entry.object.line ?? "").trim()) warn(entry, ["line"], `knowledge item "${entry.object.id}" has no line to say without the AI`);
         }
         if (!entry.object.fact.trim()) warn(entry, ["fact"], `knowledge item "${entry.object.id}" has no fact for the AI to tell`);
+    }
+
+    // ── Facts given away too early (Punland schema 1.68) ──────────────────────
+    // A text that says a fact's giveaway word must only show once the player knows the fact.
+    for (const use of earlyFactUses(entries, triggers.map((t) => ({ ...t, said: triggerEffects(t) })))) {
+        warn(use.entry, use.path, use.message);
     }
 
     // ── Rankings ──────────────────────────────────────────────────────────────

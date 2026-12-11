@@ -1662,6 +1662,11 @@ const Knowledge = z
     // Left empty while it is being written; the engine's validator refuses an export until it is not.
     fact: z.string(),
     line: z.string().optional(),
+    /**
+     * The words that give it away (Punland schema 1.68), e.g. "cheese" for "The Song Master wants
+     * cheese": the lint flags a line, name or chat sheet that says one where the player can't know it yet.
+     */
+    mentions: z.array(z.string().trim().min(1)).optional(),
     common: z.boolean().optional(),
     /** When `common` is true, limits common knowledge to these acts (Punland #532 / #621, schema 1.53). */
     acts: z.array(Id).optional(),
@@ -1691,13 +1696,9 @@ const Knowledge = z
       if ((k.spread.pointers ?? 0) > k.spread.among.length - k.spread.holders) ctx.addIssue({ code: "custom", message: "spread.pointers can't be more than the rest of among", path: ["spread", "pointers"] });
       if (k.spread.refer !== undefined && !k.spread.refer.includes("{name}")) ctx.addIssue({ code: "custom", message: "spread.refer must name the holder as {name}", path: ["spread", "refer"] });
     }
-    if (k.memory === undefined) {
-      if (k.answers === undefined) {
-        ctx.addIssue({ code: "custom", message: "answers is required unless memory is set", path: ["answers"] });
-      }
-      if (k.line === undefined) {
-        ctx.addIssue({ code: "custom", message: "line is required unless memory is set", path: ["line"] });
-      }
+    // One that answers nothing is a fact the player finds out by himself (Punland schema 1.68): a learn effect gives it, with no line.
+    if (k.memory === undefined && (k.answers ?? []).length > 0 && k.line === undefined) {
+      ctx.addIssue({ code: "custom", message: "line is required for an answer, unless memory is set", path: ["line"] });
     }
     if (k.acts !== undefined && k.acts.length > 0 && k.common !== true) {
       ctx.addIssue({ code: "custom", message: "acts goes only with common knowledge", path: ["acts"] });

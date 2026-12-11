@@ -85,9 +85,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * world's `press` reactions, and minor 64 an act's look over the view (`filter`), and minor 65
  * a character's `stranger` description, what the player calls it until they hear its name, and
  * minor 66 the `connect` string board, and minor 67 a hotspot's `names`, what it goes by as the
- * player learns more.
+ * player learns more, and minor 68 facts: knowledge that answers nothing, and `mentions`.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "knowledge" && (e.object.mentions !== undefined || (e.object.memory === undefined && (e.object.answers ?? []).length === 0)))) return 68;
     if (entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => h.names !== undefined))) return 67;
     if (usesRule(entries, "connect")) return 66;
     if (entries.some((e) => e.kind === "character" && e.object.stranger !== undefined)) return 65;

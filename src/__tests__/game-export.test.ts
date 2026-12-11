@@ -1876,3 +1876,23 @@ describe("a hotspot's names as the player learns more (Punland schema 1.67)", ()
         expect(parsed([{ name: "Song Master's door" }]).success).toBe(false);
     });
 });
+
+describe("facts the player finds out (Punland schema 1.68)", () => {
+    it("exports a fact with no answers or line and its giveaway words, names 1.68, and keeps it out of sheets", () => {
+        const fact = e("knowledge", { id: "sm-wants-cheese", fact: "The Song Master wants cheese.", mentions: ["cheese"] });
+        const sm = e("character", { id: "bartender", name: "Bartender", model: "character/c", knows: ["sm-wants-cheese"] });
+        const result = exportGame(playable([fact, sm, conversation("bartender-talk", [improvNode()])]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.68");
+        expect(file("content/knowledge.json").knowledge).toEqual([{ id: "sm-wants-cheese", fact: "The Song Master wants cheese.", mentions: ["cheese"] }]);
+        expect(file("characters/bartender.json").knowledge).toBeUndefined();
+    });
+
+    it("still needs a line for an answer", () => {
+        const parsed = (object: object) => GameObjectEntrySchema.safeParse({ kind: "knowledge", object }).success;
+        expect(parsed({ id: "k", answers: ["q"], fact: "F." })).toBe(false);
+        expect(parsed({ id: "k", fact: "F.", mentions: [" "] })).toBe(false);
+        expect(parsed({ id: "k", fact: "F." })).toBe(true);
+    });
+});
