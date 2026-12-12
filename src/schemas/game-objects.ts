@@ -346,8 +346,10 @@ export type Effect =
   /**
    * A string board (Punland schema 1.66): photo pins the player ties red string between; a pair
    * `links` names stays, any other snaps. Once all are tied, `onSolved` runs, then what follows.
+   * With `check: "end"` (schema 1.69) nothing snaps as it is tied: once as many strings are tied as
+   * there are links, the board is judged at once, and a wrong board snaps every string.
    */
-  | { connect: StringPin[]; links: [string, string][]; onSolved?: Effect[] };
+  | { connect: StringPin[]; links: [string, string][]; onSolved?: Effect[]; check?: "end" };
 
 /** A pin on a `connect` string board: its id, the name under its photo, and the photo's path. */
 export type StringPin = { id: string; name: string; picture: string };
@@ -682,6 +684,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
           .min(2, "must list at least two pins"),
         links: z.array(z.tuple([z.string(), z.string()])).min(1, "must list at least one link"),
         onSolved: z.array(EffectSchema).optional(),
+        check: z.literal("end", { error: () => 'must be "end" (judge the strings once all are tied), or left out' }).optional(),
       })
       .superRefine((c, ctx) => {
         const ids = c.connect.map((p) => p.id);
