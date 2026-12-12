@@ -351,14 +351,18 @@ export type Effect =
    * With `cards` (schema 1.74) it is a deduction board: strings run from photos to conclusion
    * cards, every photo needs one, and once all are strung the `story` is told from them (by the
    * AI, else its `right` or `wrong` lines); told right it is solved, told wrong every string comes off.
+   * A `middle` photo hangs in the middle of a deduction board and takes no string.
    */
-  | { connect: StringPin[]; links: [string, string][]; onSolved?: Effect[]; check?: "end"; cards?: StringCard[]; story?: BoardStory };
+  | { connect: StringPin[]; links: [string, string][]; onSolved?: Effect[]; check?: "end"; cards?: StringCard[]; story?: BoardStory; middle?: BoardMiddle };
 
 /** A pin on a `connect` string board: its id, the name under its photo, and the photo's path. */
 export type StringPin = { id: string; name: string; picture: string };
 
 /** A conclusion card on a deduction board (schema 1.74): its id and its words. */
 export type StringCard = { id: string; text: string };
+
+/** A deduction board's photo in the middle (schema 1.74), such as the suspect's: no string runs to it. */
+export type BoardMiddle = { name: string; picture: string };
 
 /** Who tells a deduction board's story (schema 1.74), and their lines without the AI. */
 export type BoardStory = { by: string; right: string[]; wrong: string[] };
@@ -710,6 +714,12 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
             wrong: z.array(NonEmptyText).min(1, "must list at least one line"),
           })
           .optional(),
+        middle: z
+          .strictObject({
+            name: NonEmptyText,
+            picture: z.string().regex(/^pictures\/[a-z0-9-]+\/[a-z0-9-]+\.webp$/, "must be the path of a .webp under pictures/, e.g. pictures/detectives-office/fridge.webp"),
+          })
+          .optional(),
       })
       .superRefine((c, ctx) => {
         const photos = c.connect.map((p) => p.id);
@@ -730,7 +740,10 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
           cardIds.forEach((id, i) => {
             if (!c.links.some((l) => l.includes(id))) ctx.addIssue({ code: "custom", message: `"${id}" has no photo: give it a link`, path: ["cards", i] });
           });
-        } else if (c.story !== undefined) ctx.addIssue({ code: "custom", message: "needs cards: only a board of photos and cards tells a story", path: ["story"] });
+        } else {
+          if (c.story !== undefined) ctx.addIssue({ code: "custom", message: "needs cards: only a board of photos and cards tells a story", path: ["story"] });
+          if (c.middle !== undefined) ctx.addIssue({ code: "custom", message: "needs cards: only a board of photos and cards has a middle photo", path: ["middle"] });
+        }
         const seen = new Set<string>();
         c.links.forEach(([a, b], i) => {
           [a, b].forEach((end, j) => {

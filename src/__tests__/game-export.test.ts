@@ -1852,11 +1852,12 @@ describe("a string board (Punland schema 1.66)", () => {
         });
 
     it("exports a deduction board (cards and story) and names schema 1.74", () => {
-        const result = exportGame(playable([bartender, room(deduction())]), clean);
+        const middle = { name: "Bark Anthony", picture: "pictures/detectives-office/bark.webp" };
+        const result = exportGame(playable([bartender, room(deduction({ middle }))]), clean);
         if ("refused" in result) throw new Error(result.refused.join("\n"));
         const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
         expect(file("manifest.json").schemaVersion).toBe("1.74");
-        expect(file("content/rooms/home.json").hotspots[0].interactions[0].effects[0]).toEqual(deduction());
+        expect(file("content/rooms/home.json").hotspots[0].interactions[0].effects[0]).toEqual(deduction({ middle }));
     });
 
     it("refuses a deduction board's photo-to-photo link, a photo or card in no link, cards without a story, a story without cards, and a check", () => {
@@ -1868,6 +1869,8 @@ describe("a string board (Punland schema 1.66)", () => {
         expect(ok(deduction({ story: undefined }))).toBe(false);
         expect(ok(board({ story: { by: "bartender", right: ["a"], wrong: ["b"] } }))).toBe(false);
         expect(ok(deduction({ check: "end" }))).toBe(false);
+        expect(ok(board({ middle: { name: "Bark", picture: "pictures/detectives-office/bark.webp" } }))).toBe(false);
+        expect(ok(deduction({ middle: { name: "Bark", picture: "bark.png" } }))).toBe(false);
     });
 
     it("names the story's teller as a reference: a teller the game lacks is refused", () => {
