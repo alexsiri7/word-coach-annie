@@ -1615,6 +1615,11 @@ const Character = z.preprocess(
       /** Whether this character gives hints from open goals' and deals' hint ladders (Punland schema 1.55, #553). */
       givesHints: z.boolean().optional(),
       /**
+       * `false`: talking with this character keeps the room's own view, with no close-up (Punland
+       * schema 1.75), for a companion who goes everywhere with the player and talks often.
+       */
+      closeUp: z.literal(false).optional(),
+      /**
        * What the player calls the character until its name is said in a line they hear (Punland
        * schema 1.65), e.g. "Badger in a flat cap". Left out, the player knows the name from the start.
        */

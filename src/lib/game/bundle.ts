@@ -137,9 +137,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * object hotspot standing on a scene place showing a state (`target.place` and `target.state`), minor 70 being the `named` condition,
  * and minor 72 the eve before show night (`weeks.day.eve`) and the `sleep` effect that ends it,
  * and minor 73 a question put to the player (`prompt`, with its `options`),
- * and minor 74 a deduction board (`connect` with `cards` and `story`).
+ * and minor 74 a deduction board (`connect` with `cards` and `story`),
+ * and minor 75 a character that keeps the room's view in chats (`closeUp: false`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "character" && e.object.closeUp === false)) return 75;
     if (usesDeductionBoard(entries)) return 74;
     if (usesPrompt(entries)) return 73;
     if (entries.some((e) => e.kind === "weeks" && e.object.day?.eve !== undefined) || usesSleepEffect(entries)) return 72;
