@@ -1761,3 +1761,30 @@ describe("facts given away too early (Punland schema 1.68)", () => {
         expect(warned.sort()).toEqual(["goals[2].onReach[0].effects[0].say", "hotspots[door].interactions[1].effects[0].say"]);
     });
 });
+
+describe("names used before they are heard (Punland schema 1.70)", () => {
+    const act1 = e("act", { id: "1", name: "One", goals: [{ id: "start", name: "Start" }] });
+    const edgar = e("character", { id: "second-crow", name: "Edgar Allan Caw", model: "character/c", stranger: "Gloomy crow in a scarf" });
+    const flag = e("flag", { id: "crow-introduced" });
+    const hot = (id: string, interactions: object[], name = id) => ({ id, name, verb: "Look", target: { node: id }, walkTo: { x: 640, y: 600 }, interactions });
+    const early = (entries: GameObjectEntry[]) =>
+        lintGame([...base, act1, edgar, flag, ...entries]).warnings.filter((w) => w.message.includes("may not have heard")).map((w) => w.field);
+
+    it("flags the player's line that uses a stranger's name before he can have heard it", () => {
+        expect(early([room("street", [hot("perch", [{ verb: "look", effects: [{ say: "Edgar looks gloomy." }] }])])])).toEqual(["hotspots[perch].interactions[0].effects[0].say"]);
+    });
+
+    it("lets it be behind named, where someone says it, or behind a flag set only where it is heard", () => {
+        expect(early([room("street", [hot("perch", [{ verb: "look", when: [{ named: "second-crow" }], effects: [{ say: "Edgar looks gloomy." }] }])])])).toEqual([]);
+        expect(early([room("street", [hot("perch", [{ verb: "look", effects: [{ say: "I'm Edgar.", by: "second-crow" }, { say: "Hi, Edgar." }] }])])])).toEqual([]);
+        const intro = hot("sign", [{ verb: "look", effects: [{ caption: "Edgar Allan Caw, poet" }, { set: "crow-introduced", to: true }] }]);
+        expect(early([room("street", [intro, hot("perch", [{ verb: "look", when: [{ flag: "crow-introduced" }], effects: [{ say: "Edgar again." }] }])])])).toEqual([]);
+    });
+
+    it("lets another character say it, and a stranger's own hotspot use its name, but not another hotspot or a choice", () => {
+        const own = { id: "crow", name: "Edgar Allan Caw", verb: "Talk", target: { entity: "second-crow", at: { x: 640, y: 600 } }, walkTo: { x: 640, y: 600 }, interactions: [] };
+        expect(early([room("street", [own, hot("perch", [{ verb: "look", effects: [{ say: "That's Edgar.", by: "bartender" }] }], "Edgar's perch")])])).toEqual(["hotspots[perch].name"]);
+        const choice = e("conversation", { id: "crow-talk", character: "second-crow", entry: "pick", nodes: [{ id: "pick", type: "choice", options: [{ text: "Hello, Edgar.", next: null }] }] });
+        expect(early([choice])).toEqual(["nodes[pick].options[0].text"]);
+    });
+});
