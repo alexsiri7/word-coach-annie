@@ -1895,4 +1895,14 @@ describe("facts the player finds out (Punland schema 1.68)", () => {
         expect(parsed({ id: "k", fact: "F.", mentions: [" "] })).toBe(false);
         expect(parsed({ id: "k", fact: "F." })).toBe(true);
     });
+
+    it("tells every character a fact once the player has found it out, after the game's own says lines", () => {
+        const fact = e("knowledge", { id: "sm-is-rat", fact: "The Song Master is a rat." });
+        const answer = e("knowledge", { id: "where", answers: ["q"], fact: "Upstairs.", line: "Upstairs." });
+        const question = e("question", { id: "q", text: "Where?" });
+        const result = exportGame(playable([fact, answer, question]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const says = JSON.parse(String(result.bundle.files.find((f) => f.path === "content/says.json")?.content)).says;
+        expect(says).toEqual([{ when: [{ known: "sm-is-rat" }], text: "The cat has found out: The Song Master is a rat." }]);
+    });
 });

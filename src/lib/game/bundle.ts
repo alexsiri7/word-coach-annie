@@ -1,5 +1,5 @@
 import { entityNames, withName } from "@/lib/game/hotspot-names";
-import { isDirectorPersonality, isPatrolPool, isPatrolStop, isSeatedClip, patrolPointsOf, type Conversation, type GameObjectEntry, type Model, type Room } from "@/schemas/game-objects";
+import { isDirectorPersonality, isPatrolPool, isPatrolStop, isSeatedClip, patrolPointsOf, type Conversation, type GameObjectEntry, type GameSettings, type Model, type Room } from "@/schemas/game-objects";
 import { roomUnits } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 
@@ -639,6 +639,19 @@ export function inStoryOrder<A extends { id: string; next?: { act: string }[] }>
 }
 
 /**
+ * The game-wide `says` lines (Punland schema 1.44): the game's own, then one for each fact the
+ * player can find out (schema 1.68: a knowledge item that answers nothing and is no memory), which
+ * holds once he knows it, so every character is told what he has found out and nothing more.
+ */
+function saysOf(game: GameSettings, entries: GameObjectEntry[]): { when?: unknown[]; text: string }[] {
+    const own = (game.says ?? []).map(({ text, when }) => ({ ...(when && when.length > 0 && { when }), text }));
+    const facts = objectsOf(entries, "knowledge")
+        .filter((k) => k.memory === undefined && (k.answers ?? []).length === 0)
+        .map((k) => ({ when: [{ known: k.id }], text: `The cat has found out: ${k.fact}` }));
+    return [...own, ...facts];
+}
+
+/**
  * The bundle's files sorted by path, with `extra` files (the character sheets) beside the content,
  * or null for a game without settings, which has nothing to start from.
  */
@@ -669,9 +682,7 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
             : []),
         ...(objectsOf(entries, "ranking").length > 0 ? [bundleFile(`${CONTENT}/rankings.json`, { rankings: objectsOf(entries, "ranking") })] : []),
         ...(objectsOf(entries, "watch").length > 0 ? [bundleFile(`${CONTENT}/watches.json`, { watches: objectsOf(entries, "watch") })] : []),
-        ...((game.says?.length ?? 0) > 0
-            ? [bundleFile(`${CONTENT}/says.json`, { says: game.says!.map(({ text, when }) => ({ ...(when && when.length > 0 && { when }), text })) })]
-            : []),
+        ...(saysOf(game, entries).length > 0 ? [bundleFile(`${CONTENT}/says.json`, { says: saysOf(game, entries) })] : []),
         ...(objectsOf(entries, "instrument").length > 0 ? [bundleFile(`${CONTENT}/instruments.json`, { instruments: objectsOf(entries, "instrument") })] : []),
         ...(weeks ? [bundleFile(`${CONTENT}/weeks.json`, withoutId(weeks))] : []),
         // A routine's id is its character's (Punland schema 1.61).
