@@ -1454,6 +1454,44 @@ describe("exportGame", () => {
             expect(weeksJson).toMatchObject({ actions: 6, unit: "days", day: weeksDay.day });
         });
 
+        it("exports the eve before show night (weeks.day.eve) and the sleep effect as schema 1.72", () => {
+            const exported = (entries: GameObjectEntry[]) => {
+                const result = exportGame(entries, clean);
+                if ("refused" in result) throw new Error(result.refused.join("\n"));
+                const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+                return { schemaVersion: read("manifest.json").schemaVersion, read };
+            };
+            const street = (effects: object[]) => [
+                ...playable([]).filter((entry) => entry.kind !== "room"),
+                e("flag", { id: "shift" }),
+                e("room", {
+                    id: "street", world: "street", model: "scene/s", label: "STREET", place: { verb: "On", name: "the street" }, hint: "",
+                    start: { x: 640, y: 600 }, walkable: [{ x: 100, y: 560 }, { x: 1180, y: 560 }, { x: 1180, y: 630 }, { x: 100, y: 630 }],
+                    hotspots: [
+                        { id: "spot", name: "Spot", verb: "Look at", target: { node: "spot" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ say: "Busy." }, { endDay: true }] }] },
+                        { id: "home", name: "Home", verb: "Go", target: { node: "home" }, walkTo: { x: 640, y: 600 }, presentWhen: [{ flag: "shift" }], interactions: [{ verb: "look", effects }] },
+                    ],
+                }),
+            ];
+            const eve = { room: "street", at: { x: 640, y: 600 }, onArrive: [{ effects: [{ set: "shift", to: true }, { say: "Glasses everywhere." }] }] };
+            const weeks = { id: "weeks", actions: 6, unit: "days" as const, show: { room: "street", hotspot: "spot" }, from: { act: "1" }, day: { endLine: "To the bar.", eve } };
+            expect(exported(street([{ sleep: true }])).schemaVersion).toBe("1.72");
+            const withEve = exported([...street([{ set: "shift", to: false }, { sleep: true }]), e("weeks", weeks)]);
+            expect(withEve.schemaVersion).toBe("1.72");
+            expect(withEve.read("content/weeks.json").day.eve).toEqual(eve);
+            expect(withEve.read("content/rooms/street.json").hotspots[1].interactions[0].effects).toEqual([{ set: "shift", to: false }, { sleep: true }]);
+        });
+
+        it("refuses sleep inside weeks.day reactions, the eve's onArrive included", () => {
+            const bad = GameObjectEntrySchema.safeParse({ kind: "weeks", object: {
+                id: "weeks", actions: 6, show: { room: "street", hotspot: "spot" }, from: { act: "1" },
+                day: { eve: { room: "street", onArrive: [{ effects: [{ sleep: true }] }] }, onEnd: [{ effects: [{ sleep: true }] }] },
+            } });
+            expect(bad.success).toBe(false);
+            const paths = bad.success ? [] : bad.error.issues.map((i) => i.path.join("."));
+            expect(paths).toEqual(expect.arrayContaining(["object.day.eve.onArrive.0.effects.0", "object.day.onEnd.0.effects.0"]));
+        });
+
         it("exports computed changeStat.by, highest.tie, and ranking score row names as schema 1.54", () => {
             const schemaOf = (entries: GameObjectEntry[]) => {
                 const result = exportGame(entries, clean);

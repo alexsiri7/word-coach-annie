@@ -230,6 +230,7 @@ function triggersOf(entry: GameObjectEntry): Trigger[] {
                 ...reactions(entry.object.day?.onEnd, ["day", "onEnd"], "ending the day"),
                 ...reactions(entry.object.day?.onMorning, ["day", "onMorning"], "next morning"),
                 ...reactions(entry.object.day?.startWith, ["day", "startWith"], "starting day 1"),
+                ...reactions(entry.object.day?.eve?.onArrive, ["day", "eve", "onArrive"], "the eve before show night"),
             ];
         case "puzzle":
             // Puzzles are Annie-only planning objects that bundle.ts never emits, so they do not act in the game.
@@ -1220,6 +1221,9 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     // Sleeping at the end of a day or starting day 1 moves the player to weeks.day.sleep.room (schema 1.51).
     const weeksSleepRoom = entries.find((e): e is Extract<GameObjectEntry, { kind: "weeks" }> => e.kind === "weeks")?.object.day?.sleep?.room;
     if (weeksSleepRoom && allEffects.some((eff) => "endDay" in eff || "startDay" in eff)) visit(weeksSleepRoom);
+    // The day before show night ends in weeks.day.eve.room (schema 1.72).
+    const weeksEveRoom = entries.find((e): e is Extract<GameObjectEntry, { kind: "weeks" }> => e.kind === "weeks")?.object.day?.eve?.room;
+    if (weeksEveRoom && allEffects.some((eff) => "endDay" in eff)) visit(weeksEveRoom);
     // Effects outside rooms (items, characters, conversations, acts, watches, knowledge) can run from anywhere.
     for (const t of triggers) if (!t.room) flatEffects(t.effects).forEach((eff) => "goTo" in eff && visit(eff.goTo));
     while (queue.length) {
