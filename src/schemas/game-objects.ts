@@ -1297,7 +1297,7 @@ const GoalSchema: z.ZodType<Goal> = z.lazy(() =>
  * What an act's starting conditions may say (Punland schema 1.30): the state earlier acts leave,
  * which a game started in the act is given. Goals, acts and where the player is are not state to give.
  */
-export const START_WITH_CONDITIONS = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "visited", "known", "talked"] as const;
+export const START_WITH_CONDITIONS = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "visited", "known", "talked", "named"] as const;
 
 /** The first of a starting condition's names that it may not use, through any `not` or `any`. */
 function startWithProblem(condition: Condition): string | undefined {

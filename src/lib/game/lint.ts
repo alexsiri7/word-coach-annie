@@ -3,7 +3,7 @@ import { engineFindings } from "@/lib/game/engine";
 import { modelFileProblem } from "@/lib/game/punland/domain";
 import { checkedAt, type ModelIndex } from "@/lib/game/model-index";
 import { isOnFloor, pointLabel } from "@/lib/game/floor";
-import { earlyFactUses } from "@/lib/game/fact-uses";
+import { earlyFactUses, earlyNameUses } from "@/lib/game/fact-uses";
 import { goalTree } from "@/lib/game/goal-tree";
 import { entityNames, hotspotName } from "@/lib/game/hotspot-names";
 import { canGive, mayKnow } from "@/lib/game/knowledge";
@@ -1574,7 +1574,13 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
 
     // ── Facts given away too early (Punland schema 1.68) ──────────────────────
     // A text that says a fact's giveaway word must only show once the player knows the fact.
-    for (const use of earlyFactUses(entries, triggers.map((t) => ({ ...t, said: triggerEffects(t) })))) {
+    const factPlaces = triggers.map((t) => ({ ...t, said: triggerEffects(t) }));
+    for (const use of earlyFactUses(entries, factPlaces)) {
+        warn(use.entry, use.path, use.message);
+    }
+    // A stranger's name is a fact too (Punland schema 1.70): what the player says or reads as his
+    // own uses it only once he has heard it.
+    for (const use of earlyNameUses(entries, factPlaces)) {
         warn(use.entry, use.path, use.message);
     }
 
