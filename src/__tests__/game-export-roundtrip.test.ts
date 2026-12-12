@@ -440,7 +440,7 @@ function fullFeatureFixture(): ContentFiles {
                         {
                             id: "shown-guitar",
                             condition: "the player showed their guitar",
-                            when: [{ has: "guitar" }, { known: "pub-secret" }, { any: [{ talked: "bartender" }, { goal: "sub-goal" }] }],
+                            when: [{ has: "guitar" }, { known: "pub-secret" }, { any: [{ talked: "bartender" }, { goal: "sub-goal" }, { named: "bartender" }] }],
                             notYet: [
                                 { when: [{ not: { has: "guitar" } }], text: "He has not brought his guitar yet." },
                                 { text: "He does not know the stage secret yet." },
