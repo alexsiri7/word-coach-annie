@@ -114,6 +114,7 @@ export function conditionText(c: Condition, goalName: (id: string) => string = b
     if ("visited" in c) return `visited ${c.visited}`;
     if ("known" in c) return `knows ${c.known}`;
     if ("talked" in c) return `talked to ${c.talked}`;
+    if ("named" in c) return `knows ${c.named}'s name`;
     if ("rank" in c) return rankText(c);
     if ("inBand" in c) return `${c.inBand} in the band`;
     if ("bandHas" in c) return bandHasText(c);

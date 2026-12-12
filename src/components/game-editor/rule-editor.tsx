@@ -179,7 +179,7 @@ export function refTarget(kind: RefKind, refs: GameRefs): (id: string) => Editor
 
 export const CONDITION_LABELS: Record<(typeof CONDITION_NAMES)[number], string> = {
     has: "carries item", wearing: "wears item", pickedUp: "has picked up", gathered: "has gathered", flag: "flag is set",
-    stat: "stat at least", highest: "stat is the highest", act: "in act", goal: "goal reached", shown: "goal is shown", visited: "has visited room", world: "is in world", known: "knows", talked: "has talked to", rank: "placed in the top",
+    stat: "stat at least", highest: "stat is the highest", act: "in act", goal: "goal reached", shown: "goal is shown", visited: "has visited room", world: "is in world", known: "knows", talked: "has talked to", named: "knows the name of", rank: "placed in the top",
     inBand: "is in the band", bandHas: "band has a player of", bandSize: "band size", bandNamed: "band is named", songs: "songs written", ago: "time since", week: "week", day: "day", showNight: "show night", dayOver: "day is over", any: "any of", not: "NOT",
 };
 
@@ -197,7 +197,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
-    has: "items", wearing: "items", pickedUp: "items", flag: "flags", stat: "stats", highest: "stats", act: "acts", goal: "goals", shown: "goals", visited: "rooms", world: "worlds", known: "knowledge", talked: "characters", rank: "rankings", inBand: "characters", bandHas: "instruments",
+    has: "items", wearing: "items", pickedUp: "items", flag: "flags", stat: "stats", highest: "stats", act: "acts", goal: "goals", shown: "goals", visited: "rooms", world: "worlds", known: "knowledge", talked: "characters", named: "characters", rank: "rankings", inBand: "characters", bandHas: "instruments",
 };
 
 /** What the id a condition names is called: `refName` for the kind the condition names. */
