@@ -1829,6 +1829,20 @@ describe("a string board (Punland schema 1.66)", () => {
         expect(parsed(board({ connect: [...pins.slice(1), { id: "carton", name: "A carton", picture: "carton.png" }] })).success).toBe(false);
         expect(parsed(board({ onSolved: [board()] })).success).toBe(false);
     });
+
+    it("exports a board judged at the end (check: \"end\") and names schema 1.69", () => {
+        const result = exportGame(playable([room(board({ check: "end" }))]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.69");
+        expect(file("content/rooms/home.json").hotspots[0].interactions[0].effects[0]).toEqual(board({ check: "end" }));
+    });
+
+    it("refuses any check but \"end\"", () => {
+        expect(EffectSchema.safeParse(board({ check: "end" })).success).toBe(true);
+        expect(EffectSchema.safeParse(board({ check: "now" })).success).toBe(false);
+        expect(EffectSchema.safeParse(board({ check: true })).success).toBe(false);
+    });
 });
 
 describe("a stranger until named (Punland schema 1.65)", () => {
