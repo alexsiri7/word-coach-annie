@@ -21,6 +21,8 @@ export interface EffectPlace {
     when: Condition[];
     effects: Effect[];
     label: string;
+    /** Where it is in its object: a goal's `onReach` runs only once that goal is reached. */
+    path?: Path;
     said: { effect: Effect; path: Path }[];
 }
 
@@ -51,6 +53,7 @@ type Atom = string;
 const atomOf = (c: Condition): Atom | undefined => {
     if ("flag" in c && (c.is === undefined || c.is === true)) return `flag:${c.flag}`;
     if ("goal" in c) return `goal:${c.goal}`;
+    if ("shown" in c) return `shown:${c.shown}`;
     if ("has" in c) return `item:${c.has}`;
     if ("pickedUp" in c) return `item:${c.pickedUp}`;
     if ("act" in c) return `act:${c.act}`;
@@ -67,6 +70,16 @@ function learns(effects: readonly Effect[], fact: string): boolean {
     );
 }
 
+/** What reaching a goal does runs with that goal reached: its place's conditions, with that goal's. */
+function whenOf(place: EffectPlace): readonly Condition[] {
+    if (place.entry.kind !== "act" || place.path === undefined) return place.when;
+    const at = place.path.lastIndexOf("onReach");
+    if (at < 0) return place.when;
+    const goalPath = JSON.stringify(place.path.slice(0, at));
+    const goal = goalTree(place.entry.object.goals).find(({ path }) => JSON.stringify(path) === goalPath)?.goal.id;
+    return goal === undefined ? place.when : [{ goal } as Condition, ...place.when];
+}
+
 /**
  * For one fact, whether a list of conditions makes sure it is known: a greatest fixed point over
  * the conditions the game sets, each implying the fact while every place that sets it does.
@@ -74,21 +87,37 @@ function learns(effects: readonly Effect[], fact: string): boolean {
 function knowsFact(entries: GameObjectEntry[], places: readonly EffectPlace[], fact: string): (when: readonly Condition[], effects?: readonly Effect[], room?: string) => boolean {
     const setters = new Map<Atom, EffectPlace[]>();
     const add = (atom: Atom, place: EffectPlace) => setters.set(atom, [...(setters.get(atom) ?? []), place]);
+    const acts = entries.flatMap((e) => (e.kind === "act" ? [e.object] : []));
+    const tree = acts.flatMap((a) => goalTree(a.goals));
+    const children = new Map(tree.map(({ goal }) => [goal.id, (goal.goals ?? []).map((g) => g.id)] as const));
+    // A goal shows once it or a goal below it is added or reached, or a goal that opens it is reached.
+    const ancestors = new Map<string, string[]>();
+    for (const [id, kids] of children) for (const kid of kids) ancestors.set(kid, [...(ancestors.get(kid) ?? []), id]);
+    const shownBy = (id: string): string[] => [id, ...(ancestors.get(id) ?? []).flatMap(shownBy)];
+    const openers = new Map<string, string[]>();
+    for (const { goal } of tree) for (const opened of goal.opens ?? []) openers.set(opened, [...(openers.get(opened) ?? []), goal.id]);
+    const hidden = new Set(tree.flatMap(({ goal }) => (goal.hidden === true ? [goal.id] : [])));
+
     for (const place of places) {
         for (const { effect } of place.said) {
             if ("set" in effect && (effect.to === undefined || effect.to === true)) add(`flag:${effect.set}`, place);
             if ("reachGoal" in effect) add(`goal:${effect.reachGoal}`, place);
             if ("give" in effect) add(`item:${effect.give}`, place);
             if ("pickUp" in effect) add(`item:${effect.pickUp}`, place);
+            const named = "addGoal" in effect ? effect.addGoal : "reachGoal" in effect ? effect.reachGoal : undefined;
+            if (named !== undefined) for (const id of shownBy(named)) add(`shown:${id}`, place);
         }
     }
     const startItems = new Set(entries.flatMap((e) => (e.kind === "game" ? e.object.start.items : [])));
-    const acts = entries.flatMap((e) => (e.kind === "act" ? [e.object] : []));
-    const children = new Map(acts.flatMap((a) => goalTree(a.goals).map(({ goal }) => [goal.id, (goal.goals ?? []).map((g) => g.id)] as const)));
 
     const implies = new Map<Atom, boolean>();
-    for (const atom of setters.keys()) implies.set(atom, !(atom.startsWith("item:") && startItems.has(atom.slice(5))));
+    for (const atom of setters.keys()) {
+        // A goal that is not hidden shows from the start of its act, known or not.
+        const startsHeld = (atom.startsWith("item:") && startItems.has(atom.slice(5))) || (atom.startsWith("shown:") && !hidden.has(atom.slice(6)));
+        implies.set(atom, !startsHeld);
+    }
     for (const id of children.keys()) if (!implies.has(`goal:${id}`)) implies.set(`goal:${id}`, true);
+    for (const id of hidden) if (!implies.has(`shown:${id}`) && (openers.get(id) ?? []).length > 0) implies.set(`shown:${id}`, true);
 
     // Rooms whose entering always learns it: anything there happens with the fact known.
     const learnedIn = new Set(
@@ -112,10 +141,11 @@ function knowsFact(entries: GameObjectEntry[], places: readonly EffectPlace[], f
             if (!now) continue;
             const kids = atom.startsWith("goal:") ? (children.get(atom.slice(5)) ?? []) : [];
             const byKids = kids.some((k) => implies.get(`goal:${k}`) === true);
+            const opens = atom.startsWith("shown:") ? (openers.get(atom.slice(6)) ?? []) : [];
             const set = setters.get(atom) ?? [];
-            const bySetters = set.every((p) => holds(p.when, p.effects, p.room));
+            const bySetters = set.every((p) => holds(whenOf(p), p.effects, p.room));
             // Each way the game can make it hold must know the fact: all its sub-goals, or what sets it.
-            const ways = [...(kids.length > 0 ? [byKids] : []), ...(set.length > 0 ? [bySetters] : [])];
+            const ways = [...(kids.length > 0 ? [byKids] : []), ...(set.length > 0 ? [bySetters] : []), ...opens.map((g) => implies.get(`goal:${g}`) === true)];
             const next = ways.length > 0 && ways.every(Boolean);
             if (!next) {
                 implies.set(atom, false);
@@ -147,8 +177,8 @@ export function earlyFactUses(entries: GameObjectEntry[], places: readonly Effec
 
     for (const place of places) {
         for (const { effect, path } of place.said) {
-            if ("say" in effect) check(place.entry, [...path, "say"], effect.say, place.when, place.effects, undefined, place.room);
-            if ("caption" in effect) check(place.entry, [...path, "caption"], effect.caption, place.when, place.effects, undefined, place.room);
+            if ("say" in effect) check(place.entry, [...path, "say"], effect.say, whenOf(place), place.effects, undefined, place.room);
+            if ("caption" in effect) check(place.entry, [...path, "caption"], effect.caption, whenOf(place), place.effects, undefined, place.room);
         }
     }
     const knowsOf = new Map(entries.flatMap((e) => (e.kind === "character" ? [[e.object.id, e.object.knows ?? []] as const] : [])));
