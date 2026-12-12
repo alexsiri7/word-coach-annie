@@ -407,6 +407,16 @@ describe("rule editor", () => {
         });
         expect(value).toEqual([{ dollyZoom: "rival", ms: 2500 }]);
         again();
+        pick(c, "Effect 1: kind", "pullBack");
+        expect(value).toEqual([{ pullBack: "wide" }]);
+        again();
+        act(() => {
+            const input = c.querySelector<HTMLInputElement>('input[aria-label="Effect 1: milliseconds"]')!;
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "6000");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(value).toEqual([{ pullBack: "wide", ms: 6000 }]);
+        again();
         pick(c, "Effect 1: kind", "expression");
         expect(value).toEqual([{ expression: "surprised" }]);
         again();

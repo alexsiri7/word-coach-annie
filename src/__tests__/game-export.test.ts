@@ -827,6 +827,7 @@ describe("exportGame", () => {
         expect(bundle([zooming, reacting([{ sing: "La." }])]).schema).toBe("1.9");
         const realising = reacting([{ dollyZoom: "player" }, { expression: "surprised" }, { zoomOut: true }]);
         expect(bundle([zooming, realising]).schema).toBe("1.10");
+        expect(bundle([zooming, reacting([{ pullBack: "wide", ms: 8000 }, { wait: 4000 }, { zoomOut: true }])]).schema).toBe("1.77");
         const announcing = reacting([{ announce: "Now you can dream!", at: "street" }]);
         expect(bundle([zooming, announcing]).schema).toBe("1.14");
         expect(bundle([zooming, reacting([{ addGoal: "star" }])]).schema).toBe("1.3");
@@ -1908,7 +1909,9 @@ describe("a string board (Punland schema 1.66)", () => {
     });
     const deduction = (extra: Record<string, unknown> = {}) =>
         board({
-            links: [["carton", "juice"], ["stain", "juice"], ["cuffs", "kept"], ["carton", "kept"]],
+            // Each photo proves one card, and each card takes two photos or more (Punland #827).
+            connect: [...pins, { id: "keys", name: "A ring of keys", picture: "pictures/home/keys.webp" }],
+            links: [["carton", "juice"], ["stain", "juice"], ["cuffs", "kept"], ["keys", "kept"]],
             cards: [{ id: "juice", text: "It isn't blood." }, { id: "kept", text: "Bark has him locked up." }],
             story: { by: "bartender", right: ["It all fits."], wrong: ["That doesn't make sense."] },
             ...extra,

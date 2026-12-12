@@ -838,6 +838,8 @@ function fullFeatureFixture(): ContentFiles {
                                 { zoomOut: true },
                                 { dollyZoom: "player", ms: 1500 },
                                 { zoomOut: true },
+                                { pullBack: "wide", ms: 6000 },
+                                { zoomOut: true },
                                 { move: "player", from: { x: 0, z: -1 }, to: { x: 0.5, z: -1 } },
                                 { exit: "bartender", via: "pub-door" },
                                 { enter: "bartender", via: "pub-door", to: { x: 1, z: -1 } },
@@ -956,10 +958,10 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
     it("round-trips a full-feature Punland bundle exercising every Punland effect and condition", () => {
         const { exported } = roundTrip(fullFeatureFixture());
         const read = (path: string) => JSON.parse(String(exported.files.find((f) => f.path === path)?.content));
-        // The pinned validator may support newer minors; this fixture needs 1.73 (prompt).
+        // The pinned validator may support newer minors; this fixture needs 1.77 (pullBack).
         expect(SUPPORTED_SCHEMA.major).toBe(1);
         expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(66);
-        expect(read("manifest.json").schemaVersion).toBe("1.73");
+        expect(read("manifest.json").schemaVersion).toBe("1.77");
         expect(readManifest(read("manifest.json")).issues).toEqual([]);
         expect(read("content/characters.json").characters[0].givesHints).toBe(true);
         expect(read("characters/bartender.json").givesHints).toBe(true);

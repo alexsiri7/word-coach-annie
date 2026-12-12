@@ -153,9 +153,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 73 a question put to the player (`prompt`, with its `options`),
  * and minor 74 a deduction board (`connect` with `cards` and `story`),
  * and minor 75 a character that keeps the room's view in chats (`closeUp: false`),
- * and minor 76 a character that sits down on a seat and stands up (`sit`/`stand` with `by`).
+ * and minor 76 a character that sits down on a seat and stands up (`sit`/`stand` with `by`),
+ * and minor 77 the camera pulled back to a scene camera (`pullBack`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesRule(entries, "pullBack")) return 77;
     if (usesCharacterSitting(entries)) return 76;
     if (entries.some((e) => e.kind === "character" && e.object.closeUp === false)) return 75;
     if (usesDeductionBoard(entries)) return 74;
