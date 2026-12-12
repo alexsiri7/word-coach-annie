@@ -1065,8 +1065,14 @@ const EntityHotspot = z.strictObject({
       visit: Visit.optional(),
       /** A door hotspot of the room it walks in through when its presentWhen comes to hold, and out by (schema 1.40). */
       via: Id.optional(),
-      /** Table or bar place paired with this character's seat or leaning spot (schema 1.59). */
+      /**
+       * Table or bar place paired with this character's seat or leaning spot (schema 1.59). On an
+       * object, the place it stands on: the scene's `place_<id>`, e.g. a glass on a table, while
+       * `at` stays the floor point the rules use (schema 1.71).
+       */
       place: PlaceId.optional(),
+      /** The `state_<name>` an object shows (schema 1.71), e.g. an empty pint. Only on an object. */
+      state: PropState.optional(),
       /** Objects this customer orders once seated or leaning at the bar (schema 1.59). */
       orders: z.array(Id).min(1, "must have at least one object id").optional(),
       /** Time in ms for each ordered prop to go full -> half -> empty (schema 1.59). */

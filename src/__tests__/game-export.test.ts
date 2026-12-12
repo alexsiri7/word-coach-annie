@@ -1845,6 +1845,38 @@ describe("a string board (Punland schema 1.66)", () => {
     });
 });
 
+describe("an object on a place of the scene (Punland schema 1.71)", () => {
+    const metres = [{ x: -3, z: -2 }, { x: 3, z: -2 }, { x: 3, z: 0 }, { x: -3, z: 0 }];
+    const entries = (target: object): GameObjectEntry[] => [
+        settings,
+        e("world", { id: "street", name: "Street", start: "pub" }),
+        e("object", { id: "pint", name: "Pint", model: "object/pint" }),
+        e("room", {
+            id: "pub", world: "street", model: "scene/pub", label: "PUB", place: { verb: "In", name: "the pub" }, hint: "",
+            start: { x: 0, z: -1 }, walkable: metres,
+            hotspots: [{ id: "pint", verb: "Pick up", walkTo: { x: 0, z: -1 }, interactions: [{ verb: "pickup", effects: [{ say: "Empty." }] }], target: { entity: "pint", at: { x: 1, z: -1 }, ...target } }],
+        }),
+        e("act", { id: "1", name: "One", goals: [{ id: "g", name: "G" }] }),
+    ];
+    const exported = (target: object) => {
+        const res = exportGame(entries(target), clean);
+        if ("refused" in res) throw new Error(res.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(res.bundle.files.find((f) => f.path === path)?.content));
+        return { schema: file("manifest.json").schemaVersion as string, target: file("content/rooms/pub.json").hotspots[0].target };
+    };
+
+    it("exports an object standing on a place, showing a state, and names schema 1.71", () => {
+        const { schema, target } = exported({ place: "table-1", state: "empty" });
+        expect(schema).toBe("1.71");
+        expect(target).toEqual({ entity: "pint", at: { x: 1, z: -1 }, place: "table-1", state: "empty" });
+        expect(exported({ place: "table-1" }).schema).toBe("1.71");
+    });
+
+    it("refuses a state written with its state_ prefix spelled wrong", () => {
+        expect(() => exported({ place: "table-1", state: "state empty" })).toThrow();
+    });
+});
+
 describe("a stranger until named (Punland schema 1.65)", () => {
     it("exports a character's stranger description and names schema 1.65", () => {
         const stew = e("character", { id: "stew", name: "Stew Brock", model: "character/c", stranger: "Badger in a flat cap" });

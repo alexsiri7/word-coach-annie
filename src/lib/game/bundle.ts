@@ -29,6 +29,17 @@ function usesBoardCheckedAtEnd(entries: GameObjectEntry[]): boolean {
     return entries.some((e) => has(e.object));
 }
 
+/** Whether a hotspot shows an object's state (`target.state`, Punland schema 1.70), as a glass left on a table does. */
+function usesObjectHotspotState(entries: GameObjectEntry[]): boolean {
+    return entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.state !== undefined));
+}
+
+/** Whether a hotspot stands an object (not a character) on a scene place (Punland schema 1.70). */
+function usesObjectOnPlace(entries: GameObjectEntry[]): boolean {
+    const objects = new Set(entries.filter((e) => e.kind === "object").map((e) => e.object.id));
+    return entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.place !== undefined && objects.has(h.target.entity)));
+}
+
 /** Whether the game has a band: instruments, what characters play, or a rule that joins, leaves or reads the band. */
 const usesBand = (entries: GameObjectEntry[]) =>
     entries.some((e) => e.kind === "instrument" || (e.kind === "character" && e.object.plays !== undefined)) ||
@@ -95,9 +106,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * a character's `stranger` description, what the player calls it until they hear its name, and
  * minor 66 the `connect` string board, and minor 67 a hotspot's `names`, what it goes by as the
  * player learns more, and minor 68 facts: knowledge that answers nothing, and `mentions`, and
- * minor 69 a string board judged at the end (`connect` with `check: "end"`).
+ * minor 69 a string board judged at the end (`connect` with `check: "end"`), and minor 71 an
+ * object hotspot standing on a scene place showing a state (`target.place` and `target.state`; 70, `named`, is not used yet).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesObjectHotspotState(entries) || usesObjectOnPlace(entries)) return 71;
     if (usesBoardCheckedAtEnd(entries)) return 69;
     if (entries.some((e) => e.kind === "knowledge" && (e.object.mentions !== undefined || (e.object.memory === undefined && (e.object.answers ?? []).length === 0)))) return 68;
     if (entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => h.names !== undefined))) return 67;
