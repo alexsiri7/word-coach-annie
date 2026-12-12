@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "named", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "any", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "startDay", "endDay", "sleep", "caption", "enterWorld", "connect",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "startDay", "endDay", "sleep", "caption", "enterWorld", "connect", "prompt",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go", "sit", "write"] as const;
 
@@ -351,7 +351,16 @@ export type Effect =
    * With `check: "end"` (schema 1.69) nothing snaps as it is tied: once as many strings are tied as
    * there are links, the board is judged at once, and a wrong board snaps every string.
    */
-  | { connect: StringPin[]; links: [string, string][]; onSolved?: Effect[]; check?: "end" };
+  | { connect: StringPin[]; links: [string, string][]; onSolved?: Effect[]; check?: "end" }
+  /**
+   * A question put to the player (Punland schema 1.73), such as "Should we do a photo shoot?": a
+   * card with a button per option whose `when` holds. The option picked runs its effects, then the
+   * effects after the prompt run. Escape picks the last option, so put "Not now" last.
+   */
+  | { prompt: string; options: PromptOption[] };
+
+/** One answer to a `prompt` (schema 1.73): its button's text, when it is offered, and what it does. */
+export type PromptOption = { text: string; when?: Condition[]; effects: Effect[] };
 
 /** A pin on a `connect` string board: its id, the name under its photo, and the photo's path. */
 export type StringPin = { id: string; name: string; picture: string };
@@ -707,6 +716,20 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
         c.onSolved?.forEach((eff, i) => {
           if ("connect" in eff) ctx.addIssue({ code: "custom", message: "cannot open another string board inside onSolved", path: ["onSolved", i] });
         });
+      }),
+    prompt: z
+      .strictObject({
+        prompt: NonEmptyText,
+        options: z
+          .array(z.strictObject({ text: NonEmptyText, when: z.array(ConditionSchema).optional(), effects: z.array(EffectSchema) }))
+          .min(1, "must list at least one option"),
+      })
+      .superRefine((p, ctx) => {
+        p.options.forEach((option, o) =>
+          option.effects.forEach((eff, i) => {
+            if ("prompt" in eff) ctx.addIssue({ code: "custom", message: "cannot open another prompt inside a prompt", path: ["options", o, "effects", i] });
+          }),
+        );
       }),
   }),
 );
@@ -2037,6 +2060,7 @@ const Room = z
           effect.spots.forEach((spot, s) => written(spot, [...path, k, "spots", s]));
           if (effect.onWritten) roomPoints(effect.onWritten, [...path, k, "onWritten"]);
         } else if ("connect" in effect && effect.onSolved) roomPoints(effect.onSolved, [...path, k, "onSolved"]);
+        else if ("prompt" in effect) effect.options.forEach((o, n) => roomPoints(o.effects, [...path, k, "options", n, "effects"]));
       });
     }
     if (room.camera) {

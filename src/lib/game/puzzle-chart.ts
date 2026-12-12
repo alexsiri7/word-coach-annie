@@ -192,6 +192,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("propState" in e) return `prop at ${e.at}: ${e.propState}`;
     if ("closeWeek" in e) return "close week";
     if ("nameBand" in e) return "name the band";
+    if ("prompt" in e) return `ask: ${e.prompt}`;
     if ("connect" in e) return `tie ${e.links.length} pairs of ${e.connect.length} photos`;
     if ("startDay" in e) return "start day";
     if ("endDay" in e) return "end day";

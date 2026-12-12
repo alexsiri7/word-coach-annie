@@ -66,7 +66,8 @@ function learns(effects: readonly Effect[], fact: string): boolean {
         (e) =>
             ("learn" in e && e.learn === fact) ||
             ("compose" in e && e.onWritten !== undefined && learns(e.onWritten, fact)) ||
-            ("connect" in e && e.onSolved !== undefined && learns(e.onSolved, fact)),
+            ("connect" in e && e.onSolved !== undefined && learns(e.onSolved, fact)) ||
+            ("prompt" in e && e.options.some((o) => learns(o.effects, fact))),
     );
 }
 
