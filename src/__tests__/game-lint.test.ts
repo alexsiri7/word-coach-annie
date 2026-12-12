@@ -1747,4 +1747,17 @@ describe("facts given away too early (Punland schema 1.68)", () => {
         const talk = (id: string, character: string) => e("conversation", { id, character, entry: "improv", nodes: [improvNode({ persona: "Loves cheese." })] });
         expect(early([sm, landlord, talk("sm-talk", "sm"), talk("landlord-talk", "landlord")])).toEqual(["nodes[improv].persona"]);
     });
+
+    it("lets a hidden goal's line say it once only places that learn it show the goal, and a goal's onReach once reaching it needs it", () => {
+        const goals = [
+            { id: "start", name: "Start" },
+            { id: "fetch-cheese", name: "Fetch cheese", hidden: true, onReach: [{ effects: [{ say: "Cheese delivered." }] }] },
+            { id: "open-goal", name: "Open goal", onReach: [{ effects: [{ say: "Cheese, for some reason." }] }] },
+        ];
+        const act = e("act", { id: "1", name: "One", goals });
+        const buzzer = { id: "buzzer", name: "Buzzer", verb: "Press", target: { node: "buzzer" }, walkTo: { x: 640, y: 600 }, interactions: [say("Hm.", undefined, [{ learn: "sm-wants-cheese" }, { addGoal: "fetch-cheese" }, { reachGoal: "fetch-cheese" }])] };
+        const lines = [say("Off to fetch the cheese.", [{ shown: "fetch-cheese" }]), say("The cheese again.", [{ shown: "open-goal" }])];
+        const warned = lintGame([...base, act, fact, flag, street(lines, [buzzer])]).warnings.filter((w) => w.message.includes("gives away")).map((w) => w.field);
+        expect(warned.sort()).toEqual(["goals[2].onReach[0].effects[0].say", "hotspots[door].interactions[1].effects[0].say"]);
+    });
 });
