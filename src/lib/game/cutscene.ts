@@ -172,6 +172,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("connect" in effect) return direction(`The string board: ${effect.connect.length} photos for the player to tie together.`);
         if ("startDay" in effect) return direction("Starts day 1 and plays the first sleep sequence.");
         if ("endDay" in effect) return direction("Ends the day and plays the sleep sequence.");
+        if ("sleep" in effect) return direction("Ends the eve before show night: home to sleep.");
         return direction(`Goal reached: ${names.goal(effect.reachGoal)}.`);
     });
 }

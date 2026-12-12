@@ -299,6 +299,17 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                 ...reactionsRefs(object.day?.onEnd, ["day", "onEnd"]),
                 ...reactionsRefs(object.day?.onMorning, ["day", "onMorning"]),
                 ...reactionsRefs(object.day?.startWith, ["day", "startWith"]),
+                ...(object.day?.eve
+                    ? [
+                          {
+                              kind: "room" as const,
+                              id: object.day.eve.room,
+                              path: ["day", "eve", "room"],
+                              ...(object.day.eve.at && { arrival: { point: object.day.eve.at, path: ["day", "eve", "at"] } }),
+                          },
+                      ]
+                    : []),
+                ...reactionsRefs(object.day?.eve?.onArrive, ["day", "eve", "onArrive"]),
                 ...(object.director?.ranking === undefined ? [] : [{ kind: "ranking" as const, id: object.director.ranking, path: ["director", "ranking"] }]),
                 ...(object.director?.scores ?? []).map((id, i) => ({ kind: "stat" as const, id, path: ["director", "scores", i] })),
                 ...(object.director?.recruitable ?? []).flatMap((r, i) => [

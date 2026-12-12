@@ -192,7 +192,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     dollyZoom: "dolly zoom on", expression: "face", announce: "call out", converse: "play conversation",
     ask: "open question", learn: "learn", fade: "fade", sound: "play sound", music: "change music", showRanking: "show ranking", join: "join the band", leave: "leave the band",
     face: "turn to look at", enter: "character comes in by a door", exit: "character goes out by a door",
-    gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", lie: "lie on a seat", propState: "set prop state", closeWeek: "close week", nameBand: "name the band", startDay: "start day 1", endDay: "end the day",
+    gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", lie: "lie on a seat", propState: "set prop state", closeWeek: "close week", nameBand: "name the band", startDay: "start day 1", endDay: "end the day", sleep: "sleep after the eve",
     caption: "title card", enterWorld: "go into world", connect: "string board",
 };
 
@@ -282,6 +282,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "nameBand": return { nameBand: true };
         case "startDay": return { startDay: true };
         case "endDay": return { endDay: true };
+        case "sleep": return { sleep: true };
         case "caption": return { caption: "" };
         case "connect": return { connect: [{ id: "a", name: "First photo", picture: "pictures/room/a.webp" }, { id: "b", name: "Second photo", picture: "pictures/room/b.webp" }], links: [["a", "b"]] };
         case "join": {
