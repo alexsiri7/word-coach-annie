@@ -1787,4 +1787,9 @@ describe("names used before they are heard (Punland schema 1.70)", () => {
         const choice = e("conversation", { id: "crow-talk", character: "second-crow", entry: "pick", nodes: [{ id: "pick", type: "choice", options: [{ text: "Hello, Edgar.", next: null }] }] });
         expect(early([choice])).toEqual(["nodes[pick].options[0].text"]);
     });
+
+    it("counts a band member as named: the band shows its members by name", () => {
+        expect(early([room("street", [hot("perch", [{ verb: "look", when: [{ inBand: "second-crow" }], effects: [{ say: "Edgar looks gloomy." }] }])])])).toEqual([]);
+        expect(early([room("street", [hot("perch", [{ verb: "look", effects: [{ join: "second-crow", as: "vocals" }, { say: "Welcome, Edgar." }] }])])])).toEqual([]);
+    });
 });
