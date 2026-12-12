@@ -1995,6 +1995,32 @@ describe("a stranger until named (Punland schema 1.65)", () => {
     });
 });
 
+describe("a character that sits down (Punland schema 1.76)", () => {
+    const flat = (effects: object[]) => ({
+        id: "street", world: "street", model: "scene/s", label: "FLAT", place: { verb: "In", name: "the flat" }, hint: "",
+        start: { x: 640, y: 600 }, walkable: floor,
+        hotspots: [
+            { id: "door", name: "Door", verb: "Answer", target: { node: "door" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "go", effects }] },
+            { id: "bartender", name: "Bartender", verb: "Talk to", target: { entity: "bartender", at: { x: 500, y: 600 } }, walkTo: { x: 560, y: 600 }, interactions: [] },
+        ],
+    });
+    const game = (effects: object[]) => [...playable([]).filter((entry) => entry.kind !== "room"), bartender, e("room", flat(effects))];
+
+    it("exports sit and stand with by as schema 1.76", () => {
+        const effects = [{ sit: "sofa-2", by: "bartender" }, { stand: true, by: "bartender" }];
+        const result = exportGame(game(effects), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.76");
+        expect(read("content/rooms/street.json").hotspots[0].interactions[0].effects).toEqual(effects);
+    });
+
+    it("takes nothing else on sit", () => {
+        expect(GameObjectEntrySchema.safeParse({ kind: "room", object: flat([{ sit: "sofa-2", by: "bartender" }]) }).success).toBe(true);
+        expect(GameObjectEntrySchema.safeParse({ kind: "room", object: flat([{ sit: "sofa-2", by: "bartender", lying: true }]) }).success).toBe(false);
+    });
+});
+
 describe("a companion that keeps the room's view (Punland schema 1.75)", () => {
     it("exports closeUp: false and names schema 1.75", () => {
         const starchy = e("character", { id: "starchy", name: "Starchy", model: "character/c", closeUp: false });

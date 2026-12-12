@@ -331,10 +331,13 @@ export type Effect =
   | { gesture: Gesture; by?: string }
   /** The protagonist, or the character `by`, performs a stage loop until a `perform` of null, a `move` of it, or the room changes (schema 1.38). */
   | { perform: Performance | null; by?: string }
-  /** The protagonist sits on a seat of the room's scene: the `<id>` of its `seat_<id>` node (schema 1.39). */
-  | { sit: string }
-  /** The protagonist stands up from the seat they sit on (schema 1.39). */
-  | { stand: true }
+  /**
+   * The protagonist sits on a seat of the room's scene: the `<id>` of its `seat_<id>` node (schema 1.39);
+   * with `by`, that character placed in the room sits there instead (schema 1.76).
+   */
+  | { sit: string; by?: string }
+  /** The protagonist stands up from the seat they sit on (schema 1.39); with `by`, that character does (schema 1.76). */
+  | { stand: true; by?: string }
   /**
    * The protagonist lies on a seat of the room's scene, at once (Punland schema 1.63): while they
    * lie, a click that would move them says `stay`, and the `allow` hotspots run where they lie.
@@ -698,8 +701,8 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     leave: z.strictObject({ leave: Id }),
     gesture: z.strictObject({ gesture: GestureName, by: Id.optional() }),
     perform: z.strictObject({ perform: oneOf(PERFORMANCES).nullable(), by: Id.optional() }),
-    sit: z.strictObject({ sit: SeatId }),
-    stand: z.strictObject({ stand: z.literal(true) }),
+    sit: z.strictObject({ sit: SeatId, by: Id.optional() }),
+    stand: z.strictObject({ stand: z.literal(true), by: Id.optional() }),
     lie: z.strictObject({ lie: SeatId, stay: z.string().trim().min(1, "A stay line says something").optional(), allow: z.array(Id).optional() }),
     propState: z.strictObject({ propState: PropState, at: PlaceId }),
     closeWeek: z.strictObject({ closeWeek: z.literal(true) }),
