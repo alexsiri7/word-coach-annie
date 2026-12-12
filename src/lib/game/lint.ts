@@ -751,7 +751,6 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
                 });
             }
             if (h.target.place !== undefined) {
-                if (isProp) error(room, [...at, "place"], `Room ${room.object.id}: ${who} is a prop, so it can't have a customer place: only a character orders`);
                 checkNodeId(room, [...at, "place"], h.target.place, "place");
                 checkSceneNode(room, [...at, "place"], room.object.id, sceneFile, "place", h.target.place);
             }
