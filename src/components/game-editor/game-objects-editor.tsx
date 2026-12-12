@@ -756,6 +756,14 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
                     />
                     Gives hints: shares unlocked hint-ladder steps for open goals and deals
                 </label>
+                <label className="flex items-center gap-2 text-sm" {...fieldProps("closeUp")}>
+                    <input
+                        type="checkbox"
+                        checked={value.closeUp === false}
+                        onChange={(e) => onChange(optional(value, "closeUp", e.target.checked ? (false as const) : undefined))}
+                    />
+                    No close-up: chats with them keep the room&apos;s view (a companion who goes everywhere with the player)
+                </label>
             </Group>
             <Group label="Before the player knows their name">
                 <TextField

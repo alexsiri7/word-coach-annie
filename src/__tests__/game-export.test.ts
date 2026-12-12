@@ -1992,6 +1992,25 @@ describe("a stranger until named (Punland schema 1.65)", () => {
     });
 });
 
+describe("a companion that keeps the room's view (Punland schema 1.75)", () => {
+    it("exports closeUp: false and names schema 1.75", () => {
+        const starchy = e("character", { id: "starchy", name: "Starchy", model: "character/c", closeUp: false });
+        const result = exportGame(playable([starchy]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.75");
+        const exported = file("content/characters.json").characters.find((c: { id: string }) => c.id === "starchy");
+        expect(exported.closeUp).toBe(false);
+    });
+
+    it("takes only false", () => {
+        const parsed = (closeUp: unknown) =>
+            GameObjectEntrySchema.safeParse({ kind: "character", object: { id: "starchy", name: "Starchy", model: "character/c", closeUp } });
+        expect(parsed(false).success).toBe(true);
+        expect(parsed(true).success).toBe(false);
+    });
+});
+
 describe("a hotspot's names as the player learns more (Punland schema 1.67)", () => {
     const door = (extra: object) => ({
         id: "door", name: "Door", verb: "Go up", target: { node: "door" }, walkTo: { x: 640, y: 600 }, interactions: [], ...extra,
