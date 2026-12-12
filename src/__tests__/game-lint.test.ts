@@ -523,6 +523,12 @@ describe("lintGame", () => {
             expect(at(apart.warnings).filter((w) => w.includes("seat"))).toEqual([]);
         });
 
+        it("lets a prop stand on a place, as a glass left on a table (Punland 1.71)", () => {
+            const lampHotspot = { ...placed("lamp", { place: "stool" }), id: "lamp-spot" };
+            const { errors } = lint([room("street", [lampHotspot])]);
+            expect(at(errors).filter((f) => f.includes("is a prop"))).toEqual([]);
+        });
+
         it("errs on a via that is no door of the room, a goTo through no door, and an enter or exit of no character", () => {
             const street = room("street", [
                 door("front"),
