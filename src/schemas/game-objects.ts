@@ -157,7 +157,7 @@ export type Condition =
   | { known: string }
   /** The player has talked with the character (Punland schema 1.43). */
   | { talked: string }
-  /** The player knows the character's name: it has no `stranger` description, or a line he heard said it (Punland schema 1.69). */
+  /** The player knows the character's name: it has no `stranger` description, or a line he heard said it (Punland schema 1.70). */
   | { named: string }
   /** The ranking's entry is placed `atMost` or better: 1 is first (Punland rankings). */
   | { rank: string; entry: string; atMost: number }

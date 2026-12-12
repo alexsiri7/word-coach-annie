@@ -275,7 +275,7 @@ function spokenLine(place: EffectPlace): string | undefined {
 }
 
 /**
- * Names used before the player has heard them (Punland schema 1.65 `stranger`, 1.69 `named`). A
+ * Names used before the player has heard them (Punland schema 1.65 `stranger`, 1.70 `named`). A
  * character with a `stranger` description is a stranger until a line he hears says its name: the
  * name is a fact he obtains. What the player says or reads as his own (his lines, hotspot buttons,
  * item text, his choices and deal buttons, goal names) may use the name only where it is sure to be

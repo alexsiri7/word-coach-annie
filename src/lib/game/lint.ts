@@ -1578,7 +1578,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     for (const use of earlyFactUses(entries, factPlaces)) {
         warn(use.entry, use.path, use.message);
     }
-    // A stranger's name is a fact too (Punland schema 1.69): what the player says or reads as his
+    // A stranger's name is a fact too (Punland schema 1.70): what the player says or reads as his
     // own uses it only once he has heard it.
     for (const use of earlyNameUses(entries, factPlaces)) {
         warn(use.entry, use.path, use.message);

@@ -1762,7 +1762,7 @@ describe("facts given away too early (Punland schema 1.68)", () => {
     });
 });
 
-describe("names used before they are heard (Punland schema 1.69)", () => {
+describe("names used before they are heard (Punland schema 1.70)", () => {
     const act1 = e("act", { id: "1", name: "One", goals: [{ id: "start", name: "Start" }] });
     const edgar = e("character", { id: "second-crow", name: "Edgar Allan Caw", model: "character/c", stranger: "Gloomy crow in a scarf" });
     const flag = e("flag", { id: "crow-introduced" });
