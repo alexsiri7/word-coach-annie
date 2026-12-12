@@ -1482,6 +1482,31 @@ describe("exportGame", () => {
             expect(withEve.read("content/rooms/street.json").hotspots[1].interactions[0].effects).toEqual([{ set: "shift", to: false }, { sleep: true }]);
         });
 
+        it("exports a prompt, a question put to the player, as schema 1.73, and refuses one inside another", () => {
+            const street = (effects: object[]) => ({
+                id: "street", world: "street", model: "scene/s", label: "STREET", place: { verb: "On", name: "the street" }, hint: "",
+                start: { x: 640, y: 600 }, walkable: [{ x: 100, y: 560 }, { x: 1180, y: 560 }, { x: 1180, y: 630 }, { x: 100, y: 630 }],
+                hotspots: [{ id: "camera", name: "Camera", verb: "Look at", target: { node: "camera" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", when: [{ not: { flag: "shot" } }], effects }] }],
+            });
+            const room = (effects: object[]) => [...playable([]).filter((entry) => entry.kind !== "room"), e("flag", { id: "shot" }), e("room", street(effects))];
+            const prompt = {
+                prompt: "Should we do a photo shoot?",
+                options: [
+                    { text: "Yes", effects: [{ set: "shot", to: true }, { move: "player", to: { x: 600, y: 600 } }] },
+                    { text: "Not now", effects: [] },
+                ],
+            };
+            const result = exportGame(room([prompt]), clean);
+            if ("refused" in result) throw new Error(result.refused.join("\n"));
+            const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+            expect(read("manifest.json").schemaVersion).toBe("1.73");
+            expect(read("content/rooms/street.json").hotspots[0].interactions[0].effects).toEqual([prompt]);
+            const nested = GameObjectEntrySchema.safeParse({ kind: "room", object: street([{ prompt: "Again?", options: [{ text: "Yes", effects: [prompt] }] }]) });
+            expect(nested.success).toBe(false);
+            const empty = GameObjectEntrySchema.safeParse({ kind: "room", object: street([{ prompt: "Well?", options: [] }]) });
+            expect(empty.success).toBe(false);
+        });
+
         it("refuses sleep inside weeks.day reactions, the eve's onArrive included", () => {
             const bad = GameObjectEntrySchema.safeParse({ kind: "weeks", object: {
                 id: "weeks", actions: 6, show: { room: "street", hotspot: "spot" }, from: { act: "1" },

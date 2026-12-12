@@ -124,6 +124,12 @@ function effectRefs(effect: Effect, path: Path, allowChoice = false): Reference[
         ];
     }
     if ("connect" in effect) return effect.onSolved === undefined ? [] : effectsRefs(effect.onSolved, [...path, "onSolved"], allowChoice);
+    if ("prompt" in effect) {
+        return effect.options.flatMap((option, o) => [
+            ...conditionsRefs(option.when, [...path, "options", o, "when"]),
+            ...effectsRefs(option.effects, [...path, "options", o, "effects"], allowChoice),
+        ]);
+    }
     if ("expression" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
     if ("face" in effect) return ref("character", effect.by, "by");
     if ("gesture" in effect || "perform" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
