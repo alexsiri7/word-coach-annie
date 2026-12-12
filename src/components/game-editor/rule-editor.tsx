@@ -189,7 +189,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     addGoal: "add objective", move: "move", hide: "hide protagonist", show: "show protagonist",
     zoom: "zoom in on", zoomOut: "zoom out", chat: "chat with", hold: "hold", putAway: "put away",
     compose: "write a song", sing: "sing the song",
-    dollyZoom: "dolly zoom on", expression: "face", announce: "call out", converse: "play conversation",
+    dollyZoom: "dolly zoom on", pullBack: "pull back to camera", expression: "face", announce: "call out", converse: "play conversation",
     ask: "open question", learn: "learn", fade: "fade", sound: "play sound", music: "change music", showRanking: "show ranking", join: "join the band", leave: "leave the band",
     face: "turn to look at", enter: "character comes in by a door", exit: "character goes out by a door",
     gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", lie: "lie on a seat", propState: "set prop state", closeWeek: "close week", nameBand: "name the band", startDay: "start day 1", endDay: "end the day", sleep: "sleep after the eve",
@@ -263,6 +263,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "compose": return { compose: 4, essentials: [], spots: [] };
         case "sing": return { sing: "" };
         case "dollyZoom": return { dollyZoom: "player" };
+        case "pullBack": return { pullBack: "wide" };
         case "expression": return { expression: "surprised" };
         case "face": return { face: "player", by: first("characters") };
         case "announce": return { announce: "", at: ANNOUNCE_BUTTONS[0] };
@@ -1043,6 +1044,12 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
             {name === "dollyZoom" && (
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">
                     over <NumberInput label={`${label}: milliseconds`} min={1} value={Number(v.ms ?? 3000)} onChange={(ms) => onChange({ dollyZoom: String(v.dollyZoom ?? "player"), ms })} /> ms
+                </span>
+            )}
+            {name === "pullBack" && (
+                <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                    cam_<LineInput label={`${label}: scene camera`} value={String(v.pullBack ?? "")} onChange={(pullBack) => onChange({ ...(value as { ms?: number }), pullBack })} />
+                    over <NumberInput label={`${label}: milliseconds`} min={1} value={Number(v.ms ?? 8000)} onChange={(ms) => onChange({ pullBack: String(v.pullBack ?? "wide"), ms })} /> ms
                 </span>
             )}
             {name === "fade" && (() => {

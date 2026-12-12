@@ -170,6 +170,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("showRanking" in e) return `show ranking ${e.showRanking}`;
     if ("fade" in e) return fadeText(e).toLowerCase();
     if ("dollyZoom" in e) return `dolly zoom on ${e.dollyZoom}`;
+    if ("pullBack" in e) return `pull back to ${e.pullBack}`;
     if ("face" in e) return `${e.by} turns to ${typeof e.face === "string" ? e.face : pointLabel(e.face)}`;
     if ("expression" in e) return `${e.by ?? "protagonist"} looks ${e.expression}`;
     if ("caption" in e) return `title card "${e.caption}"`;

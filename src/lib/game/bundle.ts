@@ -138,9 +138,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 72 the eve before show night (`weeks.day.eve`) and the `sleep` effect that ends it,
  * and minor 73 a question put to the player (`prompt`, with its `options`),
  * and minor 74 a deduction board (`connect` with `cards` and `story`),
- * and minor 75 a character that keeps the room's view in chats (`closeUp: false`).
+ * and minor 75 a character that keeps the room's view in chats (`closeUp: false`),
+ * and minor 77 the camera pulled back to a scene camera (`pullBack`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesRule(entries, "pullBack")) return 77;
     if (entries.some((e) => e.kind === "character" && e.object.closeUp === false)) return 75;
     if (usesDeductionBoard(entries)) return 74;
     if (usesPrompt(entries)) return 73;

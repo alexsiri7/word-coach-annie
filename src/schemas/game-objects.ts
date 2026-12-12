@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "named", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "any", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "startDay", "endDay", "sleep", "caption", "enterWorld", "connect", "prompt",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "pullBack", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "startDay", "endDay", "sleep", "caption", "enterWorld", "connect", "prompt",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go", "sit", "write"] as const;
 
@@ -291,6 +291,13 @@ export type Effect =
    * zoomOut, which it needs after it in the same effects, as a zoom does.
    */
   | { dollyZoom: string; ms?: number }
+  /**
+   * The camera pulls back from where it is to one of the room's scene cameras, `cam_<pullBack>`
+   * (e.g. "wide"), easing over `ms` (8000 when left out), and is held there until a zoomOut,
+   * which it needs after it in the same effects, as a zoom does (schema 1.77). The effects after
+   * it run at once: a wait holds the cutscene on the shot.
+   */
+  | { pullBack: string; ms?: number }
   /** The protagonist's face, or the character `by`'s, shows an expression until another one or the room changes. */
   | { expression: Expression; by?: string }
   /**
@@ -676,6 +683,10 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
       }),
     sing: z.strictObject({ sing: z.string() }),
     dollyZoom: z.strictObject({ dollyZoom: Id, ms: z.number().positive("A dolly zoom takes more than 0 ms").optional() }),
+    pullBack: z.strictObject({
+      pullBack: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "A pull back names a scene camera cam_<name>: lowercase letters, digits and dashes"),
+      ms: z.number().positive("A pull back takes more than 0 ms").optional(),
+    }),
     expression: z.strictObject({ expression: z.enum(EXPRESSIONS), by: Id.optional() }),
     announce: z.strictObject({ announce: z.string().trim().min(1, "A call-out says something"), at: Id }),
     caption: z.strictObject({ caption: z.string().trim().min(1, "A title card says something"), ms: z.number().positive("A title card stays up more than 0 ms").optional() }),

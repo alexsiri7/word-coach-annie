@@ -434,6 +434,9 @@ describe("lintGame", () => {
             { effects: [{ zoom: "player" }, { dollyZoom: "player", ms: 3000 }, { expression: "surprised" }, { zoomOut: true }, { expression: "neutral" }] },
             { effects: [{ dollyZoom: "player" }] },
             { effects: [{ dollyZoom: "nowhere" }, { zoomOut: true }] },
+            // A pull back to a scene camera, which needs a zoom out too.
+            { effects: [{ pullBack: "wide", ms: 8000 }, { wait: 4000 }, { zoomOut: true }] },
+            { effects: [{ pullBack: "wide" }] },
         ] });
         const { errors } = lintGame([...base, street]);
         expect(errors.filter((f) => f.message.includes("zoom")).map((f) => `${f.field}: ${f.message}`)).toEqual([
@@ -441,6 +444,7 @@ describe("lintGame", () => {
             'onStart[2].effects[0].zoom: street on entering: zooms on "nowhere", which is neither a hotspot of room street nor the protagonist',
             'onStart[4].effects[0]: street on entering: zooms in with no "zoom out" after it, so the camera would stay in',
             'onStart[5].effects[0].dollyZoom: street on entering: zooms on "nowhere", which is neither a hotspot of room street nor the protagonist',
+            'onStart[7].effects[0]: street on entering: zooms in with no "zoom out" after it, so the camera would stay in',
         ]);
     });
 

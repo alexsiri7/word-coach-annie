@@ -561,6 +561,10 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         let zoomedAt: Path | null = null;
         for (const { effect: eff, path } of triggerEffects(t)) {
             if ("zoomOut" in eff) zoomedAt = null;
+            if ("pullBack" in eff) {
+                zoomedAt = path;
+                continue;
+            }
             if (!("zoom" in eff) && !("dollyZoom" in eff)) continue;
             zoomedAt = path;
             const [field, on] = "zoom" in eff ? ["zoom", eff.zoom] : ["dollyZoom", eff.dollyZoom];

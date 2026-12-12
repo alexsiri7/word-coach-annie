@@ -103,6 +103,9 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             const who = effect.dollyZoom === "player" ? names.protagonist : called(names.hotspot, effect.dollyZoom);
             return direction(`Dolly zoom on ${who}'s face: the camera backs away as the lens narrows${effect.ms ? `, over ${formatPause(effect.ms)}` : ""}.`);
         }
+        if ("pullBack" in effect) {
+            return direction(`The camera pulls back to the scene's ${effect.pullBack} shot${effect.ms ? `, over ${formatPause(effect.ms)}` : ""}.`);
+        }
         if ("expression" in effect) {
             const who = effect.by ? names.character(effect.by) : names.protagonist;
             return direction(effect.expression === "neutral" ? `${who}'s face goes back to normal.` : `${who} looks ${effect.expression}.`, ...(effect.by ? [named("character", effect.by)] : []));
