@@ -84,7 +84,15 @@ function whenOf(place: EffectPlace): readonly Condition[] {
  * For one fact, whether a list of conditions makes sure it is known: a greatest fixed point over
  * the conditions the game sets, each implying the fact while every place that sets it does.
  */
-function knowsFact(entries: GameObjectEntry[], places: readonly EffectPlace[], fact: string): (when: readonly Condition[], effects?: readonly Effect[], room?: string) => boolean {
+/** How the game gives one fact: the effects that give it, and the condition that it is known. */
+interface Knowing {
+    learns: (effects: readonly Effect[]) => boolean;
+    known: (c: Condition) => boolean;
+}
+
+const factKnowing = (fact: string): Knowing => ({ learns: (effects) => learns(effects, fact), known: (c) => "known" in c && c.known === fact });
+
+function knowsFact(entries: GameObjectEntry[], places: readonly EffectPlace[], knowing: Knowing): (when: readonly Condition[], effects?: readonly Effect[], room?: string) => boolean {
     const setters = new Map<Atom, EffectPlace[]>();
     const add = (atom: Atom, place: EffectPlace) => setters.set(atom, [...(setters.get(atom) ?? []), place]);
     const acts = entries.flatMap((e) => (e.kind === "act" ? [e.object] : []));
@@ -121,10 +129,10 @@ function knowsFact(entries: GameObjectEntry[], places: readonly EffectPlace[], f
 
     // Rooms whose entering always learns it: anything there happens with the fact known.
     const learnedIn = new Set(
-        entries.flatMap((e) => (e.kind === "room" && (e.object.onStart ?? []).some((r) => (r.when ?? []).length === 0 && learns(r.effects, fact)) ? [e.object.id] : [])),
+        entries.flatMap((e) => (e.kind === "room" && (e.object.onStart ?? []).some((r) => (r.when ?? []).length === 0 && knowing.learns(r.effects)) ? [e.object.id] : [])),
     );
     const holds = (when: readonly Condition[], effects: readonly Effect[] = [], room?: string): boolean =>
-        (room !== undefined && learnedIn.has(room)) || learns(effects, fact) || when.some((c) => ("known" in c && c.known === fact) || atomHolds(atomOf(c)));
+        (room !== undefined && learnedIn.has(room)) || knowing.learns(effects) || when.some((c) => knowing.known(c) || atomHolds(atomOf(c)));
     const atomHolds = (atom: Atom | undefined): boolean => {
         if (atom === undefined) return false;
         if (atom.startsWith("act:")) {
@@ -160,7 +168,7 @@ function knowsFact(entries: GameObjectEntry[], places: readonly EffectPlace[], f
 export function earlyFactUses(entries: GameObjectEntry[], places: readonly EffectPlace[]): EarlyFactUse[] {
     const facts: Fact[] = entries.flatMap((e) => (e.kind === "knowledge" && (e.object.mentions ?? []).length > 0 ? [{ id: e.object.id, words: e.object.mentions ?? [] }] : []));
     if (facts.length === 0) return [];
-    const knows = new Map(facts.map((f) => [f.id, knowsFact(entries, places, f.id)]));
+    const knows = new Map(facts.map((f) => [f.id, knowsFact(entries, places, factKnowing(f.id))]));
     const uses: EarlyFactUse[] = [];
     const check = (entry: GameObjectEntry, path: Path, text: string, when: readonly Condition[], effects: readonly Effect[] = [], holder?: readonly string[], room?: string) => {
         for (const { fact, word } of wordsIn(text, facts)) {
@@ -215,6 +223,120 @@ export function earlyFactUses(entries: GameObjectEntry[], places: readonly Effec
             });
         } else if (entry.kind === "game") {
             (entry.object.says ?? []).forEach((line, i) => check(entry, ["says", i, "text"], line.text, line.when ?? []));
+        }
+    }
+    return uses;
+}
+
+/** Words before a name that don't make it on their own: "Mr" isn't Mr P. Ano (as Punland's domain/names.ts). */
+const TITLES: ReadonlySet<string> = new Set(["the", "mr", "mrs", "ms", "miss", "dr", "sir", "lady", "lord", "colonel", "captain"]);
+
+const wholeIn = (words: string, text: string, caseSensitive: boolean): boolean =>
+    new RegExp(`(?<![\\p{L}\\p{N}'’-])${escape(words)}(?![\\p{L}\\p{N}-])`, caseSensitive ? "u" : "iu").test(text);
+
+/**
+ * The form of a name a text says, as Punland hears it (domain/names.ts `saysName`): the whole name
+ * in any case, with its hyphens as spaces or dropped, or its first word capitalised as in the name,
+ * unless that word is a title or shorter than three letters.
+ */
+export function nameSaid(name: string, text: string): string | undefined {
+    const full = name.trim();
+    if (full === "") return undefined;
+    const form = [full, full.replace(/-/g, " "), full.replace(/-/g, "")].find((f) => wholeIn(f, text, false));
+    if (form !== undefined) return form;
+    const first = full.split(/\s+/)[0]!;
+    if (first === full || first.length < 3 || TITLES.has(first.toLowerCase().replace(/\.$/, ""))) return undefined;
+    return wholeIn(first, text, true) ? first : undefined;
+}
+
+/** Whether `effects` let the player hear the name: someone else says it, or a caption or call-out shows it. */
+function hearsName(effects: readonly Effect[], name: string): boolean {
+    return effects.some(
+        (e) =>
+            ("say" in e && e.by !== undefined && e.by !== "player" && nameSaid(name, e.say) !== undefined) ||
+            ("caption" in e && nameSaid(name, e.caption) !== undefined) ||
+            ("announce" in e && nameSaid(name, e.announce) !== undefined) ||
+            ("compose" in e && e.onWritten !== undefined && hearsName(e.onWritten, name)) ||
+            ("connect" in e && e.onSolved !== undefined && hearsName(e.onSolved, name)),
+    );
+}
+
+/** The line a character says as a place's effects run: its trigger's, deal's or knowledge item's. */
+function spokenLine(place: EffectPlace): string | undefined {
+    const { entry, path } = place;
+    if (entry.kind === "knowledge") return entry.object.line;
+    if (entry.kind !== "character" || path === undefined) return undefined;
+    if (path[0] === "triggers" && typeof path[1] === "number") return entry.object.triggers?.[path[1]]?.line;
+    if (path[0] === "deals" && typeof path[1] === "number") {
+        const deal = entry.object.deals?.[path[1]];
+        return path[2] === "gives" ? deal?.gives.line : path[2] === "reveal" ? deal?.reveal?.line : undefined;
+    }
+    return undefined;
+}
+
+/**
+ * Names used before the player has heard them (Punland schema 1.65 `stranger`, 1.69 `named`). A
+ * character with a `stranger` description is a stranger until a line he hears says its name: the
+ * name is a fact he obtains. What the player says or reads as his own (his lines, hotspot buttons,
+ * item text, his choices and deal buttons, goal names) may use the name only where it is sure to be
+ * heard: `{ named: <character> }`, a condition that only holds once it is, or the same place letting
+ * him hear it. Other characters may say it: that is how he hears it.
+ */
+export function earlyNameUses(entries: GameObjectEntry[], places: readonly EffectPlace[]): EarlyFactUse[] {
+    const strangers = entries.flatMap((e) => (e.kind === "character" && e.object.stranger !== undefined ? [{ id: e.object.id, name: e.object.name }] : []));
+    if (strangers.length === 0) return [];
+    // A character's line for a trigger, a deal or a knowledge item it gives is heard as it runs.
+    const heard = places.map((place) => {
+        const line = spokenLine(place);
+        return line === undefined ? place : { ...place, effects: [{ say: line, by: "someone" } as Effect, ...place.effects] };
+    });
+    const knows = new Map(
+        strangers.map((c) => [c.id, knowsFact(entries, heard, { learns: (effects) => hearsName(effects, c.name), known: (k) => "named" in k && k.named === c.id })]),
+    );
+    const uses: EarlyFactUse[] = [];
+    const check = (entry: GameObjectEntry, path: Path, text: string, when: readonly Condition[], effects: readonly Effect[] = [], room?: string, except?: string) => {
+        for (const c of strangers) {
+            if (c.id === except) continue;
+            const said = nameSaid(c.name, text);
+            if (said === undefined || knows.get(c.id)?.(when, effects, room)) continue;
+            const quote = text.length > 60 ? `${text.slice(0, 57)}...` : text;
+            uses.push({
+                entry,
+                path,
+                message: `"${quote}" says "${said}", the name of "${c.id}", which the player may not have heard yet: add { named: "${c.id}" } to its conditions, or let him hear it there first`,
+            });
+        }
+    };
+
+    for (const place of places) {
+        for (const { effect, path } of place.said) {
+            if ("say" in effect && (effect.by === undefined || effect.by === "player")) check(place.entry, [...path, "say"], effect.say, whenOf(place), place.effects, place.room);
+        }
+    }
+    for (const entry of entries) {
+        if (entry.kind === "room") {
+            entry.object.hotspots.forEach((h, i) => {
+                const present = h.presentWhen ?? [];
+                // The game calls a stranger's own hotspot by its description wherever its name stands.
+                const own = "entity" in h.target ? h.target.entity : undefined;
+                if (h.name !== undefined) check(entry, ["hotspots", i, "name"], h.name, present, [], entry.object.id, own);
+                h.names?.forEach((n, j) => check(entry, ["hotspots", i, "names", j, "name"], n.name, [...present, ...n.when], [], entry.object.id, own));
+            });
+        } else if (entry.kind === "item") {
+            const has: Condition[] = [{ has: entry.object.id }];
+            check(entry, ["name"], entry.object.name, has);
+            check(entry, ["noUse"], entry.object.noUse, has);
+        } else if (entry.kind === "character") {
+            (entry.object.deals ?? []).forEach((d, i) => {
+                if (d.say !== undefined) check(entry, ["deals", i, "say"], d.say, d.when ?? []);
+            });
+        } else if (entry.kind === "conversation") {
+            const heardHere = entry.object.nodes.flatMap((n) => (n.type === "action" ? n.effects : n.type === "improv" ? n.outcomes.flatMap((o) => o.effects) : []));
+            entry.object.nodes.forEach((node, n) => {
+                if (node.type === "choice") node.options.forEach((o, i) => check(entry, ["nodes", n, "options", i, "text"], o.text, o.when ?? [], heardHere));
+            });
+        } else if (entry.kind === "act") {
+            for (const { goal, path } of goalTree(entry.object.goals)) check(entry, [...path, "name"], goal.name, [{ shown: goal.id } as Condition]);
         }
     }
     return uses;

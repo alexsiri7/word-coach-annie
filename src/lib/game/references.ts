@@ -64,6 +64,7 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
     if ("world" in condition) return ref("world", condition.world, "world");
     if ("known" in condition) return ref("knowledge", condition.known, "known");
     if ("talked" in condition) return ref("character", condition.talked, "talked");
+    if ("named" in condition) return ref("character", condition.named, "named");
     // The entry is checked against the ranking by the linter.
     if ("rank" in condition) return ref("ranking", condition.rank, "rank");
     if ("inBand" in condition) return ref("character", condition.inBand, "inBand");

@@ -195,6 +195,7 @@ export function whenSummary(
         if (name === "flag" && "is" in c) return `${String(value)} = ${String((c as { is: unknown }).is)}`;
         if (name === "shown") return `${goalName(String(value))} is shown`;
         if ("talked" in c) return `talked to ${refName("talked", c.talked)}`;
+        if ("named" in c) return `knows the name of ${refName("talked", c.named)}`;
         if (name === "rank") return rankText(c as Extract<Condition, { rank: string }>);
         if ("highest" in c) return highestText(c);
         if ("inBand" in c) return `${refName("inBand", c.inBand)} is in the band`;

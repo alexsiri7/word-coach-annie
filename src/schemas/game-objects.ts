@@ -8,7 +8,7 @@ import { goalTree } from "@/lib/game/goal-tree";
  * are limited to the engine's vocabulary, listed here in the engine's order.
  */
 
-export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "any", "not"] as const;
+export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "named", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "any", "not"] as const;
 export const EFFECT_NAMES = [
   "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "startDay", "endDay", "caption", "enterWorld", "connect",
 ] as const;
@@ -157,6 +157,8 @@ export type Condition =
   | { known: string }
   /** The player has talked with the character (Punland schema 1.43). */
   | { talked: string }
+  /** The player knows the character's name: it has no `stranger` description, or a line he heard said it (Punland schema 1.69). */
+  | { named: string }
   /** The ranking's entry is placed `atMost` or better: 1 is first (Punland rankings). */
   | { rank: string; entry: string; atMost: number }
   /** The character is in the band (Punland band roster). */
@@ -513,6 +515,7 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
     world: z.strictObject({ world: Id }),
     known: z.strictObject({ known: Id }),
     talked: z.strictObject({ talked: Id }),
+    named: z.strictObject({ named: Id }),
     rank: z.strictObject({ rank: Id, entry: Id, atMost: z.number().int().min(1, "A place is 1 or more") }),
     inBand: z.strictObject({ inBand: Id }),
     bandHas: z.strictObject({ bandHas: Id, skill: Skill.optional() }),
@@ -1285,7 +1288,7 @@ const GoalSchema: z.ZodType<Goal> = z.lazy(() =>
  * What an act's starting conditions may say (Punland schema 1.30): the state earlier acts leave,
  * which a game started in the act is given. Goals, acts and where the player is are not state to give.
  */
-export const START_WITH_CONDITIONS = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "visited", "known", "talked"] as const;
+export const START_WITH_CONDITIONS = ["has", "pickedUp", "gathered", "flag", "stat", "highest", "visited", "known", "talked", "named"] as const;
 
 /** The first of a starting condition's names that it may not use, through any `not` or `any`. */
 function startWithProblem(condition: Condition): string | undefined {
