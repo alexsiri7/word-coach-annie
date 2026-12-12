@@ -66,7 +66,8 @@ function learns(effects: readonly Effect[], fact: string): boolean {
         (e) =>
             ("learn" in e && e.learn === fact) ||
             ("compose" in e && e.onWritten !== undefined && learns(e.onWritten, fact)) ||
-            ("connect" in e && e.onSolved !== undefined && learns(e.onSolved, fact)),
+            ("connect" in e && e.onSolved !== undefined && learns(e.onSolved, fact)) ||
+            ("prompt" in e && e.options.some((o) => learns(o.effects, fact))),
     );
 }
 
@@ -291,7 +292,11 @@ export function earlyNameUses(entries: GameObjectEntry[], places: readonly Effec
         return line === undefined ? place : { ...place, effects: [{ say: line, by: "someone" } as Effect, ...place.effects] };
     });
     const knows = new Map(
-        strangers.map((c) => [c.id, knowsFact(entries, heard, { learns: (effects) => hearsName(effects, c.name), known: (k) => "named" in k && k.named === c.id })]),
+        strangers.map((c) => [c.id, knowsFact(entries, heard, {
+                // The band shows its members by name, so joining names a stranger (Punland #815).
+                learns: (effects) => hearsName(effects, c.name) || effects.some((e) => "join" in e && e.join === c.id),
+                known: (k) => ("named" in k && k.named === c.id) || ("inBand" in k && k.inBand === c.id),
+            })]),
     );
     const uses: EarlyFactUse[] = [];
     const check = (entry: GameObjectEntry, path: Path, text: string, when: readonly Condition[], effects: readonly Effect[] = [], room?: string, except?: string) => {
