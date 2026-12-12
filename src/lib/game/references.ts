@@ -123,7 +123,10 @@ function effectRefs(effect: Effect, path: Path, allowChoice = false): Reference[
             ...(effect.onWritten === undefined ? [] : effectsRefs(effect.onWritten, [...path, "onWritten"], allowChoice)),
         ];
     }
-    if ("connect" in effect) return effect.onSolved === undefined ? [] : effectsRefs(effect.onSolved, [...path, "onSolved"], allowChoice);
+    if ("connect" in effect) {
+        const teller = effect.story === undefined ? [] : [{ kind: "character" as const, id: effect.story.by, path: [...path, "story", "by"] }];
+        return [...teller, ...(effect.onSolved === undefined ? [] : effectsRefs(effect.onSolved, [...path, "onSolved"], allowChoice))];
+    }
     if ("prompt" in effect) {
         return effect.options.flatMap((option, o) => [
             ...conditionsRefs(option.when, [...path, "options", o, "when"]),

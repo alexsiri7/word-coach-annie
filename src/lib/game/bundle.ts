@@ -47,6 +47,15 @@ function usesBoardCheckedAtEnd(entries: GameObjectEntry[]): boolean {
     return entries.some((e) => has(e.object));
 }
 
+/** Whether a `connect` board is a deduction board, photos strung to conclusion cards (Punland schema 1.74). */
+function usesDeductionBoard(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean =>
+        Array.isArray(value)
+            ? value.some(has)
+            : typeof value === "object" && value !== null && (("connect" in value && "cards" in value) || Object.values(value).some(has));
+    return entries.some((e) => has(e.object));
+}
+
 /** Whether a hotspot shows an object's state (`target.state`, Punland schema 1.70), as a glass left on a table does. */
 function usesObjectHotspotState(entries: GameObjectEntry[]): boolean {
     return entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.state !== undefined));
@@ -127,9 +136,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * minor 69 a string board judged at the end (`connect` with `check: "end"`), and minor 71 an
  * object hotspot standing on a scene place showing a state (`target.place` and `target.state`), minor 70 being the `named` condition,
  * and minor 72 the eve before show night (`weeks.day.eve`) and the `sleep` effect that ends it,
- * and minor 73 a question put to the player (`prompt`, with its `options`).
+ * and minor 73 a question put to the player (`prompt`, with its `options`),
+ * and minor 74 a deduction board (`connect` with `cards` and `story`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesDeductionBoard(entries)) return 74;
     if (usesPrompt(entries)) return 73;
     if (entries.some((e) => e.kind === "weeks" && e.object.day?.eve !== undefined) || usesSleepEffect(entries)) return 72;
     if (usesObjectHotspotState(entries) || usesObjectOnPlace(entries)) return 71;

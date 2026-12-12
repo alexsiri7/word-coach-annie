@@ -1906,6 +1906,39 @@ describe("a string board (Punland schema 1.66)", () => {
         expect(EffectSchema.safeParse(board({ check: "now" })).success).toBe(false);
         expect(EffectSchema.safeParse(board({ check: true })).success).toBe(false);
     });
+    const deduction = (extra: Record<string, unknown> = {}) =>
+        board({
+            links: [["carton", "juice"], ["stain", "juice"], ["cuffs", "kept"], ["carton", "kept"]],
+            cards: [{ id: "juice", text: "It isn't blood." }, { id: "kept", text: "Bark has him locked up." }],
+            story: { by: "bartender", right: ["It all fits."], wrong: ["That doesn't make sense."] },
+            ...extra,
+        });
+
+    it("exports a deduction board (cards and story) and names schema 1.74", () => {
+        const middle = { name: "Bark Anthony", picture: "pictures/detectives-office/bark.webp" };
+        const result = exportGame(playable([bartender, room(deduction({ middle }))]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.74");
+        expect(file("content/rooms/home.json").hotspots[0].interactions[0].effects[0]).toEqual(deduction({ middle }));
+    });
+
+    it("refuses a deduction board's photo-to-photo link, a photo or card in no link, cards without a story, a story without cards, and a check", () => {
+        const ok = (effect: unknown) => EffectSchema.safeParse(effect).success;
+        expect(ok(deduction())).toBe(true);
+        expect(ok(deduction({ links: [["carton", "stain"], ["stain", "juice"], ["cuffs", "kept"]] }))).toBe(false);
+        expect(ok(deduction({ links: [["carton", "juice"], ["cuffs", "kept"]] }))).toBe(false);
+        expect(ok(deduction({ links: [["carton", "juice"], ["stain", "juice"], ["cuffs", "juice"]] }))).toBe(false);
+        expect(ok(deduction({ story: undefined }))).toBe(false);
+        expect(ok(board({ story: { by: "bartender", right: ["a"], wrong: ["b"] } }))).toBe(false);
+        expect(ok(deduction({ check: "end" }))).toBe(false);
+        expect(ok(board({ middle: { name: "Bark", picture: "pictures/detectives-office/bark.webp" } }))).toBe(false);
+        expect(ok(deduction({ middle: { name: "Bark", picture: "bark.png" } }))).toBe(false);
+    });
+
+    it("names the story's teller as a reference: a teller the game lacks is refused", () => {
+        expect(refusal([room(deduction())]).join("\n")).toMatch(/bartender/);
+    });
 });
 
 describe("an object on a place of the scene (Punland schema 1.71)", () => {
