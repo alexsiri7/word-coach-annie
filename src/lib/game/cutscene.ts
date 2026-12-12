@@ -169,9 +169,11 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("propState" in effect) return direction(`Prop at ${effect.at} changes to ${effect.propState}.`);
         if ("closeWeek" in effect) return direction("Closes the week and plays the week's results.");
         if ("nameBand" in effect) return direction("Prompts the player to name the band.");
+        if ("prompt" in effect) return direction(`Asks the player: "${effect.prompt}" (${effect.options.map((o) => o.text).join(" / ")}).`);
         if ("connect" in effect) return direction(`The string board: ${effect.connect.length} photos for the player to tie together.`);
         if ("startDay" in effect) return direction("Starts day 1 and plays the first sleep sequence.");
         if ("endDay" in effect) return direction("Ends the day and plays the sleep sequence.");
+        if ("sleep" in effect) return direction("Ends the eve before show night: home to sleep.");
         return direction(`Goal reached: ${names.goal(effect.reachGoal)}.`);
     });
 }

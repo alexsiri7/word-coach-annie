@@ -20,6 +20,24 @@ function usesRule(entries: GameObjectEntry[], key: string): boolean {
     return entries.some((e) => has(e.object));
 }
 
+/** Whether a rule has the `sleep` effect (`{ sleep: true }`, Punland schema 1.72); `weeks.day.sleep` is a place, not this. */
+function usesSleepEffect(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean =>
+        Array.isArray(value) ? value.some(has) : typeof value === "object" && value !== null && ((value as { sleep?: unknown }).sleep === true || Object.values(value).some(has));
+    return entries.some((e) => has(e.object));
+}
+
+/** Whether a rule puts a question to the player (`{ prompt, options }`, Punland schema 1.73). */
+function usesPrompt(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean =>
+        Array.isArray(value)
+            ? value.some(has)
+            : typeof value === "object" &&
+              value !== null &&
+              ((typeof (value as { prompt?: unknown }).prompt === "string" && Array.isArray((value as { options?: unknown }).options)) || Object.values(value).some(has));
+    return entries.some((e) => has(e.object));
+}
+
 /** Whether a `connect` string board is judged once all its strings are tied (`check: "end"`, Punland schema 1.69). */
 function usesBoardCheckedAtEnd(entries: GameObjectEntry[]): boolean {
     const has = (value: unknown): boolean =>
@@ -107,9 +125,13 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * minor 66 the `connect` string board, and minor 67 a hotspot's `names`, what it goes by as the
  * player learns more, and minor 68 facts: knowledge that answers nothing, and `mentions`, and
  * minor 69 a string board judged at the end (`connect` with `check: "end"`), and minor 71 an
- * object hotspot standing on a scene place showing a state (`target.place` and `target.state`), minor 70 being the `named` condition.
+ * object hotspot standing on a scene place showing a state (`target.place` and `target.state`), minor 70 being the `named` condition,
+ * and minor 72 the eve before show night (`weeks.day.eve`) and the `sleep` effect that ends it,
+ * and minor 73 a question put to the player (`prompt`, with its `options`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesPrompt(entries)) return 73;
+    if (entries.some((e) => e.kind === "weeks" && e.object.day?.eve !== undefined) || usesSleepEffect(entries)) return 72;
     if (usesObjectHotspotState(entries) || usesObjectOnPlace(entries)) return 71;
     if (usesRule(entries, "named")) return 70;
     if (usesBoardCheckedAtEnd(entries)) return 69;
@@ -267,6 +289,7 @@ function usesDaysInWeek(entries: GameObjectEntry[]): boolean {
         entries.some((e) => e.kind === "weeks" && (e.object.unit !== undefined || e.object.day !== undefined)) ||
         usesRule(entries, "startDay") ||
         usesRule(entries, "endDay") ||
+        usesSleepEffect(entries) ||
         usesRule(entries, "day") ||
         usesRule(entries, "showNight") ||
         usesRule(entries, "dayOver") ||

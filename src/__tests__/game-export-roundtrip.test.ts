@@ -687,7 +687,7 @@ function fullFeatureFixture(): ContentFiles {
                 {
                     id: "act-node",
                     type: "action",
-                    effects: [{ join: "bartender", as: "drums" }, { leave: "bartender" }, { startDay: true }, { endDay: true }],
+                    effects: [{ join: "bartender", as: "drums" }, { leave: "bartender" }, { startDay: true }, { endDay: true }, { sleep: true }, { prompt: "Shall we?", options: [{ text: "Yes", when: [{ flag: "door-open" }], effects: [{ say: "Yes." }] }, { text: "Not now", effects: [] }] }],
                     next: "check",
                 },
                 {
@@ -956,10 +956,10 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
     it("round-trips a full-feature Punland bundle exercising every Punland effect and condition", () => {
         const { exported } = roundTrip(fullFeatureFixture());
         const read = (path: string) => JSON.parse(String(exported.files.find((f) => f.path === path)?.content));
-        // The pinned validator may support newer minors; this fixture needs 1.70 (the named condition).
+        // The pinned validator may support newer minors; this fixture needs 1.73 (prompt).
         expect(SUPPORTED_SCHEMA.major).toBe(1);
         expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(66);
-        expect(read("manifest.json").schemaVersion).toBe("1.70");
+        expect(read("manifest.json").schemaVersion).toBe("1.73");
         expect(readManifest(read("manifest.json")).issues).toEqual([]);
         expect(read("content/characters.json").characters[0].givesHints).toBe(true);
         expect(read("characters/bartender.json").givesHints).toBe(true);
