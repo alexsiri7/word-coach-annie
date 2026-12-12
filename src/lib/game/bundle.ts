@@ -29,6 +29,15 @@ function usesBoardCheckedAtEnd(entries: GameObjectEntry[]): boolean {
     return entries.some((e) => has(e.object));
 }
 
+/** Whether a `connect` board is a deduction board, photos strung to conclusion cards (Punland schema 1.74). */
+function usesDeductionBoard(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean =>
+        Array.isArray(value)
+            ? value.some(has)
+            : typeof value === "object" && value !== null && (("connect" in value && "cards" in value) || Object.values(value).some(has));
+    return entries.some((e) => has(e.object));
+}
+
 /** Whether a hotspot shows an object's state (`target.state`, Punland schema 1.70), as a glass left on a table does. */
 function usesObjectHotspotState(entries: GameObjectEntry[]): boolean {
     return entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.state !== undefined));
@@ -107,9 +116,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * minor 66 the `connect` string board, and minor 67 a hotspot's `names`, what it goes by as the
  * player learns more, and minor 68 facts: knowledge that answers nothing, and `mentions`, and
  * minor 69 a string board judged at the end (`connect` with `check: "end"`), and minor 71 an
- * object hotspot standing on a scene place showing a state (`target.place` and `target.state`), minor 70 being the `named` condition.
+ * object hotspot standing on a scene place showing a state (`target.place` and `target.state`), minor 70 being the `named` condition,
+ * and minor 74 a deduction board (`connect` with `cards` and `story`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesDeductionBoard(entries)) return 74;
     if (usesObjectHotspotState(entries) || usesObjectOnPlace(entries)) return 71;
     if (usesRule(entries, "named")) return 70;
     if (usesBoardCheckedAtEnd(entries)) return 69;

@@ -348,11 +348,20 @@ export type Effect =
    * `links` names stays, any other snaps. Once all are tied, `onSolved` runs, then what follows.
    * With `check: "end"` (schema 1.69) nothing snaps as it is tied: once as many strings are tied as
    * there are links, the board is judged at once, and a wrong board snaps every string.
+   * With `cards` (schema 1.74) it is a deduction board: strings run from photos to conclusion
+   * cards, every photo needs one, and once all are strung the `story` is told from them (by the
+   * AI, else its `right` or `wrong` lines); told right it is solved, told wrong every string comes off.
    */
-  | { connect: StringPin[]; links: [string, string][]; onSolved?: Effect[]; check?: "end" };
+  | { connect: StringPin[]; links: [string, string][]; onSolved?: Effect[]; check?: "end"; cards?: StringCard[]; story?: BoardStory };
 
 /** A pin on a `connect` string board: its id, the name under its photo, and the photo's path. */
 export type StringPin = { id: string; name: string; picture: string };
+
+/** A conclusion card on a deduction board (schema 1.74): its id and its words. */
+export type StringCard = { id: string; text: string };
+
+/** Who tells a deduction board's story (schema 1.74), and their lines without the AI. */
+export type BoardStory = { by: string; right: string[]; wrong: string[] };
 
 /**
  * How a conversation plays (Punland's PLAY_MODES, docs/CONVERSATIONS.md "Play modes", schema 1.17):
@@ -685,18 +694,52 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
         links: z.array(z.tuple([z.string(), z.string()])).min(1, "must list at least one link"),
         onSolved: z.array(EffectSchema).optional(),
         check: z.literal("end", { error: () => 'must be "end" (judge the strings once all are tied), or left out' }).optional(),
+        cards: z
+          .array(
+            z.strictObject({
+              id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "must be lowercase-kebab-case"),
+              text: NonEmptyText.max(120, "must be at most 120 characters"),
+            }),
+          )
+          .min(1, "must list at least one card")
+          .optional(),
+        story: z
+          .strictObject({
+            by: Id,
+            right: z.array(NonEmptyText).min(1, "must list at least one line"),
+            wrong: z.array(NonEmptyText).min(1, "must list at least one line"),
+          })
+          .optional(),
       })
       .superRefine((c, ctx) => {
-        const ids = c.connect.map((p) => p.id);
+        const photos = c.connect.map((p) => p.id);
+        const cardIds = (c.cards ?? []).map((card) => card.id);
+        const ids = [...photos, ...cardIds];
         ids.forEach((id, i) => {
-          if (ids.indexOf(id) !== i) ctx.addIssue({ code: "custom", message: `"${id}" is another pin's id too`, path: ["connect", i, "id"] });
+          if (ids.indexOf(id) !== i) {
+            const path = i < photos.length ? ["connect", i, "id"] : ["cards", i - photos.length, "id"];
+            ctx.addIssue({ code: "custom", message: `"${id}" is another pin's or card's id too`, path });
+          }
         });
+        if (c.cards !== undefined) {
+          if (c.story === undefined) ctx.addIssue({ code: "custom", message: "is needed with cards: who tells the story the strings make", path: ["story"] });
+          if (c.check !== undefined) ctx.addIssue({ code: "custom", message: "is not needed with cards: a board with cards is judged when its story is told", path: ["check"] });
+          photos.forEach((id, i) => {
+            if (!c.links.some((l) => l.includes(id))) ctx.addIssue({ code: "custom", message: `"${id}" belongs with no card: give it a link`, path: ["connect", i] });
+          });
+          cardIds.forEach((id, i) => {
+            if (!c.links.some((l) => l.includes(id))) ctx.addIssue({ code: "custom", message: `"${id}" has no photo: give it a link`, path: ["cards", i] });
+          });
+        } else if (c.story !== undefined) ctx.addIssue({ code: "custom", message: "needs cards: only a board of photos and cards tells a story", path: ["story"] });
         const seen = new Set<string>();
         c.links.forEach(([a, b], i) => {
           [a, b].forEach((end, j) => {
             if (!ids.includes(end)) ctx.addIssue({ code: "custom", message: `"${end}" is not one of the board's pins`, path: ["links", i, j] });
           });
           if (a === b) ctx.addIssue({ code: "custom", message: "must be two different pins", path: ["links", i] });
+          else if (c.cards !== undefined && ids.includes(a) && ids.includes(b) && cardIds.includes(a) === cardIds.includes(b)) {
+            ctx.addIssue({ code: "custom", message: "must be a photo and a card", path: ["links", i] });
+          }
           const key = [a, b].sort().join(" ");
           if (seen.has(key)) ctx.addIssue({ code: "custom", message: "ties the same two pins as another link", path: ["links", i] });
           seen.add(key);
