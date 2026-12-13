@@ -649,9 +649,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     }),
     reachGoal: z.strictObject({ reachGoal: Id }),
     addGoal: z.strictObject({ addGoal: Id }),
-    move: z
-      .strictObject({ move: Id, to: FloorPoint, from: FloorPoint.optional(), run: z.literal(true, { error: () => "must be true" }).optional() })
-      .refine((m) => m.run === undefined || m.move === "player", { message: "only the player runs", path: ["run"] }),
+    move: z.strictObject({ move: Id, to: FloorPoint, from: FloorPoint.optional(), run: z.literal(true, { error: () => "must be true" }).optional() }),
     hide: z.strictObject({ hide: z.literal("player") }),
     show: z.strictObject({ show: z.literal("player"), at: FloorPoint.optional() }),
     zoom: z.strictObject({ zoom: Id }),

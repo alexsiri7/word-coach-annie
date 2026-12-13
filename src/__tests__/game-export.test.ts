@@ -1850,10 +1850,11 @@ describe("lying down, running and a world's press (Punland schema 1.63)", () => 
         expect(file("content/worlds.json").worlds.find((w: { id: string }) => w.id === "online").press).toEqual(press);
     });
 
-    it("refuses run on anything but the player", () => {
+    it("takes run on the player and on a character (Punland schema 1.86), and only as true", () => {
         const parsed = (effect: object) => GameObjectEntrySchema.safeParse({ kind: "watch", object: { id: "w", when: [{ flag: "x" }], effects: [effect] } });
         expect(parsed({ move: "player", to: { x: 1, y: 1 }, run: true }).success).toBe(true);
-        expect(parsed({ move: "cat", to: { x: 1, y: 1 }, run: true }).success).toBe(false);
+        expect(parsed({ move: "cat", to: { x: 1, y: 1 }, run: true }).success).toBe(true);
+        expect(parsed({ move: "cat", to: { x: 1, y: 1 }, run: false }).success).toBe(false);
         expect(parsed({ lie: "bed", allow: ["phone"] }).success).toBe(true);
     });
 });
@@ -2271,5 +2272,25 @@ describe("fame that turns heads (Punland schema 1.85)", () => {
         const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
         expect(file("manifest.json").schemaVersion).toBe("1.85");
         expect(file("content/stats.json").stats.find((s: { id: string }) => s.id === "followers").notice).toEqual(notice);
+    });
+});
+
+describe("a character runs (Punland schema 1.86)", () => {
+    it("exports a character's running move as authored and names schema 1.86", () => {
+        const effects = [{ move: "bartender", to: { x: 560, y: 600 }, from: { x: 300, y: 600 }, run: true }];
+        const street = {
+            id: "street", world: "street", model: "scene/s", label: "STREET", place: { verb: "On", name: "the street" }, hint: "",
+            start: { x: 640, y: 600 }, walkable: floor,
+            hotspots: [
+                { id: "steps", name: "Steps", verb: "Go down", target: { node: "steps" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "go", effects }] },
+                { id: "bartender", name: "Bartender", verb: "Talk to", target: { entity: "bartender", at: { x: 500, y: 600 } }, walkTo: { x: 560, y: 600 }, interactions: [] },
+            ],
+        };
+        const game = [...playable([]).filter((entry) => entry.kind !== "room"), bartender, e("room", street)];
+        const result = exportGame(game, clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.86");
+        expect(file("content/rooms/street.json").hotspots[0].interactions[0].effects).toEqual(effects);
     });
 });
