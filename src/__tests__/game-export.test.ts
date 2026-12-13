@@ -2202,3 +2202,26 @@ describe("facts the player finds out (Punland schema 1.68)", () => {
         expect(parsed({ id: "k", answers: ["q"], fact: "F.", line: "L.", found: "F." })).toBe(true);
     });
 });
+
+// Alex 2026-12-13: a room's lighting mood is a setting of the room, not a list in the engine (Punland schema 1.83).
+describe("a room's lighting (Punland schema 1.83)", () => {
+    const street = { id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "", start: { x: 640, y: 600 }, walkable: floor, hotspots: [] };
+    const lit = (lighting?: string) => [...playable([]).filter((entry) => entry.kind !== "room"), e("room", { ...street, ...(lighting && { lighting }) })];
+    const exported = (entries: GameObjectEntry[]) => {
+        const result = exportGame(entries, clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        return (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+    };
+
+    it("exports a room's lighting and names schema 1.83", () => {
+        const file = exported(lit("noir"));
+        expect(file("content/rooms/street.json").lighting).toBe("noir");
+        expect(file("manifest.json").schemaVersion).toBe("1.83");
+    });
+
+    it("leaves it out when the room names none, and refuses a mood the engine doesn't have", () => {
+        expect(exported(lit())("content/rooms/street.json")).not.toHaveProperty("lighting");
+        expect(GameObjectEntrySchema.safeParse({ kind: "room", object: { ...street, lighting: "dream" } }).success).toBe(true);
+        expect(GameObjectEntrySchema.safeParse({ kind: "room", object: { ...street, lighting: "spooky" } }).success).toBe(false);
+    });
+});
