@@ -2246,6 +2246,8 @@ describe("a room's lighting (Punland schema 1.83)", () => {
         expect(exported(lit())("content/rooms/street.json")).not.toHaveProperty("lighting");
         expect(GameObjectEntrySchema.safeParse({ kind: "room", object: { ...street, lighting: "dream" } }).success).toBe(true);
         expect(GameObjectEntrySchema.safeParse({ kind: "room", object: { ...street, lighting: "spooky" } }).success).toBe(false);
+    });
+});
 
 describe("fame that turns heads (Punland schema 1.85)", () => {
     it("exports a stat's notice, names schema 1.85, and refuses a full not above from", () => {
