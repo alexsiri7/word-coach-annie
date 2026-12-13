@@ -173,6 +173,17 @@ describe("exportGame", () => {
         expect(read("content/acts.json").acts[0].goals[0].onReach[0].effects[0]).toEqual({ converse: "scene", play: "room" });
     });
 
+    it("names schema 1.84 and writes a converse the character ends (`stay`), and refuses stay: false", () => {
+        const talk = conversation("talk", [improvNode({ outcomes: [] })]);
+        const opening = e("act", { id: "1", name: "One", goals: [{ id: "start", name: "Start", onReach: [{ effects: [{ converse: "talk", stay: true }] }] }] });
+        expect(EffectSchema.safeParse({ converse: "talk", stay: false }).success).toBe(false);
+        const result = exportGame(playable([bartender, talk, opening]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.84");
+        expect(read("content/acts.json").acts[0].goals[0].onReach[0].effects[0]).toEqual({ converse: "talk", stay: true });
+    });
+
     it("refuses what the engine cannot play, naming it", () => {
         const fallback = { line: "Busy night.", effects: [{ set: "door-open", to: true }], next: null };
         expect(refusal([bartender, e("flag", { id: "door-open" }), conversation("effects", [improvNode({ fallback })])])).toEqual([]);

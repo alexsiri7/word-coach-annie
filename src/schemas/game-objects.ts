@@ -321,7 +321,7 @@ export type Effect =
    */
   | { enterWorld: string }
   /** A conversation plays in the panel with its character, from its entry or the node `at` (Punland schema 1.15). */
-  | { converse: string; at?: string; play?: PlayMode }
+  | { converse: string; at?: string; play?: PlayMode; stay?: true }
   /** Opens the player's question until it is answered or closed (Punland schema 1.16). */
   | { ask: string }
   /** The knowledge item is known: its questions close, and its effects run. */
@@ -720,7 +720,8 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     announce: z.strictObject({ announce: z.string().trim().min(1, "A call-out says something"), at: Id }),
     caption: z.strictObject({ caption: z.string().trim().min(1, "A title card says something"), ms: z.number().positive("A title card stays up more than 0 ms").optional() }),
     enterWorld: z.strictObject({ enterWorld: Id }),
-    converse: z.strictObject({ converse: Id, at: Id.optional(), play: Play }),
+    // stay (Punland schema 1.84): the character ends the improvised conversation, not the player: no Leave until it sets off a trigger.
+    converse: z.strictObject({ converse: Id, at: Id.optional(), play: Play, stay: z.literal(true).optional() }),
     ask: z.strictObject({ ask: Id }),
     learn: z.strictObject({ learn: Id }),
     join: z.strictObject({ join: Id, as: Id }),

@@ -105,6 +105,15 @@ function usesDuet(entries: GameObjectEntry[]): boolean {
     return entries.some((e) => has(e.object));
 }
 
+/** Whether a `converse` lets only the character end the conversation (Punland schema 1.84). */
+function usesConverseStay(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean =>
+        Array.isArray(value)
+            ? value.some(has)
+            : typeof value === "object" && value !== null && (("converse" in value && "stay" in value) || Object.values(value).some(has));
+    return entries.some((e) => has(e.object));
+}
+
 /** Whether a deduction board's card says a line as a right pair is tied (Punland schema 1.81). */
 function usesCardSays(entries: GameObjectEntry[]): boolean {
     const has = (value: unknown): boolean =>
@@ -217,10 +226,12 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 81 a deduction card's `says`, said by the board's teller as a right pair is tied.
  * and minor 82 a `sing` with `with`: a duet, the protagonist and a character a line each.
  * and minor 83 a room's `lighting`, the mood its scene is lit in (street, pub, bright-interior, noir, dream, screen).
+ * and minor 84 a `converse` effect's `stay`: the character ends the conversation, not the player.
  * and minor 85 a stat's `notice`: the townsfolk turn to look at the player only as that stat (his fame) climbs.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
     if (entries.some((e) => e.kind === "stat" && e.object.notice !== undefined)) return 85;
+    if (usesConverseStay(entries)) return 84;
     if (entries.some((e) => e.kind === "room" && e.object.lighting !== undefined)) return 83;
     if (usesDuet(entries)) return 82;
     if (usesCardSays(entries)) return 81;
