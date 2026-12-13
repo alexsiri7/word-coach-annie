@@ -397,6 +397,10 @@ export const CABLE_COLOURS = ["red", "yellow", "green", "violet", "amber", "grey
 export type CableColour = (typeof CABLE_COLOURS)[number];
 
 /** The shapes a patch bay's socket may be marked with (Punland schema 1.78). */
+/** The moods a room's scene can be lit in (Punland schema 1.83 `lighting`); left out, the engine picks one for the room. */
+export const ROOM_LIGHTINGS = ["street", "pub", "bright-interior", "noir", "dream", "screen"] as const;
+export type RoomLighting = (typeof ROOM_LIGHTINGS)[number];
+
 export const SOCKET_SHAPES = ["triangle", "square", "circle", "star", "diamond", "hexagon"] as const;
 export type SocketShape = (typeof SOCKET_SHAPES)[number];
 
@@ -2107,6 +2111,8 @@ const Room = z
     /** What plays while the player is in the room, from the engine's sound registry (schema 1.28). */
     music: SoundId("music").optional(),
     ambience: SoundId("ambience").optional(),
+    /** The mood its scene is lit in (Punland schema 1.83); left out, the engine's own pick for the room. */
+    lighting: z.enum(ROOM_LIGHTINGS).optional(),
     world: Id,
     model: Id,
     label: z.string(),
