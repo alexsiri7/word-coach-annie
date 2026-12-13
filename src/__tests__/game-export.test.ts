@@ -2203,6 +2203,29 @@ describe("facts the player finds out (Punland schema 1.68)", () => {
     });
 });
 
+describe("a duet (Punland schema 1.82)", () => {
+    it("exports a sing with a character, names schema 1.82, and refuses a duet with nobody", () => {
+        expect(EffectSchema.safeParse({ sing: "La la.", with: "bartender" }).success).toBe(true);
+        expect(EffectSchema.safeParse({ sing: "La la.", with: "" }).success).toBe(false);
+        const stage = e("room", {
+            id: "stage",
+            world: "street",
+            model: "scene/s",
+            label: "Stage",
+            place: { verb: "On", name: "the stage" },
+            hint: "",
+            start: { x: 640, y: 600 },
+            walkable: floor,
+            hotspots: [{ id: "mic", name: "Mic", verb: "Sing at", target: { node: "mic" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ sing: "La la.", with: "bartender" }] }] }],
+        });
+        const result = exportGame(playable([bartender, stage]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.82");
+        expect(file("content/rooms/stage.json").hotspots[0].interactions[0].effects[0]).toEqual({ sing: "La la.", with: "bartender" });
+    });
+});
+
 // Alex 2026-12-13: a room's lighting mood is a setting of the room, not a list in the engine (Punland schema 1.83).
 describe("a room's lighting (Punland schema 1.83)", () => {
     const street = { id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "", start: { x: 640, y: 600 }, walkable: floor, hotspots: [] };
