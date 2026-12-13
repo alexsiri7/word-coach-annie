@@ -368,8 +368,11 @@ export type Effect =
    * sockets on amps, the others leads hanging from a rail, and no pin needs a picture. `shuffle`
    * shuffles the sockets' shapes and places each game; `{socket:<pin id>}` in a line reads as the
    * shape it shows. `onWrong` / `onRight` are the player's lines as a string snaps or a right one ties.
+   * On a patch bay (schema 1.79) `check: "end"` waits for every lead to be in before judging; a lead
+   * may take a `cable` colour, and `chart: true` pins a paper beside the amps showing each link as
+   * its lead's colour in its socket's shape.
    */
-  | { connect: StringPin[]; links: [string, string][]; onSolved?: Effect[]; check?: "end"; cards?: StringCard[]; story?: BoardStory; middle?: BoardMiddle; look?: "cables"; shuffle?: true; onWrong?: string; onRight?: string }
+  | { connect: StringPin[]; links: [string, string][]; onSolved?: Effect[]; check?: "end"; cards?: StringCard[]; story?: BoardStory; middle?: BoardMiddle; look?: "cables"; shuffle?: true; onWrong?: string; onRight?: string; chart?: true }
   /**
    * A question put to the player (Punland schema 1.73), such as "Should we do a photo shoot?": a
    * card with a button per option whose `when` holds. The option picked runs its effects, then the
@@ -384,7 +387,11 @@ export type PromptOption = { text: string; when?: Condition[]; effects: Effect[]
  * A pin on a `connect` string board: its id, the name under its photo, and the photo's path. On a
  * `look: "cables"` board (schema 1.78) no picture is needed, and a socket has its `socket` shape.
  */
-export type StringPin = { id: string; name: string; picture?: string; socket?: SocketShape };
+export type StringPin = { id: string; name: string; picture?: string; socket?: SocketShape; cable?: CableColour };
+
+/** The colours a patch bay's lead may be (Punland schema 1.79). */
+export const CABLE_COLOURS = ["red", "yellow", "green", "violet", "amber", "grey"] as const;
+export type CableColour = (typeof CABLE_COLOURS)[number];
 
 /** The shapes a patch bay's socket may be marked with (Punland schema 1.78). */
 export const SOCKET_SHAPES = ["triangle", "square", "circle", "star", "diamond", "hexagon"] as const;
@@ -730,6 +737,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
               name: NonEmptyText,
               picture: z.string().regex(/^pictures\/[a-z0-9-]+\/[a-z0-9-]+\.webp$/, "must be the path of a .webp under pictures/, e.g. pictures/detectives-office/fridge.webp").optional(),
               socket: z.enum(SOCKET_SHAPES, { error: () => `must be one of ${SOCKET_SHAPES.join(", ")}` }).optional(),
+              cable: z.enum(CABLE_COLOURS, { error: () => `must be one of ${CABLE_COLOURS.join(", ")}` }).optional(),
             }),
           )
           .min(2, "must list at least two pins"),
@@ -737,6 +745,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
         shuffle: z.literal(true, { error: () => "must be true, or left out" }).optional(),
         onWrong: NonEmptyText.optional(),
         onRight: NonEmptyText.optional(),
+        chart: z.literal(true, { error: () => "must be true, or left out" }).optional(),
         links: z.array(z.tuple([z.string(), z.string()])).min(1, "must list at least one link"),
         onSolved: z.array(EffectSchema).optional(),
         check: z.literal("end", { error: () => 'must be "end" (judge the strings once all are tied), or left out' }).optional(),
@@ -769,10 +778,13 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
         c.connect.forEach((p, i) => {
           if (!cables && p.picture === undefined) ctx.addIssue({ code: "custom", message: "is needed: every pin on a board of photos has one", path: ["connect", i, "picture"] });
           if (!cables && p.socket !== undefined) ctx.addIssue({ code: "custom", message: 'needs look "cables": only a patch bay has sockets', path: ["connect", i, "socket"] });
+          if (p.cable !== undefined && (!cables || p.socket !== undefined))
+            ctx.addIssue({ code: "custom", message: 'is only for a lead (a pin with no socket) on a look "cables" board', path: ["connect", i, "cable"] });
         });
         if (cables && (c.connect.every((p) => p.socket) || c.connect.every((p) => !p.socket)))
           ctx.addIssue({ code: "custom", message: "must have both leads and sockets (a pin with a socket shape) on a cables board", path: ["connect"] });
         if (cables && c.cards !== undefined) ctx.addIssue({ code: "custom", message: "is not for a board with cards", path: ["look"] });
+        if (!cables && c.chart) ctx.addIssue({ code: "custom", message: 'needs look "cables": only a patch bay has a hook-up chart', path: ["chart"] });
         if (!cables && c.shuffle) ctx.addIssue({ code: "custom", message: 'needs look "cables": only a patch bay\'s sockets shuffle', path: ["shuffle"] });
         if (c.cards !== undefined) {
           if (c.onWrong !== undefined) ctx.addIssue({ code: "custom", message: "needs a board judged as strings are tied, not one with cards", path: ["onWrong"] });
