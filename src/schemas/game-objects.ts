@@ -387,7 +387,7 @@ export type PromptOption = { text: string; when?: Condition[]; effects: Effect[]
  * A pin on a `connect` string board: its id, the name under its photo, and the photo's path. On a
  * `look: "cables"` board (schema 1.78) no picture is needed, and a socket has its `socket` shape.
  */
-export type StringPin = { id: string; name: string; picture?: string; socket?: SocketShape; cable?: CableColour };
+export type StringPin = { id: string; name: string; picture?: string; socket?: SocketShape; cable?: CableColour; says?: string };
 
 /** The colours a patch bay's lead may be (Punland schema 1.79). */
 export const CABLE_COLOURS = ["red", "yellow", "green", "violet", "amber", "grey"] as const;
@@ -738,6 +738,8 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
               picture: z.string().regex(/^pictures\/[a-z0-9-]+\/[a-z0-9-]+\.webp$/, "must be the path of a .webp under pictures/, e.g. pictures/detectives-office/fridge.webp").optional(),
               socket: z.enum(SOCKET_SHAPES, { error: () => `must be one of ${SOCKET_SHAPES.join(", ")}` }).optional(),
               cable: z.enum(CABLE_COLOURS, { error: () => `must be one of ${CABLE_COLOURS.join(", ")}` }).optional(),
+              // What the board's teller says about the photo as the player picks it up (Punland schema 1.80).
+              says: NonEmptyText.max(140, "must be at most 140 characters").optional(),
             }),
           )
           .min(2, "must list at least two pins"),
