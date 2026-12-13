@@ -1780,6 +1780,13 @@ const Knowledge = z
      * cheese": the lint flags a line, name or chat sheet that says one where the player can't know it yet.
      */
     mentions: z.array(z.string().trim().min(1)).optional(),
+    /**
+     * What every character is told once the player knows it, for an item that answers a question
+     * or goal: told and found in one item. The export writes it as a game-wide says line ("The cat
+     * has found out: ...") that holds once it is known, as it does for a fact that answers nothing,
+     * and leaves it out of content/knowledge.json. Annie's own: the engine never reads it.
+     */
+    found: z.string().trim().min(1).optional(),
     common: z.boolean().optional(),
     /** When `common` is true, limits common knowledge to these acts (Punland #532 / #621, schema 1.53). */
     acts: z.array(Id).optional(),

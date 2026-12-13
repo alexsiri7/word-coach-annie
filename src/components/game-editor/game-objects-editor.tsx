@@ -1120,6 +1120,15 @@ function KnowledgeForm({ value, refs, onChange }: FormProps<Knowledge>) {
                 <Textarea rows={2} value={value.fact} placeholder="The Mayor's office is off the High Street." onChange={(e) => onChange({ ...value, fact: e.target.value })} />
             </Field>
             <TextField label="Said without the AI" field="line" value={value.line ?? ""} hint="In the voice of whoever gives it." onChange={(line) => onChange({ ...value, line })} />
+            {(value.answers ?? []).length > 0 && (
+                <TextField
+                    label="Once known, every character is told"
+                    field="found"
+                    value={value.found ?? ""}
+                    hint="Optional. E.g. “The musicians play at The Three Crows.” Every character is told the cat has found this out."
+                    onChange={(found) => onChange(optional(value, "found", found.trim() === "" ? undefined : found))}
+                />
+            )}
             <label className="flex items-center gap-2 text-sm">
                 <input
                     type="checkbox"

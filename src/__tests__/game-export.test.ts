@@ -2095,4 +2095,20 @@ describe("facts the player finds out (Punland schema 1.68)", () => {
         const says = JSON.parse(String(result.bundle.files.find((f) => f.path === "content/says.json")?.content)).says;
         expect(says).toEqual([{ when: [{ known: "sm-is-rat" }], text: "The cat has found out: The Song Master is a rat." }]);
     });
+
+    it("tells every character an answer's found text once it is known, and keeps found out of knowledge.json", () => {
+        const answer = e("knowledge", { id: "crows-named", answers: ["q"], fact: "The musicians play at The Three Crows.", line: "The Three Crows.", found: "The musicians play at The Three Crows." });
+        const question = e("question", { id: "q", text: "Where do the musicians play?" });
+        const result = exportGame(playable([answer, question]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("content/says.json").says).toEqual([{ when: [{ known: "crows-named" }], text: "The cat has found out: The musicians play at The Three Crows." }]);
+        expect(file("content/knowledge.json").knowledge).toEqual([{ id: "crows-named", answers: ["q"], fact: "The musicians play at The Three Crows.", line: "The Three Crows." }]);
+    });
+
+    it("refuses a blank found text", () => {
+        const parsed = (object: object) => GameObjectEntrySchema.safeParse({ kind: "knowledge", object }).success;
+        expect(parsed({ id: "k", answers: ["q"], fact: "F.", line: "L.", found: " " })).toBe(false);
+        expect(parsed({ id: "k", answers: ["q"], fact: "F.", line: "L.", found: "F." })).toBe(true);
+    });
 });

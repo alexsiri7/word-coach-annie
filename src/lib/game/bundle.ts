@@ -720,13 +720,17 @@ export function inStoryOrder<A extends { id: string; next?: { act: string }[] }>
 /**
  * The game-wide `says` lines (Punland schema 1.44): the game's own, then one for each fact the
  * player can find out (schema 1.68: a knowledge item that answers nothing and is no memory), which
- * holds once he knows it, so every character is told what he has found out and nothing more.
+ * holds once he knows it, so every character is told what he has found out and nothing more. An
+ * item that answers something is told this way too when it has `found`, Annie's own text for it,
+ * so one item can be both told and found.
  */
 function saysOf(game: GameSettings, entries: GameObjectEntry[]): { when?: unknown[]; text: string }[] {
     const own = (game.says ?? []).map(({ text, when }) => ({ ...(when && when.length > 0 && { when }), text }));
-    const facts = objectsOf(entries, "knowledge")
-        .filter((k) => k.memory === undefined && (k.answers ?? []).length === 0)
-        .map((k) => ({ when: [{ known: k.id }], text: `The cat has found out: ${k.fact}` }));
+    const facts = objectsOf(entries, "knowledge").flatMap((k) => {
+        if (k.found !== undefined) return [{ when: [{ known: k.id }], text: `The cat has found out: ${k.found}` }];
+        if (k.memory === undefined && (k.answers ?? []).length === 0) return [{ when: [{ known: k.id }], text: `The cat has found out: ${k.fact}` }];
+        return [];
+    });
     return [...own, ...facts];
 }
 
@@ -757,7 +761,7 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
             })),
         }),
         ...(objectsOf(entries, "question").length > 0 || objectsOf(entries, "knowledge").length > 0
-            ? [bundleFile(`${CONTENT}/knowledge.json`, { questions: objectsOf(entries, "question"), knowledge: objectsOf(entries, "knowledge") })]
+            ? [bundleFile(`${CONTENT}/knowledge.json`, { questions: objectsOf(entries, "question"), knowledge: objectsOf(entries, "knowledge").map(({ found: _found, ...k }) => k) })]
             : []),
         ...(objectsOf(entries, "ranking").length > 0 ? [bundleFile(`${CONTENT}/rankings.json`, { rankings: objectsOf(entries, "ranking") })] : []),
         ...(objectsOf(entries, "watch").length > 0 ? [bundleFile(`${CONTENT}/watches.json`, { watches: objectsOf(entries, "watch") })] : []),
