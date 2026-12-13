@@ -4,6 +4,7 @@ import { modelFileProblem } from "@/lib/game/punland/domain";
 import { checkedAt, type ModelIndex } from "@/lib/game/model-index";
 import { isOnFloor, pointLabel } from "@/lib/game/floor";
 import { earlyFactUses, earlyNameUses } from "@/lib/game/fact-uses";
+import { improvQualityIssues } from "@/lib/game/improv-quality";
 import { goalTree } from "@/lib/game/goal-tree";
 import { entityNames, hotspotName } from "@/lib/game/hotspot-names";
 import { canGive, mayKnow } from "@/lib/game/knowledge";
@@ -1598,6 +1599,13 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     // own uses it only once he has heard it.
     for (const use of earlyNameUses(entries, factPlaces)) {
         warn(use.entry, use.path, use.message);
+    }
+
+    // ── Improv dialogue quality ───────────────────────────────────────────────
+    // Non-blocking warnings for recurring authoring issues on Punland character sheets, deals,
+    // goals and knowledge.
+    for (const issue of improvQualityIssues(entries)) {
+        warn(issue.entry, issue.path, issue.message);
     }
 
     // ── Rankings ──────────────────────────────────────────────────────────────
