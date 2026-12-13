@@ -96,6 +96,15 @@ function usesPinSays(entries: GameObjectEntry[]): boolean {
     return entries.some((e) => has(e.object));
 }
 
+/** Whether a `sing` is a duet with a character (Punland schema 1.82). */
+function usesDuet(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean =>
+        Array.isArray(value)
+            ? value.some(has)
+            : typeof value === "object" && value !== null && (("sing" in value && "with" in value) || Object.values(value).some(has));
+    return entries.some((e) => has(e.object));
+}
+
 /** Whether a deduction board's card says a line as a right pair is tied (Punland schema 1.81). */
 function usesCardSays(entries: GameObjectEntry[]): boolean {
     const has = (value: unknown): boolean =>
@@ -206,8 +215,12 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 79 a patch bay's coloured leads (`cable`) and hook-up chart (`chart`), and one judged once every lead is in.
  * and minor 80 a pin's `says`, said by the board's teller as the player picks the photo up.
  * and minor 81 a deduction card's `says`, said by the board's teller as a right pair is tied.
+ * and minor 82 a `sing` with `with`: a duet, the protagonist and a character a line each.
+ * and minor 83 a room's `lighting`, the mood its scene is lit in (street, pub, bright-interior, noir, dream, screen).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "room" && e.object.lighting !== undefined)) return 83;
+    if (usesDuet(entries)) return 82;
     if (usesCardSays(entries)) return 81;
     if (usesPinSays(entries)) return 80;
     if (usesCableChart(entries)) return 79;

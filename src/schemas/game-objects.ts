@@ -282,8 +282,11 @@ export type Effect =
    * Only in a room's interactions or cutscenes.
    */
   | { compose: number; essentials?: string[]; spots: ComposeSpot[]; memories?: true; quality?: string; needMore?: string; onWritten?: Effect[] }
-  /** The protagonist sings the composed song, two lines at a time; `sing` is said instead when no song was composed. */
-  | { sing: string }
+  /**
+   * The protagonist sings the composed song, two lines at a time; `sing` is said instead when no song was composed.
+   * With `with` (Punland schema 1.82) it is a duet: the protagonist and that character take a line each, the protagonist first.
+   */
+  | { sing: string; with?: string }
   /**
    * A dolly zoom (the "Vertigo" shot) on the face of the protagonist ("player") or of what a
    * hotspot of the room places: the camera backs away over `ms` (3000 when left out) while the
@@ -394,6 +397,10 @@ export const CABLE_COLOURS = ["red", "yellow", "green", "violet", "amber", "grey
 export type CableColour = (typeof CABLE_COLOURS)[number];
 
 /** The shapes a patch bay's socket may be marked with (Punland schema 1.78). */
+/** The moods a room's scene can be lit in (Punland schema 1.83 `lighting`); left out, the engine picks one for the room. */
+export const ROOM_LIGHTINGS = ["street", "pub", "bright-interior", "noir", "dream", "screen"] as const;
+export type RoomLighting = (typeof ROOM_LIGHTINGS)[number];
+
 export const SOCKET_SHAPES = ["triangle", "square", "circle", "star", "diamond", "hexagon"] as const;
 export type SocketShape = (typeof SOCKET_SHAPES)[number];
 
@@ -703,7 +710,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
           }
         });
       }),
-    sing: z.strictObject({ sing: z.string() }),
+    sing: z.strictObject({ sing: z.string(), with: Id.optional() }),
     dollyZoom: z.strictObject({ dollyZoom: Id, ms: z.number().positive("A dolly zoom takes more than 0 ms").optional() }),
     pullBack: z.strictObject({
       pullBack: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "A pull back names a scene camera cam_<name>: lowercase letters, digits and dashes"),
@@ -2104,6 +2111,8 @@ const Room = z
     /** What plays while the player is in the room, from the engine's sound registry (schema 1.28). */
     music: SoundId("music").optional(),
     ambience: SoundId("ambience").optional(),
+    /** The mood its scene is lit in (Punland schema 1.83); left out, the engine's own pick for the room. */
+    lighting: z.enum(ROOM_LIGHTINGS).optional(),
     world: Id,
     model: Id,
     label: z.string(),
