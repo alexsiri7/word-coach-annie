@@ -1703,6 +1703,11 @@ const Character = z.preprocess(
        */
       closeUp: z.literal(false).optional(),
       /**
+       * How the character is referred to (Punland schema 1.87): every other character's chat that
+       * mentions them is told it, so nobody guesses their gender.
+       */
+      pronouns: z.enum(["he", "she", "they"]).optional(),
+      /**
        * What the player calls the character until its name is said in a line they hear (Punland
        * schema 1.65), e.g. "Badger in a flat cap". Left out, the player knows the name from the start.
        */

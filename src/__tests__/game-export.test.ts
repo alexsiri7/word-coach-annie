@@ -2141,6 +2141,30 @@ describe("a companion that keeps the room's view (Punland schema 1.75)", () => {
     });
 });
 
+describe("a character's pronouns (Punland schema 1.87)", () => {
+    it("exports pronouns in content/characters.json and names schema 1.87", () => {
+        const nina = e("character", { id: "nina", name: "Nina", model: "character/c", pronouns: "she" });
+        const result = exportGame(playable([nina]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.87");
+        expect(file("content/characters.json").characters.find((c: { id: string }) => c.id === "nina").pronouns).toBe("she");
+    });
+
+    it("takes only he, she or they", () => {
+        const parsed = (pronouns: unknown) =>
+            GameObjectEntrySchema.safeParse({ kind: "character", object: { id: "nina", name: "Nina", model: "character/c", pronouns } });
+        expect(parsed("she").success).toBe(true);
+        expect(parsed("they").success).toBe(true);
+        expect(parsed("female").success).toBe(false);
+    });
+
+    it("puts them on the character's sheet too, for a backend without content/characters.json", () => {
+        const nina = { id: "nina", name: "Nina", model: "character/c", personality: "Dry.", pronouns: "she" as const };
+        expect(sheetOf(nina, "Nina", improvNode({ outcomes: [] })).pronouns).toBe("she");
+    });
+});
+
 describe("a hotspot's names as the player learns more (Punland schema 1.67)", () => {
     const door = (extra: object) => ({
         id: "door", name: "Door", verb: "Go up", target: { node: "door" }, walkTo: { x: 640, y: 600 }, interactions: [], ...extra,
