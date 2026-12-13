@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { exportGame } from "@/lib/game/export";
 import { lintGame } from "@/lib/game/lint";
 import { improvNode } from "./game-fixtures";
 import { GameObjectEntrySchema, type Condition, type GameObjectEntry } from "@/schemas/game-objects";
@@ -1801,5 +1802,304 @@ describe("names used before they are heard (Punland schema 1.70)", () => {
     it("counts a band member as named: the band shows its members by name", () => {
         expect(early([room("street", [hot("perch", [{ verb: "look", when: [{ inBand: "second-crow" }], effects: [{ say: "Edgar looks gloomy." }] }])])])).toEqual([]);
         expect(early([room("street", [hot("perch", [{ verb: "look", effects: [{ join: "second-crow", as: "vocals" }, { say: "Welcome, Edgar." }] }])])])).toEqual([]);
+    });
+});
+
+describe("improv dialogue quality warnings (non-blocking)", () => {
+    const act1 = e("act", { id: "1", name: "Act 1", goals: [{ id: "start", name: "Start" }] });
+    const bell = { id: "bell", name: "Bell", verb: "Ring", target: { node: "bell" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ reachGoal: "start" }] }] };
+
+    it("warns on *stage directions* in spoken and improv lines without blocking export", () => {
+        const key = e("item", { id: "key", name: "Brass Key", noUse: "No." });
+        const q = e("question", { id: "q-tea", text: "Where is the tea?", opensWhen: [] });
+        const k = e("knowledge", { id: "tea-tip", answers: ["q-tea"], fact: "The tea is in the cellar.", line: "*whispers* Try the cellar." });
+        const bartender = e("character", {
+            id: "bartender",
+            name: "Sal",
+            model: "character/c",
+            knows: ["tea-tip"],
+            briefs: [{ text: "Always open with *slurp, slurp, sluuurp* before speaking." }],
+            triggers: [
+                {
+                    id: "give-tea",
+                    condition: "asks nicely for tea",
+                    line: "*slurp, slurp, sluuurp* Coming right up.",
+                    notYet: [{ text: "*taps counter* Not until you pay." }],
+                    onFire: [{ effects: [] }],
+                },
+            ],
+            deals: [
+                {
+                    id: "cellar-deal",
+                    asks: "something shiny to open the cellar",
+                    judge: "engine",
+                    show: ["key"],
+                    reveal: { effects: [], line: "*leans in* Bring me something shiny." },
+                    notYet: [{ text: "*shakes head* Not shiny enough." }],
+                    gives: { effects: [], line: "*chuckles* That will do." },
+                },
+            ],
+        });
+        const talk = e("conversation", {
+            id: "bartender-talk",
+            character: "bartender",
+            entry: "improv",
+            nodes: [
+                improvNode({
+                    canned: "*wipes glass* Busy night.",
+                    brief: [{ text: "Start by *clearing your throat*." }],
+                    mustSay: [{ text: "*winks* Come back after dark." }],
+                    outcomes: [{ id: "ok", when: "agrees", line: "*nods* Deal.", effects: [], next: null }],
+                    fallback: { line: "*sighs* Later.", effects: [], next: null },
+                }),
+            ],
+        });
+        const entries = [
+            ...base,
+            act1,
+            key,
+            q,
+            k,
+            bartender,
+            talk,
+            room("street", [
+                bell,
+                { id: "bartender", verb: "Talk to", target: { entity: "bartender", at: { x: 640, y: 600 } }, walkTo: { x: 640, y: 600 }, interactions: [] },
+                { id: "shelf", name: "Shelf", verb: "Look", target: { node: "shelf" }, walkTo: { x: 640, y: 600 }, interactions: [{ verb: "look", effects: [{ give: "key" }] }] },
+            ]),
+        ];
+        const lint = lintGame(entries);
+        expect(lint.errors).toEqual([]);
+        const stageFields = lint.warnings.filter((w) => w.message.includes("stage direction")).map((w) => `${w.object.kind}/${w.object.id}/${w.field}`);
+        expect(stageFields).toEqual([
+            "character/bartender/briefs[0].text",
+            "character/bartender/deals[0].gives.line",
+            "character/bartender/deals[0].notYet[0].text",
+            "character/bartender/deals[0].reveal.line",
+            "character/bartender/triggers[0].line",
+            "character/bartender/triggers[0].notYet[0].text",
+            "conversation/bartender-talk/nodes[improv].brief[0].text",
+            "conversation/bartender-talk/nodes[improv].canned",
+            "conversation/bartender-talk/nodes[improv].fallback.line",
+            "conversation/bartender-talk/nodes[improv].mustSay[0].text",
+            "conversation/bartender-talk/nodes[improv].outcomes[0].line",
+            "knowledge/tea-tip/line",
+        ]);
+        const exported = exportGame(entries, lint);
+        expect("bundle" in exported).toBe(true);
+    });
+
+    it("does not flag plain dialogue, math asterisks or markdown bold as stage directions", () => {
+        const bartender = e("character", {
+            id: "bartender",
+            name: "Sal",
+            model: "character/c",
+            briefs: [{ text: "Keep it **strictly** brief. Never say 2 * 3 = 6." }],
+        });
+        const talk = e("conversation", {
+            id: "bartender-talk",
+            character: "bartender",
+            entry: "improv",
+            nodes: [improvNode({ canned: "Busy night, kid." })],
+        });
+        const { warnings } = lintGame([...base, act1, bartender, talk, room("street", [bell])]);
+        expect(warnings.filter((w) => w.message.includes("stage direction"))).toEqual([]);
+    });
+
+    it("warns on duplicate asks across concurrent deals on the same character, but allows mutually exclusive deals", () => {
+        const a = e("item", { id: "a", name: "Badge", noUse: "No." });
+        const b = e("item", { id: "b", name: "Ribbon", noUse: "No." });
+        const c = e("item", { id: "c", name: "Trophy", noUse: "No." });
+        const done = e("flag", { id: "phase-two" });
+        const colonel = e("character", {
+            id: "colonel",
+            name: "Colonel",
+            model: "character/c",
+            deals: [
+                { id: "d1", asks: "proof of real grit", judge: "engine", show: ["a"], gives: { effects: [{ set: "phase-two", to: true }], line: "Good." } },
+                { id: "d2", asks: "Proof of  real grit", judge: "engine", show: ["b"], gives: { effects: [], line: "Better." } },
+                { id: "d3", asks: "proof of real grit", judge: "engine", show: ["c"], gives: { effects: [], line: "Best." } },
+                { id: "d4", when: [{ flag: "phase-two" }], asks: "a clean uniform", judge: "engine", show: ["a"], gives: { effects: [], line: "Sharp." } },
+                { id: "d5", when: [{ not: { flag: "phase-two" } }], asks: "a clean uniform", judge: "engine", show: ["b"], gives: { effects: [], line: "Tidy." } },
+            ],
+        });
+        const { errors, warnings } = lintGame([...base, act1, a, b, c, done, colonel, room("street", [bell])]);
+        expect(errors).toEqual([]);
+        const dupAsks = warnings.filter((w) => w.message.includes("has the same asks")).map((w) => `${w.field}: ${w.message}`);
+        expect(dupAsks).toEqual([
+            'deals[1].asks: deal "d2" has the same asks ("Proof of  real grit") as deal "d1" and both can be active at once',
+            'deals[2].asks: deal "d3" has the same asks ("proof of real grit") as deal "d1" and both can be active at once',
+        ]);
+    });
+
+    it("warns when static mustNotReveal contradicts giveable knowledge, and when common knowledge lacks acts or uses character-specific speech", () => {
+        const act2 = e("act", { id: "2", name: "Act 2", goals: [{ id: "end", name: "End" }] });
+        const actOne = e("act", { id: "1", name: "Act 1", goals: [{ id: "start", name: "Start" }], next: [{ act: "2" }] });
+        const q = e("question", { id: "q-strings", text: "Where do I get guitar strings?", opensWhen: [] });
+        const shopStrings = e("knowledge", {
+            id: "shop-strings",
+            answers: ["q-strings"],
+            fact: "I ran out of guitar strings at the music shop.",
+            line: "We're out of guitar strings here at the shop.",
+            common: true,
+        });
+        const scopedCommon = e("knowledge", {
+            id: "scoped-tip",
+            answers: ["q-strings"],
+            fact: "The music shop sells spare picks.",
+            line: "I heard the music shop sells spare picks.",
+            common: true,
+            acts: ["1"],
+        });
+        const bartender = e("character", { id: "bartender", name: "Sal", model: "character/c" });
+        const clerk = e("character", { id: "clerk", name: "Clerk", model: "character/c", doesNotKnow: ["shop-strings"] });
+        const bartenderTalk = e("conversation", {
+            id: "bartender-talk",
+            character: "bartender",
+            entry: "improv",
+            nodes: [
+                improvNode({
+                    mustNotReveal: [
+                        { text: "Never mention guitar strings." },
+                        { when: [{ act: "2" }], text: "Never mention guitar strings." },
+                    ],
+                }),
+            ],
+        });
+        const clerkTalk = e("conversation", {
+            id: "clerk-talk",
+            character: "clerk",
+            entry: "improv",
+            nodes: [improvNode({ mustNotReveal: [{ text: "Never mention guitar strings." }] })],
+        });
+        const { warnings } = lintGame([
+            ...base,
+            actOne,
+            act2,
+            q,
+            shopStrings,
+            scopedCommon,
+            bartender,
+            clerk,
+            bartenderTalk,
+            clerkTalk,
+            room("street", [bell]),
+        ]);
+        const relevant = warnings
+            .filter((w) => w.message.includes("mustNotReveal") || w.message.includes("common knowledge"))
+            .map((w) => `${w.object.kind}/${w.object.id}/${w.field}: ${w.message}`);
+        expect(relevant).toEqual([
+            expect.stringMatching(/^conversation\/bartender-talk\/nodes\[improv\]\.mustNotReveal\[0\]\.text: unconditional mustNotReveal conflicts with knowledge item "shop-strings"/),
+            expect.stringMatching(/^knowledge\/shop-strings\/common: common knowledge item "shop-strings" has no acts scope in a multi-act game/),
+            expect.stringMatching(/^knowledge\/shop-strings\/fact: common knowledge item "shop-strings" uses first-person wording \("I"\)/),
+            expect.stringMatching(/^knowledge\/shop-strings\/line: common knowledge item "shop-strings" has character-specific speech \("We're out of"\)/),
+        ]);
+        // Clerk has shop-strings in doesNotKnow, and bartender's gated mustNotReveal[1] is conditional: neither warns.
+        expect(relevant.some((m) => m.includes("clerk-talk"))).toBe(false);
+        expect(relevant.some((m) => m.includes("mustNotReveal[1]"))).toBe(false);
+        expect(relevant.some((m) => m.includes("scoped-tip"))).toBe(false);
+    });
+
+    it("warns on goals without ask that start with Talk to / Interview or name a role or stranger description instead of character.name", () => {
+        const sal = e("character", { id: "bartender", name: "Sal", model: "character/c" });
+        const mayor = e("character", { id: "mayor", name: "Mayor Hoot", model: "character/c" });
+        const crow = e("character", { id: "crow1", name: "Sheryl Caw", model: "character/c", stranger: "Glamorous crow in pearls" });
+        const act = e("act", {
+            id: "1",
+            name: "Act 1",
+            goals: [
+                { id: "g1", name: "Talk to the bartender" },
+                { id: "g2", name: "Interview Mayor Hoot" },
+                { id: "g3", name: "Win over the Mayor" },
+                { id: "g4", name: "Win over the glamorous crow" },
+                { id: "g5", name: "Talk to Sal", ask: false },
+                { id: "g6", name: "Win over Mayor Hoot" },
+                { id: "g7", name: "Win over the bartender", ask: "How do I impress Sal?" },
+                { id: "g8", name: "Fix the guitar" },
+            ],
+        });
+        const { warnings } = lintGame([...base, act, sal, mayor, crow, room("street", [])]);
+        const askWarnings = warnings
+            .filter((w) => w.object.kind === "act" && w.message.includes("has no ask field"))
+            .map((w) => `${w.field}: ${w.message}`);
+        expect(askWarnings).toEqual([
+            expect.stringMatching(/^goals\[0\]\.name: goal "g1" starts with "Talk to" and has no ask field/),
+            expect.stringMatching(/^goals\[1\]\.name: goal "g2" starts with "Interview" and has no ask field/),
+            expect.stringMatching(/^goals\[2\]\.name: goal "g3" refers to "Mayor" without matching any character's name/),
+            expect.stringMatching(/^goals\[3\]\.name: goal "g4" refers to "Glamorous crow" \(stranger description of "crow1"\)/),
+        ]);
+    });
+
+    it("warns on third-person pronouns in character goals", () => {
+        const bartender = e("character", {
+            id: "bartender",
+            name: "Sal",
+            model: "character/c",
+            goals: [
+                { text: "Keep the bar running." },
+                { text: "He wants to sell his old amp." },
+                { text: "Protect her reputation." },
+                { text: "Protect your reputation." },
+            ],
+        });
+        const { warnings } = lintGame([...base, act1, bartender, room("street", [bell])]);
+        const goalWarnings = warnings.filter((w) => w.message.includes("third-person")).map((w) => `${w.field}: ${w.message}`);
+        expect(goalWarnings).toEqual([
+            expect.stringMatching(/^goals\[1\]\.text: uses third-person "He" in character goal/),
+            expect.stringMatching(/^goals\[2\]\.text: uses third-person "her" in character goal/),
+        ]);
+    });
+
+    it("warns when pre-final-act brief or goals gate only with { not: { act: '3' } } and later acts exist", () => {
+        const acts = [
+            e("act", { id: "1", name: "Act 1", goals: [{ id: "g1", name: "G1" }], next: [{ act: "2" }] }),
+            e("act", { id: "2", name: "Act 2", goals: [{ id: "g2", name: "G2" }], next: [{ act: "3" }] }),
+            e("act", { id: "3", name: "Act 3", goals: [{ id: "g3", name: "G3" }], next: [{ act: "4a" }, { act: "4b" }] }),
+            e("act", { id: "4a", name: "Act 4A", goals: [{ id: "g4a", name: "G4A" }] }),
+            e("act", { id: "4b", name: "Act 4B", goals: [{ id: "g4b", name: "G4B" }] }),
+        ];
+        const bartender = e("character", {
+            id: "bartender",
+            name: "Sal",
+            model: "character/c",
+            briefs: [
+                { when: [{ not: { act: "3" } }], text: "Still preparing for the festival." },
+                { when: [{ not: { act: "3" } }, { not: { act: "4a" } }, { not: { act: "4b" } }], text: "Properly excluded." },
+                { when: [{ not: { act: "1" } }], text: "After Act 1." },
+                { when: [{ not: { act: "4a" } }], text: "Not ending A." },
+            ],
+            goals: [
+                { when: [{ not: { act: "3" } }], text: "Book an opening band." },
+                { when: [{ any: [{ act: "1" }, { act: "2" }] }], text: "Explicit early acts." },
+            ],
+        });
+        const talk = e("conversation", {
+            id: "bartender-talk",
+            character: "bartender",
+            entry: "improv",
+            nodes: [
+                improvNode({
+                    brief: [{ when: [{ not: { act: "3" } }], text: "Node brief leaking into act 4." }],
+                }),
+            ],
+        });
+        const { warnings } = lintGame([...base, ...acts, bartender, talk, room("street", [])]);
+        const leakWarnings = warnings
+            .filter((w) => w.message.includes("also matches later act"))
+            .map((w) => `${w.object.kind}/${w.object.id}/${w.field}: ${w.message}`);
+        expect(leakWarnings).toEqual([
+            'character/bartender/briefs[0].when[0]: gating with { not: { act: "3" } } also matches later acts "4a", "4b": list the intended acts explicitly or exclude the later acts too',
+            'character/bartender/goals[0].when[0]: gating with { not: { act: "3" } } also matches later acts "4a", "4b": list the intended acts explicitly or exclude the later acts too',
+            'conversation/bartender-talk/nodes[improv].brief[0].when[0]: gating with { not: { act: "3" } } also matches later acts "4a", "4b": list the intended acts explicitly or exclude the later acts too',
+        ]);
+
+        // When Act 3 is the final act (no Act 4), { not: { act: "3" } } does not leak and does not warn.
+        const threeActs = [
+            e("act", { id: "1", name: "Act 1", goals: [{ id: "g1", name: "G1" }], next: [{ act: "2" }] }),
+            e("act", { id: "2", name: "Act 2", goals: [{ id: "g2", name: "G2" }], next: [{ act: "3" }] }),
+            e("act", { id: "3", name: "Act 3", goals: [{ id: "g3", name: "G3" }] }),
+        ];
+        const threeRes = lintGame([...base, ...threeActs, bartender, talk, room("street", [])]);
+        expect(threeRes.warnings.filter((w) => w.message.includes("also matches later act"))).toEqual([]);
     });
 });
