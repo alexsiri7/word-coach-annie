@@ -61,6 +61,17 @@ function usesBoardCheckedAtEnd(entries: GameObjectEntry[]): boolean {
     return entries.some((e) => has(e.object));
 }
 
+/** Whether a `connect` board is a patch bay of leads and sockets, or says the player's lines (Punland schema 1.78). */
+function usesPatchBay(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean =>
+        Array.isArray(value)
+            ? value.some(has)
+            : typeof value === "object" &&
+              value !== null &&
+              (("connect" in value && ("look" in value || "onWrong" in value || "onRight" in value)) || Object.values(value).some(has));
+    return entries.some((e) => has(e.object));
+}
+
 /** Whether a `connect` board is a deduction board, photos strung to conclusion cards (Punland schema 1.74). */
 function usesDeductionBoard(entries: GameObjectEntry[]): boolean {
     const has = (value: unknown): boolean =>
@@ -154,9 +165,11 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 74 a deduction board (`connect` with `cards` and `story`),
  * and minor 75 a character that keeps the room's view in chats (`closeUp: false`),
  * and minor 76 a character that sits down on a seat and stands up (`sit`/`stand` with `by`),
- * and minor 77 the camera pulled back to a scene camera (`pullBack`).
+ * and minor 77 the camera pulled back to a scene camera (`pullBack`),
+ * and minor 78 a patch bay (`connect` with `look: "cables"`, `shuffle`, `{socket:}`) and a board's `onWrong`/`onRight` lines.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesPatchBay(entries)) return 78;
     if (usesRule(entries, "pullBack")) return 77;
     if (usesCharacterSitting(entries)) return 76;
     if (entries.some((e) => e.kind === "character" && e.object.closeUp === false)) return 75;
