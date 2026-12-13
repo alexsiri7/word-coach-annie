@@ -364,8 +364,12 @@ export type Effect =
    * cards, every photo needs one, and once all are strung the `story` is told from them (by the
    * AI, else its `right` or `wrong` lines); told right it is solved, told wrong every string comes off.
    * A `middle` photo hangs in the middle of a deduction board and takes no string.
+   * With `look: "cables"` (schema 1.78) the board is a patch bay: pins with a `socket` shape are
+   * sockets on amps, the others leads hanging from a rail, and no pin needs a picture. `shuffle`
+   * shuffles the sockets' shapes and places each game; `{socket:<pin id>}` in a line reads as the
+   * shape it shows. `onWrong` / `onRight` are the player's lines as a string snaps or a right one ties.
    */
-  | { connect: StringPin[]; links: [string, string][]; onSolved?: Effect[]; check?: "end"; cards?: StringCard[]; story?: BoardStory; middle?: BoardMiddle }
+  | { connect: StringPin[]; links: [string, string][]; onSolved?: Effect[]; check?: "end"; cards?: StringCard[]; story?: BoardStory; middle?: BoardMiddle; look?: "cables"; shuffle?: true; onWrong?: string; onRight?: string }
   /**
    * A question put to the player (Punland schema 1.73), such as "Should we do a photo shoot?": a
    * card with a button per option whose `when` holds. The option picked runs its effects, then the
@@ -376,8 +380,15 @@ export type Effect =
 /** One answer to a `prompt` (schema 1.73): its button's text, when it is offered, and what it does. */
 export type PromptOption = { text: string; when?: Condition[]; effects: Effect[] };
 
-/** A pin on a `connect` string board: its id, the name under its photo, and the photo's path. */
-export type StringPin = { id: string; name: string; picture: string };
+/**
+ * A pin on a `connect` string board: its id, the name under its photo, and the photo's path. On a
+ * `look: "cables"` board (schema 1.78) no picture is needed, and a socket has its `socket` shape.
+ */
+export type StringPin = { id: string; name: string; picture?: string; socket?: SocketShape };
+
+/** The shapes a patch bay's socket may be marked with (Punland schema 1.78). */
+export const SOCKET_SHAPES = ["triangle", "square", "circle", "star", "diamond", "hexagon"] as const;
+export type SocketShape = (typeof SOCKET_SHAPES)[number];
 
 /** A conclusion card on a deduction board (schema 1.74): its id and its words. */
 export type StringCard = { id: string; text: string };
@@ -717,10 +728,15 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
             z.strictObject({
               id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "must be lowercase-kebab-case"),
               name: NonEmptyText,
-              picture: z.string().regex(/^pictures\/[a-z0-9-]+\/[a-z0-9-]+\.webp$/, "must be the path of a .webp under pictures/, e.g. pictures/detectives-office/fridge.webp"),
+              picture: z.string().regex(/^pictures\/[a-z0-9-]+\/[a-z0-9-]+\.webp$/, "must be the path of a .webp under pictures/, e.g. pictures/detectives-office/fridge.webp").optional(),
+              socket: z.enum(SOCKET_SHAPES, { error: () => `must be one of ${SOCKET_SHAPES.join(", ")}` }).optional(),
             }),
           )
           .min(2, "must list at least two pins"),
+        look: z.literal("cables", { error: () => 'must be "cables" (leads and sockets), or left out' }).optional(),
+        shuffle: z.literal(true, { error: () => "must be true, or left out" }).optional(),
+        onWrong: NonEmptyText.optional(),
+        onRight: NonEmptyText.optional(),
         links: z.array(z.tuple([z.string(), z.string()])).min(1, "must list at least one link"),
         onSolved: z.array(EffectSchema).optional(),
         check: z.literal("end", { error: () => 'must be "end" (judge the strings once all are tied), or left out' }).optional(),
@@ -749,6 +765,19 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
       })
       .superRefine((c, ctx) => {
         const photos = c.connect.map((p) => p.id);
+        const cables = c.look === "cables";
+        c.connect.forEach((p, i) => {
+          if (!cables && p.picture === undefined) ctx.addIssue({ code: "custom", message: "is needed: every pin on a board of photos has one", path: ["connect", i, "picture"] });
+          if (!cables && p.socket !== undefined) ctx.addIssue({ code: "custom", message: 'needs look "cables": only a patch bay has sockets', path: ["connect", i, "socket"] });
+        });
+        if (cables && (c.connect.every((p) => p.socket) || c.connect.every((p) => !p.socket)))
+          ctx.addIssue({ code: "custom", message: "must have both leads and sockets (a pin with a socket shape) on a cables board", path: ["connect"] });
+        if (cables && c.cards !== undefined) ctx.addIssue({ code: "custom", message: "is not for a board with cards", path: ["look"] });
+        if (!cables && c.shuffle) ctx.addIssue({ code: "custom", message: 'needs look "cables": only a patch bay\'s sockets shuffle', path: ["shuffle"] });
+        if (c.cards !== undefined) {
+          if (c.onWrong !== undefined) ctx.addIssue({ code: "custom", message: "needs a board judged as strings are tied, not one with cards", path: ["onWrong"] });
+          if (c.onRight !== undefined) ctx.addIssue({ code: "custom", message: "needs a board judged as strings are tied, not one with cards", path: ["onRight"] });
+        }
         const cardIds = (c.cards ?? []).map((card) => card.id);
         const ids = [...photos, ...cardIds];
         ids.forEach((id, i) => {

@@ -172,6 +172,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("propState" in effect) return direction(`Prop at ${effect.at} changes to ${effect.propState}.`);
         if ("closeWeek" in effect) return direction("Closes the week and plays the week's results.");
         if ("nameBand" in effect) return direction("Prompts the player to name the band.");
+        if ("connect" in effect && effect.look === "cables") return direction(`The patch bay: ${effect.connect.filter((p) => !p.socket).length} leads for the player to plug into the amps' sockets.`);
         if ("connect" in effect && effect.cards) return direction(`The case board: ${effect.connect.length} photos for the player to string to ${effect.cards.length} conclusions, then the story they make.`);
         if ("prompt" in effect) return direction(`Asks the player: "${effect.prompt}" (${effect.options.map((o) => o.text).join(" / ")}).`);
         if ("connect" in effect) return direction(`The string board: ${effect.connect.length} photos for the player to tie together.`);

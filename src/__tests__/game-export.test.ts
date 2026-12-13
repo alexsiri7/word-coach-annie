@@ -828,6 +828,15 @@ describe("exportGame", () => {
         const realising = reacting([{ dollyZoom: "player" }, { expression: "surprised" }, { zoomOut: true }]);
         expect(bundle([zooming, realising]).schema).toBe("1.10");
         expect(bundle([zooming, reacting([{ pullBack: "wide", ms: 8000 }, { wait: 4000 }, { zoomOut: true }])]).schema).toBe("1.77");
+        const patchBay = {
+            connect: [{ id: "lead", name: "BASS lead" }, { id: "hole", name: "A socket", socket: "triangle" }],
+            look: "cables",
+            shuffle: true,
+            links: [["lead", "hole"]],
+            onRight: "That's it!",
+            onWrong: "Ouch! That wasn't it. I'll try again.",
+        };
+        expect(bundle([zooming, reacting([patchBay])]).schema).toBe("1.78");
         const announcing = reacting([{ announce: "Now you can dream!", at: "street" }]);
         expect(bundle([zooming, announcing]).schema).toBe("1.14");
         expect(bundle([zooming, reacting([{ addGoal: "star" }])]).schema).toBe("1.3");
@@ -1907,6 +1916,37 @@ describe("a string board (Punland schema 1.66)", () => {
         expect(EffectSchema.safeParse(board({ check: "now" })).success).toBe(false);
         expect(EffectSchema.safeParse(board({ check: true })).success).toBe(false);
     });
+    const patchBay = (extra: Record<string, unknown> = {}) => ({
+        connect: [
+            { id: "lead-bass", name: "BASS lead" },
+            { id: "lead-mains", name: "MAINS lead" },
+            { id: "socket-1", name: "A socket", socket: "triangle" },
+            { id: "socket-2", name: "A socket", socket: "square" },
+        ],
+        look: "cables",
+        shuffle: true,
+        links: [["lead-bass", "socket-1"], ["lead-mains", "socket-2"]],
+        onRight: "That's it!",
+        onWrong: "Ouch! That wasn't it. I'll try again.",
+        ...extra,
+    });
+
+    it("exports a patch bay (look: \"cables\", shuffle, the player's lines) with no pictures and names schema 1.78", () => {
+        const result = exportGame(playable([room(patchBay())]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.78");
+        expect(file("content/rooms/home.json").hotspots[0].interactions[0].effects[0]).toEqual(patchBay());
+    });
+
+    it("refuses a socket or shuffle off a patch bay, a pin without a picture on a board of photos, and an unknown shape", () => {
+        expect(EffectSchema.safeParse(patchBay()).success).toBe(true);
+        expect(EffectSchema.safeParse(patchBay({ look: undefined })).success).toBe(false);
+        expect(EffectSchema.safeParse(patchBay({ connect: [{ id: "a", name: "A" }, { id: "b", name: "B", socket: "blob" }] })).success).toBe(false);
+        expect(EffectSchema.safeParse(patchBay({ connect: [{ id: "lead-bass", name: "A" }, { id: "socket-1", name: "B" }], links: [["lead-bass", "socket-1"]] })).success).toBe(false);
+        expect(EffectSchema.safeParse(board({ shuffle: true })).success).toBe(false);
+    });
+
     const deduction = (extra: Record<string, unknown> = {}) =>
         board({
             // Each photo proves one card, and each card takes two photos or more (Punland #827).
