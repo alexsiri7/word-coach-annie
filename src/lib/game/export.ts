@@ -42,8 +42,8 @@ interface CharacterSheet {
     triggers?: { id: string; condition: string; when?: Condition[]; notYet?: { when?: Condition[]; text: string }[]; line?: string }[];
     /** The NPC model (Punland docs/CONVERSATIONS.md): its own goals, what it can tell, and every question's words. */
     goals?: { line: string; when?: Condition[] }[];
-    /** `own`: in the character's `knows`, not only common knowledge it can give; `acts`: act limit for common knowledge. */
-    knowledge?: { id: string; answers: string[]; fact: string; line: string; own?: true; acts?: string[] }[];
+    /** `own`: in the character's `knows`, not only common knowledge it can give; `acts`: act limit for common knowledge; `spread`: townsfolk spread item. */
+    knowledge?: { id: string; answers: string[]; fact: string; line: string; own?: true; acts?: string[]; spread?: true }[];
     questions?: { id: string; text: string }[];
 }
 

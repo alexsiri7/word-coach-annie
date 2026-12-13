@@ -241,6 +241,19 @@ The linter SHALL report as an error a join on an instrument the character does n
 - WHEN the game has an instrument that no character plays
 - THEN the linter reports a warning on the instrument
 
+### Requirement: Improv dialogue quality
+The linter SHALL emit non-blocking warnings (never errors) for recurring improv authoring defects:
+- asterisk stage directions (`*...*`) in spoken or improv lines (`trigger.line`, `trigger.notYet`, `deal.gives.line`, `deal.reveal.line`, `deal.notYet`, `brief`, `mustSay`, `canned`, `outcome.line`, `fallback.line`, `line.text`, `knowledge.line`);
+- duplicate `asks` strings across concurrent deals on the same character;
+- unconditional `mustNotReveal` entries conflicting with a `knowledge` item the same character can give, and `common: true` knowledge items lacking `acts` scope in multi-act games or carrying character-specific speech;
+- goals without an explicit `ask` field whose name starts with `"Talk to "` / `"Interview "` (or similar talk verbs) or refers to a character role or stranger description without matching any character's `name`;
+- third-person pronouns (`he`/`she`/`his`/`her`) in character `goals`;
+- pre-final-act `brief`, `goals` or sheet parts gated with `{ not: { act: X } }` when later acts reachable after `X` are not also excluded.
+
+#### Scenario: Improv quality warnings do not block export
+- WHEN a game has a stage direction in `canned`, duplicate deal `asks`, a third-person character goal, or a `{ not: { act: "3" } }` brief when act `"4"` exists
+- THEN the linter reports each as a warning at its object and field, and reports no error
+
 ### Requirement: Errors and warnings
 Each finding SHALL be an error or a warning. Errors MUST block an export and warnings MUST NOT.
 
