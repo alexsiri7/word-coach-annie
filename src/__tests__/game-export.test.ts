@@ -2259,3 +2259,17 @@ describe("a room's lighting (Punland schema 1.83)", () => {
         expect(GameObjectEntrySchema.safeParse({ kind: "room", object: { ...street, lighting: "spooky" } }).success).toBe(false);
     });
 });
+
+describe("fame that turns heads (Punland schema 1.85)", () => {
+    it("exports a stat's notice, names schema 1.85, and refuses a full not above from", () => {
+        const parsed = (object: object) => GameObjectEntrySchema.safeParse({ kind: "stat", object }).success;
+        expect(parsed({ id: "followers", name: "Followers", start: 0, notice: { from: 50, full: 1000 } })).toBe(true);
+        expect(parsed({ id: "followers", name: "Followers", start: 0, notice: { from: 50, full: 50 } })).toBe(false);
+        const notice = { from: 50, full: 1000, when: [{ not: { act: "1" } }] };
+        const result = exportGame(playable([e("stat", { id: "followers", name: "Followers", start: 0, notice })]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.85");
+        expect(file("content/stats.json").stats.find((s: { id: string }) => s.id === "followers").notice).toEqual(notice);
+    });
+});

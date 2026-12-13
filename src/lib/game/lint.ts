@@ -1195,6 +1195,11 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         });
     }
 
+    // ── Fame (Punland schema 1.85) ────────────────────────────────────────────
+    // Only one stat says how the townsfolk notice the player.
+    const noticing = entries.filter((e) => e.kind === "stat" && e.object.notice !== undefined);
+    for (const extra of noticing.slice(1)) error(extra, ["notice"], `only one stat says how the townsfolk notice the player, and ${noticing[0]!.object.id} does already`);
+
     // ── Computed stats ────────────────────────────────────────────────────────
     // A stat that is the sum of others (sumOf) changes only with them, and can't add itself up.
     const sums = new Map(entries.flatMap((e) => (e.kind === "stat" && e.object.sumOf ? [[e.object.id, e.object.sumOf] as const] : [])));
