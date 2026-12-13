@@ -730,7 +730,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
               name: NonEmptyText,
               picture: z.string().regex(/^pictures\/[a-z0-9-]+\/[a-z0-9-]+\.webp$/, "must be the path of a .webp under pictures/, e.g. pictures/detectives-office/fridge.webp").optional(),
               socket: z.enum(SOCKET_SHAPES, { error: () => `must be one of ${SOCKET_SHAPES.join(", ")}` }).optional(),
-              // What the board's teller says about the photo as the player picks it up (Punland schema 1.79).
+              // What the board's teller says about the photo as the player picks it up (Punland schema 1.80).
               says: NonEmptyText.max(140, "must be at most 140 characters").optional(),
             }),
           )

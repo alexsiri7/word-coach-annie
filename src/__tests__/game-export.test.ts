@@ -838,7 +838,7 @@ describe("exportGame", () => {
         };
         expect(bundle([zooming, reacting([patchBay])]).schema).toBe("1.78");
         const saying = { ...patchBay, connect: patchBay.connect.map((pin, i) => (i === 0 ? { ...pin, says: "A lead marked BASS." } : pin)) };
-        expect(bundle([zooming, reacting([saying])]).schema).toBe("1.79");
+        expect(bundle([zooming, reacting([saying])]).schema).toBe("1.80");
         const announcing = reacting([{ announce: "Now you can dream!", at: "street" }]);
         expect(bundle([zooming, announcing]).schema).toBe("1.14");
         expect(bundle([zooming, reacting([{ addGoal: "star" }])]).schema).toBe("1.3");
@@ -1949,7 +1949,7 @@ describe("a string board (Punland schema 1.66)", () => {
         expect(EffectSchema.safeParse(board({ shuffle: true })).success).toBe(false);
     });
 
-    it("takes a pin's says line (schema 1.79), at most 140 characters", () => {
+    it("takes a pin's says line (schema 1.80), at most 140 characters", () => {
         const says = (line: string) => patchBay({ connect: patchBay().connect.map((pin, i) => (i === 0 ? { ...pin, says: line } : pin)) });
         expect(EffectSchema.safeParse(says("A lead marked BASS.")).success).toBe(true);
         expect(EffectSchema.safeParse(says("x".repeat(141))).success).toBe(false);

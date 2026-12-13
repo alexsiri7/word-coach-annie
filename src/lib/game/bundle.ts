@@ -72,7 +72,7 @@ function usesPatchBay(entries: GameObjectEntry[]): boolean {
     return entries.some((e) => has(e.object));
 }
 
-/** Whether a `connect` board's pin says a line as it is picked up (Punland schema 1.79). */
+/** Whether a `connect` board's pin says a line as it is picked up (Punland schema 1.80). */
 function usesPinSays(entries: GameObjectEntry[]): boolean {
     const has = (value: unknown): boolean =>
         Array.isArray(value)
@@ -179,10 +179,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 76 a character that sits down on a seat and stands up (`sit`/`stand` with `by`),
  * and minor 77 the camera pulled back to a scene camera (`pullBack`),
  * and minor 78 a patch bay (`connect` with `look: "cables"`, `shuffle`, `{socket:}`) and a board's `onWrong`/`onRight` lines,
- * and minor 79 a pin's `says`, said by the board's teller as the player picks the photo up.
+ * and minor 80 a pin's `says`, said by the board's teller as the player picks the photo up.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
-    if (usesPinSays(entries)) return 79;
+    if (usesPinSays(entries)) return 80;
     if (usesPatchBay(entries)) return 78;
     if (usesRule(entries, "pullBack")) return 77;
     if (usesCharacterSitting(entries)) return 76;
