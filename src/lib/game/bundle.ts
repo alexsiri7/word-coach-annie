@@ -216,8 +216,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 80 a pin's `says`, said by the board's teller as the player picks the photo up.
  * and minor 81 a deduction card's `says`, said by the board's teller as a right pair is tied.
  * and minor 82 a `sing` with `with`: a duet, the protagonist and a character a line each.
+ * and minor 84 a stat's `notice`: the townsfolk turn to look at the player only as that stat (his fame) climbs.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "stat" && e.object.notice !== undefined)) return 84;
     if (usesDuet(entries)) return 82;
     if (usesCardSays(entries)) return 81;
     if (usesPinSays(entries)) return 80;

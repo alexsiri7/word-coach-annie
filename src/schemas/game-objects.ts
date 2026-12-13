@@ -1361,9 +1361,24 @@ const Flag = z.strictObject({ id: Id, description: z.string().optional() });
  * (Punland schema 1.19). A computed one (sumOf, Punland schema 1.20) is always the sum
  * of other stats: it has no start, and nothing changes it but they.
  */
+/**
+ * How the townsfolk notice the player by a stat, his fame (Punland schema 1.84): below `from` no
+ * one turns to look at him as he walks by, at `full` everyone does, a growing share between, and
+ * no one while `when` fails (a disguise, an act where nobody knows him).
+ */
+const StatNotice = z.strictObject({ from: z.number(), full: z.number(), when: z.array(z.lazy(() => ConditionSchema)).optional() });
+
 const Stat = z
-  .strictObject({ id: Id, name: Name, start: z.number().optional(), sumOf: z.array(Id).min(1).optional(), hidden: z.boolean().optional() })
+  .strictObject({
+    id: Id,
+    name: Name,
+    start: z.number().optional(),
+    sumOf: z.array(Id).min(1).optional(),
+    hidden: z.boolean().optional(),
+    notice: StatNotice.optional(),
+  })
   .superRefine((stat, ctx) => {
+    if (stat.notice && !(stat.notice.full > stat.notice.from)) ctx.addIssue({ code: "custom", message: `notice.full must be more than notice.from (${stat.notice.from})`, path: ["notice", "full"] });
     if (stat.sumOf === undefined && stat.start === undefined) ctx.addIssue({ code: "custom", message: "a stat needs a start, unless it is the sum of other stats", path: ["start"] });
     if (stat.sumOf !== undefined && stat.start !== undefined) ctx.addIssue({ code: "custom", message: "a stat that is the sum of other stats has no start of its own", path: ["start"] });
     stat.sumOf?.forEach((id, i) => {

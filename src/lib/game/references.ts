@@ -416,7 +416,10 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                 ];
             });
         case "stat":
-            return (object.sumOf ?? []).map((id, i) => ({ kind: "stat" as const, id, path: ["sumOf", i] }));
+            return [
+                ...(object.sumOf ?? []).map((id, i) => ({ kind: "stat" as const, id, path: ["sumOf", i] })),
+                ...conditionsRefs(object.notice?.when, ["notice", "when"]),
+            ];
         case "game":
             return (object.says ?? []).flatMap((line, i) => conditionsRefs(line.when, ["says", i, "when"]));
         case "flag":

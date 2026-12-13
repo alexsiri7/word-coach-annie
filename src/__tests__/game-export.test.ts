@@ -2225,3 +2225,17 @@ describe("a duet (Punland schema 1.82)", () => {
         expect(file("content/rooms/stage.json").hotspots[0].interactions[0].effects[0]).toEqual({ sing: "La la.", with: "bartender" });
     });
 });
+
+describe("fame that turns heads (Punland schema 1.84)", () => {
+    it("exports a stat's notice, names schema 1.84, and refuses a full not above from", () => {
+        const parsed = (object: object) => GameObjectEntrySchema.safeParse({ kind: "stat", object }).success;
+        expect(parsed({ id: "followers", name: "Followers", start: 0, notice: { from: 50, full: 1000 } })).toBe(true);
+        expect(parsed({ id: "followers", name: "Followers", start: 0, notice: { from: 50, full: 50 } })).toBe(false);
+        const notice = { from: 50, full: 1000, when: [{ not: { act: "1" } }] };
+        const result = exportGame(playable([e("stat", { id: "followers", name: "Followers", start: 0, notice })]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.84");
+        expect(file("content/stats.json").stats.find((s: { id: string }) => s.id === "followers").notice).toEqual(notice);
+    });
+});
