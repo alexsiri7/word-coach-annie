@@ -2005,6 +2005,17 @@ describe("a string board (Punland schema 1.66)", () => {
         expect(file("content/rooms/home.json").hotspots[0].interactions[0].effects[0]).toEqual(deduction({ middle }));
     });
 
+    it("exports a card's says line (schema 1.81), at most 140 characters, and names schema 1.81", () => {
+        const cards = [{ id: "juice", text: "It isn't blood.", says: "Juice and a carton. No blood, then." }, { id: "kept", text: "Bark has him locked up." }];
+        expect(EffectSchema.safeParse(deduction({ cards })).success).toBe(true);
+        expect(EffectSchema.safeParse(deduction({ cards: [{ ...cards[0], says: "x".repeat(141) }, cards[1]] })).success).toBe(false);
+        const result = exportGame(playable([bartender, room(deduction({ cards }))]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.81");
+        expect(file("content/rooms/home.json").hotspots[0].interactions[0].effects[0].cards[0].says).toBe("Juice and a carton. No blood, then.");
+    });
+
     it("refuses a deduction board's photo-to-photo link, a photo or card in no link, cards without a story, a story without cards, and a check", () => {
         const ok = (effect: unknown) => EffectSchema.safeParse(effect).success;
         expect(ok(deduction())).toBe(true);

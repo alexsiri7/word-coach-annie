@@ -398,7 +398,8 @@ export const SOCKET_SHAPES = ["triangle", "square", "circle", "star", "diamond",
 export type SocketShape = (typeof SOCKET_SHAPES)[number];
 
 /** A conclusion card on a deduction board (schema 1.74): its id and its words. */
-export type StringCard = { id: string; text: string };
+/** A deduction board's conclusion card; `says` (schema 1.81) is the teller's line as a right pair is tied. */
+export type StringCard = { id: string; text: string; says?: string };
 
 /** A deduction board's photo in the middle (schema 1.74), such as the suspect's: no string runs to it. */
 export type BoardMiddle = { name: string; picture: string };
@@ -756,6 +757,8 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
             z.strictObject({
               id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "must be lowercase-kebab-case"),
               text: NonEmptyText.max(120, "must be at most 120 characters"),
+              // What the board's teller says as two photos that prove the card are tied (Punland schema 1.81).
+              says: NonEmptyText.max(140, "must be at most 140 characters").optional(),
             }),
           )
           .min(1, "must list at least one card")
