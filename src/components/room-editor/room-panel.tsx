@@ -24,6 +24,7 @@ import {
     patrolPointAt,
     patrolPointsOf,
     POSES,
+    ROOM_LIGHTINGS,
     SEATED_CLIPS,
     servicePointPlace,
     serviceTablePlace,
@@ -1172,6 +1173,21 @@ export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: Room
                             />
                         </Field>
                     ))}
+                    <Field label="Lighting" field="lighting">
+                        <select
+                            aria-label="Lighting"
+                            className={inputClass + " w-auto"}
+                            value={room.lighting ?? ""}
+                            onChange={(e) => {
+                                const { lighting: _old, ...rest } = room;
+                                const lighting = ROOM_LIGHTINGS.find((l) => l === e.target.value);
+                                onChange(lighting ? { ...rest, lighting } : rest);
+                            }}
+                        >
+                            <option value="">engine's pick</option>
+                            {ROOM_LIGHTINGS.map((l) => <option key={l} value={l}>{l}</option>)}
+                        </select>
+                    </Field>
                 </div>
                 <PointFields label="Start point" field="start" value={room.start} onChange={(start) => onChange({ ...room, start })} />
                 <p className="text-xs text-text-muted">
