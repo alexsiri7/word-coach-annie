@@ -282,8 +282,11 @@ export type Effect =
    * Only in a room's interactions or cutscenes.
    */
   | { compose: number; essentials?: string[]; spots: ComposeSpot[]; memories?: true; quality?: string; needMore?: string; onWritten?: Effect[] }
-  /** The protagonist sings the composed song, two lines at a time; `sing` is said instead when no song was composed. */
-  | { sing: string }
+  /**
+   * The protagonist sings the composed song, two lines at a time; `sing` is said instead when no song was composed.
+   * With `with` (Punland schema 1.82) it is a duet: the protagonist and that character take a line each, the protagonist first.
+   */
+  | { sing: string; with?: string }
   /**
    * A dolly zoom (the "Vertigo" shot) on the face of the protagonist ("player") or of what a
    * hotspot of the room places: the camera backs away over `ms` (3000 when left out) while the
@@ -703,7 +706,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
           }
         });
       }),
-    sing: z.strictObject({ sing: z.string() }),
+    sing: z.strictObject({ sing: z.string(), with: Id.optional() }),
     dollyZoom: z.strictObject({ dollyZoom: Id, ms: z.number().positive("A dolly zoom takes more than 0 ms").optional() }),
     pullBack: z.strictObject({
       pullBack: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "A pull back names a scene camera cam_<name>: lowercase letters, digits and dashes"),
