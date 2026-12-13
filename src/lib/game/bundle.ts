@@ -228,8 +228,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 83 a room's `lighting`, the mood its scene is lit in (street, pub, bright-interior, noir, dream, screen).
  * and minor 84 a `converse` effect's `stay`: the character ends the conversation, not the player.
  * and minor 85 a stat's `notice`: the townsfolk turn to look at the player only as that stat (his fame) climbs.
+ * and minor 87 a character's `pronouns` (he, she or they), told to the chats that mention them.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "character" && e.object.pronouns !== undefined)) return 87;
     if (entries.some((e) => e.kind === "stat" && e.object.notice !== undefined)) return 85;
     if (usesConverseStay(entries)) return 84;
     if (entries.some((e) => e.kind === "room" && e.object.lighting !== undefined)) return 83;
