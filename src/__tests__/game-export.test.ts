@@ -1949,6 +1949,36 @@ describe("a string board (Punland schema 1.66)", () => {
         expect(EffectSchema.safeParse(board({ shuffle: true })).success).toBe(false);
     });
 
+    const colouredBay = (extra: Record<string, unknown> = {}) =>
+        patchBay({
+            connect: [
+                { id: "lead-bass", name: "BASS lead", cable: "red" },
+                { id: "lead-mains", name: "MAINS lead", cable: "yellow" },
+                { id: "socket-1", name: "A socket", socket: "triangle" },
+                { id: "socket-2", name: "A socket", socket: "square" },
+            ],
+            check: "end",
+            chart: true,
+            ...extra,
+        });
+
+    it("exports a patch bay's coloured leads and hook-up chart and names schema 1.79", () => {
+        const result = exportGame(playable([room(colouredBay())]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.79");
+        expect(file("content/rooms/home.json").hotspots[0].interactions[0].effects[0]).toEqual(colouredBay());
+    });
+
+    it("refuses a colour on a socket or off a patch bay, an unknown colour, and a chart off a patch bay", () => {
+        const ok = (effect: unknown) => EffectSchema.safeParse(effect).success;
+        expect(ok(colouredBay())).toBe(true);
+        expect(ok(colouredBay({ connect: [{ id: "lead-bass", name: "A", cable: "pink" }, { id: "socket-1", name: "B", socket: "star" }], links: [["lead-bass", "socket-1"]] }))).toBe(false);
+        expect(ok(colouredBay({ connect: [{ id: "lead-bass", name: "A" }, { id: "socket-1", name: "B", socket: "star", cable: "red" }], links: [["lead-bass", "socket-1"]] }))).toBe(false);
+        expect(ok(board({ chart: true }))).toBe(false);
+        expect(ok(colouredBay({ chart: false }))).toBe(false);
+    });
+
     it("takes a pin's says line (schema 1.80), at most 140 characters", () => {
         const says = (line: string) => patchBay({ connect: patchBay().connect.map((pin, i) => (i === 0 ? { ...pin, says: line } : pin)) });
         expect(EffectSchema.safeParse(says("A lead marked BASS.")).success).toBe(true);

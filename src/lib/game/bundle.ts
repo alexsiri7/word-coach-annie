@@ -61,6 +61,18 @@ function usesBoardCheckedAtEnd(entries: GameObjectEntry[]): boolean {
     return entries.some((e) => has(e.object));
 }
 
+/** Whether a patch bay has a hook-up chart or coloured leads (Punland schema 1.79). */
+function usesCableChart(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean =>
+        Array.isArray(value)
+            ? value.some(has)
+            : typeof value === "object" &&
+              value !== null &&
+              (("connect" in value && ("chart" in value || (Array.isArray(value.connect) && value.connect.some((p: unknown) => typeof p === "object" && p !== null && "cable" in p)))) ||
+                  Object.values(value).some(has));
+    return entries.some((e) => has(e.object));
+}
+
 /** Whether a `connect` board is a patch bay of leads and sockets, or says the player's lines (Punland schema 1.78). */
 function usesPatchBay(entries: GameObjectEntry[]): boolean {
     const has = (value: unknown): boolean =>
@@ -179,10 +191,12 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 76 a character that sits down on a seat and stands up (`sit`/`stand` with `by`),
  * and minor 77 the camera pulled back to a scene camera (`pullBack`),
  * and minor 78 a patch bay (`connect` with `look: "cables"`, `shuffle`, `{socket:}`) and a board's `onWrong`/`onRight` lines,
+ * and minor 79 a patch bay's coloured leads (`cable`) and hook-up chart (`chart`), and one judged once every lead is in.
  * and minor 80 a pin's `says`, said by the board's teller as the player picks the photo up.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
     if (usesPinSays(entries)) return 80;
+    if (usesCableChart(entries)) return 79;
     if (usesPatchBay(entries)) return 78;
     if (usesRule(entries, "pullBack")) return 77;
     if (usesCharacterSitting(entries)) return 76;
