@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CONDITION_NAMES, EFFECT_NAMES, FALLBACK, GAME_OBJECT_KINDS, GESTURES, INTERACT_CLIPS, MOODS, PATROL_CLIPS, PERFORMANCES, POSES, SEATED_CLIPS } from "@/schemas/game-objects";
 import { SCHEMA_VERSION } from "@/lib/game/export";
+import { PLAYTEST_SESSION_ID_REGEX } from "@/lib/game/playtest-logs";
 import { defineTool } from "./types";
 
 const GAME_OBJECT_KIND = z.enum(GAME_OBJECT_KINDS).describe(`The object's kind: ${GAME_OBJECT_KINDS.join(", ")}`);
@@ -91,5 +92,45 @@ export const exportGameSpec = defineTool({
     destructive: false,
     parameters: z.object({
         projectId: z.string().describe("The GAME project ID"),
+    }),
+});
+
+export const listPlaytestSessionsSpec = defineTool({
+    name: "list_playtest_sessions",
+    description: "List recent dev playtest sessions recorded by the Punland backend for a GAME project. Read-only; requires PUNLAND_DEV_LOG_TOKEN to be configured on Annie.",
+    destructive: false,
+    parameters: z.object({
+        projectId: z.string().describe("The GAME project ID"),
+        limit: z.number().int().min(1).max(100).optional().describe("Maximum number of sessions to return (1–100, default 20)"),
+        game: z.string().min(1).max(64).optional().describe("Optional game id to filter sessions by"),
+    }),
+});
+
+export const getPlaytestLogSpec = defineTool({
+    name: "get_playtest_log",
+    description: 'Fetch the event log for a Punland dev playtest session (defaults to "latest") as markdown or JSON. Read-only; requires PUNLAND_DEV_LOG_TOKEN to be configured on Annie.',
+    destructive: false,
+    parameters: z.object({
+        projectId: z.string().describe("The GAME project ID"),
+        session: z
+            .string()
+            .regex(PLAYTEST_SESSION_ID_REGEX, "Invalid session id: must match /^[A-Za-z0-9_.-]{1,64}$/")
+            .refine((value) => value !== "." && value !== "..", "Invalid session id")
+            .optional()
+            .describe('Playtest session id or "latest" (default "latest")'),
+        format: z.enum(["markdown", "json"]).optional().describe('Response format: "markdown" (default) or "json"'),
+        game: z.string().min(1).max(64).optional().describe('Optional game id filter when resolving "latest"'),
+    }),
+});
+
+export const getPuzzleReportSpec = defineTool({
+    name: "get_puzzle_report",
+    description: "Fetch the Punland puzzle-quality report with per-goal friction scores across recent playtest sessions as markdown or JSON. Read-only; requires PUNLAND_DEV_LOG_TOKEN to be configured on Annie.",
+    destructive: false,
+    parameters: z.object({
+        projectId: z.string().describe("The GAME project ID"),
+        site: z.enum(["dev", "prod"]).optional().describe('Punland site to report on: "dev" (default) or "prod"'),
+        days: z.number().int().min(1).max(180).optional().describe("Lookback window in days (1–180, default 30)"),
+        format: z.enum(["markdown", "json"]).optional().describe('Response format: "markdown" (default) or "json"'),
     }),
 });
