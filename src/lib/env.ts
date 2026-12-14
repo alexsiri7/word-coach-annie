@@ -65,6 +65,10 @@ const envSchema = z.object({
     .optional()
     .transform((v) => v === "true"),
 
+  // Punland dev playtest logs & puzzle reports (optional — read-only MCP tools fail closed when token is unset)
+  PUNLAND_DEV_LOG_TOKEN: z.string().optional(),
+  PUNLAND_API_URL: z.string().optional(),
+
   // Build / deploy metadata
   COMMIT_SHA: z.string().optional(),
   RAILWAY_GIT_COMMIT_SHA: z.string().optional(),

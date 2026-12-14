@@ -407,6 +407,15 @@ async function gameEntries(projectId: string, done: "linted" | "exported"): Prom
 }
 
 export class GameObjectsController {
+    /** Verifies that the project exists and is a GAME project. */
+    static async assertGameProject(projectId: string, feature = "Game objects"): Promise<void> {
+        const project = await prisma.project.findUnique({ where: { id: projectId }, select: { projectType: true } });
+        if (!project) throw new NotFoundError("Project not found");
+        if (project.projectType !== "GAME") {
+            throw new UserFacingError(`${feature} are only available for game projects; this is a ${project.projectType} project`);
+        }
+    }
+
     static async list(projectId: string, kind: string): Promise<GameObjectView[]> {
         const entries = await projectEntries(prisma, projectId, [checkedKind(kind)]);
         const context = await viewContext(prisma, projectId, entries);
