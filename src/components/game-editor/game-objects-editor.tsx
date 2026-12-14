@@ -943,6 +943,9 @@ function TriggerList({ value, refs, onChange, field }: { value: CharacterTrigger
                         <Field label="Line said as it fires (optional)">
                             <Input className="h-8" value={trigger.line ?? ""} onChange={(e) => set(optional(trigger, "line", e.target.value, (t) => t === ""))} />
                         </Field>
+                        <Field label="Without the AI, the player can ask (optional)" hint="Shown as an option in the dialogue panel when the AI is unavailable.">
+                            <Input className="h-8" value={trigger.ask ?? ""} onChange={(e) => set(optional(trigger, "ask", e.target.value, (t) => t === ""))} />
+                        </Field>
                         <Field label="Without the AI, using this item on the character sets it off" hint="The character says the line above.">
                             <RefSelect label={`${label} item`} value={trigger.useItem} options={refs.items} names={namesOf(refs, "items")} allowNone="(no item)" onChange={(item) => set(optional(trigger, "useItem", item))} />
                         </Field>

@@ -1002,11 +1002,14 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         });
     }
 
-    // ── Trigger gate awareness: notYet (Punland schema 1.46) ──────────────────
+    // ── Trigger gate awareness: notYet (Punland schema 1.46) & offline ask (schema 1.90) ──
     // Empty text is refused by the engine; digits warn so hidden scores are described in words.
     for (const entry of entries) {
         if (entry.kind !== "character") continue;
         (entry.object.triggers ?? []).forEach((trigger, tIndex) => {
+            if (trigger.ask !== undefined && !trigger.ask.trim()) {
+                error(entry, ["triggers", tIndex, "ask"], `trigger "${trigger.id}": ask text is empty`);
+            }
             (trigger.notYet ?? []).forEach((ny, nIndex) => {
                 const textPath: Path = ["triggers", tIndex, "notYet", nIndex, "text"];
                 if (!ny.text.trim()) {
@@ -1587,6 +1590,126 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             } else if (!(entry.object.line ?? "").trim()) warn(entry, ["line"], `knowledge item "${entry.object.id}" has no line to say without the AI`);
         }
         if (!entry.object.fact.trim()) warn(entry, ["fact"], `knowledge item "${entry.object.id}" has no fact for the AI to tell`);
+    }
+
+    // ── Offline navigability (Punland schema 1.90) ────────────────────────────
+    // Every progression character trigger and every act's leaf goals must be reachable without the AI.
+    const isProgressionEffect = (eff: Effect): boolean =>
+        "reachGoal" in eff ||
+        "addGoal" in eff ||
+        "set" in eff ||
+        "learn" in eff ||
+        "startDay" in eff ||
+        "endDay" in eff ||
+        "goTo" in eff ||
+        "join" in eff ||
+        "leave" in eff ||
+        "changeStat" in eff ||
+        "give" in eff;
+    const takenItems = new Set<string>(allEffects.flatMap((eff) => ("take" in eff ? [eff.take] : [])));
+    const offlineCharacterTriggers = new Set<string>();
+    for (const entry of entries) {
+        if (entry.kind !== "character") continue;
+        (entry.object.triggers ?? []).forEach((trigger, tIndex) => {
+            const effects = trigger.onFire.flatMap((r) => flatEffects(r.effects));
+            const isProgression = effects.some(isProgressionEffect);
+            const hasAsk = typeof trigger.ask === "string" && trigger.ask.trim().length > 0;
+            const hasGive = effects.some((eff) => "give" in eff);
+            const hasUseItem = trigger.useItem !== undefined;
+            let passesOffline = true;
+            if (isProgression) {
+                if (!hasAsk && !hasGive && !hasUseItem) {
+                    passesOffline = false;
+                    error(
+                        entry,
+                        ["triggers", tIndex],
+                        `trigger "${trigger.id}" advances the story but has no offline path: add "ask", "useItem", or a "give" effect`,
+                    );
+                } else if (!hasAsk && !hasGive && hasUseItem && takenItems.has(trigger.useItem!)) {
+                    if (!requiredHasItems(trigger.when).includes(trigger.useItem!)) {
+                        passesOffline = false;
+                        error(
+                            entry,
+                            ["triggers", tIndex, "useItem"],
+                            `trigger "${trigger.id}" relies on consumable useItem "${trigger.useItem}" without requiring it in "when" or providing an offline "ask" fallback`,
+                        );
+                    }
+                }
+            }
+            if (passesOffline) offlineCharacterTriggers.add(`${entry.object.id}/${tIndex}`);
+        });
+    }
+
+    const offlineGoalsReached = new Set<string>();
+    const offlineLearned = new Set<string>();
+    const offlineAsked = new Set<string>();
+    const recordOfflineEffects = (effects: readonly Effect[]): boolean => {
+        let grew = false;
+        for (const eff of flatEffects(effects)) {
+            if ("reachGoal" in eff && !offlineGoalsReached.has(eff.reachGoal)) {
+                offlineGoalsReached.add(eff.reachGoal);
+                grew = true;
+            }
+            if ("learn" in eff && !offlineLearned.has(eff.learn)) {
+                offlineLearned.add(eff.learn);
+                grew = true;
+            }
+            if ("ask" in eff && !offlineAsked.has(eff.ask)) {
+                offlineAsked.add(eff.ask);
+                grew = true;
+            }
+        }
+        return grew;
+    };
+    for (const t of triggers) {
+        if (t.entry.kind === "knowledge") continue;
+        if (t.entry.kind === "act" && t.path[0] !== "onStart") continue;
+        if (t.entry.kind === "character" && t.path[0] === "triggers") {
+            if (!offlineCharacterTriggers.has(`${t.entry.object.id}/${String(t.path[1])}`)) continue;
+        }
+        recordOfflineEffects(t.effects);
+    }
+    const questionsById = new Map(entries.flatMap((e) => (e.kind === "question" ? [[e.object.id, e.object] as const] : [])));
+    const completesOffline = (goal: Goal): boolean =>
+        offlineGoalsReached.has(goal.id) || (!!goal.goals?.length && goal.goals.every(completesOffline));
+    const appliedOfflineGoalOnReach = new Set<string>();
+    const appliedOfflineKnowledge = new Set<string>();
+    for (let grew = true; grew; ) {
+        grew = false;
+        for (const act of acts) {
+            for (const { goal } of goalTree(act.object.goals)) {
+                if (appliedOfflineGoalOnReach.has(goal.id) || !completesOffline(goal)) continue;
+                appliedOfflineGoalOnReach.add(goal.id);
+                for (const r of goal.onReach ?? []) {
+                    if (recordOfflineEffects(r.effects)) grew = true;
+                }
+            }
+        }
+        for (const entry of knowledge) {
+            const k = entry.object;
+            if (appliedOfflineKnowledge.has(k.id)) continue;
+            const openableAnswer = (k.answers ?? []).some((ansId) => {
+                const q = questionsById.get(ansId);
+                if (q) return q.opensWhen !== undefined || offlineAsked.has(q.id);
+                const g = goals.get(ansId);
+                return g !== undefined && g.ask !== false;
+            });
+            const reachableOffline =
+                offlineLearned.has(k.id) ||
+                (givers(k).length > 0 && ((k.useItems?.length ?? 0) > 0 || openableAnswer));
+            if (!reachableOffline) continue;
+            appliedOfflineKnowledge.add(k.id);
+            if (recordOfflineEffects(k.effects ?? [])) grew = true;
+        }
+    }
+    for (const act of acts) {
+        for (const { goal, path } of goalTree(act.object.goals)) {
+            if (goal.goals?.length) continue;
+            if (!goalsReached.has(goal.id) || hiddenForGood(goal)) continue;
+            if (!offlineGoalsReached.has(goal.id)) {
+                error(act, path, `goal "${goal.id}" has no offline path to reach it`);
+            }
+        }
     }
 
     // ── Facts given away too early (Punland schema 1.68) ──────────────────────

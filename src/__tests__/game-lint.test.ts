@@ -2103,3 +2103,246 @@ describe("improv dialogue quality warnings (non-blocking)", () => {
         expect(threeRes.warnings.filter((w) => w.message.includes("also matches later act"))).toEqual([]);
     });
 });
+
+// Punland schema 1.90: offline navigability checks on character triggers and leaf goals.
+describe("offline navigability (schema 1.90)", () => {
+    const act1 = e("act", { id: "1", name: "Act 1", goals: [{ id: "g1", name: "Reach the goal" }] });
+    const flag = e("flag", { id: "talked-flag" });
+    const bellReachingG1 = {
+        id: "bell",
+        name: "Bell",
+        verb: "Ring",
+        target: { node: "bell" },
+        walkTo: { x: 640, y: 600 },
+        interactions: [{ verb: "look", effects: [{ reachGoal: "g1" }] }],
+    };
+
+    it("Rule A: errs when a progression character trigger has no ask, useItem, or give; passes with ask, give, or non-progression effects", () => {
+        const aiOnlyTrigger = {
+            id: "ai-only",
+            condition: "the cat persuades the mayor",
+            onFire: [{ effects: [{ set: "talked-flag", to: true }] }],
+        };
+        const aiOnlyChar = e("character", {
+            id: "mayor",
+            name: "Mayor",
+            model: "character/c",
+            triggers: [
+                aiOnlyTrigger,
+                {
+                    id: "flavour-only",
+                    condition: "the cat compliments his hat",
+                    onFire: [{ effects: [{ say: "Why thank you.", by: "mayor" }] }],
+                },
+            ],
+        });
+        const bad = lintGame([...base, act1, flag, aiOnlyChar, room("street", [bellReachingG1])]);
+        expect(bad.errors.map((f) => `${f.object.kind}/${f.object.id}/${f.field}: ${f.message}`)).toEqual([
+            'character/mayor/triggers[0]: trigger "ai-only" advances the story but has no offline path: add "ask", "useItem", or a "give" effect',
+        ]);
+
+        // Adding `ask` resolves Rule A.
+        const withAsk = e("character", {
+            ...aiOnlyChar.object,
+            triggers: [{ ...aiOnlyTrigger, ask: "Can we talk about the key?" }],
+        });
+        expect(lintGame([...base, act1, flag, withAsk, room("street", [bellReachingG1])]).errors).toEqual([]);
+
+        // Having a `give` effect also resolves Rule A.
+        const key = e("item", { id: "key", name: "Key", noUse: "No." });
+        const withGive = e("character", {
+            ...aiOnlyChar.object,
+            triggers: [{ id: "give-key", condition: "asks for the key", onFire: [{ effects: [{ give: "key" }] }] }],
+        });
+        expect(lintGame([...base, act1, key, withGive, room("street", [bellReachingG1])]).errors).toEqual([]);
+    });
+
+    it("errs on empty/whitespace trigger ask and warns on stage directions in ask", () => {
+        const mayor = e("character", {
+            id: "mayor",
+            name: "Mayor",
+            model: "character/c",
+            triggers: [
+                {
+                    id: "blank-ask",
+                    condition: "asks nicely",
+                    ask: "   ",
+                    onFire: [{ effects: [{ set: "talked-flag", to: true }] }],
+                },
+                {
+                    id: "stage-ask",
+                    condition: "asks politely",
+                    ask: "*bows* May I have the key?",
+                    onFire: [{ effects: [{ set: "talked-flag", to: true }] }],
+                },
+            ],
+        });
+        const { errors, warnings } = lintGame([...base, act1, flag, mayor, room("street", [bellReachingG1])]);
+        expect(errors.map((f) => `${f.field}: ${f.message}`)).toEqual(
+            expect.arrayContaining([
+                'triggers[0].ask: trigger "blank-ask": ask text is empty',
+                'triggers[0]: trigger "blank-ask" advances the story but has no offline path: add "ask", "useItem", or a "give" effect',
+            ]),
+        );
+        expect(warnings.some((w) => w.field === "triggers[1].ask" && w.message.includes("stage direction"))).toBe(true);
+    });
+
+    it("Rule B: errs on unguarded consumable useItem trap (absent or buried inside any) and passes with top-level has or ask fallback", () => {
+        const brokenGuitar = e("item", { id: "broken-guitar", name: "Broken Guitar", noUse: "No." });
+        const money = e("stat", { id: "money", name: "Money", start: 25 });
+        const consumeSpot = {
+            id: "workbench",
+            name: "Workbench",
+            verb: "Fix",
+            target: { node: "bench" },
+            walkTo: { x: 640, y: 600 },
+            interactions: [
+                { verb: "look", effects: [{ give: "broken-guitar" }, { reachGoal: "g1" }] },
+                { verb: "use", item: "broken-guitar", effects: [{ take: "broken-guitar" }] },
+            ],
+        };
+
+        // 1. Consumable useItem without { has } in when → error.
+        const unguardedTrigger = {
+            id: "asked-for-key",
+            condition: "the cat asks for the key",
+            useItem: "broken-guitar",
+            onFire: [{ effects: [{ set: "talked-flag", to: true }] }],
+        };
+        const unguarded = e("character", {
+            id: "mayor",
+            name: "Mayor",
+            model: "character/c",
+            triggers: [unguardedTrigger],
+        });
+        const res1 = lintGame([...base, act1, flag, brokenGuitar, unguarded, room("street", [consumeSpot])]);
+        expect(res1.errors.map((f) => `${f.field}: ${f.message}`)).toEqual([
+            'triggers[0].useItem: trigger "asked-for-key" relies on consumable useItem "broken-guitar" without requiring it in "when" or providing an offline "ask" fallback',
+        ]);
+
+        // 2. Consumable useItem buried inside `any` (allowing a branch without carrying it) → error.
+        const buriedTrigger = {
+            id: "mended-guitar",
+            condition: "pays for mending",
+            when: [{ any: [{ has: "broken-guitar" }, { stat: "money", atLeast: 20 }] }],
+            useItem: "broken-guitar",
+            onFire: [{ effects: [{ set: "talked-flag", to: true }] }],
+        };
+        const buriedInAny = e("character", {
+            ...unguarded.object,
+            triggers: [buriedTrigger],
+        });
+        const res2 = lintGame([...base, act1, flag, brokenGuitar, money, buriedInAny, room("street", [consumeSpot])]);
+        expect(res2.errors.map((f) => `${f.field}: ${f.message}`)).toEqual([
+            'triggers[0].useItem: trigger "mended-guitar" relies on consumable useItem "broken-guitar" without requiring it in "when" or providing an offline "ask" fallback',
+        ]);
+
+        // 3. Adding top-level { has: "broken-guitar" } in `when` → passes.
+        const guarded = e("character", {
+            ...unguarded.object,
+            triggers: [{ ...unguardedTrigger, when: [{ has: "broken-guitar" }] }],
+        });
+        expect(lintGame([...base, act1, flag, brokenGuitar, guarded, room("street", [consumeSpot])]).errors).toEqual([]);
+
+        // 4. Adding an offline `ask` fallback → passes even without top-level { has }.
+        const withFallback = e("character", {
+            ...buriedInAny.object,
+            triggers: [{ ...buriedTrigger, ask: "Can you mend my guitar?" }],
+        });
+        expect(lintGame([...base, act1, flag, brokenGuitar, money, withFallback, room("street", [consumeSpot])]).errors).toEqual([]);
+    });
+
+    it("Rule C: errs when a leaf goal is only reachable via an AI-only trigger, and passes once an offline path reaches it", () => {
+        const act = e("act", {
+            id: "1",
+            name: "Act 1",
+            goals: [
+                {
+                    id: "parent",
+                    name: "Parent",
+                    goals: [
+                        { id: "offline-leaf", name: "Offline leaf" },
+                        { id: "ai-only-leaf", name: "AI-only leaf" },
+                    ],
+                },
+            ],
+        });
+        const bell = {
+            id: "bell",
+            name: "Bell",
+            verb: "Ring",
+            target: { node: "bell" },
+            walkTo: { x: 640, y: 600 },
+            interactions: [{ verb: "look", effects: [{ reachGoal: "offline-leaf" }] }],
+        };
+        const crowTrigger = {
+            id: "convince-crow",
+            condition: "the cat convinces the crow",
+            onFire: [{ effects: [{ reachGoal: "ai-only-leaf" }] }],
+        };
+        const crow = e("character", {
+            id: "crow",
+            name: "Crow",
+            model: "character/c",
+            triggers: [crowTrigger],
+        });
+        const bad = lintGame([...base, act, crow, room("street", [bell])]);
+        expect(bad.errors.map((f) => `${f.object.kind}/${f.object.id}/${f.field}: ${f.message}`)).toEqual(
+            expect.arrayContaining([
+                'character/crow/triggers[0]: trigger "convince-crow" advances the story but has no offline path: add "ask", "useItem", or a "give" effect',
+                'act/1/goals[0].goals[1]: goal "ai-only-leaf" has no offline path to reach it',
+            ]),
+        );
+
+        // Adding `ask` makes the trigger offline-navigable, satisfying both Rule A and Rule C.
+        const fixedCrow = e("character", {
+            ...crow.object,
+            triggers: [{ ...crowTrigger, ask: "Will you let me pass?" }],
+        });
+        expect(lintGame([...base, act, fixedCrow, room("street", [bell])]).errors).toEqual([]);
+    });
+
+    it("Rule C: counts knowledge answers to openable questions as offline paths, and does not duplicate already-unreachable goals", () => {
+        const act = e("act", {
+            id: "1",
+            name: "Act 1",
+            goals: [{ id: "find-secret", name: "Find the secret" }],
+        });
+        const q = e("question", { id: "q-secret", text: "What is the secret?", opensWhen: [] });
+        const k = e("knowledge", {
+            id: "k-secret",
+            answers: ["q-secret"],
+            fact: "The cellar holds the secret.",
+            line: "Check the cellar.",
+            effects: [{ reachGoal: "find-secret" }],
+        });
+        const bartender = e("character", {
+            id: "bartender",
+            name: "Bartender",
+            model: "character/c",
+            knows: ["k-secret"],
+        });
+        expect(lintGame([...base, act, q, k, bartender, room("street", [])]).errors).toEqual([]);
+
+        // A goal nothing reaches at all is already caught as unreachable, not duplicated as an offline-path error.
+        const twoGoals = e("act", {
+            id: "1",
+            name: "Act 1",
+            goals: [
+                { id: "reached", name: "Reached" },
+                { id: "never-reached", name: "Never reached" },
+            ],
+        });
+        const bell = {
+            id: "bell",
+            name: "Bell",
+            verb: "Ring",
+            target: { node: "bell" },
+            walkTo: { x: 640, y: 600 },
+            interactions: [{ verb: "look", effects: [{ reachGoal: "reached" }] }],
+        };
+        const unreachedRes = lintGame([...base, twoGoals, room("street", [bell])]);
+        expect(unreachedRes.errors.some((f) => f.message.includes("has no offline path"))).toBe(false);
+        expect(unreachedRes.errors.some((f) => f.message.includes("never-reached"))).toBe(true);
+    });
+});
