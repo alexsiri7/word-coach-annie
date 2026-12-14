@@ -114,6 +114,17 @@ function usesConverseStay(entries: GameObjectEntry[]): boolean {
     return entries.some((e) => has(e.object));
 }
 
+/** Whether a `move` runs a character, not the player (Punland schema 1.86). */
+function usesCharacterRun(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean =>
+        Array.isArray(value)
+            ? value.some(has)
+            : typeof value === "object" &&
+              value !== null &&
+              (("move" in value && "run" in value && value.move !== "player") || Object.values(value).some(has));
+    return entries.some((e) => has(e.object));
+}
+
 /** Whether a deduction board's card says a line as a right pair is tied (Punland schema 1.81). */
 function usesCardSays(entries: GameObjectEntry[]): boolean {
     const has = (value: unknown): boolean =>
@@ -228,12 +239,14 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 83 a room's `lighting`, the mood its scene is lit in (street, pub, bright-interior, noir, dream, screen).
  * and minor 84 a `converse` effect's `stay`: the character ends the conversation, not the player.
  * and minor 85 a stat's `notice`: the townsfolk turn to look at the player only as that stat (his fame) climbs.
+ * and minor 86 a `move`'s `run` for a character too: it runs there, as the player does.
  * and minor 87 a character's `pronouns` (he, she or they), told to the chats that mention them.
  * and minor 88 a goal's `description`: what it is about, shown in the goals panel on hover or a click.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
     if (entries.some((e) => e.kind === "act" && goalTree(e.object.goals).some(({ goal }) => goal.description !== undefined))) return 88;
     if (entries.some((e) => e.kind === "character" && e.object.pronouns !== undefined)) return 87;
+    if (usesCharacterRun(entries)) return 86;
     if (entries.some((e) => e.kind === "stat" && e.object.notice !== undefined)) return 85;
     if (usesConverseStay(entries)) return 84;
     if (entries.some((e) => e.kind === "room" && e.object.lighting !== undefined)) return 83;
