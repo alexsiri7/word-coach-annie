@@ -742,6 +742,41 @@ Refused, listing every reason, while the linter reports errors or the game uses 
 
 ---
 
+#### `list_playtest_sessions`
+List recent dev playtest sessions recorded by the Punland backend (`GET ${PUNLAND_API_URL}/dev/sessions`). Read-only; requires `PUNLAND_DEV_LOG_TOKEN` to be configured on Annie.
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `projectId` | string | The GAME project ID |
+| `limit` | number? | Maximum number of sessions to return (`1`–`100`, default `20`) |
+| `game` | string? | Optional game id to filter sessions by |
+
+---
+
+#### `get_playtest_log`
+Fetch the event log for a Punland dev playtest session (`GET ${PUNLAND_API_URL}/dev/sessions/{session}`), defaulting to `"latest"`. Read-only; requires `PUNLAND_DEV_LOG_TOKEN` to be configured on Annie.
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `projectId` | string | The GAME project ID |
+| `session` | string? | Playtest session id matching `/^[A-Za-z0-9_.-]{1,64}$/` (not `.` or `..`), or `"latest"` (default `"latest"`) |
+| `format` | enum? | `"markdown"` (default) or `"json"` |
+| `game` | string? | Optional game id filter when resolving `"latest"` |
+
+---
+
+#### `get_puzzle_report`
+Fetch the Punland puzzle-quality report with per-goal friction scores across recent playtest sessions (`GET ${PUNLAND_API_URL}/dev/report`). Read-only; requires `PUNLAND_DEV_LOG_TOKEN` to be configured on Annie.
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `projectId` | string | The GAME project ID |
+| `site` | enum? | `"dev"` (default) or `"prod"` |
+| `days` | number? | Lookback window in days (`1`–`180`, default `30`) |
+| `format` | enum? | `"markdown"` (default) or `"json"` |
+
+---
+
 ### Relationships
 
 #### `list_relationships`
