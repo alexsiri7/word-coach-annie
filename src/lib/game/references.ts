@@ -90,7 +90,8 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
 
 function effectRefs(effect: Effect, path: Path, allowChoice = false): Reference[] {
     const ref = (kind: ReferenceKind, id: string, name: string): Reference[] => [{ kind, id, path: [...path, name] }];
-    if ("say" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
+    if ("say" in effect)
+        return [...(effect.by === undefined ? [] : ref("character", effect.by, "by")), ...(effect.to === undefined ? [] : ref("character", effect.to, "to"))];
     if ("goTo" in effect) {
         const arrival = effect.at && { point: effect.at, path: [...path, "at"] };
         return [{ kind: "room", id: effect.goTo, path: [...path, "goTo"], ...(arrival && { arrival }) }];

@@ -184,6 +184,18 @@ describe("exportGame", () => {
         expect(read("content/acts.json").acts[0].goals[0].onReach[0].effects[0]).toEqual({ converse: "talk", stay: true });
     });
 
+    it("names schema 1.89 and writes a line the protagonist says `to` a character, and refuses `to` with `by`", () => {
+        const talk = conversation("talk", [improvNode({ outcomes: [] })]);
+        const line = { say: "Hi, I'm {protagonist}, and I want to be a star!", to: "bartender" };
+        const opening = e("act", { id: "1", name: "One", goals: [{ id: "start", name: "Start", onReach: [{ effects: [line, { converse: "talk" }] }] }] });
+        expect(EffectSchema.safeParse({ say: "Hi.", by: "bartender", to: "bartender" }).success).toBe(false);
+        const result = exportGame(playable([bartender, talk, opening]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.89");
+        expect(read("content/acts.json").acts[0].goals[0].onReach[0].effects[0]).toEqual(line);
+    });
+
     it("refuses what the engine cannot play, naming it", () => {
         const fallback = { line: "Busy night.", effects: [{ set: "door-open", to: true }], next: null };
         expect(refusal([bartender, e("flag", { id: "door-open" }), conversation("effects", [improvNode({ fallback })])])).toEqual([]);
