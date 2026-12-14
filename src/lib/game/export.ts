@@ -28,6 +28,8 @@ export type ExportResult = { bundle: Bundle } | { refused: string[] };
 /** What the engine's backend reads as a character's sheet (punland_api/characters.py). */
 interface CharacterSheet {
     name: string;
+    /** How the character is referred to (Punland schema 1.87), for the backend without content/characters.json. */
+    pronouns?: "he" | "she" | "they";
     sheet: string;
     canned: string;
     /** Whether this character gives hints from open goals' and deals' hint ladders (Punland #652, schema 1.55). */
@@ -141,6 +143,7 @@ export function sheetOf(
         });
     return {
         name,
+        ...(character?.pronouns !== undefined && { pronouns: character.pronouns }),
         sheet,
         canned: node.canned,
         ...(character?.givesHints === true && { givesHints: true as const }),

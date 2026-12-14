@@ -520,6 +520,12 @@ function GoalRow({ placed, goals, refs, fresh, onChange, onRearrange }: {
                 <TreeButton label={`Add hints for ${noun}`} icon={Plus} text="Hints" disabled={goal.hints !== undefined} onClick={() => set({ ...goal, hints: [{ after: { steps: 3 }, text: "" }] })} />
                 <AskField label={label} goal={goal} onChange={set} />
             </div>
+            <TextField
+                label={`${label} description`}
+                field={`${at}.description`}
+                value={goal.description ?? ""}
+                onChange={(description) => set(optional(goal, "description", description || undefined))}
+            />
             {opens.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted" aria-label={`Goals ${noun} opens`}>
                     <span>Once reached, opens</span>
@@ -763,6 +769,19 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
                         onChange={(e) => onChange(optional(value, "closeUp", e.target.checked ? (false as const) : undefined))}
                     />
                     No close-up: chats with them keep the room&apos;s view (a companion who goes everywhere with the player)
+                </label>
+                <label className="flex items-center gap-2 text-sm" {...fieldProps("pronouns")}>
+                    Pronouns
+                    <select
+                        className="h-7 rounded border border-border bg-surface-raised px-1 text-sm text-text-primary"
+                        value={value.pronouns ?? ""}
+                        onChange={(e) => onChange(optional(value, "pronouns", (e.target.value || undefined) as Character["pronouns"]))}
+                    >
+                        <option value="">Not set</option>
+                        <option value="he">he/him</option>
+                        <option value="she">she/her</option>
+                        <option value="they">they/them</option>
+                    </select>
                 </label>
             </Group>
             <Group label="Before the player knows their name">
