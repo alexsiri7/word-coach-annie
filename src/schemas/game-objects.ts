@@ -1422,6 +1422,11 @@ export type HintStep = z.infer<typeof HintStep>;
 export interface Goal {
   id: string;
   name: string;
+  /**
+   * What the goal is about, in a sentence or two (Punland schema 1.88): shown when the player points
+   * at it in the goals panel, or clicks or taps it. Never the solution: that is for its hints.
+   */
+  description?: string;
   hidden?: boolean;
   goals?: Goal[];
   /** Goals of the same act this one opens once reached: each is added, as an addGoal would. */
@@ -1444,6 +1449,8 @@ const GoalSchema: z.ZodType<Goal> = z.lazy(() =>
   z.strictObject({
     id: Id,
     name: Name,
+    /** What the goal is about, shown in the goals panel on hover or a click (Punland schema 1.88). */
+    description: z.string().min(1, "a description can't be empty: leave it out").optional(),
     hidden: z.boolean().optional(),
     goals: z.array(GoalSchema).optional(),
     opens: z.array(Id).optional(),

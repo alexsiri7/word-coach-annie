@@ -520,6 +520,12 @@ function GoalRow({ placed, goals, refs, fresh, onChange, onRearrange }: {
                 <TreeButton label={`Add hints for ${noun}`} icon={Plus} text="Hints" disabled={goal.hints !== undefined} onClick={() => set({ ...goal, hints: [{ after: { steps: 3 }, text: "" }] })} />
                 <AskField label={label} goal={goal} onChange={set} />
             </div>
+            <TextField
+                label={`${label} description`}
+                field={`${at}.description`}
+                value={goal.description ?? ""}
+                onChange={(description) => set(optional(goal, "description", description || undefined))}
+            />
             {opens.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted" aria-label={`Goals ${noun} opens`}>
                     <span>Once reached, opens</span>
