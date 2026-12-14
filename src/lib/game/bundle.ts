@@ -114,6 +114,15 @@ function usesConverseStay(entries: GameObjectEntry[]): boolean {
     return entries.some((e) => has(e.object));
 }
 
+/** Whether the protagonist says a line `to` a character (Punland schema 1.89). */
+function usesSayTo(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean =>
+        Array.isArray(value)
+            ? value.some(has)
+            : typeof value === "object" && value !== null && (("say" in value && "to" in value) || Object.values(value).some(has));
+    return entries.some((e) => has(e.object));
+}
+
 /** Whether a `move` runs a character, not the player (Punland schema 1.86). */
 function usesCharacterRun(entries: GameObjectEntry[]): boolean {
     const has = (value: unknown): boolean =>
@@ -242,8 +251,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 86 a `move`'s `run` for a character too: it runs there, as the player does.
  * and minor 87 a character's `pronouns` (he, she or they), told to the chats that mention them.
  * and minor 88 a goal's `description`: what it is about, shown in the goals panel on hover or a click.
+ * and minor 89 a `say`'s `to`: the character the protagonist says it to, so a talk with them begins with it.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesSayTo(entries)) return 89;
     if (entries.some((e) => e.kind === "act" && goalTree(e.object.goals).some(({ goal }) => goal.description !== undefined))) return 88;
     if (entries.some((e) => e.kind === "character" && e.object.pronouns !== undefined)) return 87;
     if (usesCharacterRun(entries)) return 86;

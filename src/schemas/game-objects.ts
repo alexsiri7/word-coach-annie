@@ -189,8 +189,12 @@ export type Condition =
   | { not: Condition };
 
 export type Effect =
-  /** A line, by the protagonist or the character `by`, played with a `gesture` and a `mood` (schema 1.42). */
-  | { say: string; by?: string; gesture?: Gesture; mood?: Mood }
+  /**
+   * A line, by the protagonist or the character `by`, played with a `gesture` and a `mood` (schema 1.42).
+   * `to` (schema 1.89): the character the protagonist says it to; a talk with them that starts right
+   * after begins with it, and they answer it.
+   */
+  | { say: string; by?: string; to?: string; gesture?: Gesture; mood?: Mood }
   /**
    * Into another room, at `at` or its start. `via` (schema 1.40): a door hotspot of the room arrived
    * in, which the player comes in through, to `at` (the door's walkTo when no `at`).
@@ -626,7 +630,9 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
 
 export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
   named<Effect, (typeof EFFECT_NAMES)[number]>("effect", EFFECT_NAMES, {
-    say: z.strictObject({ say: z.string(), by: Id.optional(), gesture: GestureName.optional(), mood: MoodName.optional() }),
+    say: z
+      .strictObject({ say: z.string(), by: Id.optional(), to: Id.optional(), gesture: GestureName.optional(), mood: MoodName.optional() })
+      .refine((e) => e.to === undefined || e.by === undefined, { message: "to is for the protagonist's own lines: leave out by", path: ["to"] }),
     goTo: z.strictObject({ goTo: Id, at: FloorPoint.optional(), via: Id.optional() }),
     goBack: z.strictObject({ goBack: z.literal(true) }),
     enter: z.strictObject({ enter: Id, via: Id, to: FloorPoint.optional() }),
