@@ -252,8 +252,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 87 a character's `pronouns` (he, she or they), told to the chats that mention them.
  * and minor 88 a goal's `description`: what it is about, shown in the goals panel on hover or a click.
  * and minor 89 a `say`'s `to`: the character the protagonist says it to, so a talk with them begins with it.
+ * and minor 90 a character trigger's `ask`: the player's offline offer prompt shown in the dialogue panel when the AI is unavailable.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesTriggerAsk(entries)) return 90;
     if (usesSayTo(entries)) return 89;
     if (entries.some((e) => e.kind === "act" && goalTree(e.object.goals).some(({ goal }) => goal.description !== undefined))) return 88;
     if (entries.some((e) => e.kind === "character" && e.object.pronouns !== undefined)) return 87;
@@ -658,6 +660,10 @@ const usesSays = (entries: GameObjectEntry[]) =>
 /** Whether a character's trigger has `notYet` gate-awareness entries (Punland #591, schema 1.46). */
 const usesNotYet = (entries: GameObjectEntry[]) =>
     entries.some((e) => e.kind === "character" && (e.object.triggers ?? []).some((t) => (t.notYet?.length ?? 0) > 0));
+
+/** Whether a character's trigger has `ask` offline offer text (Punland schema 1.90). */
+const usesTriggerAsk = (entries: GameObjectEntry[]) =>
+    entries.some((e) => e.kind === "character" && (e.object.triggers ?? []).some((t) => t.ask !== undefined));
 
 /** Whether a room places props on scene places, a patrol uses putDown/pickUp/propState, or a rule uses propState (Punland #588, schema 1.45). */
 function usesPropsOnPlaces(entries: GameObjectEntry[]): boolean {

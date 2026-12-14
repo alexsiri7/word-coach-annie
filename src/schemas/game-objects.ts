@@ -1560,7 +1560,9 @@ const Puzzle = z.strictObject({ id: Id, name: Name, requires: Conditions, solved
  * What a character may set off in a conversation (Punland dialogue spec, "Objectives and triggers"):
  * the model judges `condition` in plain words; the engine checks `when` and runs `onFire`. While
  * `when` doesn't hold, `notYet` (schema 1.46) tells the character why so it refuses in character.
- * `line` is what the character says as it fires; using `useItem` on the character fires it without the AI.
+ * `line` is what the character says as it fires; using `useItem` on the character fires it without
+ * the AI, and `ask` (schema 1.90) is the player's offline offer prompt shown in the dialogue panel
+ * when the AI is unavailable.
  */
 const Trigger = z.strictObject({
   id: Id,
@@ -1572,6 +1574,8 @@ const Trigger = z.strictObject({
   onFire: z.array(Reaction),
   line: z.string().optional(),
   useItem: Id.optional(),
+  /** Player's offline offer prompt shown in the dialogue panel when the AI is unavailable (Punland schema 1.90). */
+  ask: z.string().optional(),
 });
 
 const DEAL_ID = /^[A-Za-z0-9_-]{1,64}$/;

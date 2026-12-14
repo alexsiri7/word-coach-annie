@@ -2349,3 +2349,27 @@ describe("a character runs (Punland schema 1.86)", () => {
         expect(file("content/rooms/street.json").hotspots[0].interactions[0].effects).toEqual(effects);
     });
 });
+
+describe("a character trigger's offline ask (Punland schema 1.90)", () => {
+    it("preserves trigger ask in content/characters.json and names schema 1.90", () => {
+        const trigger = {
+            id: "ask-for-key",
+            condition: "the cat asks for the key",
+            ask: "Can I have the key to the cellar?",
+            line: "Alright, take it.",
+            onFire: [{ effects: [{ reachGoal: "start" }] }],
+        };
+        const keeper = e("character", {
+            id: "bartender",
+            name: "Bartender",
+            model: "character/c",
+            triggers: [trigger],
+        });
+        const result = exportGame(playable([keeper, conversation("bartender-talk", [improvNode({ outcomes: [] })])]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.90");
+        expect(file("content/characters.json").characters[0].triggers[0]).toEqual(trigger);
+        expect(file("characters/bartender.json").triggers[0]).not.toHaveProperty("ask");
+    });
+});

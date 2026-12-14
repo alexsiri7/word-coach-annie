@@ -248,9 +248,10 @@ export function improvQualityIssues(entries: GameObjectEntry[]): ImprovQualityIs
         if (entry.kind !== "character") continue;
         const c = entry.object;
 
-        // Rule 1: Stage directions in trigger lines, notYet, briefs, and deal lines/notYet.
+        // Rule 1: Stage directions in trigger lines, ask, notYet, briefs, and deal lines/notYet.
         (c.triggers ?? []).forEach((t, ti) => {
             checkStageDirection(entry, ["triggers", ti, "line"], t.line);
+            checkStageDirection(entry, ["triggers", ti, "ask"], t.ask);
             (t.notYet ?? []).forEach((ny, ni) => checkStageDirection(entry, ["triggers", ti, "notYet", ni, "text"], ny.text));
         });
         (c.briefs ?? []).forEach((b, bi) => {

@@ -100,7 +100,7 @@ describe("game-dialogue", () => {
             await game.save(projectId, "act", { id: "1", name: "Act 1", goals: guitar });
             await game.save(projectId, "character", {
                 id: "bartender", name: "Bartender", model: "character/bartender",
-                triggers: [{ id: "fixed", condition: "she hears the guitar works", onFire: [{ effects: [{ reachGoal: "working-guitar" }] }] }],
+                triggers: [{ id: "fixed", condition: "she hears the guitar works", ask: "Listen to my guitar now!", onFire: [{ effects: [{ reachGoal: "working-guitar" }] }] }],
             });
             const brief = [
                 { text: "The cat's guitar works now: you heard it.", when: [{ goal: "working-guitar" }] },
