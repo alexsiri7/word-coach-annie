@@ -229,8 +229,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 84 a `converse` effect's `stay`: the character ends the conversation, not the player.
  * and minor 85 a stat's `notice`: the townsfolk turn to look at the player only as that stat (his fame) climbs.
  * and minor 87 a character's `pronouns` (he, she or they), told to the chats that mention them.
+ * and minor 88 a goal's `description`: what it is about, shown in the goals panel on hover or a click.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "act" && goalTree(e.object.goals).some(({ goal }) => goal.description !== undefined))) return 88;
     if (entries.some((e) => e.kind === "character" && e.object.pronouns !== undefined)) return 87;
     if (entries.some((e) => e.kind === "stat" && e.object.notice !== undefined)) return 85;
     if (usesConverseStay(entries)) return 84;

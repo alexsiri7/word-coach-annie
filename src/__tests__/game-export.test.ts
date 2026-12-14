@@ -2165,6 +2165,25 @@ describe("a character's pronouns (Punland schema 1.87)", () => {
     });
 });
 
+describe("a goal's description (Punland schema 1.88)", () => {
+    it("exports it in content/acts.json and names schema 1.88", () => {
+        const act = e("act", { id: "1", name: "One", goals: [{ id: "start", name: "Start", goals: [{ id: "string", name: "Find a new string", description: "It is one string short." }] }] });
+        const result = exportGame(playable([act]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.88");
+        expect(file("content/acts.json").acts[0].goals[0].goals[0].description).toBe("It is one string short.");
+    });
+
+    it("takes words, never an empty one", () => {
+        const parsed = (description: unknown) =>
+            GameObjectEntrySchema.safeParse({ kind: "act", object: { id: "1", name: "One", goals: [{ id: "start", name: "Start", description }] } });
+        expect(parsed("Somewhere to begin.").success).toBe(true);
+        expect(parsed("").success).toBe(false);
+        expect(parsed(3).success).toBe(false);
+    });
+});
+
 describe("a hotspot's names as the player learns more (Punland schema 1.67)", () => {
     const door = (extra: object) => ({
         id: "door", name: "Door", verb: "Go up", target: { node: "door" }, walkTo: { x: 640, y: 600 }, interactions: [], ...extra,
