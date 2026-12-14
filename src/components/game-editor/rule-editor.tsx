@@ -187,7 +187,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     say: "say", goTo: "go to room", goBack: "go back", wait: "wait", pickUp: "pick up", give: "give item",
     take: "take item", wear: "wear item", takeOff: "take off item", gather: "gather", set: "set flag", talk: "talk to", changeStat: "change stat", reachGoal: "reach goal",
     addGoal: "add objective", move: "move", hide: "hide protagonist", show: "show protagonist",
-    zoom: "zoom in on", zoomOut: "zoom out", chat: "chat with", hold: "hold", putAway: "put away",
+    zoom: "zoom in on", zoomOut: "zoom out", closeChat: "close the chat", chat: "chat with", hold: "hold", putAway: "put away",
     compose: "write a song", sing: "sing the song",
     dollyZoom: "dolly zoom on", pullBack: "pull back to camera", expression: "face", announce: "call out", converse: "play conversation",
     ask: "open question", learn: "learn", fade: "fade", sound: "play sound", music: "change music", showRanking: "show ranking", join: "join the band", leave: "leave the band",
@@ -255,6 +255,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "hide": return { hide: "player" };
         case "zoom": return { zoom: refs.hotspots?.[0] ?? "" };
         case "zoomOut": return { zoomOut: true };
+        case "closeChat": return { closeChat: true };
         case "fade": return { fade: "out" };
         case "sound": return { sound: "sfx/" };
         case "music": return { music: "music/" };

@@ -253,8 +253,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 88 a goal's `description`: what it is about, shown in the goals panel on hover or a click.
  * and minor 89 a `say`'s `to`: the character the protagonist says it to, so a talk with them begins with it.
  * and minor 90 a character trigger's `ask`: the player's offline offer prompt shown in the dialogue panel when the AI is unavailable.
+ * and minor 91 the `closeChat` effect: the chat closes mid-cutscene and the rest plays in the room.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesRule(entries, "closeChat")) return 91;
     if (usesTriggerAsk(entries)) return 90;
     if (usesSayTo(entries)) return 89;
     if (entries.some((e) => e.kind === "act" && goalTree(e.object.goals).some(({ goal }) => goal.description !== undefined))) return 88;

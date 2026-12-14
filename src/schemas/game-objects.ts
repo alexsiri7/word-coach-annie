@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "named", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "any", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "pullBack", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "startDay", "endDay", "sleep", "caption", "enterWorld", "connect", "prompt",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "closeChat", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "pullBack", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "startDay", "endDay", "sleep", "caption", "enterWorld", "connect", "prompt",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go", "sit", "write"] as const;
 
@@ -246,6 +246,12 @@ export type Effect =
    */
   | { zoom: string }
   | { zoomOut: true }
+  /**
+   * The chat closes (schema 1.91): the conversation the player is in ends and its drawer goes, so
+   * what follows in the cutscene (moves, zooms) is seen in the room, its lines over the speakers.
+   * Nothing when no chat is up.
+   */
+  | { closeChat: true }
   /** A one-shot from the engine's sound registry (Punland's assets/sounds.json), such as "sfx/crowd-cheer" (schema 1.28). */
   | { sound: string }
   /**
@@ -660,6 +666,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     show: z.strictObject({ show: z.literal("player"), at: FloorPoint.optional() }),
     zoom: z.strictObject({ zoom: Id }),
     zoomOut: z.strictObject({ zoomOut: z.literal(true) }),
+    closeChat: z.strictObject({ closeChat: z.literal(true) }),
     sound: z.strictObject({ sound: SoundId("sfx") }),
     music: z.strictObject({ music: SoundId("music").nullable(), ms: z.number().min(0, "A cross-fade takes 0 ms or more").optional() }),
     showRanking: z.strictObject({ showRanking: Id }),
