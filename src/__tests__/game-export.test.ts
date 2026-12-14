@@ -196,6 +196,16 @@ describe("exportGame", () => {
         expect(read("content/acts.json").acts[0].goals[0].onReach[0].effects[0]).toEqual(line);
     });
 
+    it("names schema 1.91 and writes a closeChat, which must be true", () => {
+        const opening = e("act", { id: "1", name: "One", goals: [{ id: "start", name: "Start", onReach: [{ effects: [{ say: "Munchies.", by: "bartender" }, { wait: 1000 }, { closeChat: true }] }] }] });
+        expect(EffectSchema.safeParse({ closeChat: false }).success).toBe(false);
+        const result = exportGame(playable([bartender, opening]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.91");
+        expect(read("content/acts.json").acts[0].goals[0].onReach[0].effects[2]).toEqual({ closeChat: true });
+    });
+
     it("refuses what the engine cannot play, naming it", () => {
         const fallback = { line: "Busy night.", effects: [{ set: "door-open", to: true }], next: null };
         expect(refusal([bartender, e("flag", { id: "door-open" }), conversation("effects", [improvNode({ fallback })])])).toEqual([]);

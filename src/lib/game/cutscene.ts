@@ -115,6 +115,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
             return direction(`${names.character(effect.by)} turns to look at ${towards}.`, named("character", effect.by));
         }
         if ("zoomOut" in effect) return direction("The camera goes back to the room.");
+        if ("closeChat" in effect) return direction("The chat closes: the rest plays in the room.");
         if ("sound" in effect) return direction(`Sound: ${effect.sound}.`);
         if ("music" in effect) return direction(effect.music === null ? "The music stops." : `The music changes to ${effect.music}.`);
         if ("showRanking" in effect) return direction(`The chart opens: ${called(names.ranking, effect.showRanking)}.`);
