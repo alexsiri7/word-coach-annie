@@ -118,7 +118,11 @@ function effectRefs(effect: Effect, path: Path, allowChoice = false): Reference[
     if ("leave" in effect) return ref("character", effect.leave, "leave");
     if ("hold" in effect) return [...ref("object", effect.hold, "hold"), ...(effect.by === undefined ? [] : ref("character", effect.by, "by"))];
     if ("putAway" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
-    if ("sing" in effect) return effect.with === undefined ? [] : ref("character", effect.with, "with");
+    if ("sing" in effect)
+        return [
+            ...(effect.with === undefined ? [] : ref("character", effect.with, "with")),
+            ...(effect.along === undefined ? [] : ref("character", effect.along, "along")),
+        ];
     if ("compose" in effect) {
         return [
             ...(effect.quality === undefined ? [] : ref("stat", effect.quality, "quality")),

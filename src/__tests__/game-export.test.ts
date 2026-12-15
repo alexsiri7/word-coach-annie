@@ -196,6 +196,16 @@ describe("exportGame", () => {
         expect(read("content/acts.json").acts[0].goals[0].onReach[0].effects[0]).toEqual(line);
     });
 
+    it("names schema 1.92 and writes a sing sung along, with its chorus", () => {
+        const opening = e("act", { id: "1", name: "One", goals: [{ id: "start", name: "Start", onReach: [{ effects: [{ sing: "La.", along: "bartender" }, { sing: "La la.", along: "bartender", chorus: true }, { perform: null, by: "bartender" }] }] }] });
+        expect(EffectSchema.safeParse({ sing: "La.", chorus: false }).success).toBe(false);
+        const result = exportGame(playable([bartender, opening]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.92");
+        expect(read("content/acts.json").acts[0].goals[0].onReach[0].effects[1]).toEqual({ sing: "La la.", along: "bartender", chorus: true });
+    });
+
     it("names schema 1.91 and writes a closeChat, which must be true", () => {
         const opening = e("act", { id: "1", name: "One", goals: [{ id: "start", name: "Start", onReach: [{ effects: [{ say: "Munchies.", by: "bartender" }, { wait: 1000 }, { closeChat: true }] }] }] });
         expect(EffectSchema.safeParse({ closeChat: false }).success).toBe(false);

@@ -96,6 +96,15 @@ function usesPinSays(entries: GameObjectEntry[]): boolean {
     return entries.some((e) => has(e.object));
 }
 
+/** Whether a `sing` is sung along by a character, or is a chorus (Punland schema 1.92). */
+function usesSingAlong(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean =>
+        Array.isArray(value)
+            ? value.some(has)
+            : typeof value === "object" && value !== null && (("sing" in value && ("along" in value || "chorus" in value)) || Object.values(value).some(has));
+    return entries.some((e) => has(e.object));
+}
+
 /** Whether a `sing` is a duet with a character (Punland schema 1.82). */
 function usesDuet(entries: GameObjectEntry[]): boolean {
     const has = (value: unknown): boolean =>
@@ -254,8 +263,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 89 a `say`'s `to`: the character the protagonist says it to, so a talk with them begins with it.
  * and minor 90 a character trigger's `ask`: the player's offline offer prompt shown in the dialogue panel when the AI is unavailable.
  * and minor 91 the `closeChat` effect: the chat closes mid-cutscene and the rest plays in the room.
+ * and minor 92 a `sing`'s `along` and `chorus`: the crowd sings along, and sings the last verse back.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesSingAlong(entries)) return 92;
     if (usesRule(entries, "closeChat")) return 91;
     if (usesTriggerAsk(entries)) return 90;
     if (usesSayTo(entries)) return 89;
