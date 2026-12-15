@@ -295,8 +295,11 @@ export type Effect =
   /**
    * The protagonist sings the composed song, two lines at a time; `sing` is said instead when no song was composed.
    * With `with` (Punland schema 1.82) it is a duet: the protagonist and that character take a line each, the protagonist first.
+   * With `along` (Punland schema 1.92) that character sings along from the first line and keeps on until a
+   * `perform` of null for it (a part of the scene named after it, the stadium's crowd, sways); with `chorus`
+   * only the song's last verse is sung, as the along character's lines.
    */
-  | { sing: string; with?: string }
+  | { sing: string; with?: string; along?: string; chorus?: true }
   /**
    * A dolly zoom (the "Vertigo" shot) on the face of the protagonist ("player") or of what a
    * hotspot of the room places: the camera backs away over `ms` (3000 when left out) while the
@@ -721,7 +724,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
           }
         });
       }),
-    sing: z.strictObject({ sing: z.string(), with: Id.optional() }),
+    sing: z.strictObject({ sing: z.string(), with: Id.optional(), along: Id.optional(), chorus: z.literal(true).optional() }),
     dollyZoom: z.strictObject({ dollyZoom: Id, ms: z.number().positive("A dolly zoom takes more than 0 ms").optional() }),
     pullBack: z.strictObject({
       pullBack: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "A pull back names a scene camera cam_<name>: lowercase letters, digits and dashes"),

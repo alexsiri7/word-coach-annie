@@ -135,7 +135,12 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
                     : `${names.protagonist} picks ${effect.compose} of the people and things met so far, and a song is written from them.`,
             );
         }
-        if ("sing" in effect) return direction(`${names.protagonist} sings the song.`);
+        if ("sing" in effect) {
+            const part = effect.chorus ? "the last verse" : "the song";
+            if (effect.along === undefined) return direction(`${names.protagonist} sings ${part}.`);
+            const along = names.character(effect.along);
+            return direction(effect.chorus ? `${along} sings ${part} back to ${names.protagonist}.` : `${names.protagonist} sings ${part}, ${along} singing along.`, named("character", effect.along));
+        }
         if ("putAway" in effect) return direction(`${effect.by ? names.character(effect.by) : names.protagonist} puts it away.`);
         if ("show" in effect) {
             return direction(effect.at ? `${names.protagonist} appears at ${pointLabel(effect.at)}.` : `${names.protagonist} appears.`);
