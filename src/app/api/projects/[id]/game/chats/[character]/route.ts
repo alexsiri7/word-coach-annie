@@ -6,7 +6,7 @@ import { gameObjectErrorResponse } from "../../objects/errors";
 type Params = { params: Promise<{ id: string; character: string }> };
 
 /**
- * Keeps a written-chat stage on a character (Punland schema 1.93, `content/chats.json`): the body
+ * Keeps a written-chat stage on a character (Punland schema 1.94, `content/chats.json`): the body
  * is `{ stage }`, which replaces the character's stage with its id or is added after the others.
  * Punland's dev site sends it, with its game-dev token, when a chat is fixed in dev mode.
  */

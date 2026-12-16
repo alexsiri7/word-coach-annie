@@ -226,7 +226,7 @@ The export route SHALL let Punland's dev site (https://punland-dev.pages.dev), a
 
 ### Requirement: Fixing a chat on the dev site
 
-A character MAY hold written chats (`chats`: stages, each an id, its `when`, a `note`, an opening line and topics of a question and a reply), which the export SHALL write to `content/chats.json` by character id (Punland schema 1.93) and leave out of `content/characters.json`. `POST /api/projects/{id}/game/chats/{character}` with `{ stage }` SHALL keep the stage on the character, replacing the stage with its id or added after the others, from the dev site with its game-dev token, refusing a character the game doesn't have or a stage that isn't one.
+A character MAY hold written chats (`chats`: stages, each an id, its `when`, a `note`, an opening line and topics of a question and a reply), which the export SHALL write to `content/chats.json` by character id (Punland schema 1.94) and leave out of `content/characters.json`. `POST /api/projects/{id}/game/chats/{character}` with `{ stage }` SHALL keep the stage on the character, replacing the stage with its id or added after the others, from the dev site with its game-dev token, refusing a character the game doesn't have or a stage that isn't one.
 
 #### Scenario: Keeping a chat fixed in dev mode
 - WHEN the dev site posts a stage for a character

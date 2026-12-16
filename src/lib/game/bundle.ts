@@ -264,10 +264,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 90 a character trigger's `ask`: the player's offline offer prompt shown in the dialogue panel when the AI is unavailable.
  * and minor 91 the `closeChat` effect: the chat closes mid-cutscene and the rest plays in the room.
  * and minor 92 a `sing`'s `along` and `chorus`: the crowd sings along, and sings the last verse back.
- * and minor 93 `content/chats.json`: the characters' written chats (Character AI "Offline").
+ * and minor 94 `content/chats.json`: the characters' written chats (Character AI "Offline").
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
-    if (entries.some((e) => e.kind === "character" && e.object.chats !== undefined)) return 93;
+    if (entries.some((e) => e.kind === "character" && e.object.chats !== undefined)) return 94;
     if (usesSingAlong(entries)) return 92;
     if (usesRule(entries, "closeChat")) return 91;
     if (usesTriggerAsk(entries)) return 90;
@@ -898,7 +898,7 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
         ...(saysOf(game, entries).length > 0 ? [bundleFile(`${CONTENT}/says.json`, { says: saysOf(game, entries) })] : []),
         ...(objectsOf(entries, "instrument").length > 0 ? [bundleFile(`${CONTENT}/instruments.json`, { instruments: objectsOf(entries, "instrument") })] : []),
         ...(weeks ? [bundleFile(`${CONTENT}/weeks.json`, withoutId(weeks))] : []),
-        // The characters' written chats, by character (Punland schema 1.93).
+        // The characters' written chats, by character (Punland schema 1.94).
         ...(objectsOf(entries, "character").some((c) => c.chats !== undefined)
             ? [
                   bundleFile(`${CONTENT}/chats.json`, {

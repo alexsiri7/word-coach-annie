@@ -554,7 +554,7 @@ export class GameObjectsController {
 
     /** Changes a hotspot of the room a LOCATION holds, as a snapshot's request asks. */
     /**
-     * Keeps a written-chat stage on a character (Punland schema 1.93): the stage with that id
+     * Keeps a written-chat stage on a character (Punland schema 1.94): the stage with that id
      * replaced, or added after the character's others. The dev site sends it when a chat is fixed
      * in dev mode (openspec/specs/game-export, "Fixing a chat on the dev site").
      */

@@ -2394,8 +2394,8 @@ describe("a character trigger's offline ask (Punland schema 1.90)", () => {
     });
 });
 
-describe("written chats (Punland schema 1.93)", () => {
-    it("exports each character's chats in content/chats.json, not in content/characters.json, and names schema 1.93", () => {
+describe("written chats (Punland schema 1.94)", () => {
+    it("exports each character's chats in content/chats.json, not in content/characters.json, and names schema 1.94", () => {
         const chats = [
             { id: "base", opening: "Evening.", topics: [{ ask: "Who are you?", reply: "The law, son." }] },
             { id: "late", when: [{ flag: "late" }], note: "After hours.", opening: "We're shut.", topics: [] },
@@ -2404,7 +2404,7 @@ describe("written chats (Punland schema 1.93)", () => {
         const result = exportGame(playable([cop, e("flag", { id: "late" })]), clean);
         if ("refused" in result) throw new Error(result.refused.join("\n"));
         const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
-        expect(file("manifest.json").schemaVersion).toBe("1.93");
+        expect(file("manifest.json").schemaVersion).toBe("1.94");
         expect(file("manifest.json").files).toContain("content/chats.json");
         expect(file("content/chats.json")).toEqual({ chats: { cop: chats } });
         expect(file("content/characters.json").characters[0]).not.toHaveProperty("chats");

@@ -1,6 +1,6 @@
 // Fixing a chat on the dev site (openspec/specs/game-export, "Fixing a chat on the dev site"):
 // Punland's dev site keeps a chat fixed in dev mode as a written-chat stage on the character, which
-// the export then carries in content/chats.json (Punland schema 1.93).
+// the export then carries in content/chats.json (Punland schema 1.94).
 import { describe, it, expect, vi } from "vitest";
 
 vi.mock("@/lib/api-auth", async (importOriginal) => {

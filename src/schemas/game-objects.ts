@@ -1691,7 +1691,7 @@ function stripEmptyOnGoal(value: unknown): unknown {
 }
 
 /**
- * One stage of a character's written chat (Punland `content/chats.json`, schema 1.93): what it says
+ * One stage of a character's written chat (Punland `content/chats.json`, schema 1.94): what it says
  * without the AI, in Character AI "Offline", while `when` holds (the stage with the most conditions
  * first): a line to open with, and the topics the cat can pick, each a question and the reply.
  * `note` is the prompt text the stage was written from, for whoever edits it.
@@ -1766,7 +1766,7 @@ const Character = z.preprocess(
         .array(z.strictObject({ instrument: Id, skill: Skill, raises: z.array(z.strictObject({ stat: Id, by: z.number() })).optional() }))
         .optional(),
       /**
-       * The character's written chats (Punland schema 1.93, `content/chats.json`): what it says in
+       * The character's written chats (Punland schema 1.94, `content/chats.json`): what it says in
        * Character AI "Offline", by stage. Punland's dev site keeps a chat fixed in dev mode here.
        */
       chats: z.array(ChatStage).optional(),
