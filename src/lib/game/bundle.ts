@@ -264,8 +264,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 90 a character trigger's `ask`: the player's offline offer prompt shown in the dialogue panel when the AI is unavailable.
  * and minor 91 the `closeChat` effect: the chat closes mid-cutscene and the rest plays in the room.
  * and minor 92 a `sing`'s `along` and `chorus`: the crowd sings along, and sings the last verse back.
+ * and minor 93 a stat's `plusCarried`: what each carried item adds to it, e.g. the player's weight on a scale.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "stat" && e.object.plusCarried !== undefined)) return 93;
     if (usesSingAlong(entries)) return 92;
     if (usesRule(entries, "closeChat")) return 91;
     if (usesTriggerAsk(entries)) return 90;

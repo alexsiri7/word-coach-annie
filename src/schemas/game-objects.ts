@@ -1395,8 +1395,11 @@ const Stat = z
     sumOf: z.array(Id).min(1).optional(),
     hidden: z.boolean().optional(),
     notice: StatNotice.optional(),
+    /** Per carried item, what it adds to the stat while the player carries it, e.g. its weight (Punland schema 1.93). */
+    plusCarried: z.record(Id, z.number()).optional(),
   })
   .superRefine((stat, ctx) => {
+    if (stat.plusCarried !== undefined && stat.sumOf !== undefined) ctx.addIssue({ code: "custom", message: "a stat that is the sum of other stats can't add what is carried: give plusCarried to one of its parts", path: ["plusCarried"] });
     if (stat.notice && !(stat.notice.full > stat.notice.from)) ctx.addIssue({ code: "custom", message: `notice.full must be more than notice.from (${stat.notice.from})`, path: ["notice", "full"] });
     if (stat.sumOf === undefined && stat.start === undefined) ctx.addIssue({ code: "custom", message: "a stat needs a start, unless it is the sum of other stats", path: ["start"] });
     if (stat.sumOf !== undefined && stat.start !== undefined) ctx.addIssue({ code: "custom", message: "a stat that is the sum of other stats has no start of its own", path: ["start"] });
