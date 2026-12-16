@@ -131,7 +131,12 @@ function effectRefs(effect: Effect, path: Path, allowChoice = false): Reference[
     }
     if ("connect" in effect) {
         const teller = effect.story === undefined ? [] : [{ kind: "character" as const, id: effect.story.by, path: [...path, "story", "by"] }];
-        return [...teller, ...(effect.onSolved === undefined ? [] : effectsRefs(effect.onSolved, [...path, "onSolved"], allowChoice))];
+        // A photo not found yet (schema 1.95): its conditions, and the goal that hunts for it.
+        const missing = effect.connect.flatMap((pin, i) => [
+            ...conditionsRefs(pin.when, [...path, "connect", i, "when"]),
+            ...(pin.hunt === undefined ? [] : [{ kind: "goal" as const, id: pin.hunt, path: [...path, "connect", i, "hunt"] }]),
+        ]);
+        return [...teller, ...missing, ...(effect.onSolved === undefined ? [] : effectsRefs(effect.onSolved, [...path, "onSolved"], allowChoice))];
     }
     if ("prompt" in effect) {
         return effect.options.flatMap((option, o) => [
