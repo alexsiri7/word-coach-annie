@@ -424,6 +424,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
             return [
                 ...(object.sumOf ?? []).map((id, i) => ({ kind: "stat" as const, id, path: ["sumOf", i] })),
                 ...conditionsRefs(object.notice?.when, ["notice", "when"]),
+                ...Object.keys(object.plusCarried ?? {}).map((id) => ({ kind: "item" as const, id, path: ["plusCarried", id] })),
             ];
         case "game":
             return (object.says ?? []).flatMap((line, i) => conditionsRefs(line.when, ["says", i, "when"]));

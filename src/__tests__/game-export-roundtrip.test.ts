@@ -487,6 +487,7 @@ function fullFeatureFixture(): ContentFiles {
                 { id: "fame", name: "Fame", start: 10 },
                 { id: "style", name: "Style", start: 5, hidden: true },
                 { id: "total", name: "Total", sumOf: ["fame", "style"] },
+                { id: "weight", name: "Weight", start: 7, hidden: true, plusCarried: { guitar: 2 } },
             ],
         },
         "content/acts.json": {
@@ -964,7 +965,7 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
         // The pinned validator may support newer minors; this fixture needs 1.77 (pullBack).
         expect(SUPPORTED_SCHEMA.major).toBe(1);
         expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(66);
-        expect(read("manifest.json").schemaVersion).toBe("1.92");
+        expect(read("manifest.json").schemaVersion).toBe("1.93");
         expect(readManifest(read("manifest.json")).issues).toEqual([]);
         expect(read("content/characters.json").characters[0].givesHints).toBe(true);
         expect(read("characters/bartender.json").givesHints).toBe(true);
