@@ -2060,6 +2060,20 @@ describe("a string board (Punland schema 1.66)", () => {
         expect(file("content/rooms/home.json").hotspots[0].interactions[0].effects[0].cards[0].says).toBe("Juice and a carton. No blood, then.");
     });
 
+    it("exports a photo not found yet (when, missing, hunt; schema 1.95) and refuses them off a deduction board or without when", () => {
+        const gap = { when: [{ flag: "keys-found" }], missing: "Whose keys?" };
+        const missing = (extra: Record<string, unknown>) => ({ connect: deduction().connect.map((pin, i) => (i === 3 ? { ...pin, ...extra } : pin)) });
+        expect(EffectSchema.safeParse(deduction(missing({ ...gap, hunt: "find-keys" }))).success).toBe(true);
+        expect(EffectSchema.safeParse(deduction(missing({ missing: "Whose keys?" }))).success).toBe(false);
+        expect(EffectSchema.safeParse(deduction(missing({ hunt: "find-keys" }))).success).toBe(false);
+        expect(EffectSchema.safeParse(board({ connect: pins.map((pin, i) => (i === 0 ? { ...pin, ...gap } : pin)) })).success).toBe(false);
+        const result = exportGame(playable([bartender, room(deduction(missing(gap)))]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.95");
+        expect(file("content/rooms/home.json").hotspots[0].interactions[0].effects[0].connect[3]).toMatchObject(gap);
+    });
+
     it("refuses a deduction board's photo-to-photo link, a photo or card in no link, cards without a story, a story without cards, and a check", () => {
         const ok = (effect: unknown) => EffectSchema.safeParse(effect).success;
         expect(ok(deduction())).toBe(true);

@@ -84,6 +84,20 @@ function usesPatchBay(entries: GameObjectEntry[]): boolean {
     return entries.some((e) => has(e.object));
 }
 
+/** Whether a deduction board's pin may be missing (Punland schema 1.95): `when`, `missing` or `hunt`. */
+function usesMissingPhotos(entries: GameObjectEntry[]): boolean {
+    const has = (value: unknown): boolean =>
+        Array.isArray(value)
+            ? value.some(has)
+            : typeof value === "object" &&
+              value !== null &&
+              (("connect" in value &&
+                  Array.isArray(value.connect) &&
+                  value.connect.some((pin: unknown) => typeof pin === "object" && pin !== null && ("when" in pin || "missing" in pin || "hunt" in pin))) ||
+                  Object.values(value).some(has));
+    return entries.some((e) => has(e.object));
+}
+
 /** Whether a `connect` board's pin says a line as it is picked up (Punland schema 1.80). */
 function usesPinSays(entries: GameObjectEntry[]): boolean {
     const has = (value: unknown): boolean =>
@@ -266,8 +280,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 92 a `sing`'s `along` and `chorus`: the crowd sings along, and sings the last verse back.
  * and minor 93 a stat's `plusCarried`: what each carried item adds to it, e.g. the player's weight on a scale.
  * and minor 94 `content/chats.json`: the characters' written chats (Character AI "Offline").
+ * and minor 95 a deduction board pin's `when`, `missing` and `hunt`: a photo not found yet is an empty slot that adds its hunt goal.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesMissingPhotos(entries)) return 95;
     if (entries.some((e) => e.kind === "character" && e.object.chats !== undefined)) return 94;
     if (entries.some((e) => e.kind === "stat" && e.object.plusCarried !== undefined)) return 93;
     if (usesSingAlong(entries)) return 92;
