@@ -106,7 +106,10 @@
     "adm-zip": "^0.6.1",
     "serialize-javascript": "^7.1.3",
     "effect": "^3.22.1",
-    "cross-spawn": "^7.1.2"
+    "cross-spawn": "^7.1.2",
+    "@ducanh2912/next-pwa": {
+      "semver": "7.8.6"
+    }
   },
   "devDependencies": {
     "@fission-ai/openspec": "1.15.0",

@@ -52,7 +52,8 @@ function idsByKind(entries: readonly GameObjectEntry[]): Map<string, Set<string>
 function placesNaming(entry: GameObjectEntry, kind: string, id: string, ids: Map<string, Set<string>>): Path[] {
     const byPath = new Map<string, Reference[]>();
     for (const ref of [...referencesOf(entry), ...linksOf(entry)]) {
-        if (ref.id !== id) continue;
+        // A stat's plusCarried names items by its keys: renameInGame renames those keys itself.
+        if (ref.id !== id || (entry.kind === "stat" && ref.path[0] === "plusCarried")) continue;
         const key = pathKey(ref.path);
         byPath.set(key, [...(byPath.get(key) ?? []), ref]);
     }
@@ -120,6 +121,10 @@ export function renameInGame(entries: readonly GameObjectEntry[], kind: string, 
         }
         for (const path of placesNaming(before, kind, oldId, ids)) {
             after = { ...after, object: withValueAt(after.object, path, newId) } as GameObjectEntry;
+        }
+        if (kind === "item" && after.kind === "stat" && after.object.plusCarried && Object.hasOwn(after.object.plusCarried, oldId)) {
+            const plusCarried = Object.fromEntries(Object.entries(after.object.plusCarried).map(([item, n]) => [item === oldId ? newId : item, n]));
+            after = { ...after, object: { ...after.object, plusCarried } } as GameObjectEntry;
         }
         if (before.kind === kind && before.object.id === oldId) after = { ...after, object: { ...after.object, id: newId } } as GameObjectEntry;
         return after === before ? [] : [{ before, after }];

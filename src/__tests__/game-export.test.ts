@@ -2350,6 +2350,20 @@ describe("fame that turns heads (Punland schema 1.85)", () => {
     });
 });
 
+describe("a stat that adds what is carried (Punland schema 1.93)", () => {
+    it("exports a stat's plusCarried, names schema 1.93, and refuses it on a sum", () => {
+        const parsed = (object: object) => GameObjectEntrySchema.safeParse({ kind: "stat", object }).success;
+        expect(parsed({ id: "weight", name: "Weight", start: 7, plusCarried: { guitar: 3 } })).toBe(true);
+        expect(parsed({ id: "weight", name: "Weight", start: 7, plusCarried: { guitar: "heavy" } })).toBe(false);
+        expect(parsed({ id: "both", name: "Both", sumOf: ["weight"], plusCarried: { guitar: 3 } })).toBe(false);
+        const result = exportGame(playable([e("item", { id: "map", name: "Map", noUse: "A map." }), e("stat", { id: "weight", name: "Weight", start: 7, hidden: true, plusCarried: { map: 1 } })]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.93");
+        expect(file("content/stats.json").stats.find((s: { id: string }) => s.id === "weight").plusCarried).toEqual({ map: 1 });
+    });
+});
+
 describe("a character runs (Punland schema 1.86)", () => {
     it("exports a character's running move as authored and names schema 1.86", () => {
         const effects = [{ move: "bartender", to: { x: 560, y: 600 }, from: { x: 300, y: 600 }, run: true }];
