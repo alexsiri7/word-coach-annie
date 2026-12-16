@@ -32,6 +32,7 @@ const SCOPE_LABELS: Record<string, string> = {
   snapshots: "Post location snapshots",
   "mark-sent": "Mark snapshot annotations sent",
   "game-export": "Read a game's export",
+  "game-dev": "Punland dev site: read a game, keep fixed chats",
 } satisfies Record<PersonalTokenScope, string>;
 
 function isScope(value: string): value is PersonalTokenScope {

@@ -2407,3 +2407,31 @@ describe("a character trigger's offline ask (Punland schema 1.90)", () => {
         expect(file("characters/bartender.json").triggers[0]).not.toHaveProperty("ask");
     });
 });
+
+describe("written chats (Punland schema 1.94)", () => {
+    it("exports each character's chats in content/chats.json, not in content/characters.json, and names schema 1.94", () => {
+        const chats = [
+            { id: "base", opening: "Evening.", topics: [{ ask: "Who are you?", reply: "The law, son." }] },
+            { id: "late", when: [{ flag: "late" }], note: "After hours.", opening: "We're shut.", topics: [] },
+        ];
+        const cop = e("character", { id: "cop", name: "Cop", model: "character/c", chats });
+        const result = exportGame(playable([cop, e("flag", { id: "late" })]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.94");
+        expect(file("manifest.json").files).toContain("content/chats.json");
+        expect(file("content/chats.json")).toEqual({ chats: { cop: chats } });
+        expect(file("content/characters.json").characters[0]).not.toHaveProperty("chats");
+        // A game without written chats has no chats.json.
+        const none = exportGame(playable([]), clean);
+        if ("refused" in none) throw new Error(none.refused.join("\n"));
+        expect(none.bundle.files.map((f) => f.path)).not.toContain("content/chats.json");
+    });
+
+    it("refuses two stages with one id, and an empty question or reply", () => {
+        const parsed = (chats: unknown) => GameObjectEntrySchema.safeParse({ kind: "character", object: { id: "cop", name: "Cop", model: "character/c", chats } });
+        expect(parsed([{ id: "base", opening: "Hi.", topics: [] }]).success).toBe(true);
+        expect(parsed([{ id: "base", opening: "Hi.", topics: [] }, { id: "base", opening: "Hello.", topics: [] }]).success).toBe(false);
+        expect(parsed([{ id: "base", opening: "Hi.", topics: [{ ask: " ", reply: "Yes." }] }]).success).toBe(false);
+    });
+});

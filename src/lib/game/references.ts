@@ -255,6 +255,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
             return [
                 ...(object.situation ?? []).flatMap((part, i) => conditionsRefs(part.when, ["situation", i, "when"])),
                 ...(object.briefs ?? []).flatMap((brief, i) => conditionsRefs(brief.when, ["briefs", i, "when"])),
+                ...(object.chats ?? []).flatMap((stage, i) => conditionsRefs(stage.when, ["chats", i, "when"])),
                 ...(object.triggers ?? []).flatMap((trigger, i) => [
                     ...conditionsRefs(trigger.when, ["triggers", i, "when"]),
                     ...(trigger.notYet ?? []).flatMap((entry, j) => conditionsRefs(entry.when, ["triggers", i, "notYet", j, "when"])),

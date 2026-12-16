@@ -124,6 +124,9 @@ export const SNAPSHOT_INGEST_PATH = /^\/api\/projects\/[^/]+\/(locations\/[^/]+|
 /** The one route a game-export token reaches: a game's bundle, read only. */
 export const GAME_EXPORT_PATH = /^\/api\/projects\/[^/]+\/game\/export$/;
 
+/** POST /api/projects/{id}/game/chats/{character}: a chat fixed on the dev site, kept as a written-chat stage. */
+export const GAME_CHATS_PATH = /^\/api\/projects\/[^/]+\/game\/chats\/[^/]+$/;
+
 export const ANNOTATIONS_SENT_PATH = /^\/api\/projects\/[^/]+\/snapshot-annotations\/sent$/;
 
 /**
@@ -142,6 +145,11 @@ export function isPersonalTokenRequestAllowed(
     }
     if (scope === "game-export") {
         return (method === "GET" || method === "HEAD") && GAME_EXPORT_PATH.test(pathname) ? "ok" : "out-of-scope";
+    }
+    // The dev site's token: what a game-export token reads, and keeping a chat fixed in dev mode.
+    if (scope === "game-dev") {
+        if ((method === "GET" || method === "HEAD") && GAME_EXPORT_PATH.test(pathname)) return "ok";
+        return method === "POST" && GAME_CHATS_PATH.test(pathname) ? "ok" : "out-of-scope";
     }
     if (scope === "mark-sent") {
         return method === "POST" && ANNOTATIONS_SENT_PATH.test(pathname) ? "ok" : "out-of-scope";

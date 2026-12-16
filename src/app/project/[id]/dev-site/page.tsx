@@ -9,7 +9,7 @@ import { DEV_SITE_ORIGIN, devSiteLink, devSiteStart } from "@/lib/dev-site";
 
 /**
  * Connects Punland's dev site to this game (openspec/specs/game-export, "The dev site"): on the
- * author's confirmation, a new game-export token, which can only read a game's export, goes to the
+ * author's confirmation, a new game-dev token, which can only read a game's export and keep chats fixed there, goes to the
  * dev site in its address's fragment, and the dev site keeps it. Each connection is its own token,
  * named for the dev site, so connecting another device doesn't disconnect this one, and any of
  * them can be revoked under Settings → API tokens. A POST from this page, never on a GET, so
@@ -26,7 +26,7 @@ export default function DevSitePage({ params }: { params: Promise<{ id: string }
         const res = await fetch("/api/account/api-tokens", {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" },
-            body: JSON.stringify({ name: `Punland dev site (${when})`, scope: "game-export" }),
+            body: JSON.stringify({ name: `Punland dev site (${when})`, scope: "game-dev" }),
         }).catch(() => null);
         if (!res?.ok) {
             setState({ state: "failed", reason: res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server" });
@@ -53,7 +53,7 @@ export default function DevSitePage({ params }: { params: Promise<{ id: string }
                     straight from Annie: reload it and it has your latest saved edits, conversations included.
                 </p>
                 <p className="text-text-secondary">
-                    Connecting gives that browser a token that can only read this account&apos;s game exports. You can revoke it any time
+                    Connecting gives that browser a token that can only read this account&apos;s game exports and keep chats you fix there in dev mode. You can revoke it any time
                     under Settings → API tokens, where it is listed as &ldquo;Punland dev site&rdquo;.
                 </p>
                 <Button type="button" onClick={() => void connect()} disabled={state.state === "connecting"}>

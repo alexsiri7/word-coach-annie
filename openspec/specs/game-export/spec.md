@@ -214,13 +214,21 @@ The author SHALL be able to download the bundle from the app, an agent SHALL be 
 
 ### Requirement: The dev site
 
-The export route SHALL let Punland's dev site (https://punland-dev.pages.dev), and no other origin, read a game's export from the browser, and a Dev site page SHALL connect that site with a new game-export token on the author's confirmation.
+The export route SHALL let Punland's dev site (https://punland-dev.pages.dev), and no other origin, read a game's export from the browser, and a Dev site page SHALL connect that site with a new game-dev token on the author's confirmation. A game-dev token SHALL reach only the export route and the route that keeps a fixed chat.
 
 #### Scenario: Connecting the dev site
 - WHEN the author confirms on the Dev site page
-- THEN a game-export token named "Punland dev site" is created and the dev site opens with it in the fragment
+- THEN a game-dev token named "Punland dev site" is created and the dev site opens with it in the fragment
 
 #### Scenario: Only the dev site reads across origins
 - WHEN another origin, or the dev site on another route, asks across origins
 - THEN Annie gives it no cross-origin access
+
+### Requirement: Fixing a chat on the dev site
+
+A character MAY hold written chats (`chats`: stages of an id, `when`, `note`, opening line and question-and-reply topics), which the export SHALL write to `content/chats.json` by character id (Punland schema 1.94), not to `content/characters.json`. `POST /api/projects/{id}/game/chats/{character}` with `{ stage }` SHALL keep the stage on the character, in place of its stage with that id or after the others, refusing a character the game doesn't have or a stage that isn't one.
+
+#### Scenario: Keeping a chat fixed in dev mode
+- WHEN the dev site posts a stage for a character
+- THEN the character holds it, in place of the stage with its id, and the export's `content/chats.json` carries it
 
