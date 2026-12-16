@@ -28,4 +28,5 @@ export const TOKEN_SCOPE_TOOLS: Record<PersonalTokenScope, ReadonlySet<string>> 
     snapshots: new Set(),
     "mark-sent": new Set(),
     "game-export": new Set(),
+    "game-dev": new Set(),
 };

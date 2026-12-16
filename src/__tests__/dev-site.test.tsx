@@ -34,7 +34,7 @@ describe("the dev site's start", () => {
 describe("connecting the dev site", () => {
     afterEach(() => vi.unstubAllGlobals());
 
-    it("mints a game-export token on the author's click and opens the dev site with it", async () => {
+    it("mints a game-dev token on the author's click and opens the dev site with it", async () => {
         const fetch = vi.fn(async () => ({ ok: true, status: 201, json: async () => ({ token: "annie_pat_new" }) }));
         vi.stubGlobal("fetch", fetch);
         const assign = vi.fn();
@@ -48,7 +48,7 @@ describe("connecting the dev site", () => {
         await act(async () => button.click());
         await vi.waitFor(() => expect(assign).toHaveBeenCalled());
         const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-        expect(JSON.parse(init.body as string)).toMatchObject({ scope: "game-export", name: expect.stringMatching(/^Punland dev site/) });
+        expect(JSON.parse(init.body as string)).toMatchObject({ scope: "game-dev", name: expect.stringMatching(/^Punland dev site/) });
         expect(assign).toHaveBeenCalledWith("https://punland-dev.pages.dev/#annie=p1&token=annie_pat_new&room=pub&talk=bartender");
         act(() => root.unmount());
     });

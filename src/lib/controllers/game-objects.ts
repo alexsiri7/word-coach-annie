@@ -553,6 +553,31 @@ export class GameObjectsController {
     }
 
     /** Changes a hotspot of the room a LOCATION holds, as a snapshot's request asks. */
+    /**
+     * Keeps a written-chat stage on a character (Punland schema 1.93): the stage with that id
+     * replaced, or added after the character's others. The dev site sends it when a chat is fixed
+     * in dev mode (openspec/specs/game-export, "Fixing a chat on the dev site").
+     */
+    static async saveChatStage(projectId: string, characterId: string, stage: unknown): Promise<GameObjectView> {
+        await GameObjectsController.assertGameProject(projectId, "Written chats");
+        const stageId = typeof stage === "object" && stage !== null ? Reflect.get(stage, "id") : undefined;
+        if (typeof stageId !== "string") throw new UserFacingError("stage.id: must be the stage's id");
+        return runSerializable("game object save conflict", CONFLICT, { projectId, kind: "character", id: characterId }, async (tx) => {
+            const row = await tx.gameObject.findUnique({
+                where: { projectId_kind_key: { projectId, kind: "character", key: characterId } },
+                select: { kind: true, key: true, data: true },
+            });
+            const entry = row && entryOf(row);
+            if (entry?.kind !== "character") throw new NotFoundError(`There is no character "${characterId}" in this game`);
+            const chats = entry.object.chats ?? [];
+            const at = chats.findIndex((s) => s.id === stageId);
+            const next = at >= 0 ? chats.with(at, stage as (typeof chats)[number]) : [...chats, stage as (typeof chats)[number]];
+            const parsed = parseGameObject("character", { ...entry.object, chats: next });
+            if (!parsed.success) throw new UserFacingError(parsed.error);
+            return write(tx, projectId, parsed.entry);
+        });
+    }
+
     static async editHotspot(locationId: string, hotspotId: string, change: Pick<NodeHotspot, "name">): Promise<GameObjectView> {
         return runSerializable("game object save conflict", CONFLICT, { locationId, hotspotId }, async (tx) => {
             const location = await tx.storyObject.findUnique({ where: { id: locationId }, select: { projectId: true, name: true } });

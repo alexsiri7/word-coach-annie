@@ -1690,6 +1690,21 @@ function stripEmptyOnGoal(value: unknown): unknown {
   return value;
 }
 
+/**
+ * One stage of a character's written chat (Punland `content/chats.json`, schema 1.93): what it says
+ * without the AI, in Character AI "Offline", while `when` holds (the stage with the most conditions
+ * first): a line to open with, and the topics the cat can pick, each a question and the reply.
+ * `note` is the prompt text the stage was written from, for whoever edits it.
+ */
+const ChatStage = z.strictObject({
+  id: Id,
+  when: Conditions.optional(),
+  note: z.string().optional(),
+  opening: z.string(),
+  topics: z.array(z.strictObject({ ask: z.string().trim().min(1, "is empty"), reply: z.string().trim().min(1, "is empty") })),
+});
+export type ChatStage = z.infer<typeof ChatStage>;
+
 const Character = z.preprocess(
   stripEmptyOnGoal,
   z
@@ -1750,8 +1765,18 @@ const Character = z.preprocess(
       plays: z
         .array(z.strictObject({ instrument: Id, skill: Skill, raises: z.array(z.strictObject({ stat: Id, by: z.number() })).optional() }))
         .optional(),
+      /**
+       * The character's written chats (Punland schema 1.93, `content/chats.json`): what it says in
+       * Character AI "Offline", by stage. Punland's dev site keeps a chat fixed in dev mode here.
+       */
+      chats: z.array(ChatStage).optional(),
     })
     .superRefine((character, ctx) => {
+      (character.chats ?? []).forEach((stage, i) => {
+        if (character.chats!.findIndex((other) => other.id === stage.id) !== i) {
+          ctx.addIssue({ code: "custom", message: `"${stage.id}" is used by another stage`, path: ["chats", i, "id"] });
+        }
+      });
       (character.plays ?? []).forEach((p, i) => {
         if (character.plays!.findIndex((q) => q.instrument === p.instrument) !== i) {
           ctx.addIssue({ code: "custom", message: `instrument "${p.instrument}" is listed twice`, path: ["plays", i, "instrument"] });
