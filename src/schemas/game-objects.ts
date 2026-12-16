@@ -403,7 +403,20 @@ export type PromptOption = { text: string; when?: Condition[]; effects: Effect[]
  * A pin on a `connect` string board: its id, the name under its photo, and the photo's path. On a
  * `look: "cables"` board (schema 1.78) no picture is needed, and a socket has its `socket` shape.
  */
-export type StringPin = { id: string; name: string; picture?: string; socket?: SocketShape; cable?: CableColour; says?: string };
+export type StringPin = {
+  id: string;
+  name: string;
+  picture?: string;
+  socket?: SocketShape;
+  cable?: CableColour;
+  says?: string;
+  /** On a deduction board (Punland schema 1.95): up only while these hold as the board opens, else an empty slot. */
+  when?: Condition[];
+  /** What is pencilled in the empty slot while the photo is missing (schema 1.95). */
+  missing?: string;
+  /** The goal the board adds while the photo is missing: the hunt for it (schema 1.95). */
+  hunt?: string;
+};
 
 /** The colours a patch bay's lead may be (Punland schema 1.79). */
 export const CABLE_COLOURS = ["red", "yellow", "green", "violet", "amber", "grey"] as const;
@@ -763,6 +776,11 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
               cable: z.enum(CABLE_COLOURS, { error: () => `must be one of ${CABLE_COLOURS.join(", ")}` }).optional(),
               // What the board's teller says about the photo as the player picks it up (Punland schema 1.80).
               says: NonEmptyText.max(140, "must be at most 140 characters").optional(),
+              // A photo not found yet (Punland schema 1.95): up only while `when` holds, else an empty
+              // slot with `missing` pencilled in, and the board adds the `hunt` goal.
+              when: z.array(ConditionSchema).optional(),
+              missing: NonEmptyText.max(140, "must be at most 140 characters").optional(),
+              hunt: Id.optional(),
             }),
           )
           .min(2, "must list at least two pins"),
@@ -805,6 +823,11 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
         c.connect.forEach((p, i) => {
           if (!cables && p.picture === undefined) ctx.addIssue({ code: "custom", message: "is needed: every pin on a board of photos has one", path: ["connect", i, "picture"] });
           if (!cables && p.socket !== undefined) ctx.addIssue({ code: "custom", message: 'needs look "cables": only a patch bay has sockets', path: ["connect", i, "socket"] });
+          for (const key of ["when", "missing", "hunt"] as const) {
+            if (p[key] === undefined) continue;
+            if (c.cards === undefined) ctx.addIssue({ code: "custom", message: "needs cards: only a deduction board has missing photos", path: ["connect", i, key] });
+            else if (key !== "when" && p.when === undefined) ctx.addIssue({ code: "custom", message: 'needs "when": the conditions the photo is up under', path: ["connect", i, key] });
+          }
           if (p.cable !== undefined && (!cables || p.socket !== undefined))
             ctx.addIssue({ code: "custom", message: 'is only for a lead (a pin with no socket) on a look "cables" board', path: ["connect", i, "cable"] });
         });
