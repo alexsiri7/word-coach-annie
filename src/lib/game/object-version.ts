@@ -14,7 +14,7 @@ export const DERIVED_FIELDS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** JSON with every object's keys in order, so equal objects give equal text. */
-function canonical(value: unknown): string {
+export function canonical(value: unknown): string {
     if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
     if (value !== null && typeof value === "object") {
         const entries = Object.entries(value as Record<string, unknown>)
