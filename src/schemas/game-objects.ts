@@ -2063,6 +2063,8 @@ export type WeekDirectorConfig = z.infer<typeof WeekDirectorConfig>;
 const WeekDaySleep = z.strictObject({
   room: Id,
   at: FloorPoint.optional(),
+  /** A seat of the room (its scene's `seat_<lie>`) slept on (Punland schema 1.96): each morning fades in on the player lying there, and they get up. */
+  lie: Id.optional(),
 });
 export type WeekDaySleep = z.infer<typeof WeekDaySleep>;
 
