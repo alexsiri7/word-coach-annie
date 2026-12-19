@@ -390,6 +390,10 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                                   : []),
                               ...(hotspot.target.orders ?? []).map((id, o) => ({ kind: "object" as const, id, path: ["hotspots", h, "target", "orders", o] })),
                               ...(hotspot.target.visit?.with ?? []).map((id, w) => ({ kind: "character" as const, id, path: ["hotspots", h, "target", "visit", "with", w] })),
+                              ...(hotspot.target.wears ?? []).flatMap((worn, w) => [
+                                  { kind: "item" as const, id: worn.item, path: ["hotspots", h, "target", "wears", w, "item"] },
+                                  ...conditionsRefs(worn.when, ["hotspots", h, "target", "wears", w, "when"]),
+                              ]),
                               ...patrolPointsOf(hotspot.target.patrol).flatMap(({ point, path: stopPath }) => {
                                   if (!isPatrolStop(point)) return [];
                                   const base: Path = ["hotspots", h, "target", "patrol", ...stopPath];
