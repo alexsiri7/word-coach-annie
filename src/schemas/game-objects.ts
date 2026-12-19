@@ -1268,7 +1268,7 @@ const EntityHotspot = z.strictObject({
       /** Time in ms for each ordered prop to go full -> half -> empty (schema 1.59). */
       consumeMs: z.number().positive("must be more than 0").optional(),
       /**
-       * What a character has on (Punland schema 1.96): its model's `worn_<item>` nodes, each drawn
+       * What a character has on (Punland schema 1.97): its model's `worn_<item>` nodes, each drawn
        * only while its `when` holds, e.g. a key round a dog's neck until the player has it. Only on a character.
        */
       wears: z.array(z.strictObject({ item: Id, when: Conditions.optional() })).min(1, "must name at least one item").optional(),

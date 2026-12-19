@@ -2398,8 +2398,8 @@ describe("a character runs (Punland schema 1.86)", () => {
     });
 });
 
-describe("what a character has on (Punland schema 1.96)", () => {
-    it("exports a character's wears as authored, names schema 1.96, and refuses a bad one", () => {
+describe("what a character has on (Punland schema 1.97)", () => {
+    it("exports a character's wears as authored, names schema 1.97, and refuses a bad one", () => {
         const wears = [{ item: "key", when: [{ not: { has: "key" } }] }];
         const street = {
             id: "street", world: "street", model: "scene/s", label: "STREET", place: { verb: "On", name: "the street" }, hint: "",
@@ -2415,7 +2415,7 @@ describe("what a character has on (Punland schema 1.96)", () => {
         const result = exportGame(game, clean);
         if ("refused" in result) throw new Error(result.refused.join("\n"));
         const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
-        expect(file("manifest.json").schemaVersion).toBe("1.96");
+        expect(file("manifest.json").schemaVersion).toBe("1.97");
         expect(file("content/rooms/street.json").hotspots[0].target.wears).toEqual(wears);
     });
 });

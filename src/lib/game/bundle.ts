@@ -281,10 +281,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 93 a stat's `plusCarried`: what each carried item adds to it, e.g. the player's weight on a scale.
  * and minor 94 `content/chats.json`: the characters' written chats (Character AI "Offline").
  * and minor 95 a deduction board pin's `when`, `missing` and `hunt`: a photo not found yet is an empty slot that adds its hunt goal.
- * and minor 96 a character hotspot's `wears`: the `worn_<item>` nodes it has on, each while its conditions hold.
+ * and minor 97 a character hotspot's `wears`: the `worn_<item>` nodes it has on, each while its conditions hold.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
-    if (entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.wears !== undefined))) return 96;
+    if (entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.wears !== undefined))) return 97;
     if (usesMissingPhotos(entries)) return 95;
     if (entries.some((e) => e.kind === "character" && e.object.chats !== undefined)) return 94;
     if (entries.some((e) => e.kind === "stat" && e.object.plusCarried !== undefined)) return 93;
