@@ -1507,6 +1507,11 @@ describe("exportGame", () => {
             expect(withWeeksDay.schemaVersion).toBe("1.51");
             const weeksJson = JSON.parse(String(withWeeksDay.files.find((f) => f.path === "content/weeks.json")?.content));
             expect(weeksJson).toMatchObject({ actions: 6, unit: "days", day: weeksDay.day });
+            // The seat slept on (weeks.day.sleep.lie, schema 1.96): each morning starts lying there.
+            const lying = { ...weeksDay, day: { ...weeksDay.day, sleep: { ...weeksDay.day.sleep, lie: "bed" } } };
+            const withLie = schemaOf([...streetWith([{ say: "Show time." }]), e("weeks", lying)]);
+            expect(withLie.schemaVersion).toBe("1.96");
+            expect(JSON.parse(String(withLie.files.find((f) => f.path === "content/weeks.json")?.content)).day.sleep.lie).toBe("bed");
         });
 
         it("exports the eve before show night (weeks.day.eve) and the sleep effect as schema 1.72", () => {
