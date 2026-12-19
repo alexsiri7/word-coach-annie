@@ -2403,6 +2403,28 @@ describe("a character runs (Punland schema 1.86)", () => {
     });
 });
 
+describe("what a character has on (Punland schema 1.97)", () => {
+    it("exports a character's wears as authored, names schema 1.97, and refuses a bad one", () => {
+        const wears = [{ item: "key", when: [{ not: { has: "key" } }] }];
+        const street = {
+            id: "street", world: "street", model: "scene/s", label: "STREET", place: { verb: "On", name: "the street" }, hint: "",
+            start: { x: 640, y: 600 }, walkable: floor,
+            hotspots: [{ id: "bartender", name: "Bartender", verb: "Talk to", target: { entity: "bartender", at: { x: 500, y: 600 }, wears }, walkTo: { x: 560, y: 600 }, interactions: [] }],
+        };
+        const parsed = (target: object) => GameObjectEntrySchema.safeParse({ kind: "room", object: { ...street, hotspots: [{ ...street.hotspots[0], target }] } }).success;
+        expect(parsed({ entity: "bartender", at: { x: 500, y: 600 }, wears: [{ item: "key" }] })).toBe(true);
+        expect(parsed({ entity: "bartender", at: { x: 500, y: 600 }, wears: [] })).toBe(false);
+        expect(parsed({ entity: "bartender", at: { x: 500, y: 600 }, wears: [{ item: "key", colour: "gold" }] })).toBe(false);
+        const key = e("item", { id: "key", name: "Key", noUse: "A key." });
+        const game = [...playable([]).filter((entry) => entry.kind !== "room"), bartender, key, e("room", street)];
+        const result = exportGame(game, clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.97");
+        expect(file("content/rooms/street.json").hotspots[0].target.wears).toEqual(wears);
+    });
+});
+
 describe("a character trigger's offline ask (Punland schema 1.90)", () => {
     it("preserves trigger ask in content/characters.json and names schema 1.90", () => {
         const trigger = {
