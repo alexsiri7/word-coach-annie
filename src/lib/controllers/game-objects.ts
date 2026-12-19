@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma, type DbClient } from "@/lib/db";
 import { NotFoundError, StaleObjectError, UserFacingError } from "@/lib/controllers/errors";
@@ -7,7 +8,7 @@ import { exportGame, type Bundle } from "@/lib/game/export";
 import { isOnFloor, pointLabel, unitsOf } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 import { entityNames, withName, type NamedRoom } from "@/lib/game/hotspot-names";
-import { objectVersion } from "@/lib/game/object-version";
+import { canonical, objectVersion } from "@/lib/game/object-version";
 import { lintGame, type LintResult } from "@/lib/game/lint";
 import { fetchModelIndex } from "@/lib/game/model-index";
 import { modelKindMatches, modelKindText, modelLinksOf, puzzleDependencies, referenceFound, referenceKindText, referencesOf } from "@/lib/game/references";
@@ -406,6 +407,13 @@ async function gameEntries(projectId: string, done: "linted" | "exported"): Prom
     return projectEntries(prisma, projectId);
 }
 
+/** What GET /api/projects/{id}/game/version answers: see GameObjectsController.version. */
+export interface GameVersion {
+    version: string;
+    objects: number;
+    updatedAt: string | null;
+}
+
 export class GameObjectsController {
     /** Verifies that the project exists and is a GAME project. */
     static async assertGameProject(projectId: string, feature = "Game objects"): Promise<void> {
@@ -438,6 +446,22 @@ export class GameObjectsController {
     static async lint(projectId: string): Promise<LintResult> {
         const [entries, modelIndex] = await Promise.all([gameEntries(projectId, "linted"), fetchModelIndex()]);
         return lintGame(entries, { modelIndex });
+    }
+
+    /**
+     * The game's version: a sha256 of every stored game object (kind, id and data, in a fixed order),
+     * with their count and when the last one changed. It changes when any object is saved with new
+     * data, added or deleted, and costs no export or lint, so a watcher can poll it and start the
+     * engine's story sync only when there is something to sync.
+     */
+    static async version(projectId: string): Promise<GameVersion> {
+        await GameObjectsController.assertGameProject(projectId, "A game version");
+        const rows = await prisma.gameObject.findMany({ where: { projectId }, select: { kind: true, key: true, data: true, updatedAt: true } });
+        rows.sort((a, b) => (a.kind === b.kind ? (a.key < b.key ? -1 : a.key > b.key ? 1 : 0) : a.kind < b.kind ? -1 : 1));
+        const hash = createHash("sha256");
+        for (const row of rows) hash.update(`${row.kind}\t${row.key}\t${canonical(row.data)}\n`);
+        const updated = rows.reduce<Date | null>((latest, row) => (!latest || row.updatedAt > latest ? row.updatedAt : latest), null);
+        return { version: hash.digest("hex"), objects: rows.length, updatedAt: updated?.toISOString() ?? null };
     }
 
     /** The game as the engine's files (openspec/specs/game-export); refused while it has lint errors or uses what the engine cannot play. */

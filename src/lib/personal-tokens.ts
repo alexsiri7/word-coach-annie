@@ -124,6 +124,12 @@ export const SNAPSHOT_INGEST_PATH = /^\/api\/projects\/[^/]+\/(locations\/[^/]+|
 /** The one route a game-export token reaches: a game's bundle, read only. */
 export const GAME_EXPORT_PATH = /^\/api\/projects\/[^/]+\/game\/export$/;
 
+/**
+ * GET /api/projects/{id}/game/version: a hash of the game's objects and nothing of their content, which
+ * every token that reaches a project may read, so the engine's snapshot token can watch for changes.
+ */
+export const GAME_VERSION_PATH = /^\/api\/projects\/[^/]+\/game\/version$/;
+
 /** POST /api/projects/{id}/game/chats/{character}: a chat fixed on the dev site, kept as a written-chat stage. */
 export const GAME_CHATS_PATH = /^\/api\/projects\/[^/]+\/game\/chats\/[^/]+$/;
 
@@ -140,6 +146,7 @@ export function isPersonalTokenRequestAllowed(
     method: string,
     scope: PersonalTokenScope
 ): "ok" | "read-only" | "out-of-scope" {
+    if ((method === "GET" || method === "HEAD") && GAME_VERSION_PATH.test(pathname)) return "ok";
     if (scope === "snapshots") {
         return method === "POST" && SNAPSHOT_INGEST_PATH.test(pathname) ? "ok" : "out-of-scope";
     }
