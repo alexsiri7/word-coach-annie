@@ -218,7 +218,7 @@ const OUT_OF_SCOPE_ERRORS: Record<PersonalTokenScope, string> = {
     snapshots: "This API token can only post location snapshots",
     "mark-sent": "This API token can only mark snapshot annotations sent",
     "game-export": "This API token can only read a game's export",
-    "game-dev": "This API token can only read a game's export and keep its fixed chats and lines",
+    "game-dev": "This API token can only read a game's export, keep its fixed chats and lines, and send reports",
 };
 
 /** Request headers that only the proxy may set. Anything the client sent is dropped. */

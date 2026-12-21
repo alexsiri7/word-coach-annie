@@ -104,6 +104,13 @@ export async function createSignedUrls(paths: string[], expiresIn: number): Prom
     return signed;
 }
 
+/** An object's bytes, read server-side (an MCP tool handing an agent a screenshot). */
+export async function downloadObject(path: string): Promise<Buffer> {
+    const { client, base } = config();
+    const res = await request(client, `${base}/${encodePath(path)}`, { method: "GET" });
+    return Buffer.from(await res.arrayBuffer());
+}
+
 /** Deleting a path that does not exist succeeds, as S3 does. */
 export async function removeObjects(paths: string[]): Promise<void> {
     if (paths.length === 0) return;

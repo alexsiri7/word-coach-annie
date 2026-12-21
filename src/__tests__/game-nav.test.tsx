@@ -118,8 +118,8 @@ describe("GameNav", () => {
         await show("rooms");
         const nav = container.querySelector('nav[aria-label="Game screens"]')!;
         const links = [...nav.querySelectorAll("a")];
-        expect(links.map((a) => a.textContent)).toEqual(["Game objects", "Rooms", "Cutscenes", "Puzzle chart", "Conversations", "Story"]);
-        expect(links.map((a) => a.getAttribute("href"))).toEqual(["/project/p/game?kind=item", "/project/p/rooms", "/project/p/cutscenes", "/project/p/puzzles", "/project/p/conversations", "/project/p?view=story"]);
+        expect(links.map((a) => a.textContent)).toEqual(["Game objects", "Rooms", "Cutscenes", "Puzzle chart", "Conversations", "Reports", "Story"]);
+        expect(links.map((a) => a.getAttribute("href"))).toEqual(["/project/p/game?kind=item", "/project/p/rooms", "/project/p/cutscenes", "/project/p/puzzles", "/project/p/conversations", "/project/p/reports", "/project/p?view=story"]);
         expect(links.map((a) => a.getAttribute("href"))).toEqual(GAME_SCREENS.map((s) => screenHref("p", s)));
         expect(links.filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent)).toEqual(["Rooms"]);
     });

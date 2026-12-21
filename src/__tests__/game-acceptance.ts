@@ -132,6 +132,11 @@ export function fakeStorage(actual: StorageModule): StorageModule {
         createSignedUrl: vi.fn(async (path: string) => signed(path)),
         createSignedUrls: vi.fn(async (paths: string[]) => new Map(paths.map((p) => [p, signed(p)]))),
         removeObjects: vi.fn(async (paths: string[]) => { for (const p of paths) stored.delete(p); }),
+        downloadObject: vi.fn(async (path: string) => {
+            const data = stored.get(path);
+            if (!data) throw new Error(`Object storage GET failed: 404 ${path}`);
+            return data;
+        }),
     };
 }
 

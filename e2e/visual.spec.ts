@@ -1203,6 +1203,30 @@ async function mockGameRoomsApi(page: Page) {
   )
 }
 
+/** Two reports from Punland's dev site (#2005): one open from a chat, with its screenshot; one done. */
+async function mockGameReportsApi(page: Page) {
+  const scene = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800">
+      <rect width="1280" height="640" fill="#2a2540"/>
+      <rect y="640" width="1280" height="160" fill="#1c1d22"/>
+      <rect x="160" y="260" width="140" height="300" fill="#c8873a"/>
+      <rect x="850" y="0" width="430" height="640" fill="#1c1d22"/>
+      <rect x="880" y="60" width="370" height="40" fill="#3a3c46"/>
+      <rect x="880" y="120" width="300" height="40" fill="#3a3c46"/>
+    </svg>`
+  )
+  const png = await sharp(scene).png().toBuffer()
+  const reports = [
+    { id: 'rep-1', text: 'The bartender says he has never met me, but we talked an hour ago.', where: 'room pub, act act-2, talking to bartender', hasScreenshot: true, status: 'open', note: '', createdAt: '2026-12-21T12:30:00Z', width: 1280, height: 800 },
+    { id: 'rep-2', text: 'Stool floats above the floor.', where: 'room pub, act act-1', hasScreenshot: false, status: 'done', note: 'Lowered the stool in the pub model.', createdAt: '2026-12-20T18:05:00Z', width: null, height: null },
+  ]
+  await page.route('**/api/projects/proj-1/game/reports*', route => {
+    const status = new URL(route.request().url()).searchParams.get('status')
+    return route.fulfill({ json: { reports: status ? reports.filter(r => r.status === status) : reports }, status: 200 })
+  })
+  await page.route('**/api/game-reports/*/file', route => route.fulfill({ body: png, contentType: 'image/png', status: 200 }))
+}
+
 // ── Tests ──────────────────────────────────────────────────────────────────
 
 test.describe('Visual regression – Annie', () => {
@@ -1806,6 +1830,20 @@ test.describe('Visual regression – Annie', () => {
     await page.getByLabel('Screenplay').getByText('Third crow').waitFor({ state: 'visible', timeout: 5_000 })
 
     await expect(page).toHaveScreenshot('cutscenes.png', {
+      animations: 'disabled',
+      maxDiffPixelRatio: 0.01,
+    })
+  })
+
+  test('reports from the dev site', async ({ page }) => {
+    await mockGameReportsApi(page)
+    await page.goto('/project/proj-1/reports')
+    await page.getByRole('button', { name: 'All' }).click()
+    await page.getByTestId('game-report').nth(1).waitFor({ state: 'visible', timeout: 20_000 })
+    await expect(page.locator('img[alt="The game when it was reported"]')).toHaveJSProperty('complete', true)
+    await disableAnimations(page)
+
+    await expect(page).toHaveScreenshot('game-reports.png', {
       animations: 'disabled',
       maxDiffPixelRatio: 0.01,
     })
