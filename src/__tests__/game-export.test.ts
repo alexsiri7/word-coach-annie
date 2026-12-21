@@ -2430,6 +2430,34 @@ describe("a character runs (Punland schema 1.86)", () => {
     });
 });
 
+describe("dancing and a room lit for a party (Punland schema 1.100)", () => {
+    const street = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; hotspots: object[] };
+    const version = (room: object, more: Parameters<typeof playable>[0] = []) => {
+        const result = exportGame([...playable(more).filter((entry) => entry.kind !== "room"), e("room", { ...street, ...room } as never)], clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        return { schema: file("manifest.json").schemaVersion, room: file(`content/rooms/${street.id}.json`) };
+    };
+
+    it("exports the party lighting and a dancing player as authored, and names schema 1.100", () => {
+        const lit = version({ lighting: "party" });
+        expect(lit.schema).toBe("1.100");
+        expect(lit.room.lighting).toBe("party");
+        const onStart = [{ effects: [{ perform: "disco" }, { wait: 1000 }, { perform: null }] }];
+        const danced = version({ onStart });
+        expect(danced.schema).toBe("1.100");
+        expect(danced.room.onStart).toEqual(onStart);
+        expect(version({ onStart: [{ effects: [{ perform: "strum" }] }] }).schema).not.toBe("1.100");
+    });
+
+    it("takes a dance as a pose, and refuses one the engine doesn't know", () => {
+        const posed = (pose: string) =>
+            GameObjectEntrySchema.safeParse({ kind: "room", object: { ...street, hotspots: [...street.hotspots, { id: "crow", name: "Crow", verb: "Look at", target: { entity: "crow", at: { x: 1, y: 1 }, pose }, walkTo: { x: 1, y: 1 }, interactions: [] }] } }).success;
+        expect(posed("twist")).toBe(true);
+        expect(posed("macarena")).toBe(false);
+    });
+});
+
 describe("instant photo items (Punland schema 1.98)", () => {
     it("exports an item's photo as authored, names schema 1.98, and refuses a bad one", () => {
         const parsed = (photo: string) => GameObjectEntrySchema.safeParse({ kind: "item", object: { id: "snap", name: "Photo", noUse: "A photo.", photo } }).success;
