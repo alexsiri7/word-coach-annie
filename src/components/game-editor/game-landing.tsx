@@ -116,7 +116,7 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
                     <section aria-label="Game editors" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {GAME_SCREENS.map((screen) => {
                             const Icon = screen.icon;
-                            const key = screen.key === "story" ? null : screen.key;
+                            const key = screen.key in NOUNS ? (screen.key as keyof Counts) : null;
                             const n = key ? counts?.[key] : undefined;
                             return (
                                 <Link

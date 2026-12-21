@@ -2,6 +2,7 @@ import { logToolError, mcpRun, toolError, type McpResult } from "@/mcp/tool-erro
 import { GameObjectsController } from "@/lib/controllers/game-objects";
 import { assertProjectOwner as verifyProjectOwnership } from "@/lib/ownership";
 import { getPlaytestLog, getPuzzleReport, listPlaytestSessions } from "@/lib/game/playtest-logs";
+import { GameReportsController } from "@/lib/controllers/game-reports";
 import {
     listGameObjectsSpec,
     getGameObjectSpec,
@@ -14,6 +15,9 @@ import {
     listPlaytestSessionsSpec,
     getPlaytestLogSpec,
     getPuzzleReportSpec,
+    listGameReportsSpec,
+    getGameReportSpec,
+    updateGameReportSpec,
 } from "@/lib/ai/tool-catalog/game-objects";
 import { registerTool, type RegisterContext } from "./register-tool";
 
@@ -102,5 +106,37 @@ export function registerGameObjectTools(ctx: RegisterContext): void {
             await verifyProjectOwnership(projectId, userId);
             await GameObjectsController.assertGameProject(projectId, "Puzzle reports");
             return getPuzzleReport({ site, days, format });
+        }));
+
+    registerTool(ctx, listGameReportsSpec, async ({ projectId, status, limit }) =>
+        mcpRun("list_game_reports", "Error listing game reports", async () => {
+            await verifyProjectOwnership(projectId, userId);
+            await GameObjectsController.assertGameProject(projectId, "Reports");
+            return GameReportsController.list(projectId, { status, limit });
+        }));
+
+    // The screenshot comes as an image the agent sees, next to the report as JSON.
+    registerTool(ctx, getGameReportSpec, async ({ reportId }) => {
+        try {
+            await verifyProjectOwnership(await GameReportsController.projectId(reportId), userId);
+            const report = await GameReportsController.get(reportId);
+            const screenshotUrl = await GameReportsController.screenshotUrl(reportId);
+            const image = await GameReportsController.screenshot(reportId);
+            return {
+                content: [
+                    { type: "text" as const, text: JSON.stringify({ ...report, screenshotUrl }, null, 2) },
+                    ...(image ? [{ type: "image" as const, data: image.toString("base64"), mimeType: "image/webp" }] : []),
+                ],
+            };
+        } catch (e) {
+            logToolError("get_game_report", e);
+            return toolError("Error getting game report", e);
+        }
+    });
+
+    registerTool(ctx, updateGameReportSpec, async ({ reportId, status, note }) =>
+        mcpRun("update_game_report", "Error updating game report", async () => {
+            await verifyProjectOwnership(await GameReportsController.projectId(reportId), userId);
+            return GameReportsController.update(reportId, { status, note });
         }));
 }

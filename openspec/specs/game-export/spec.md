@@ -232,3 +232,11 @@ A character MAY hold written chats (`chats`: stages of an id, `when`, `note`, op
 - WHEN the dev site posts a stage for a character
 - THEN the character holds it, in place of the stage with its id, and the export's `content/chats.json` carries it
 
+### Requirement: Reports from the dev site
+
+`POST /api/projects/{id}/game/reports` (multipart: `text`, a `context` JSON object, an optional screenshot `file`), which the dev site's game-dev token reaches, SHALL keep a report on a GAME project, refusing one with neither words nor a screenshot. The Reports screen and the MCP tools `list_game_reports`, `get_game_report` (the screenshot as an image) and `update_game_report` SHALL list them newest first and mark each done or open with a note.
+
+#### Scenario: Reporting from the dev site
+- WHEN the dev site posts a report with a screenshot and where the player was
+- THEN it is listed open with that place, `get_game_report` gives its context and screenshot, and `update_game_report` marks it done with a note
+

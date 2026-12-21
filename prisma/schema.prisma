@@ -121,6 +121,7 @@ model Project {
   publicationSubmissions PublicationSubmission[]
   opportunityCandidates  OpportunityCandidate[]
   gameObjects            GameObject[]
+  gameReports            GameReport[]
 
   @@index([userId])
 }
@@ -647,4 +648,23 @@ model RevokedToken {
   expiresAt DateTime // mirrors JWT exp — for cleanup
 
   @@index([expiresAt])
+}
+
+/// A report sent from Punland's dev site while playtesting (#2005): what the player wrote, a
+/// screenshot of the game, and where they were (room, act, the chat open, a save).
+model GameReport {
+  id          String   @id @default(cuid())
+  projectId   String
+  text        String
+  context     Json     @default("{}")
+  storagePath String? // the screenshot, server-side only
+  width       Int?
+  height      Int?
+  status      String   @default("open") // open | done
+  note        String   @default("") // what was done about it
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status, createdAt(sort: Desc)])
 }

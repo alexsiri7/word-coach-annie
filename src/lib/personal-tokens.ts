@@ -133,6 +133,9 @@ export const GAME_VERSION_PATH = /^\/api\/projects\/[^/]+\/game\/version$/;
 /** POST /api/projects/{id}/game/chats/{character}: a chat fixed on the dev site, kept as a written-chat stage. */
 export const GAME_CHATS_PATH = /^\/api\/projects\/[^/]+\/game\/chats\/[^/]+$/;
 
+/** POST /api/projects/{id}/game/reports: a report sent from the dev site while playtesting (#2005). */
+export const GAME_REPORTS_PATH = /^\/api\/projects\/[^/]+\/game\/reports$/;
+
 export const ANNOTATIONS_SENT_PATH = /^\/api\/projects\/[^/]+\/snapshot-annotations\/sent$/;
 
 /**
@@ -153,10 +156,11 @@ export function isPersonalTokenRequestAllowed(
     if (scope === "game-export") {
         return (method === "GET" || method === "HEAD") && GAME_EXPORT_PATH.test(pathname) ? "ok" : "out-of-scope";
     }
-    // The dev site's token: what a game-export token reads, and keeping a chat fixed in dev mode.
+    // The dev site's token: what a game-export token reads, keeping a chat fixed in dev mode, and
+    // sending a report.
     if (scope === "game-dev") {
         if ((method === "GET" || method === "HEAD") && GAME_EXPORT_PATH.test(pathname)) return "ok";
-        return method === "POST" && GAME_CHATS_PATH.test(pathname) ? "ok" : "out-of-scope";
+        return method === "POST" && (GAME_CHATS_PATH.test(pathname) || GAME_REPORTS_PATH.test(pathname)) ? "ok" : "out-of-scope";
     }
     if (scope === "mark-sent") {
         return method === "POST" && ANNOTATIONS_SENT_PATH.test(pathname) ? "ok" : "out-of-scope";

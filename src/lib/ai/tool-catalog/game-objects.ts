@@ -134,3 +134,34 @@ export const getPuzzleReportSpec = defineTool({
         format: z.enum(["markdown", "json"]).optional().describe('Response format: "markdown" (default) or "json"'),
     }),
 });
+
+export const listGameReportsSpec = defineTool({
+    name: "list_game_reports",
+    description: "List the reports sent from Punland's dev site while playtesting a GAME project, newest first: id, the player's text, where they were (room, act, whom they were talking to), whether there is a screenshot, status (open or done) and note. Pass status open for the ones still to deal with.",
+    destructive: false,
+    parameters: z.object({
+        projectId: z.string().describe("The GAME project ID"),
+        status: z.enum(["open", "done"]).optional().describe("Only open or only done reports"),
+        limit: z.number().int().min(1).max(200).optional().describe("Most reports to return (default 50)"),
+    }),
+});
+
+export const getGameReportSpec = defineTool({
+    name: "get_game_report",
+    description: "Get one report from Punland's dev site: the player's text, the game's context (room, act, url, the chat open with its lines, the save to play it again from) and the screenshot itself as an image, plus a signed screenshotUrl that expires after an hour.",
+    destructive: false,
+    parameters: z.object({
+        reportId: z.string().describe("The report ID"),
+    }),
+});
+
+export const updateGameReportSpec = defineTool({
+    name: "update_game_report",
+    description: "Mark a dev-site report done (or open again), with a note of what was done about it, such as the PR or the Annie change that fixed it.",
+    destructive: false,
+    parameters: z.object({
+        reportId: z.string().describe("The report ID"),
+        status: z.enum(["open", "done"]).optional().describe("open or done"),
+        note: z.string().max(4000).optional().describe("What was done about it"),
+    }),
+});
