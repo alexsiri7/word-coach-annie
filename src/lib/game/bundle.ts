@@ -283,8 +283,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 95 a deduction board pin's `when`, `missing` and `hunt`: a photo not found yet is an empty slot that adds its hunt goal.
  * and minor 96 `weeks.day.sleep`'s `lie`: the seat slept on, so each morning starts with the player lying there and getting up.
  * and minor 97 a character hotspot's `wears`: the `worn_<item>` nodes it has on, each while its conditions hold.
+ * and minor 98 an item's `photo`: the item is an instant photo of that picture, shown as a print as it goes into the bag.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "item" && e.object.photo !== undefined)) return 98;
     if (entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.wears !== undefined))) return 97;
     if (entries.some((e) => e.kind === "weeks" && e.object.day?.sleep?.lie !== undefined)) return 96;
     if (usesMissingPhotos(entries)) return 95;

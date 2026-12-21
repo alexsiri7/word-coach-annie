@@ -2403,6 +2403,20 @@ describe("a character runs (Punland schema 1.86)", () => {
     });
 });
 
+describe("instant photo items (Punland schema 1.98)", () => {
+    it("exports an item's photo as authored, names schema 1.98, and refuses a bad one", () => {
+        const parsed = (photo: string) => GameObjectEntrySchema.safeParse({ kind: "item", object: { id: "snap", name: "Photo", noUse: "A photo.", photo } }).success;
+        expect(parsed("pictures/detectives-office/paw-print.webp")).toBe(true);
+        expect(parsed("paw-print.png")).toBe(false);
+        const snap = e("item", { id: "snap", name: "Photo: the paw print", noUse: "A photo.", photo: "pictures/detectives-office/paw-print.webp" });
+        const result = exportGame([...playable([]), snap], clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.98");
+        expect(file("content/items.json").items.snap.photo).toBe("pictures/detectives-office/paw-print.webp");
+    });
+});
+
 describe("what a character has on (Punland schema 1.97)", () => {
     it("exports a character's wears as authored, names schema 1.97, and refuses a bad one", () => {
         const wears = [{ item: "key", when: [{ not: { has: "key" } }] }];
