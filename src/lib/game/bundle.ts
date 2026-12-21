@@ -1,5 +1,5 @@
 import { entityNames, withName } from "@/lib/game/hotspot-names";
-import { isDirectorPersonality, isPatrolPool, isPatrolStop, isSeatedClip, patrolPointsOf, type Conversation, type GameObjectEntry, type GameSettings, type Model, type Room } from "@/schemas/game-objects";
+import { DANCES, isDirectorPersonality, isPatrolPool, isPatrolStop, isSeatedClip, patrolPointsOf, type Conversation, type GameObjectEntry, type GameSettings, type Model, type Room } from "@/schemas/game-objects";
 import { roomUnits } from "@/lib/game/floor";
 import { goalTree } from "@/lib/game/goal-tree";
 
@@ -117,6 +117,16 @@ function usesSingAlong(entries: GameObjectEntry[]): boolean {
             ? value.some(has)
             : typeof value === "object" && value !== null && (("sing" in value && ("along" in value || "chorus" in value)) || Object.values(value).some(has));
     return entries.some((e) => has(e.object));
+}
+
+/** Whether anyone dances, as a pose or a `perform`, or a room is lit for a party (Punland schema 1.100). */
+function usesDancing(entries: GameObjectEntry[]): boolean {
+    const dance = (value: unknown) => (DANCES as readonly unknown[]).includes(value);
+    const has = (value: unknown): boolean =>
+        Array.isArray(value)
+            ? value.some(has)
+            : typeof value === "object" && value !== null && (("pose" in value && dance(value.pose)) || ("perform" in value && dance(value.perform)) || Object.values(value).some(has));
+    return entries.some((e) => has(e.object) || (e.kind === "room" && e.object.lighting === "party"));
 }
 
 /** Whether a `sing` is a duet with a character (Punland schema 1.82). */
@@ -285,8 +295,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 97 a character hotspot's `wears`: the `worn_<item>` nodes it has on, each while its conditions hold.
  * and minor 98 an item's `photo`: the item is an instant photo of that picture, shown as a print as it goes into the bag.
  * and minor 99 `content/presets.json`: the dev site's playtest presets, ready-made games to start from.
+ * and minor 100 the dances (`dance`, `disco`, `twist`) as a pose or a `perform`, and a room's `lighting` of `party`.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesDancing(entries)) return 100;
     if (entries.some((e) => e.kind === "preset")) return 99;
     if (entries.some((e) => e.kind === "item" && e.object.photo !== undefined)) return 98;
     if (entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.wears !== undefined))) return 97;

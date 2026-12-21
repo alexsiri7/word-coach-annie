@@ -101,6 +101,7 @@ const POSE_LABELS: Record<(typeof POSES)[number], string> = {
     laugh: "seated: laughing",
     strum: "performing: strum", sing: "performing: sing", drum: "performing: drum", keys: "performing: keys",
     trumpet: "performing: trumpet", bass: "performing: bass", tambourine: "performing: tambourine", bongos: "performing: bongos",
+    dance: "dancing: side to side", disco: "dancing: disco, pointing up", twist: "dancing: the twist",
 };
 
 /** What a character does with a prop at a stop of its rounds. */

@@ -229,6 +229,10 @@ A character's placement MAY rest in a pose: sit, play (its band instrument's cli
 - THEN the room saves, the export writes the stop's clip and faces as authored, and names schema 1.38
 - AND a pose of lean or a stage loop, a gesture or perform effect, or a rounds clip other than use and pickup also names 1.38; the pose play or an instrument's clip names 1.37
 
+#### Scenario: Everyone dancing
+- WHEN a room places a character with the pose dance, disco or twist, a perform effect names one, or a room's lighting is party
+- THEN the export writes it as authored, and the manifest names schema 1.100, the first the engine reads it in
+
 #### Scenario: Picking clips in the room editor
 - WHEN the author edits a stop of a character's rounds
 - THEN its clip picker lists use, pickup, lean and every gesture, beside a picker for where it faces (the back of the room, the camera or a point)

@@ -38,8 +38,11 @@ export type WeekUnit = (typeof WEEK_UNITS)[number];
 export const GESTURES = ["nod", "headshake", "shrug", "point", "wave", "clap", "look", "bored", "curious", "smug", "panicked", "give", "take"] as const;
 export type Gesture = (typeof GESTURES)[number];
 
-/** The stage loops a `perform` effect plays (Punland's PERFORMANCES, schema 1.38), and an instrument's `clip` (1.37). */
-export const PERFORMANCES = ["strum", "sing", "drum", "keys", "trumpet", "bass", "tambourine", "bongos"] as const;
+/** The dances any biped does, as a placement's `pose` or a `perform` (Punland schema 1.100). */
+export const DANCES = ["dance", "disco", "twist"] as const;
+
+/** The loops a `perform` effect plays (Punland's PERFORMANCES): the stage loops (schema 1.38), which an instrument's `clip` (1.37) names too, and the dances. */
+export const PERFORMANCES = ["strum", "sing", "drum", "keys", "trumpet", "bass", "tambourine", "bongos", ...DANCES] as const;
 export type Performance = (typeof PERFORMANCES)[number];
 
 /**
@@ -423,8 +426,8 @@ export const CABLE_COLOURS = ["red", "yellow", "green", "violet", "amber", "grey
 export type CableColour = (typeof CABLE_COLOURS)[number];
 
 /** The shapes a patch bay's socket may be marked with (Punland schema 1.78). */
-/** The moods a room's scene can be lit in (Punland schema 1.83 `lighting`); left out, the engine picks one for the room. */
-export const ROOM_LIGHTINGS = ["street", "pub", "bright-interior", "noir", "dream", "screen"] as const;
+/** The moods a room's scene can be lit in (Punland schema 1.83 `lighting`; `party`, dim with coloured lights going round, 1.100); left out, the engine picks one for the room. */
+export const ROOM_LIGHTINGS = ["street", "pub", "bright-interior", "noir", "dream", "screen", "party"] as const;
 export type RoomLighting = (typeof ROOM_LIGHTINGS)[number];
 
 export const SOCKET_SHAPES = ["triangle", "square", "circle", "star", "diamond", "hexagon"] as const;
