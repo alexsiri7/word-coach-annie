@@ -284,8 +284,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 96 `weeks.day.sleep`'s `lie`: the seat slept on, so each morning starts with the player lying there and getting up.
  * and minor 97 a character hotspot's `wears`: the `worn_<item>` nodes it has on, each while its conditions hold.
  * and minor 98 an item's `photo`: the item is an instant photo of that picture, shown as a print as it goes into the bag.
+ * and minor 99 `content/presets.json`: the dev site's playtest presets, ready-made games to start from.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "preset")) return 99;
     if (entries.some((e) => e.kind === "item" && e.object.photo !== undefined)) return 98;
     if (entries.some((e) => e.kind === "room" && e.object.hotspots.some((h) => "entity" in h.target && h.target.wears !== undefined))) return 97;
     if (entries.some((e) => e.kind === "weeks" && e.object.day?.sleep?.lie !== undefined)) return 96;
@@ -934,6 +936,8 @@ export function bundleFilesOf(entries: GameObjectEntry[], extra: BundleFile[] = 
         ...(objectsOf(entries, "routine").length > 0
             ? [bundleFile(`${CONTENT}/routines.json`, { routines: objectsOf(entries, "routine").map(({ id, slots }) => ({ character: id, slots })) })]
             : []),
+        // The dev site's playtest presets, in the game's order (Punland schema 1.99).
+        ...(objectsOf(entries, "preset").length > 0 ? [bundleFile(`${CONTENT}/presets.json`, { presets: objectsOf(entries, "preset") })] : []),
         bundleFile(`${CONTENT}/objects.json`, { objects: objectsOf(entries, "object") }),
         bundleFile(`${CONTENT}/stats.json`, { stats: objectsOf(entries, "stat") }),
         bundleFile(`${CONTENT}/acts.json`, { acts: inStoryOrder(objectsOf(entries, "act")) }),

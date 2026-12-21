@@ -640,6 +640,7 @@ A `GAME` project's world model: the objects an adventure game for the Punland en
 | `watch` | `{ id, when, effects, repeat? }`: runs its effects by itself the moment `when` comes to hold, once unless `repeat` |
 | `instrument` | `{ id, name, clip? }`: something a band member plays |
 | `routine` | `{ id: "<character id>", slots: [{ id?, from: "HH:MM", to: "HH:MM", room, door?, errand?, when?, jitter? }] }`: a character's day across rooms, exported as `content/routines.json` (schema 1.61); `door` is a door hotspot of the room, `errand` a hotspot of the room with a patrol the character walks there |
+| `preset` | `{ id, name, about, act, room?, after?: [act ids], when: conditions, opening?: true }`: a playtest preset the dev site's title screen offers, exported in creation order as `content/presets.json` (schema 1.99): it starts in `act` as a Play from that act does, in `room` or the act's start room, then meets each `after` act's startWith and last `when`; `opening` plays the act's onStart first |
 | `weeks` | `{ id: "weeks", actions, unit?: "steps" \| "days", show: { room, hotspot }, from, until?, nudge?, onClose?, day?: { endLine?, sleep?: { room, at? }, morningLine?, fadeMs?, onEnd?, onMorning?, startWith? }, director? }`: single game-level weekly cycle, day-end/sleep sequence (schema 1.51) and week director config exported as `content/weeks.json` (schema 1.49) |
 | `object` | `{ id, name, model }` |
 | `model` | `{ id, kind: scene \| character \| object, file, height?, artSpec: { prompt, notes, referenceImages }, status }` |

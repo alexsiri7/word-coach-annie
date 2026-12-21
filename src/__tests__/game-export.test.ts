@@ -1835,6 +1835,33 @@ describe("daily routines (Punland schema 1.61)", () => {
     });
 });
 
+describe("playtest presets (Punland schema 1.99)", () => {
+    const preset = (object: object) => e("preset", { id: "start", name: "Act 1: the start", about: "Just started, with the flag set.", act: "1", when: [{ flag: "late" }], ...object });
+
+    it("exports content/presets.json in the game's order and names schema 1.99", () => {
+        const second = e("preset", { id: "second", name: "Act 1 again", about: "From the opening.", act: "1", room: "street", after: [], when: [], opening: true });
+        const result = exportGame(playable([e("flag", { id: "late" }), preset({}), second]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.99");
+        expect(read("content/presets.json").presets.map((p: { id: string }) => p.id)).toEqual(["start", "second"]);
+        expect(read("content/presets.json").presets[0]).toEqual({ id: "start", name: "Act 1: the start", about: "Just started, with the flag set.", act: "1", when: [{ flag: "late" }] });
+        // A game without presets has no presets.json.
+        const none = exportGame(playable([]), clean);
+        if ("refused" in none) throw new Error(none.refused.join("\n"));
+        expect(none.bundle.files.map((f) => f.path)).not.toContain("content/presets.json");
+    });
+
+    it("refuses a preset without a name or with opening other than true, and lints what it names", () => {
+        const parsed = (object: object) => GameObjectEntrySchema.safeParse({ kind: "preset", object: { id: "p", name: "P", about: "A", act: "1", when: [], ...object } });
+        expect(parsed({}).success).toBe(true);
+        expect(parsed({ name: "" }).success).toBe(false);
+        expect(parsed({ opening: false }).success).toBe(false);
+        const errors = lintGame(playable([e("flag", { id: "late" }), preset({ act: "9", room: "moon", after: ["8"], when: [{ has: "ghost" }] })])).errors.filter((f) => f.object.kind === "preset");
+        expect(errors.map((f) => f.field)).toEqual(expect.arrayContaining(["act", "room", "after[0]", "when[0].has"]));
+    });
+});
+
 describe("title cards and going into a world (Punland schema 1.62)", () => {
     const online = e("world", { id: "online", name: "Online", start: "feed" });
     const feed = e("room", { id: "feed", world: "online", model: "scene/s", label: "Feed", place: { verb: "On", name: "the feed" }, hint: "", start: { x: 640, y: 600 }, walkable: floor, hotspots: [] });
