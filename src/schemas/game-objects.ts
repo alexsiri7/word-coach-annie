@@ -1397,6 +1397,11 @@ const Item = z.strictObject({
   noUse: Name,
   /** The object model the bag shows it by (Punland #456, schema 1.33): left out, object/<its id> if there is one, else its icon. */
   model: Id.optional(),
+  /**
+   * The item is an instant photo of this picture (Punland schema 1.98): shown over the room as a
+   * print, developing, as it goes into the bag, and by its picture in the bag.
+   */
+  photo: z.string().regex(/^pictures\/[a-z0-9-]+\/[a-z0-9-]+\.webp$/, "must be the path of a .webp under pictures/, e.g. pictures/detectives-office/paw-print.webp").optional(),
   uses: z.array(z.strictObject({ item: Id, when: Conditions.optional(), effects: Effects })).optional(),
   onUse: z.array(Reaction).optional(),
 });
