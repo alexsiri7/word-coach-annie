@@ -22,7 +22,7 @@ import {
 } from "@/lib/game/goal-tree";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 import { watchText } from "@/lib/game/watch-text";
-import { DEAL_JUDGES, formatPath, idProblem, isDirectorPersonality, PERFORMANCES, type GameObjectEntry, type Act, type Deal, type DealJudge, type Goal, type HintAfter, type HintStep, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type Weeks, type World, type Instrument, type Routine, townMinutes } from "@/schemas/game-objects";
+import { DEAL_JUDGES, formatPath, idProblem, isDirectorPersonality, PERFORMANCES, type GameObjectEntry, type Act, type Deal, type DealJudge, type Goal, type HintAfter, type HintStep, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type Weeks, type World, type Instrument, type Preset, type Routine, townMinutes } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterOverview } from "./character-overview";
@@ -36,14 +36,14 @@ import { RenameId } from "./rename-id";
 
 const AUTOSAVE_MS = 800;
 
-export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "instrument", "weeks", "routine", "object", "model"] as const;
+export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "instrument", "weeks", "routine", "preset", "object", "model"] as const;
 export type EditableKind = (typeof KINDS)[number];
 const isEditableKind = (kind: string): kind is EditableKind => (KINDS as readonly string[]).includes(kind);
 const isSingletonKind = (kind: EditableKind) => kind === "game" || kind === "weeks";
 
 export const KIND_LABELS: Record<EditableKind, string> = {
     game: "Game", item: "Items", flag: "Flags", stat: "Stats", act: "Acts", world: "Worlds",
-    character: "Characters", question: "Questions", knowledge: "Knowledge", ranking: "Rankings", watch: "Watches", instrument: "Instruments", weeks: "Weeks", routine: "Routines", object: "Props", model: "Models",
+    character: "Characters", question: "Questions", knowledge: "Knowledge", ranking: "Rankings", watch: "Watches", instrument: "Instruments", weeks: "Weeks", routine: "Routines", preset: "Presets", object: "Props", model: "Models",
 };
 
 const KIND_HINTS: Record<EditableKind, string> = {
@@ -61,6 +61,7 @@ const KIND_HINTS: Record<EditableKind, string> = {
     instrument: "What band members play: each character says which they play, and how well.",
     weeks: "The weekly cycle, show hotspot, close reactions and week director.",
     routine: "A character's day: which room they are in when, the door they use, and the errand they walk there.",
+    preset: "Ready-made games the dev site's title screen offers for playtesting, like a save made at that point.",
     object: "Things placed in rooms that are not characters.",
     model: "The 3D model files the engine draws, by their path.",
 };
@@ -70,7 +71,7 @@ type AnyObject = { id: string } & Record<string, unknown>;
 const READ_ONLY_KINDS = ["room", "conversation", "puzzle"] as const;
 type Objects = Record<EditableKind | (typeof READ_ONLY_KINDS)[number], AnyObject[]>;
 
-const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], ranking: [], watch: [], instrument: [], weeks: [], routine: [], object: [], model: [], room: [], conversation: [], puzzle: [] };
+const EMPTY_OBJECTS: Objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], question: [], knowledge: [], ranking: [], watch: [], instrument: [], weeks: [], routine: [], preset: [], object: [], model: [], room: [], conversation: [], puzzle: [] };
 
 /** Fields a read adds that a write ignores; kept out of the editor's copy so saves send only the object. */
 const DERIVED: Partial<Record<EditableKind, string[]>> = { act: ["final"], model: ["placeholder", "storyObjectId"] };
@@ -100,6 +101,7 @@ export function newObject(kind: EditableKind, id: string, objects: Objects): Any
         case "watch": return { id, when: [{ flag: objects.flag[0]?.id ?? "" }], effects: [] };
         case "instrument": return { id, name: id };
         case "routine": return { id, slots: [{ from: "09:00", to: "17:00", room: firstRoom }] };
+        case "preset": return { id, name: id, about: "What is set up, and what to try.", act: objects.act[0]?.id ?? "", when: [] };
         case "weeks": return { id: "weeks", actions: 6, show: { room: firstRoom, hotspot: "" }, from: { act: objects.act[0]?.id ?? "" } };
         case "object": return { id, name: id, model: firstModel("object") };
         case "model": return { id, kind: "object", file: `models/objects/${id}.glb`, artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "placeholder" };
@@ -1412,6 +1414,37 @@ function TimeField({ label, value, onChange, field }: { label: string; value: st
  * room the character is in from one time to another, the door it comes and goes by, the errand it
  * walks there (a hotspot of the room with a patrol), and when the slot counts.
  */
+/**
+ * A playtest preset (Punland schema 1.99): the dev site's title screen offers it as a ready-made
+ * game, started like a Play from its act, then the later acts' starts and its own conditions made to hold.
+ */
+function PresetForm({ value, refs, onChange }: FormProps<Preset>) {
+    return (
+        <>
+            <TextField label="Name" field="name" value={value.name} hint="On the Presets button's list, e.g. “Act 1: the amps puzzle”." onChange={(name) => onChange({ ...value, name })} />
+            <TextField label="About" field="about" value={value.about} hint="One line on what is set up and what to try." onChange={(about) => onChange({ ...value, about })} />
+            <RefField label="Starts in act" field="act" value={value.act} options={refs.acts} names={namesOf(refs, "acts")} onChange={(act) => onChange({ ...value, act })} />
+            <RefSelect label="In room" value={value.room} options={refs.rooms} names={namesOf(refs, "rooms")} open="room" allowNone="(the act's own start room)" onChange={(room) => onChange(optional(value, "room", room || undefined))} />
+            <IdList
+                field="after"
+                label="Then as if these acts had started too (their “a game started here begins with”), in order"
+                noun="act"
+                value={value.after ?? []}
+                options={refs.acts}
+                names={namesOf(refs, "acts")}
+                onChange={(after) => onChange(optional(value, "after", after, (l) => l.length === 0))}
+            />
+            <Field label="And last, all of these made to hold" field="when">
+                <ConditionList value={value.when} refs={refs} field="when" emptyText="Nothing more" onChange={(when) => onChange({ ...value, when })} />
+            </Field>
+            <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={value.opening === true} onChange={(e) => onChange(optional(value, "opening", e.target.checked ? true : undefined))} />
+                Play the act&apos;s opening first (otherwise the room&apos;s cutscene that holds, as on arriving)
+            </label>
+        </>
+    );
+}
+
 function RoutineForm({ value, refs, onChange }: FormProps<Routine>) {
     const slots = value.slots;
     const setSlot = (i: number, slot: RoutineSlot) => onChange({ ...value, slots: replaceAt(slots, i, slot) });
@@ -1638,6 +1671,7 @@ function KindForm({ kind, ...props }: { kind: EditableKind } & FormProps<AnyObje
         case "instrument": return <InstrumentForm {...p} />;
         case "weeks": return <WeeksForm {...p} />;
         case "routine": return <RoutineForm {...p} />;
+        case "preset": return <PresetForm {...p} />;
         case "object": return <PropForm {...p} />;
         case "model": return <ModelForm {...p} />;
     }

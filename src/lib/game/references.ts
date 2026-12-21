@@ -299,6 +299,13 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
             ];
         case "watch":
             return [...conditionsRefs(object.when, ["when"]), ...effectsRefs(object.effects, ["effects"])];
+        case "preset":
+            return [
+                { kind: "act" as const, id: object.act, path: ["act"] },
+                ...(object.room === undefined ? [] : [{ kind: "room" as const, id: object.room, path: ["room"] }]),
+                ...(object.after ?? []).map((id, i) => ({ kind: "act" as const, id, path: ["after", i] })),
+                ...conditionsRefs(object.when, ["when"]),
+            ];
         case "instrument":
             return [];
         case "weeks":
@@ -529,6 +536,7 @@ export function linksOf(entry: GameObjectEntry): Reference[] {
         case "instrument":
         case "weeks":
         case "routine":
+        case "preset":
             return [];
     }
 }

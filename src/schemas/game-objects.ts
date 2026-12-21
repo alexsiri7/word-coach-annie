@@ -1902,6 +1902,25 @@ const Ranking = z
 const Watch = z.strictObject({ id: Id, when: Conditions.min(1, "A watch needs a condition to wait for"), effects: Effects, repeat: z.boolean().optional() });
 
 /**
+ * A playtest preset (Punland `content/presets.json`, schema 1.99): a ready-made game the dev site's
+ * title screen offers, like a save made at that point. It starts in `act` as a Play from this act
+ * does, in `room` or the act's own start room; then the startWith of each act in `after` holds, in
+ * order, and last every condition in `when`. With `opening` the act's onStart plays first;
+ * otherwise the room's cutscene whose conditions hold, as on arriving.
+ */
+const Preset = z.strictObject({
+  id: Id,
+  name: NonEmptyText,
+  about: NonEmptyText,
+  act: Id,
+  room: Id.optional(),
+  after: z.array(Id).optional(),
+  when: Conditions,
+  opening: z.literal(true, { error: () => "is true or left out" }).optional(),
+});
+export type Preset = z.infer<typeof Preset>;
+
+/**
  * A question the player can have (Punland docs/CONVERSATIONS.md, "Knowledge and the player's open
  * questions", schema 1.16): open while `opensWhen` holds or since an `ask` effect opened it, until a
  * knowledge item that answers it is known or `closesWhen` holds. Without `opensWhen`, only an `ask`
@@ -2466,6 +2485,7 @@ export const GameObjectEntrySchema = z.discriminatedUnion("kind", [
   entry("instrument", Instrument),
   entry("weeks", Weeks),
   entry("routine", Routine),
+  entry("preset", Preset),
 ]);
 
 export type GameObjectEntry = z.infer<typeof GameObjectEntrySchema>;
