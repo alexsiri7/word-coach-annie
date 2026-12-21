@@ -366,6 +366,28 @@ async function checkGameProject(tx: DbClient, projectId: string) {
     }
 }
 
+/** The fields of game objects that hold a line someone says or the game shows (a cutscene's line, a look, a refusal). */
+const LINE_FIELDS = new Set(["say", "line", "text", "sing", "caption", "noUse", "done", "refer", "canned", "announce", "right", "wrong", "onWrong", "missing", "needMore", "stay", "reply", "opening"]);
+
+/** A copy of `value` with every line field that says `from` saying `to`, and whether there was one. */
+export function withLineFixed(value: unknown, from: string, to: string): { value: unknown; found: boolean } {
+    let found = false;
+    const walk = (v: unknown, key?: string): unknown => {
+        if (typeof v === "string") {
+            if (key !== undefined && LINE_FIELDS.has(key) && v.trim() === from) {
+                found = true;
+                return to;
+            }
+            return v;
+        }
+        if (Array.isArray(v)) return v.map((item) => walk(item, key));
+        if (typeof v === "object" && v !== null) return Object.fromEntries(Object.entries(v).map(([k, item]) => [k, walk(item, k)]));
+        return v;
+    };
+    const fixed = walk(value);
+    return { value: fixed, found };
+}
+
 async function write(tx: DbClient, projectId: string, entry: GameObjectEntry): Promise<GameObjectView> {
     await checkGameProject(tx, projectId);
     const { kind } = entry;
@@ -599,6 +621,33 @@ export class GameObjectsController {
             const parsed = parseGameObject("character", { ...entry.object, chats: next });
             if (!parsed.success) throw new UserFacingError(parsed.error);
             return write(tx, projectId, parsed.entry);
+        });
+    }
+
+    /**
+     * Fixes a stored line by its words (Punland's dev site, a cutscene's line fixed in dev mode):
+     * every line field of the game's objects that says `was` word for word says `text` instead.
+     * Answers how many objects changed; none holds it, a NotFoundError (an AI's line, or one with
+     * a name or number filled in).
+     */
+    static async fixLine(projectId: string, was: string, text: string): Promise<{ changed: number }> {
+        await GameObjectsController.assertGameProject(projectId, "Lines");
+        const from = was.trim();
+        const to = text.trim();
+        if (from === "" || to === "") throw new UserFacingError("was and text: must both be a line");
+        return runSerializable("game object save conflict", CONFLICT, { projectId, line: from }, async (tx) => {
+            const entries = await projectEntries(tx, projectId);
+            let changed = 0;
+            for (const entry of entries) {
+                const { value, found } = withLineFixed(entry.object, from, to);
+                if (!found) continue;
+                const parsed = parseGameObject(entry.kind, value);
+                if (!parsed.success) throw new UserFacingError(parsed.error);
+                await write(tx, projectId, parsed.entry);
+                changed += 1;
+            }
+            if (changed === 0) throw new NotFoundError("No stored line says that word for word: it may be the AI's, or have a name or number filled in");
+            return { changed };
         });
     }
 
