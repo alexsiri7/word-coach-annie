@@ -232,3 +232,11 @@ A character MAY hold written chats (`chats`: stages of an id, `when`, `note`, op
 - WHEN the dev site posts a stage for a character
 - THEN the character holds it, in place of the stage with its id, and the export's `content/chats.json` carries it
 
+### Requirement: Fixing a line on the dev site
+
+`POST /api/projects/{id}/game/lines` with `{ was, text }` SHALL make every line field of the game's objects that says `was` word for word say `text`, answering how many objects changed, or 404 when none does. A game-dev token MAY send it from the dev site.
+
+#### Scenario: Keeping a cutscene's line fixed in dev mode
+- WHEN the dev site posts a stored line as it was and as fixed
+- THEN every line field that said it says the fix, and nothing else in the objects changes
+
