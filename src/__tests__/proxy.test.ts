@@ -1403,6 +1403,16 @@ describe("proxy", () => {
             expect(readOnly.status).toBe(403);
         });
 
+        it("lets the dev site fix a stored line with its game-dev token", async () => {
+            const LINES = "/api/projects/p1/game/lines";
+            const preflight = await proxy(createRequest(LINES, { method: "OPTIONS", headers: { origin: DEV } }));
+            expect(preflight.status).toBe(204);
+            vi.mocked(verifyPersonalToken).mockResolvedValueOnce({ tokenId: "t1", userId: "u1", email: "e", scope: "game-dev" } as never);
+            const kept = await proxy(createRequest(LINES, { method: "POST", headers: { origin: DEV, authorization: "Bearer annie_pat_ok" } }));
+            expect(kept.headers.get("x-middleware-next")).toBe("1");
+            expect(kept.headers.get("access-control-allow-origin")).toBe(DEV);
+        });
+
         it("lets the dev site read an auth error, so it can say to connect again", async () => {
             const res = await proxy(createRequest(EXPORT, { headers: { origin: DEV, authorization: "Bearer annie_pat_nope" } }));
             expect(res.status).toBe(401);
