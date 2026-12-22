@@ -428,6 +428,10 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                         : []),
                 ]),
                 ...reactionsRefs(object.onStart, ["onStart"]),
+                ...(object.calls ?? []).flatMap((call, i) => [
+                    { kind: "character" as const, id: call.by, path: ["calls", i, "by"] },
+                    ...conditionsRefs(call.when, ["calls", i, "when"]),
+                ]),
             ];
         case "conversation":
             return object.nodes.flatMap((node, n) => {

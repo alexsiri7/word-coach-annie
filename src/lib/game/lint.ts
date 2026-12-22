@@ -694,6 +694,11 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
                 checkSceneNode(room, ["seatGroups", gIndex, sIndex], room.object.id, sceneFile, "seat", seat);
             });
         });
+        room.object.calls?.forEach((call, i) => {
+            if (!room.object.hotspots.some((h) => h.id === call.from)) {
+                error(room, ["calls", i, "from"], `Room ${room.object.id}: a voice calls from "${call.from}", which is no hotspot of the room`);
+            }
+        });
         room.object.hotspots.forEach((h, index) => {
             if (!isEntityHotspot(h)) {
                 if (h.door === true) {

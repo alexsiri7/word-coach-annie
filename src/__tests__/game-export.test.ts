@@ -2458,6 +2458,30 @@ describe("dancing and a room lit for a party (Punland schema 1.100)", () => {
     });
 });
 
+describe("voices calling from a part of a room (Punland schema 1.102)", () => {
+    const found = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
+    const alley = { id: "alley", name: "Alley", verb: "Look at", target: { node: "alley" }, walkTo: found.start, interactions: [] };
+    const street = { ...found, hotspots: [...found.hotspots, alley] };
+    const call = { by: "crow", from: alley.id, say: ["Psst!"], every: 12, when: [{ not: { visited: street.id } }] };
+
+    it("exports the calls as authored and names schema 1.102", () => {
+        const result = exportGame([...playable([e("character", { id: "crow", name: "Crow", model: "character/c" })]).filter((entry) => entry.kind !== "room"), e("room", { ...street, calls: [call] } as never)], clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.102");
+        expect(file(`content/rooms/${street.id}.json`).calls).toEqual([call]);
+    });
+
+    it("refuses a call with no line, and lints one from no hotspot of the room", () => {
+        const parsed = (calls: object[]) => GameObjectEntrySchema.safeParse({ kind: "room", object: { ...street, calls } }).success;
+        expect(parsed([call])).toBe(true);
+        expect(parsed([{ ...call, say: [] }])).toBe(false);
+        const lint = (from: string) => lintGame([...playable([]).filter((entry) => entry.kind !== "room"), e("room", { ...street, calls: [{ ...call, from }] } as never)]);
+        expect(JSON.stringify(lint("nowhere"))).toContain("is no hotspot of the room");
+        expect(JSON.stringify(lint(call.from))).not.toContain("is no hotspot of the room");
+    });
+});
+
 describe("instant photo items (Punland schema 1.98)", () => {
     it("exports an item's photo as authored, names schema 1.98, and refuses a bad one", () => {
         const parsed = (photo: string) => GameObjectEntrySchema.safeParse({ kind: "item", object: { id: "snap", name: "Photo", noUse: "A photo.", photo } }).success;

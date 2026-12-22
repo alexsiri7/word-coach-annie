@@ -233,6 +233,11 @@ A character's placement MAY rest in a pose: sit, play (its band instrument's cli
 - WHEN a room places a character with the pose dance, disco or twist, a perform effect names one, or a room's lighting is party
 - THEN the export writes it as authored, and the manifest names schema 1.100, the first the engine reads it in
 
+#### Scenario: A voice calling from a part of the room
+- WHEN a room's `calls` has a character call its lines every so many seconds from one of the room's hotspots while conditions hold
+- THEN the export writes it as authored, and the manifest names schema 1.102
+- AND a call from something that is no hotspot of the room is a lint error
+
 #### Scenario: Picking clips in the room editor
 - WHEN the author edits a stop of a character's rounds
 - THEN its clip picker lists use, pickup, lean and every gesture, beside a picker for where it faces (the back of the room, the camera or a point)
