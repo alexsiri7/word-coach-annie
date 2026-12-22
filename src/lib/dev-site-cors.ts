@@ -1,4 +1,4 @@
-import { GAME_CHATS_PATH, GAME_EXPORT_PATH, GAME_LINES_PATH, GAME_REPORTS_PATH } from "@/lib/personal-tokens";
+import { GAME_CHATS_PATH, GAME_EXPORT_PATH, GAME_LINES_PATH, GAME_REPORTS_PATH, GAME_RULES_PATH } from "@/lib/personal-tokens";
 import { DEV_SITE_ORIGIN } from "@/lib/dev-site";
 
 /** For the proxy only: the dev site's cross-origin access to the export route (see dev-site.ts). */
@@ -9,7 +9,7 @@ import { DEV_SITE_ORIGIN } from "@/lib/dev-site";
 export function isDevSiteExportRequest(pathname: string, origin: string | null): boolean {
     return (
         origin === DEV_SITE_ORIGIN &&
-        (GAME_EXPORT_PATH.test(pathname) || GAME_CHATS_PATH.test(pathname) || GAME_LINES_PATH.test(pathname) || GAME_REPORTS_PATH.test(pathname))
+        (GAME_EXPORT_PATH.test(pathname) || GAME_CHATS_PATH.test(pathname) || GAME_LINES_PATH.test(pathname) || GAME_RULES_PATH.test(pathname) || GAME_REPORTS_PATH.test(pathname))
     );
 }
 
