@@ -69,6 +69,15 @@ const envSchema = z.object({
   PUNLAND_DEV_LOG_TOKEN: z.string().optional(),
   PUNLAND_API_URL: z.string().optional(),
 
+  // Reports from Punland's dev site (#2005) start a Claude Code scheduled task at once: its API
+  // trigger's Fire URL and bearer token (made at claude.ai/code/routines, scoped to that one task).
+  // Server only. Unset: reports wait for the task's own schedule.
+  REPORT_TASK_FIRE_URL: z
+    .string()
+    .regex(/^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/trig_[A-Za-z0-9]+\/fire$/)
+    .optional(),
+  REPORT_TASK_FIRE_TOKEN: z.string().optional(),
+
   // Build / deploy metadata
   COMMIT_SHA: z.string().optional(),
   RAILWAY_GIT_COMMIT_SHA: z.string().optional(),

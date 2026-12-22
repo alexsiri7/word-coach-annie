@@ -1,7 +1,14 @@
 // Reports from the dev site (openspec/specs/game-export, "Reports from the dev site", #2005):
 // Punland's dev site sends what a playtester reports, with a screenshot and where they were; Annie
 // lists them on its Reports screen and over MCP, where an agent marks each done with a note.
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
+
+// after() needs a request scope; here it runs the callback at once, so a test can see what it did.
+const afterCalls = vi.hoisted(() => [] as Promise<unknown>[]);
+vi.mock("next/server", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("next/server")>();
+    return { ...actual, after: (fn: () => unknown) => void afterCalls.push(Promise.resolve(fn())) };
+});
 
 vi.mock("@/lib/api-auth", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/api-auth")>();
@@ -16,6 +23,7 @@ import { NextRequest } from "next/server";
 import { GET as list, POST } from "@/app/api/projects/[id]/game/reports/route";
 import { GET as getOne, PATCH } from "@/app/api/game-reports/[id]/route";
 import { connectGame, seededGame } from "./game-acceptance";
+import { fireReportTask, reportTaskText } from "@/lib/report-task";
 
 const png = () => sharp({ create: { width: 64, height: 32, channels: 3, background: "#336699" } }).png().toBuffer();
 
@@ -90,6 +98,46 @@ describe("POST /api/projects/[id]/game/reports", () => {
         const game = await connectGame();
         const { id } = await game.call<{ id: string }>("create_project", { title: "A novel" });
         expect((await send(id, { text: "Hi" })).status).toBe(400);
+    });
+});
+
+describe("starting the report task when a report comes in", () => {
+    const FIRE_URL = "https://api.anthropic.com/v1/claude_code/routines/trig_01Abc/fire";
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+        afterCalls.length = 0;
+    });
+
+    it("fires the task's API trigger with the report's id once the report is saved", async () => {
+        vi.stubEnv("REPORT_TASK_FIRE_URL", FIRE_URL);
+        vi.stubEnv("REPORT_TASK_FIRE_TOKEN", "sk-ant-oat01-test");
+        const realFetch = globalThis.fetch;
+        const fired = vi.fn(async (..._args: unknown[]) => new Response(JSON.stringify({ type: "routine_fire" }), { status: 200 }));
+        vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+            String(input) === FIRE_URL ? fired(input, init) : realFetch(input, init));
+        const { projectId } = await seededGame();
+        const sent = await send(projectId, { text: "Stuck at the door" });
+        expect(sent.status).toBe(201);
+        await Promise.all(afterCalls);
+        expect(fired).toHaveBeenCalledTimes(1);
+        const [, init] = fired.mock.calls[0] as [string, RequestInit];
+        expect(init.method).toBe("POST");
+        expect((init.headers as Record<string, string>).Authorization).toBe("Bearer sk-ant-oat01-test");
+        expect(JSON.parse(String(init.body))).toEqual({ text: reportTaskText({ id: sent.body.report.id, projectId }) });
+        expect(reportTaskText({ id: "r1", projectId: "p1" })).toContain("r1");
+    });
+
+    it("does nothing without the trigger's URL and token, and never fails when the endpoint does", async () => {
+        const fetchSpy = vi.fn(async () => new Response("{}", { status: 500 }));
+        vi.stubGlobal("fetch", fetchSpy);
+        expect(await fireReportTask({ id: "r1", projectId: "p1" })).toBe(false);
+        expect(fetchSpy).not.toHaveBeenCalled();
+        vi.stubEnv("REPORT_TASK_FIRE_URL", FIRE_URL);
+        vi.stubEnv("REPORT_TASK_FIRE_TOKEN", "sk-ant-oat01-test");
+        expect(await fireReportTask({ id: "r1", projectId: "p1" })).toBe(false);
+        vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
+        expect(await fireReportTask({ id: "r1", projectId: "p1" })).toBe(false);
     });
 });
 
