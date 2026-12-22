@@ -1735,7 +1735,7 @@ function stripEmptyOnGoal(value: unknown): unknown {
  * first): a line to open with, and the topics the cat can pick, each a question and the reply.
  * A topic that `ends` (schema 1.101) closes the conversation once its reply is said; one with
  * `when` is only offered while its conditions hold, and what it `gives` the player gets with the
- * reply (both schema 1.102).
+ * reply (both schema 1.103).
  * `note` is the prompt text the stage was written from, for whoever edits it.
  */
 const CHAT_GIFTS = ["give", "addGoal", "reachGoal", "learn", "set"] as const;

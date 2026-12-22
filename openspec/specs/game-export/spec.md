@@ -240,7 +240,7 @@ A character MAY hold written chats (`chats`: stages of an id, `when`, `note`, op
 
 #### Scenario: Keeping when an option shows and what it gives
 - WHEN the dev site posts a stage with a topic whose `when` lists conditions, or whose `gives` lists effects (`give`, `addGoal`, `reachGoal`, `learn`, `set`; any other is refused)
-- THEN the character holds them, the export carries them as schema 1.102, and what they name counts as used by the character
+- THEN the character holds them, the export carries them as schema 1.103, and what they name counts as used by the character
 
 ### Requirement: Fixing a line on the dev site
 
