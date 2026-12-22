@@ -46,6 +46,14 @@ describe("POST /api/projects/[id]/game/lines", () => {
 });
 
 describe("withLineFixed", () => {
+    it("fixes what the cat says of a memory and at the end of a day", () => {
+        const object = { memory: { reminisce: "That coach." }, day: { endLine: "That coach." } };
+        expect(withLineFixed(object, "That coach.", "Oh, that coach.").value).toEqual({
+            memory: { reminisce: "Oh, that coach." },
+            day: { endLine: "Oh, that coach." },
+        });
+    });
+
     it("changes only line fields, never ids or names that happen to say the same", () => {
         const object = { id: "Welcome", name: "Welcome", effects: [{ say: "Welcome" }, { caption: " Welcome " }], deals: [{ gives: { line: "Welcome" } }] };
         expect(withLineFixed(object, "Welcome", "Hi.")).toEqual({
