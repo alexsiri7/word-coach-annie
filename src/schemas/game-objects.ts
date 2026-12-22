@@ -1733,6 +1733,7 @@ function stripEmptyOnGoal(value: unknown): unknown {
  * One stage of a character's written chat (Punland `content/chats.json`, schema 1.94): what it says
  * without the AI, in Character AI "Offline", while `when` holds (the stage with the most conditions
  * first): a line to open with, and the topics the cat can pick, each a question and the reply.
+ * A topic that `ends` (schema 1.101) closes the conversation once its reply is said.
  * `note` is the prompt text the stage was written from, for whoever edits it.
  */
 const ChatStage = z.strictObject({
@@ -1740,7 +1741,13 @@ const ChatStage = z.strictObject({
   when: Conditions.optional(),
   note: z.string().optional(),
   opening: z.string(),
-  topics: z.array(z.strictObject({ ask: z.string().trim().min(1, "is empty"), reply: z.string().trim().min(1, "is empty") })),
+  topics: z.array(
+    z.strictObject({
+      ask: z.string().trim().min(1, "is empty"),
+      reply: z.string().trim().min(1, "is empty"),
+      ends: z.literal(true).optional(),
+    }),
+  ),
 });
 export type ChatStage = z.infer<typeof ChatStage>;
 
