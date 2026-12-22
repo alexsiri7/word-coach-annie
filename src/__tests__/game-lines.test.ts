@@ -55,10 +55,10 @@ describe("withLineFixed", () => {
     });
 
     it("changes only line fields, never ids or names that happen to say the same", () => {
-        const object = { id: "Welcome", name: "Welcome", effects: [{ say: "Welcome" }, { caption: " Welcome " }], deals: [{ gives: { line: "Welcome" } }] };
+        const object = { id: "Welcome", name: "Welcome", effects: [{ say: "Welcome" }, { caption: " Welcome " }], deals: [{ gives: { line: "Welcome" } }], goals: [{ ask: "Welcome" }] };
         expect(withLineFixed(object, "Welcome", "Hi.")).toEqual({
             found: true,
-            value: { id: "Welcome", name: "Welcome", effects: [{ say: "Hi." }, { caption: "Hi." }], deals: [{ gives: { line: "Hi." } }] },
+            value: { id: "Welcome", name: "Welcome", effects: [{ say: "Hi." }, { caption: "Hi." }], deals: [{ gives: { line: "Hi." } }], goals: [{ ask: "Hi." }] },
         });
         expect(withLineFixed(object, "Bye", "Hi.").found).toBe(false);
     });
