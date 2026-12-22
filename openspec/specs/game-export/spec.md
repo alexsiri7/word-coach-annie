@@ -232,11 +232,15 @@ The export route SHALL let Punland's dev site (https://punland-dev.pages.dev), a
 
 ### Requirement: Fixing a chat on the dev site
 
-A character MAY hold written chats (`chats`: stages of an id, `when`, `note`, opening line and question-and-reply topics), which the export SHALL write to `content/chats.json` by character id (Punland schema 1.94), not to `content/characters.json`. `POST /api/projects/{id}/game/chats/{character}` with `{ stage }` SHALL keep the stage on the character, in place of its stage with that id or after the others, refusing a character the game doesn't have or a stage that isn't one.
+A character MAY hold written chats (`chats`: stages of an id, `when`, `note`, opening line and question-and-reply topics, each with an optional `ends`, `when` and `gives`), which the export SHALL write to `content/chats.json` by character id (Punland schema 1.94), not to `content/characters.json`. `POST /api/projects/{id}/game/chats/{character}` with `{ stage }` SHALL keep the stage on the character, in place of its stage with that id or after the others, refusing a character the game doesn't have or a stage that isn't one.
 
 #### Scenario: Keeping a chat fixed in dev mode
 - WHEN the dev site posts a stage for a character
 - THEN the character holds it, in place of the stage with its id, and the export's `content/chats.json` carries it
+
+#### Scenario: Keeping when an option shows and what it gives
+- WHEN the dev site posts a stage with a topic whose `when` lists conditions, or whose `gives` lists effects (`give`, `addGoal`, `reachGoal`, `learn`, `set`; any other is refused)
+- THEN the character holds them, the export carries them as schema 1.102, and what they name counts as used by the character
 
 ### Requirement: Fixing a line on the dev site
 
