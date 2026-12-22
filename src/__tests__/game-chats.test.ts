@@ -42,6 +42,16 @@ describe("POST /api/projects/[id]/game/chats/[character]", () => {
         expect(json(bundle.files, "content/chats.json")).toEqual({ chats: { bartender: [fixed, later] } });
     });
 
+    it("keeps that a reply closes the conversation, and names schema 1.101 for it", async () => {
+        const { game, projectId } = await seededGame();
+        const stage = { id: "base", opening: "Evening.", topics: [{ ask: "Who are you?", reply: "Nobody. Good night.", ends: true }] };
+        expect((await keep(projectId, "bartender", { stage: { ...stage, topics: [{ ...stage.topics[0], ends: false }] } })).status).toBe(400);
+        expect((await keep(projectId, "bartender", { stage })).status).toBe(200);
+        const bundle = await game.exportGame(projectId);
+        expect(json(bundle.files, "content/chats.json")).toEqual({ chats: { bartender: [stage] } });
+        expect(json(bundle.files, "manifest.json")).toMatchObject({ schemaVersion: "1.101" });
+    });
+
     it("refuses a stage for no character, and a stage that isn't one", async () => {
         const { projectId } = await seededGame();
         expect((await keep(projectId, "nobody", { stage: { id: "base", opening: "Hi.", topics: [] } })).status).toBe(404);
