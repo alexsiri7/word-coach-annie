@@ -2236,6 +2236,16 @@ const Model = z.strictObject({
   status: z.enum(["placeholder", "in progress", "final"]),
 });
 
+/** A voice calling over and over from a part of the room: `say`'s lines in turn, every `every` seconds of play (Punland schema 1.102). */
+const RoomCall = z.strictObject({
+  by: Id,
+  /** The hotspot of the room it comes from. */
+  from: Id,
+  say: z.array(z.string().min(1, "A line is required")).min(1, "A call needs a line"),
+  every: z.number().min(1),
+  when: Conditions.optional(),
+});
+
 const Room = z
   .strictObject({
     id: Id,
@@ -2260,6 +2270,8 @@ const Room = z
     /** Props standing on `place_<id>` nodes of the room's scene when entered (Punland schema 1.45; `presentWhen` schema 1.56). */
     props: z.array(RoomProp).optional(),
     onStart: z.array(Reaction).optional(),
+    /** Voices calling now and then from a hotspot of the room, by a character not placed there, while `when` holds (Punland schema 1.102). */
+    calls: z.array(RoomCall).optional(),
     /** A room bigger than one view (metres only): the camera follows the player within `bounds`, in metres. */
     camera: z
       .strictObject({

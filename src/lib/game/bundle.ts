@@ -296,8 +296,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 98 an item's `photo`: the item is an instant photo of that picture, shown as a print as it goes into the bag.
  * and minor 99 `content/presets.json`: the dev site's playtest presets, ready-made games to start from.
  * and minor 100 the dances (`dance`, `disco`, `twist`) as a pose or a `perform`, and a room's `lighting` of `party`.
+ * and minor 102 a room's `calls`: voices calling now and then from one of its hotspots (101 is written chats' `ends`, the engine's own).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "room" && (e.object.calls?.length ?? 0) > 0)) return 102;
     if (usesDancing(entries)) return 100;
     if (entries.some((e) => e.kind === "preset")) return 99;
     if (entries.some((e) => e.kind === "item" && e.object.photo !== undefined)) return 98;

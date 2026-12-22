@@ -1343,6 +1343,77 @@ export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: Room
                     </Button>
                 </div>
             </Section>
+            <Section title="Voices calling">
+                <div className="space-y-2" {...fieldProps("calls")}>
+                    {(room.calls ?? []).length === 0 && (
+                        <p className="text-xs italic text-text-muted">No one out of sight calls from a part of the room.</p>
+                    )}
+                    {(room.calls ?? []).map((call, i) => {
+                        const change = (next: typeof call) => onChange({ ...room, calls: replaceAt(room.calls ?? [], i, next) });
+                        return (
+                            <div key={i} className="space-y-1.5 rounded-md border border-border p-2" {...fieldProps(`calls[${i}]`)}>
+                                <div className="flex flex-wrap items-center gap-1 text-xs">
+                                    <select aria-label={`Call ${i + 1} by`} className={inputClass + " w-auto"} value={call.by} onChange={(e) => change({ ...call, by: e.target.value })}>
+                                        {[...new Set([call.by, ...refs.characters])].map((id) => <option key={id} value={id}>{namesOf(refs, "characters")?.[id] ?? id}</option>)}
+                                    </select>
+                                    <span>from</span>
+                                    <select aria-label={`Call ${i + 1} from`} className={inputClass + " w-auto"} value={call.from} onChange={(e) => change({ ...call, from: e.target.value })}>
+                                        {[...new Set([call.from, ...room.hotspots.map((h) => h.id)])].map((id) => <option key={id} value={id}>{id}</option>)}
+                                    </select>
+                                    <span>every</span>
+                                    <Input
+                                        type="number"
+                                        min={1}
+                                        className="h-8 w-20"
+                                        aria-label={`Call ${i + 1} seconds`}
+                                        value={call.every}
+                                        onChange={(e) => change({ ...call, every: Math.max(1, Number(e.target.value) || 1) })}
+                                    />
+                                    <span>seconds</span>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-8 text-danger ml-auto shrink-0"
+                                        aria-label={`Remove call ${i + 1}`}
+                                        onClick={() => {
+                                            const next = (room.calls ?? []).filter((_, j) => j !== i);
+                                            const { calls: _old, ...rest } = room;
+                                            onChange(next.length ? { ...rest, calls: next } : rest);
+                                        }}
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                </div>
+                                <Textarea
+                                    aria-label={`Call ${i + 1} lines`}
+                                    rows={3}
+                                    value={call.say.join("\n")}
+                                    placeholder="One line each, taken in turn"
+                                    onChange={(e) => change({ ...call, say: e.target.value.split("\n") })}
+                                />
+                                <ConditionList
+                                    value={call.when ?? []}
+                                    refs={refs}
+                                    field={`calls[${i}].when`}
+                                    emptyText="Always"
+                                    onChange={(when) => {
+                                        const { when: _old, ...rest } = call;
+                                        change(when.length ? { ...rest, when } : rest);
+                                    }}
+                                />
+                            </div>
+                        );
+                    })}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs gap-1"
+                        onClick={() => onChange({ ...room, calls: [...(room.calls ?? []), { by: refs.characters[0] ?? "", from: room.hotspots[0]?.id ?? "", say: [""], every: 12 }] })}
+                    >
+                        <Plus className="h-3.5 w-3.5" /> Add voice
+                    </Button>
+                </div>
+            </Section>
             <Section title="On entering (cutscene)">
                 <ReactionList
                     label="Cutscene"
