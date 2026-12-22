@@ -52,6 +52,18 @@ describe("POST /api/projects/[id]/game/chats/[character]", () => {
         expect(json(bundle.files, "manifest.json")).toMatchObject({ schemaVersion: "1.101" });
     });
 
+    it("keeps when an option shows and what it gives, and names schema 1.103 for it", async () => {
+        const { game, projectId } = await seededGame();
+        const topic = { ask: "Any milk?", reply: "Coming up.", when: [{ not: { act: "1" } }], gives: [{ give: "map" }, { set: "door-open", to: true }] };
+        const stage = { id: "base", opening: "Evening.", topics: [topic] };
+        expect((await keep(projectId, "bartender", { stage: { ...stage, topics: [{ ...topic, when: [{ nonsense: true }] }] } })).status).toBe(400);
+        expect((await keep(projectId, "bartender", { stage: { ...stage, topics: [{ ...topic, gives: [{ wait: 100 }] }] } })).status).toBe(400);
+        expect((await keep(projectId, "bartender", { stage })).status).toBe(200);
+        const bundle = await game.exportGame(projectId);
+        expect(json(bundle.files, "content/chats.json")).toEqual({ chats: { bartender: [stage] } });
+        expect(json(bundle.files, "manifest.json")).toMatchObject({ schemaVersion: "1.103" });
+    });
+
     it("refuses a stage for no character, and a stage that isn't one", async () => {
         const { projectId } = await seededGame();
         expect((await keep(projectId, "nobody", { stage: { id: "base", opening: "Hi.", topics: [] } })).status).toBe(404);

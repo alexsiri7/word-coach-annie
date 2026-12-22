@@ -298,8 +298,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 100 the dances (`dance`, `disco`, `twist`) as a pose or a `perform`, and a room's `lighting` of `party`.
  * and minor 101 a written chat topic's `ends`: its reply closes the conversation.
  * and minor 102 a room's `calls`: voices calling now and then from one of its hotspots.
+ * and minor 103 a written chat topic's `when`: it is only offered while its conditions hold, and its `gives`: what the player gets with the reply.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "character" && e.object.chats?.some((stage) => stage.topics.some((t) => t.when || t.gives)))) return 103;
     if (entries.some((e) => e.kind === "room" && (e.object.calls?.length ?? 0) > 0)) return 102;
     if (entries.some((e) => e.kind === "character" && e.object.chats?.some((stage) => stage.topics.some((t) => t.ends)))) return 101;
     if (usesDancing(entries)) return 100;

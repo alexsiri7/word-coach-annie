@@ -1733,9 +1733,12 @@ function stripEmptyOnGoal(value: unknown): unknown {
  * One stage of a character's written chat (Punland `content/chats.json`, schema 1.94): what it says
  * without the AI, in Character AI "Offline", while `when` holds (the stage with the most conditions
  * first): a line to open with, and the topics the cat can pick, each a question and the reply.
- * A topic that `ends` (schema 1.101) closes the conversation once its reply is said.
+ * A topic that `ends` (schema 1.101) closes the conversation once its reply is said; one with
+ * `when` is only offered while its conditions hold, and what it `gives` the player gets with the
+ * reply (both schema 1.103).
  * `note` is the prompt text the stage was written from, for whoever edits it.
  */
+const CHAT_GIFTS = ["give", "addGoal", "reachGoal", "learn", "set"] as const;
 const ChatStage = z.strictObject({
   id: Id,
   when: Conditions.optional(),
@@ -1746,6 +1749,8 @@ const ChatStage = z.strictObject({
       ask: z.string().trim().min(1, "is empty"),
       reply: z.string().trim().min(1, "is empty"),
       ends: z.literal(true).optional(),
+      when: Conditions.optional(),
+      gives: Effects.refine((effects) => effects.every((e) => CHAT_GIFTS.some((kind) => kind in e)), `may only be ${CHAT_GIFTS.join(", ")}`).optional(),
     }),
   ),
 });

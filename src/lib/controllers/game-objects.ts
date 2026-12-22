@@ -367,7 +367,7 @@ async function checkGameProject(tx: DbClient, projectId: string) {
 }
 
 /** The fields of game objects that hold a line someone says or the game shows (a cutscene's line, a look, a refusal). */
-const LINE_FIELDS = new Set(["say", "line", "text", "sing", "caption", "noUse", "done", "refer", "canned", "announce", "right", "wrong", "onWrong", "missing", "needMore", "stay", "reply", "opening", "reminisce", "endLine"]);
+const LINE_FIELDS = new Set(["say", "line", "text", "sing", "caption", "noUse", "done", "refer", "canned", "announce", "right", "wrong", "onWrong", "missing", "needMore", "stay", "reply", "opening", "reminisce", "endLine", "ask"]);
 
 /** A copy of `value` with every line field that says `from` saying `to`, and whether there was one. */
 export function withLineFixed(value: unknown, from: string, to: string): { value: unknown; found: boolean } {

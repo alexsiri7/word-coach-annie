@@ -238,6 +238,10 @@ A character MAY hold written chats (`chats`: stages of an id, `when`, `note`, op
 - WHEN the dev site posts a stage for a character
 - THEN the character holds it, in place of the stage with its id, and the export's `content/chats.json` carries it
 
+#### Scenario: Keeping when an option shows and what it gives
+- WHEN the dev site posts a stage with a topic whose `when` lists conditions, or whose `gives` lists effects (`give`, `addGoal`, `reachGoal`, `learn`, `set`; any other is refused)
+- THEN the character holds them, the export carries them as schema 1.103, and what they name counts as used by the character
+
 ### Requirement: Fixing a line on the dev site
 
 `POST /api/projects/{id}/game/lines` with `{ was, text }` SHALL make every line field of the game's objects that says `was` word for word say `text`, answering how many objects changed, or 404 when none does. A game-dev token MAY send it from the dev site.
