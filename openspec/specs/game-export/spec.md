@@ -250,6 +250,18 @@ A character MAY hold written chats (`chats`: stages of an id, `when`, `note`, op
 - WHEN the dev site posts a stored line as it was and as fixed
 - THEN every line field that said it says the fix, and nothing else in the objects changes
 
+### Requirement: Changing what the story requires and gives on the dev site
+
+`POST /api/projects/{id}/game/rules` with `{ edits }` SHALL put each edit's `now` in place of a list of conditions or effects of one of the game's objects (`kind`, `id`, `path`), checked as any save is, and SHALL keep all the edits or none. An edit whose list is no longer what it `was` SHALL be refused. A game-dev token MAY send it from the dev site.
+
+#### Scenario: Changing a trigger's requirements in dev mode
+- WHEN the dev site posts a character's trigger's `when` as it was and as changed
+- THEN the trigger requires what was sent, and nothing else in the character changes
+
+#### Scenario: The story changed meanwhile
+- WHEN the list was changed in Annie after the dev site read it
+- THEN nothing is saved and the answer says to reload the game
+
 ### Requirement: Reports from the dev site
 
 `POST /api/projects/{id}/game/reports` (multipart: `text`, a `context` JSON object, an optional screenshot `file`), which the dev site's game-dev token reaches, SHALL keep a report on a GAME project, refusing one with neither words nor a screenshot. The Reports screen and the MCP tools `list_game_reports`, `get_game_report` (the screenshot as an image) and `update_game_report` SHALL list them newest first and mark each done or open with a note.
