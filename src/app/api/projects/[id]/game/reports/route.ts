@@ -1,9 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { getCurrentUserId, validateCsrfHeader, verifyProjectAccess } from "@/lib/api-auth";
 import { GameObjectsController } from "@/lib/controllers/game-objects";
 import { GameReportsController } from "@/lib/controllers/game-reports";
 import { MAX_IMAGE_BYTES } from "@/lib/location-images/process";
 import { locationImageErrorResponse } from "@/app/api/location-images/access";
+import { fireReportTask } from "@/lib/report-task";
 import {
     GameReportContextSchema,
     GameReportStatusSchema,
@@ -18,7 +19,8 @@ const badRequest = (error: string) => NextResponse.json({ error }, { status: 400
 /**
  * A report from Punland's dev site (#2005), as multipart/form-data: `text` (what the player wrote),
  * `context` (a JSON object: room, act, the chat open, a save) and `file`, an optional screenshot.
- * The dev site sends it with its game-dev token.
+ * The dev site sends it with its game-dev token. Once it is saved, the report task starts
+ * (fireReportTask, when its API trigger is configured).
  */
 export async function POST(request: NextRequest, { params }: Params) {
     // A game-dev token is a bearer credential a cross-site form cannot send; anyone else needs CSRF.
@@ -58,6 +60,8 @@ export async function POST(request: NextRequest, { params }: Params) {
             context: context.data,
             screenshot: file ? Buffer.from(await file.arrayBuffer()) : null,
         });
+        // Starts the report task now, after the answer, so the dev site isn't kept waiting.
+        after(() => fireReportTask(report));
         return NextResponse.json({ report }, { status: 201 });
     } catch (error) {
         return locationImageErrorResponse("POST /api/projects/[id]/game/reports", error);

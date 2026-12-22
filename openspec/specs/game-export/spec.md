@@ -270,3 +270,8 @@ A character MAY hold written chats (`chats`: stages of an id, `when`, `note`, op
 - WHEN the dev site posts a report with a screenshot and where the player was
 - THEN it is listed open with that place, `get_game_report` gives its context and screenshot, and `update_game_report` marks it done with a note
 
+#### Scenario: A report starts the report task at once
+- GIVEN `REPORT_TASK_FIRE_URL` and `REPORT_TASK_FIRE_TOKEN` name a Claude Code scheduled task's API trigger
+- WHEN a report is saved
+- THEN Annie POSTs the report's id to that trigger after answering, and a failure there is logged without failing the report
+
