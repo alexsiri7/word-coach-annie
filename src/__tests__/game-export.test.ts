@@ -2465,7 +2465,7 @@ describe("voices calling from a part of a room (Punland schema 1.102)", () => {
     const call = { by: "crow", from: alley.id, say: ["Psst!"], every: 12, when: [{ not: { visited: street.id } }] };
 
     it("exports the calls as authored and names schema 1.102", () => {
-        const result = exportGame([...playable([]).filter((entry) => entry.kind !== "room"), e("room", { ...street, calls: [call] } as never)], clean);
+        const result = exportGame([...playable([e("character", { id: "crow", name: "Crow", model: "character/c" })]).filter((entry) => entry.kind !== "room"), e("room", { ...street, calls: [call] } as never)], clean);
         if ("refused" in result) throw new Error(result.refused.join("\n"));
         const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
         expect(file("manifest.json").schemaVersion).toBe("1.102");
