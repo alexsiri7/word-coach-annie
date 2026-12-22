@@ -13,6 +13,7 @@ import { lintGame, type LintResult } from "@/lib/game/lint";
 import { fetchModelIndex } from "@/lib/game/model-index";
 import { modelKindMatches, modelKindText, modelLinksOf, puzzleDependencies, referenceFound, referenceKindText, referencesOf } from "@/lib/game/references";
 import { RenameProblem, renameInGame, type Renamed } from "@/lib/game/rename";
+import { ruleEditSchema, withRuleEdited } from "@/lib/game/rule-edit";
 import { usesOf } from "@/lib/game/used-by";
 import {
     formatPath,
@@ -648,6 +649,32 @@ export class GameObjectsController {
             }
             if (changed === 0) throw new NotFoundError("No stored line says that word for word: it may be the AI's, or have a name or number filled in");
             return { changed };
+        });
+    }
+
+    /**
+     * Changes what moments of the game require or give (Punland's dev site, the story's own rules
+     * changed in the chat editor): every edit kept, each object checked as any save is, or none.
+     */
+    static async saveRules(projectId: string, edits: unknown[]): Promise<void> {
+        await GameObjectsController.assertGameProject(projectId, "Rules");
+        const checked = edits.map((edit) => {
+            const parsed = ruleEditSchema.safeParse(edit);
+            if (!parsed.success) throw new UserFacingError("edits: each must be { kind, id, path, was, now }");
+            return { ...parsed.data, kind: checkedKind(parsed.data.kind) };
+        });
+        await runSerializable("game object save conflict", CONFLICT, { projectId, edits: String(checked.length) }, async (tx) => {
+            for (const edit of checked) {
+                const row = await tx.gameObject.findUnique({
+                    where: { projectId_kind_key: { projectId, kind: edit.kind, key: edit.id } },
+                    select: { kind: true, key: true, data: true },
+                });
+                const entry = row && entryOf(row);
+                if (!entry) throw new NotFoundError(`There is no ${edit.kind} "${edit.id}" in this game`);
+                const parsed = parseGameObject(edit.kind, withRuleEdited(entry.object, edit));
+                if (!parsed.success) throw new UserFacingError(parsed.error);
+                await write(tx, projectId, parsed.entry);
+            }
         });
     }
 

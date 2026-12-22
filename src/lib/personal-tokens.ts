@@ -136,6 +136,9 @@ export const GAME_CHATS_PATH = /^\/api\/projects\/[^/]+\/game\/chats\/[^/]+$/;
 /** POST /api/projects/{id}/game/lines: a cutscene's line fixed on the dev site, kept in the game's objects. */
 export const GAME_LINES_PATH = /^\/api\/projects\/[^/]+\/game\/lines$/;
 
+/** POST /api/projects/{id}/game/rules: what the story's own moments require and give, changed on the dev site. */
+export const GAME_RULES_PATH = /^\/api\/projects\/[^/]+\/game\/rules$/;
+
 /** POST /api/projects/{id}/game/reports: a report sent from the dev site while playtesting (#2005). */
 export const GAME_REPORTS_PATH = /^\/api\/projects\/[^/]+\/game\/reports$/;
 
@@ -163,7 +166,7 @@ export function isPersonalTokenRequestAllowed(
     // and sending a report.
     if (scope === "game-dev") {
         if ((method === "GET" || method === "HEAD") && GAME_EXPORT_PATH.test(pathname)) return "ok";
-        return method === "POST" && (GAME_CHATS_PATH.test(pathname) || GAME_LINES_PATH.test(pathname) || GAME_REPORTS_PATH.test(pathname)) ? "ok" : "out-of-scope";
+        return method === "POST" && (GAME_CHATS_PATH.test(pathname) || GAME_LINES_PATH.test(pathname) || GAME_RULES_PATH.test(pathname) || GAME_REPORTS_PATH.test(pathname)) ? "ok" : "out-of-scope";
     }
     if (scope === "mark-sent") {
         return method === "POST" && ANNOTATIONS_SENT_PATH.test(pathname) ? "ok" : "out-of-scope";
