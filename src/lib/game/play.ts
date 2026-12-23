@@ -17,9 +17,10 @@ export type PlayStart =
     | { room: string; cutscene?: number; talk?: string; act?: string }
     | { room?: undefined; cutscene?: undefined; talk?: undefined; act: string };
 
-/** The dev site's link that plays the project from `start`, with no token: the dev site keeps its own. */
-export function playLink(projectId: string, start: PlayStart): string {
+/** The dev site's link that plays the project from `start`, or opens on its title screen without one, with no token: the dev site keeps its own. */
+export function playLink(projectId: string, start?: PlayStart): string {
     const params = new URLSearchParams();
+    if (!start) return `${DEV_SITE_ORIGIN}/#annie=${encodeURIComponent(projectId)}`;
     if (start.room !== undefined) params.set("room", start.room);
     if (start.cutscene !== undefined) params.set("cutscene", String(start.cutscene));
     else if (start.talk !== undefined) params.set("talk", start.talk);
