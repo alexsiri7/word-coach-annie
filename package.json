@@ -110,6 +110,13 @@
     "vite": "^8.3.7",
     "@ducanh2912/next-pwa": {
       "semver": "7.8.6"
+    },
+    "epub-gen-memory": {
+      "css-select": "^7",
+      "dom-serializer": "^3",
+      "domhandler": "^6",
+      "domutils": "^4.1.2",
+      "htmlparser2": "^12"
     }
   },
   "devDependencies": {
