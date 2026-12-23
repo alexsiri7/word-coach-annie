@@ -26,6 +26,10 @@ describe("the dev site's start", () => {
         expect(playLink("p1", { act: "act-2" })).toBe("https://punland-dev.pages.dev/#annie=p1&act=act-2");
     });
 
+    it("opens the game on its title screen, with no token, when no start is given", () => {
+        expect(playLink("p1")).toBe("https://punland-dev.pages.dev/#annie=p1");
+    });
+
     it("puts the token in the fragment, never the query", () => {
         expect(devSiteLink("p1", "annie_pat_abc", "&room=pub")).toBe("https://punland-dev.pages.dev/#annie=p1&token=annie_pat_abc&room=pub");
     });

@@ -41,8 +41,20 @@ const MOCK_PROJECTS = {
       createdAt: '2026-03-01T08:00:00Z',
       updatedAt: '2026-03-05T16:00:00Z',
     },
+    {
+      id: 'proj-4',
+      title: 'Tune Story',
+      author: 'Jane Doe',
+      synopsis: 'A cat comes to the big city to make it as a musician.',
+      genre: 'Adventure',
+      projectType: 'GAME',
+      wordCount: 9100,
+      nodeCount: 12,
+      createdAt: '2026-02-10T08:00:00Z',
+      updatedAt: '2026-03-04T16:00:00Z',
+    },
   ],
-  total: 3,
+  total: 4,
 }
 
 const MOCK_OUTLINE = [

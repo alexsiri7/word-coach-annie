@@ -9,6 +9,7 @@ import { GameNav } from "@/components/game-editor/game-nav";
 import { ExportGameButton } from "@/components/game-editor/export-game-button";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { GameObjectsEditor } from "@/components/game-editor/game-objects-editor";
+import { playLink } from "@/lib/game/play";
 import { isGamePageKind } from "@/lib/game/editor-href";
 
 export default function GameObjectsPage({ params }: { params: Promise<{ id: string }> }) {
@@ -36,8 +37,11 @@ export default function GameObjectsPage({ params }: { params: Promise<{ id: stri
         </div>
         <ExportGameButton projectId={projectId} />
         <ActPicker filter={actFilter} />
-        <Button variant="outline" size="sm" onClick={() => router.push(`/project/${projectId}/dev-site`)}>
-          Dev site
+        <Button variant="outline" size="sm" asChild>
+          <a href={playLink(projectId)} target="_blank" rel="noopener noreferrer">
+            Dev site
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
         </Button>
       </header>
       <GameNav projectId={projectId} current="objects" />

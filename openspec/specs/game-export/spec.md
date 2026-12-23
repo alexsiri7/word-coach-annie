@@ -226,6 +226,10 @@ The export route SHALL let Punland's dev site (https://punland-dev.pages.dev), a
 - WHEN the author confirms on the Dev site page
 - THEN a game-dev token named "Punland dev site" is created and the dev site opens with it in the fragment
 
+#### Scenario: Opening the dev site from the dashboard
+- WHEN the author has a GAME project and follows its Dev site link on the dashboard, the game's landing or its Game objects page
+- THEN the dev site opens on that game in a new tab, with no token in the link
+
 #### Scenario: Only the dev site reads across origins
 - WHEN another origin, or the dev site on another route, asks across origins
 - THEN Annie gives it no cross-origin access

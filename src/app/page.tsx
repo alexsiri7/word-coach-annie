@@ -21,6 +21,8 @@ import {
   ChevronRight,
   Trophy,
   ListTodo,
+  Gamepad2,
+  ExternalLink,
 } from "lucide-react";
 import { offlineFetch } from "@/lib/offline/sync-queue";
 import { useToast } from "@/components/ui/toast";
@@ -57,6 +59,7 @@ import {
 } from "@/components/ui/select";
 import { SetupWizard } from "@/components/setup-wizard";
 import { WritingHeatmap } from "@/components/writing-heatmap";
+import { playLink } from "@/lib/game/play";
 import { countNeedsAttention, type Story } from "@/lib/story-placement";
 import type { Opportunity } from "@/lib/opportunity-state";
 import type { ProjectListItem as Project, ProjectType } from "@/lib/types";
@@ -449,13 +452,33 @@ export default function Dashboard() {
               </button>
               <button
                 onClick={() => router.push("/tasks")}
-                className="w-full mb-8 bg-surface-container-low p-4 flex items-center gap-3 border-l-2 border-transparent hover:border-primary transition-colors text-left"
+                className="w-full mb-2 bg-surface-container-low p-4 flex items-center gap-3 border-l-2 border-transparent hover:border-primary transition-colors text-left"
               >
                 <ListTodo className="h-5 w-5 text-primary/40" />
                 <span className="font-label text-xs uppercase font-bold tracking-widest text-text-primary">
                   Writing tasks
                 </span>
               </button>
+
+              {/* ── Each game on Punland's dev site ───────── */}
+              <div className="mb-8">
+                {projects.filter((p) => p.projectType === "GAME").map((game) => (
+                  <a
+                    key={game.id}
+                    href={playLink(game.id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full mb-2 bg-surface-container-low p-4 flex items-center gap-3 border-l-2 border-transparent hover:border-primary transition-colors text-left"
+                  >
+                    <Gamepad2 className="h-5 w-5 flex-shrink-0 text-primary/40" aria-hidden />
+                    <span className="min-w-0 truncate font-label text-xs uppercase font-bold tracking-widest text-text-primary">
+                      Dev site: {game.title}
+                    </span>
+                    <ExternalLink className="ml-auto h-4 w-4 flex-shrink-0 text-text-muted" aria-hidden />
+                    <span className="sr-only">(opens in a new tab)</span>
+                  </a>
+                ))}
+              </div>
 
               {/* ── Hero: Current Manuscript ────────────────── */}
               {heroProject && (

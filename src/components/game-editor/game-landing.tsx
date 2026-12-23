@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, BookOpen, CheckCircle2, XCircle } from "lucide-react";
+import { AlertTriangle, BookOpen, CheckCircle2, ExternalLink, XCircle } from "lucide-react";
 import { ExportGameButton } from "./export-game-button";
 import { GAME_SCREENS, screenHref } from "./game-screens";
 import { GameJump } from "./game-nav";
@@ -10,6 +10,7 @@ import { KINDS } from "./game-objects-editor";
 import { ShareButton } from "@/components/share-dialog";
 import { Button } from "@/components/ui/button";
 import { findingHref } from "@/lib/game/editor-href";
+import { playLink } from "@/lib/game/play";
 import type { LintResult } from "@/lib/game/lint";
 import { errorMessage } from "@/lib/response-error";
 
@@ -137,6 +138,18 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
                                 </Link>
                             );
                         })}
+                        <a
+                            href={playLink(projectId)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="group rounded-xl border border-border bg-surface-raised p-4 transition-colors hover:border-accent/50"
+                        >
+                            <div className="flex items-center gap-2">
+                                <ExternalLink className="h-5 w-5 text-accent" aria-hidden />
+                                <h2 className="font-medium">Dev site</h2>
+                            </div>
+                            <p className="mt-2 text-sm text-text-muted">Play the game as saved on Punland&apos;s dev site, in a new tab.</p>
+                        </a>
                     </section>
                     <section aria-label="Check" className="rounded-xl border border-border bg-surface-raised p-4">
                         <div className="flex items-center gap-2">
