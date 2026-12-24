@@ -59,8 +59,8 @@ plotlines, relationships) and exports clean Markdown for distribution to beta re
 ### Integrations
 - **GoogleCredential**: OAuth2 token for Google Docs export/sync
 - **GoogleDocExport**: tracks exported documents and last sync timestamps
-- **MediumCredential**: encrypted API token for Medium publishing
-- **MediumExport**: tracks published posts and their status
+- **HashnodeCredential**: encrypted API token for Hashnode publishing
+- **HashnodeExport**: tracks published posts and their status
 
 ### AI
 - **ChatMessage**: per-project conversation history (projectId, role, content)
@@ -146,7 +146,7 @@ plotlines, relationships) and exports clean Markdown for distribution to beta re
 ### F12: Article / Non-Fiction Support
 - F12.1: Project types: FICTION, ARTICLE_COLLECTION, GENERAL
 - F12.2: Dynamic UI labels (Concept/Persona vs Chapter/Character)
-- F12.3: Medium-compatible Markdown export with front matter
+- F12.3: Hashnode-ready Markdown export with front matter
 
 ### F13: Annotations
 - F13.1: Range-based annotations on scene content (selected text + comment)
@@ -173,11 +173,11 @@ plotlines, relationships) and exports clean Markdown for distribution to beta re
 - F16.4: Pull Google Docs comments back as annotations (bidirectional sync)
 - F16.5: Tracks `lastSyncedAt` and `lastCommentSyncAt` per export
 
-### F17: Medium Publishing
-- F17.1: Connect Medium account via API token (encrypted storage)
-- F17.2: Publish scenes or full projects to Medium (draft or published)
-- F17.3: Track published posts and sync status via `MediumExport`
-- F17.4: MCP tool `export_medium` for agentic publishing
+### F17: Hashnode Publishing
+- F17.1: Connect Hashnode account via API token (encrypted storage)
+- F17.2: Publish one node or the full project to Hashnode (draft, unlisted or public)
+- F17.3: Track published posts and sync status via `HashnodeExport`
+- F17.4: MCP tool `export_hashnode` gives agents the Markdown; it does not publish
 
 ### F18: Progressive Web App (PWA)
 - F18.1: Installable as a PWA via Web App Manifest
@@ -284,7 +284,7 @@ plotlines, relationships) and exports clean Markdown for distribution to beta re
 - **AI**: Google AI + @google/adk (Gemini 2.0 Flash, native ADK integration)
 - **Agent Interface**: MCP Server (Model Context Protocol) via stdio
 - **Auth**: Google OAuth 2.0 + JWT session cookies
-- **Integrations**: Google Docs API (googleapis), Medium API
+- **Integrations**: Google Docs API (googleapis), Hashnode API
 - **PWA**: next-pwa + Workbox service worker + IndexedDB offline queue
 - **Testing**: Vitest + React Testing Library + Playwright (E2E)
 - **Container**: Docker + Docker Compose
@@ -336,7 +336,7 @@ plotlines, relationships) and exports clean Markdown for distribution to beta re
 - Schema update for projectType
 - Refactored constants for dynamic labeling
 - UI updates for variable terminology
-- Medium export tool
+- Hashnode export tool
 
 ### M10: Auth & Sharing (Completed)
 - Google OAuth 2.0 login
@@ -345,7 +345,7 @@ plotlines, relationships) and exports clean Markdown for distribution to beta re
 
 ### M11: Integrations (Completed)
 - Google Docs export with bidirectional comment sync
-- Medium publishing with encrypted credential storage
+- Hashnode publishing with encrypted credential storage
 - PWA with offline queue and service worker
 
 ### M12: Writing Coach AI (Completed)

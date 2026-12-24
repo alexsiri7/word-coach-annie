@@ -24,7 +24,7 @@ A local-first, AI-powered writing assistant for novelists and article writers. M
 - **PDF**: Server-rendered PDF download via `@react-pdf/renderer`
 - **EPUB**: EPUB 3 download via `epub-gen-memory`, beat annotations stripped automatically
 - **DOCX**: Word document download via `docx` npm package, Arial 12pt left-justified
-- **Medium**: Medium-ready Markdown with front matter
+- **Hashnode**: Markdown with front matter for agents (`export_hashnode`), and publishing to a connected Hashnode account
 - **Google Docs**: OAuth-based export with idempotent sync (3 modes: Universe, Internal, Reader)
 
 ### AI Integration
@@ -34,7 +34,7 @@ A local-first, AI-powered writing assistant for novelists and article writers. M
 
 ### Article / Non-Fiction
 - **Project types**: FICTION, ARTICLE_COLLECTION, GENERAL, GAME with dynamic UI labels (Chapter→Article, Scene→Section, etc.)
-- **Medium export**: Article-optimized Markdown with front matter
+- **Hashnode publishing**: Publish the whole project from the app, or a single article through the REST API, as a draft, unlisted or public post
 
 ### Adventure Games
 - **Game world model**: a GAME project's story bible holds items, flags, stats, acts with goals, worlds, puzzles and hotspot interactions, with conditions and effects limited to the Punland engine's vocabulary — through the `*_game_object` MCP tools and `/api/projects/[id]/game/objects` (see [docs/MCP.md](docs/MCP.md))

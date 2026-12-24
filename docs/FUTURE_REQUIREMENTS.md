@@ -109,10 +109,10 @@ perspective, terminology, and argument framework.
    - "Chapter" → "Article", "Scene" → "Section", "Character" → "Persona", etc.
    - Template-driven label map, not hard-coded.
 
-2. **Export Formats.** Add Medium-compatible Markdown export:
-   - Front matter for Medium (title, subtitle, tags).
+2. **Export Formats.** Add Hashnode-ready Markdown export:
+   - Front matter (title, description).
    - Single-article export (one chapter) as well as full collection.
-   - Optional: direct Medium API publishing via their REST API.
+   - Direct publishing through the Hashnode API.
 
 3. **Consistency Tools.** Leverage relationships + AI to check:
    - Terminology consistency across articles (is "AI alignment" used consistently vs "AI safety"?).
@@ -181,7 +181,7 @@ you'd show your face here again."
 
 ### Export Behavior
 
-- The export pipeline (`exportProject`, `exportForMedium`, etc.) **strips** all `<!-- beat: ... -->` comments from the output.
+- The export pipeline (`exportProject`, `exportHashnode`, etc.) **strips** all `<!-- beat: ... -->` comments from the output.
 - This is a simple regex removal during export: `<!-- beat:.*?-->`
 
 > [!NOTE]
@@ -496,7 +496,7 @@ These handle 80% of writing conversations:
 | `structure` | 10 | Create/update/delete nodes, versions, annotations |
 | `characters` | 6 | CRUD story objects + relationships |
 | `world_building` | 14 | Universes, world objects, timeline entries |
-| `export` | 6 | Manuscript, bible, medium, Google Docs |
+| `export` | 6 | Manuscript, bible, Hashnode, Google Docs |
 | `admin` | 7 | Google auth |
 | `skills` | 1 | Writing skills as MCP Prompts |
 
@@ -578,7 +578,7 @@ graph TD
 | 4 | Multi-tenancy model | ✅ **Supabase RLS** — single database with row-level security policies scoped to `auth.uid()` |
 | 5 | Timeline granularity | ✅ **Free-form labels with enforced ordering.** Labels start vague ("Around 20 years old") and get refined as stories develop ("At 22, during the Siege of Keld"). `orderIndex` is the canonical sequence; labels are descriptive. |
 | 6 | Universe sharing (cloud) | ✅ **Single-owner.** Universes are always owned by one user — no collaborative sharing. |
-| 7 | Medium API key | ✅ **Personal API token**, stored encrypted (AES-256 at rest via env-configured secret). Simpler than OAuth for v1; acceptable risk since the token is user-provided and per-account. |
+| 7 | Hashnode API key | ✅ **Personal API token**, stored encrypted (AES-256 at rest via env-configured secret). Simpler than OAuth for v1; acceptable risk since the token is user-provided and per-account. |
 | 8 | Beat storage format | ✅ **HTML comments** (`<!-- beat: ... -->`) inline in scene markdown. No separate DB model. Lightweight, portable, stripped on export. |
 | 9 | Focus Mode layout | ✅ **Three-panel layout**: scene info (left), writing surface (center), related elements (right). Both sidebars collapsible for distraction-free mode. |
 | 10 | Timeline data source | ✅ **Derived from relationships**. Timeline plots which scenes each story object appears in — no new data model. Optional integration with WorldObject timeline entries (FR2) when available. |

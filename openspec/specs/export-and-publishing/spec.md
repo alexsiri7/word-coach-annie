@@ -66,7 +66,13 @@ A user who has connected Google Docs, separately from signing in, SHALL be able 
 
 ### Requirement: Article publishing
 
-For article projects the system SHALL produce Medium-ready Markdown with front matter, and SHALL publish to Hashnode using a Hashnode credential the author stored once, recording each publish and its status.
+For article projects the system SHALL offer agents a Markdown export of one article or the whole project (`export_hashnode`). An article exported on its own SHALL start with front matter: its title, and its synopsis as the description when it has one. The system SHALL publish to Hashnode using a Hashnode credential the author stored once, recording each publish and its status.
+
+#### Scenario: Export an article as Markdown
+- GIVEN an article with a title, a synopsis and written sections
+- WHEN an agent exports it with `export_hashnode`
+- THEN the Markdown starts with front matter holding the title and the synopsis as description
+- AND the text of the sections follows
 
 #### Scenario: Publish to Hashnode
 - GIVEN the author has stored a Hashnode token

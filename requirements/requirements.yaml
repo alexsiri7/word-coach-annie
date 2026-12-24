@@ -265,14 +265,14 @@ requirements:
       - "Google Docs OAuth flow stores per-user credentials and is separate from login OAuth"
 
   - id: WCA-022
-    title: External publishing (Medium-style Markdown, Hashnode)
-    statement: "When the author publishes an article project, the system shall produce Medium-ready Markdown with front matter, and shall support publishing to Hashnode using an encrypted stored credential, tracking each export's status."
+    title: External publishing (Markdown with front matter, Hashnode)
+    statement: "For article projects, the system shall offer agents a Markdown export with front matter (export_hashnode), and shall support publishing to Hashnode using an encrypted stored credential, tracking each export's status."
     category: functional
     priority: may
     status: active
-    source: README, prisma HashnodeCredential/HashnodeExport, src/__tests__/publish-to-hashnode-route.test.ts
+    source: README, prisma HashnodeCredential/HashnodeExport, src/lib/export/hashnode.ts, src/__tests__/publish-to-hashnode-route.test.ts
     acceptance:
-      - "Medium export emits article-optimized Markdown with front matter"
+      - "export_hashnode with an article's node ID returns that article as Markdown with front matter: its title, and its synopsis as description when it has one"
       - "Hashnode publish creates a post via stored credential and records a HashnodeExport"
 
   - id: WCA-023
