@@ -18,7 +18,7 @@ import { planeOf, pointIn, roomUnits, unitsOf, type FloorUnits } from "@/lib/gam
 import type { EditorTarget } from "@/lib/game/editor-href";
 import { cn } from "@/lib/utils";
 import {
-    ANNOUNCE_BUTTONS, CONDITION_NAMES, EFFECT_NAMES, EXPRESSIONS, GESTURES, MOODS, PERFORMANCES, PLAY_MODES, POSES,
+    ANNOUNCE_BUTTONS, CHOICE_TOKEN, CONDITION_NAMES, EFFECT_NAMES, EXPRESSIONS, GESTURES, MOODS, PERFORMANCES, PLAY_MODES, POSES,
     type ComposeSpot, type Condition, type Effect, type FlagValue, type FloorPoint, type GameObjectKind, type Gesture, type HighestTie, type Mood, type Performance, type PlayMode, type Pose,
 } from "@/schemas/game-objects";
 import { OpenLink } from "./editor-link";
@@ -1160,7 +1160,7 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                 return (
                     <>
                         <span className="text-xs text-text-muted">as</span>
-                        <RefSelect label={`${label}: as`} value={j.as} options={plays && plays.length > 0 ? plays : refs.instruments} names={namesOf(refs, "instruments")} open={refTarget("instruments", refs)} onChange={(as) => onChange({ ...j, as: as ?? "" })} />
+                        <RefSelect label={`${label}: as`} value={j.as} options={plays && plays.length > 0 ? plays : refs.instruments} names={namesOf(refs, "instruments")} open={j.as === CHOICE_TOKEN ? undefined : refTarget("instruments", refs)} onChange={(as) => onChange({ ...j, as: as ?? "" })} />
                     </>
                 );
             })()}
