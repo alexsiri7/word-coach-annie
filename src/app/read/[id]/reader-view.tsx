@@ -21,8 +21,10 @@ import { ReportContentDialog } from "@/components/report-content-dialog";
 import { useToast } from "@/components/ui/toast";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
@@ -667,6 +669,7 @@ function ManuscriptNode({
 
 export function ReaderView({ project, outline, isOwner }: ReaderViewProps) {
   const [tocOpen, setTocOpen] = useState(false);
+  const [includeOutlineScenes, setIncludeOutlineScenes] = useState(false);
   const [tasksOpen, setTasksOpen] = useState(false);
   const [tasks, setTasks] = useState<WritingTask[]>([]);
   const [tasksLoading, setTasksLoading] = useState(false);
@@ -766,8 +769,14 @@ export function ReaderView({ project, outline, isOwner }: ReaderViewProps) {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  // The choice is made per download, so every opening of the menu starts with it off.
+  function handleDownloadMenuOpenChange(open: boolean) {
+    if (open) setIncludeOutlineScenes(false);
+  }
+
   async function downloadAs(format: "pdf" | "epub" | "docx") {
-    const res = await fetch(`/api/projects/${project.id}/export/${format}`);
+    const query = includeOutlineScenes ? "?includeOutlineScenes=true" : "";
+    const res = await fetch(`/api/projects/${project.id}/export/${format}${query}`);
     if (!res.ok) return;
     const blob = await res.blob();
     downloadBlob(blob, `${project.title}.${format}`);
@@ -799,7 +808,7 @@ export function ReaderView({ project, outline, isOwner }: ReaderViewProps) {
               </div>
             )}
             <ThemeToggle />
-            <DropdownMenu>
+            <DropdownMenu onOpenChange={handleDownloadMenuOpenChange}>
               <DropdownMenuTrigger asChild>
                 <button
                   className="h-9 w-9 rounded-full flex items-center justify-center transition-colors hover:bg-surface-overlay text-text-secondary hover:text-text-primary"
@@ -809,6 +818,18 @@ export function ReaderView({ project, outline, isOwner }: ReaderViewProps) {
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                {isOwner && (
+                  <>
+                    <DropdownMenuCheckboxItem
+                      checked={includeOutlineScenes}
+                      onCheckedChange={setIncludeOutlineScenes}
+                      onSelect={(e) => e.preventDefault()}
+                    >
+                      Include Outline scenes
+                    </DropdownMenuCheckboxItem>
+                    <DropdownMenuSeparator />
+                  </>
+                )}
                 <DropdownMenuItem onClick={() => downloadAs("pdf")}>
                   Download PDF
                 </DropdownMenuItem>

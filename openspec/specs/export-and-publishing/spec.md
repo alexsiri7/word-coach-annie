@@ -29,10 +29,26 @@ The Read view download menu SHALL offer PDF, EPUB 3 and DOCX. Each download SHAL
 - WHEN a reader chooses Download DOCX
 - THEN a .docx file downloads with both chapters in Arial 12pt left-justified paragraphs
 
+### Requirement: Outline scenes in downloads
+
+When downloading their own project, the author SHALL be able to choose, each time, to include the scenes still marked Outline; the choice SHALL be off by default and shown only to the author, and the server SHALL leave Outline scenes out for anyone else, whatever the request says.
+
 #### Scenario: Outline scenes stay out of downloads
 - GIVEN a chapter containing an Outline scene with placeholder text
-- WHEN any download format is produced
+- WHEN any download format is produced without the author choosing to include Outline scenes
 - THEN the placeholder text is absent
+
+#### Scenario: Author includes Outline scenes
+- GIVEN a chapter containing an Outline scene with placeholder text
+- WHEN the author turns on "Include Outline scenes" and downloads any format
+- THEN the placeholder text is in the file
+- AND the choice is off again the next time they open the download menu
+
+#### Scenario: Shared reader or editor cannot include Outline scenes
+- GIVEN a project shared with someone as READER or EDITOR
+- WHEN they open the download menu
+- THEN no choice to include Outline scenes is shown
+- AND a download request that asks for Outline scenes anyway produces a file without them
 
 ### Requirement: Google Docs export with comment round-trip
 

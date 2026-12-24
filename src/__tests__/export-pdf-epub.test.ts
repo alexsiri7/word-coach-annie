@@ -615,16 +615,16 @@ type Format = keyof typeof routes;
 async function exportedText(
   projectId: string,
   format: Format,
-  opts?: { userId?: string; userEmail?: string }
+  { query = "", ...opts }: { userId?: string; userEmail?: string; query?: string } = {}
 ) {
   const { GET } = await routes[format]();
-  const req = makeRequest(`http://localhost/api/projects/${projectId}/export/${format}`, opts);
+  const req = makeRequest(`http://localhost/api/projects/${projectId}/export/${format}${query}`, opts);
   const res = await GET(req as never, mockParams({ id: projectId }));
   expect(res.status).toBe(200);
   return JSON.stringify(await renderedInput[format]());
 }
 
-describe("READER exports omit outline scenes", () => {
+describe("exports include outline scenes only when the author asks", () => {
   let ownerId: string;
   let projectId: string;
 
@@ -657,22 +657,29 @@ describe("READER exports omit outline scenes", () => {
     expect(await sceneTitles(true)).toEqual(["Written"]);
   });
 
-  it.each(Object.keys(routes) as Format[])("a READER's %s has no outline scene text", async (format) => {
-    const ts = Date.now();
-    const readerEmail = `reader-outline-${format}-${ts}@example.com`;
-    const reader = await testPrisma.user.create({
-      data: { email: readerEmail, googleId: `google-reader-outline-${format}-${ts}`, name: "Reader" },
-    });
-    await testPrisma.projectShare.create({
-      data: { projectId, email: readerEmail, role: "READER" },
-    });
-    const text = await exportedText(projectId, format, { userId: reader.id, userEmail: readerEmail });
+  const formats = Object.keys(routes) as Format[];
+  const query = "?includeOutlineScenes=true";
+
+  it.each(formats.flatMap((format) => (["READER", "EDITOR"] as const).map((role) => [role, format] as const)))(
+    "a %s who asks for outline scenes still gets a %s without them",
+    async (role, format) => {
+      const email = `share-${crypto.randomUUID()}@example.com`;
+      const user = await testPrisma.user.create({ data: { email, googleId: email, name: "Shared" } });
+      await testPrisma.projectShare.create({ data: { projectId, email, role } });
+      const text = await exportedText(projectId, format, { userId: user.id, userEmail: email, query });
+      expect(text).toContain("Finished prose");
+      expect(text).not.toContain("Private beat notes");
+    }
+  );
+
+  it.each(formats)("the owner's default %s has no outline scene text", async (format) => {
+    const text = await exportedText(projectId, format, { userId: ownerId });
     expect(text).toContain("Finished prose");
     expect(text).not.toContain("Private beat notes");
   });
 
-  it.each(Object.keys(routes) as Format[])("the owner's %s still includes outline scene text", async (format) => {
-    const text = await exportedText(projectId, format, { userId: ownerId });
+  it.each(formats)("the owner's %s has outline scene text when they ask for it", async (format) => {
+    const text = await exportedText(projectId, format, { userId: ownerId, query });
     expect(text).toContain("Finished prose");
     expect(text).toContain("Private beat notes");
   });

@@ -3,6 +3,7 @@ import { getCurrentUserId, verifyProjectReadAccess } from "@/lib/api-auth";
 import { logger } from "@/lib/logger";
 import { NotFoundError } from "@/lib/controllers/errors";
 import { ExportController } from "@/lib/controllers/export";
+import { excludeOutlineScenes } from "@/lib/export/outline-scenes";
 
 export async function GET(
   request: NextRequest,
@@ -16,7 +17,7 @@ export async function GET(
     if (!access.authorized) return access.response;
 
     const { buffer, filename } = await ExportController.exportEpub(id, {
-      excludeOutlineScenes: access.role === "READER",
+      excludeOutlineScenes: excludeOutlineScenes(request, access.role),
     });
 
     return new NextResponse(new Uint8Array(buffer), {
