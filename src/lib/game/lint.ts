@@ -380,6 +380,43 @@ function mentionsName(text: string, name: string): boolean {
     return new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, "i").test(text);
 }
 
+const COMMON_WORDS = new Set("a an and the of for to in on at with by from my your his her its".split(" "));
+
+/** The words of a name that could give away what it names: "Mane" and "string" of "Mane string". */
+const distinctiveWords = (name: string): string[] => name.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length >= 3 && !COMMON_WORDS.has(word.toLowerCase()));
+
+/** What a deal and a trigger can both bring about, in words, each with the object it is about. */
+function outcomesOf(effects: readonly Effect[]): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const eff of flatEffects(effects)) {
+        if ("reachGoal" in eff) out.set(`reaches goal ${eff.reachGoal}`, `goal:${eff.reachGoal}`);
+        if ("give" in eff) out.set(`gives ${eff.give}`, `item:${eff.give}`);
+        if ("join" in eff) out.set(`adds ${eff.join} to the band`, `character:${eff.join}`);
+        if ("set" in eff) out.set(`sets flag ${eff.set} to ${String(eff.to)}`, `flag:${eff.set}`);
+    }
+    return out;
+}
+
+/** Whether a condition names one of the objects `outcomesOf` gives, in its `not` and `any` too. */
+function namesOutcome(c: Condition, about: ReadonlySet<string>): boolean {
+    if ("not" in c) return namesOutcome(c.not, about);
+    if ("any" in c) return c.any.some((sub) => namesOutcome(sub, about));
+    if ("goal" in c) return about.has(`goal:${c.goal}`);
+    if ("shown" in c) return about.has(`goal:${c.shown}`);
+    if ("flag" in c) return about.has(`flag:${c.flag}`);
+    if ("has" in c) return about.has(`item:${c.has}`);
+    if ("wearing" in c) return about.has(`item:${c.wearing}`);
+    if ("pickedUp" in c) return about.has(`item:${c.pickedUp}`);
+    if ("inBand" in c) return about.has(`character:${c.inBand}`);
+    return false;
+}
+
+/** Whether two lists of conditions could hold at once. Unlike `neverBoth`, takes two different acts as exclusive. */
+function canCoincide(a: Condition[], b: Condition[]): boolean {
+    const actsAllowed = (from: Condition[], to: Condition[]) => from.every((c) => !("act" in c) || whenAllowsAct(to, c.act));
+    return !neverBoth(a, b) && actsAllowed(a, b) && actsAllowed(b, a);
+}
+
 /** Whether a condition always holds while weeks are active (Punland #593 / #605 `alwaysHoldsDuringWeek`). */
 function alwaysHoldsDuringWeek(when: readonly Condition[] | undefined, from: WeekGate, until?: WeekGate): boolean {
     const holds = (c: Condition): boolean => {
@@ -1137,6 +1174,8 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             }
         });
     };
+    // A word that is also in a character's name may mean them, so it names no item.
+    const characterWords = new Set(entries.flatMap((e) => (e.kind === "character" ? distinctiveWords(e.object.name) : [])).map((word) => word.toLowerCase()));
     for (const entry of entries) {
         if (entry.kind === "act") {
             for (const { goal, path } of goalTree(entry.object.goals)) {
@@ -1163,7 +1202,10 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
                 for (const itemName of forbiddenNames) {
                     if (mentionsName(text, itemName)) {
                         error(entry, path, `names item "${itemName}"; describe what is needed in qualities, never the item`);
+                        continue;
                     }
+                    const word = distinctiveWords(itemName).find((w) => !characterWords.has(w.toLowerCase()) && mentionsName(text, w));
+                    if (word) warn(entry, path, `uses "${word}" from the name of item "${itemName}"; describe what is needed in qualities, never the item`);
                 }
             };
             checkQualities(["deals", dIndex, "asks"], deal.asks);
@@ -1183,6 +1225,20 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
                 ...(deal.reaches ? goalSolutionItems(deal.reaches) : []),
             ]);
             checkHintLadder(entry, ["deals", dIndex, "hints"], deal.hints, dealSolutionIds);
+            // A trigger from before deals that still does what the deal now does.
+            const dealOutcomes = outcomesOf([...(deal.reaches ? [{ reachGoal: deal.reaches }] : []), ...deal.gives.effects]);
+            (entry.object.triggers ?? []).forEach((trigger, tIndex) => {
+                const alongside = trigger.onFire.filter((r) => canCoincide([...(trigger.when ?? []), ...(r.when ?? [])], deal.when ?? []));
+                const shared = [...outcomesOf(alongside.flatMap((r) => r.effects))].filter(([outcome]) => dealOutcomes.has(outcome));
+                if (shared.length === 0) return;
+                const about = new Set(shared.map(([, object]) => object));
+                const briefs = (entry.object.briefs ?? []).flatMap((brief, b) => ((brief.when ?? []).some((c) => namesOutcome(c, about)) ? [`briefs[${b}]`] : []));
+                warn(
+                    entry,
+                    ["triggers", tIndex],
+                    `does what deal "${deal.id}" does (${shared.map(([outcome]) => outcome).join(", ")}) while both can run: the deal replaces it, so remove the trigger${briefs.length > 0 ? ` and the briefs written for it (${briefs.join(", ")})` : ""}`,
+                );
+            });
         });
     }
 
@@ -1308,6 +1364,23 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
     const opened = (goal: Goal) => [...goals.values()].some((g) => (g.opens ?? []).some((id) => within(goal.id, id)) && completes(g));
     const shows = (goal: Goal) => allEffects.some((e) => showsGoal(e, goal.id)) || opened(goal);
     const hiddenForGood = (goal: Goal) => goal.hidden === true && !shows(goal);
+    // A hidden goal that shows only as a deal reaches it is never an objective the player can follow.
+    const givesReaching = (t: Trigger, id: string) => t.path[0] === "deals" && t.path[2] === "gives" && reachedBy(t.effects).includes(id);
+    for (const entry of entries) {
+        if (entry.kind !== "character") continue;
+        (entry.object.deals ?? []).forEach((deal, i) => {
+            for (const id of new Set(reachedBy(deal.gives.effects))) {
+                const goal = goals.get(id);
+                if (!goal?.hidden || opened(goal)) continue;
+                if (triggers.some((t) => !givesReaching(t, id) && flatEffects(t.effects).some((e) => showsGoal(e, id)))) continue;
+                warn(
+                    entry,
+                    deal.reaches === id ? ["deals", i, "reaches"] : ["deals", i, "gives", "effects"],
+                    `goal ${id} is hidden and only a deal reaches it, so the player never sees it as an objective: add it in the deal's reveal`,
+                );
+            }
+        });
+    }
     /** The goals that keep a goal from completing, each with why: a hidden one nothing shows, or a leaf nothing reaches. */
     const blockers = (goal: Goal, path: Path): { goal: Goal; path: Path; message: string }[] => {
         if (completes(goal)) return [];
