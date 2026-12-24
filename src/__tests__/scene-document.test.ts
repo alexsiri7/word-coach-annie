@@ -136,6 +136,7 @@ describe("scene-document", () => {
             ["a heading between paragraphs", "<p>A</p><h2>Later</h2><p>teh end</p>", 1, "<p>A</p><h2>Later</h2><p>the end</p>"],
             ["scene breaks on both sides", "<p>A</p><hr><p>teh end</p><hr><p>C</p>", 1, "<p>A</p><hr><p>the end</p><hr><p>C</p>"],
             ["a list's closing tags", "<ul><li><p>A</p></li></ul><p>teh end</p><hr>", 1, "<ul><li><p>A</p></li></ul><p>the end</p><hr>"],
+            ["an identical earlier paragraph", "<p>teh end</p><p>teh end</p>", 1, "<p>teh end</p><p>the end</p>"],
         ])("keeps %s", (_name, before, index, after) => {
             expect(replaceParagraph([{ type: "CONTENT", content: before }], index, "<p>the end</p>")).toEqual([
                 { type: "CONTENT", content: after },
