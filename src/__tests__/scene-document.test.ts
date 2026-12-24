@@ -120,7 +120,7 @@ describe("scene-document", () => {
             expect(replaceParagraph(scene, 0, "New beat")[0]).toEqual({ type: "BEAT", content: "New beat" });
         });
 
-        it("replaces a single-paragraph block whole", () => {
+        it("replaces a <p>-less block whole", () => {
             expect(replaceParagraph(scene, 3, "<p>Cooked</p>")[2]).toEqual({ type: "CONTENT", content: "<p>Cooked</p>" });
         });
 
@@ -129,6 +129,31 @@ describe("scene-document", () => {
             expect(replaceParagraph(blocks, 1, "<p>X</p>")).toEqual([
                 { type: "CONTENT", content: "<p>A</p><p>X</p>\n<p>C</p>" },
             ]);
+        });
+
+        it.each([
+            ["a heading before the only <p>", "<h2>Chapter One</h2><p>teh end</p>", 0, "<h2>Chapter One</h2><p>the end</p>"],
+            ["a heading between paragraphs", "<p>A</p><h2>Later</h2><p>teh end</p>", 1, "<p>A</p><h2>Later</h2><p>the end</p>"],
+            ["scene breaks on both sides", "<p>A</p><hr><p>teh end</p><hr><p>C</p>", 1, "<p>A</p><hr><p>the end</p><hr><p>C</p>"],
+            ["a list's closing tags", "<ul><li><p>A</p></li></ul><p>teh end</p><hr>", 1, "<ul><li><p>A</p></li></ul><p>the end</p><hr>"],
+        ])("keeps %s", (_name, before, index, after) => {
+            expect(replaceParagraph([{ type: "CONTENT", content: before }], index, "<p>the end</p>")).toEqual([
+                { type: "CONTENT", content: after },
+            ]);
+        });
+
+        it.each(["the end", "<em>the</em> end", "<p>the</p> end", "<p>the end"])(
+            "refuses to leave text outside a <p>: %s",
+            (content) => {
+                expect(() => replaceParagraph(scene, 1, content)).toThrow(/wrapped in <p>/);
+            },
+        );
+
+        it("lets one <p> become several, and a <p>-less block stay without one", () => {
+            expect(replaceParagraph(scene, 1, "<p>On</p>\n<p>e</p>")[1].content).toBe(
+                "<p>On</p>\n<p>e</p>\n<p class=\"x\">Two\nlines</p>"
+            );
+            expect(replaceParagraph(scene, 3, "raw prose")[2]).toEqual({ type: "CONTENT", content: "raw prose" });
         });
 
         it("rejects an out-of-range index", () => {
