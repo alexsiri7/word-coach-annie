@@ -34,7 +34,7 @@ A local-first, AI-powered writing assistant for novelists and article writers. M
 
 ### Article / Non-Fiction
 - **Project types**: FICTION, ARTICLE_COLLECTION, GENERAL, GAME with dynamic UI labels (Chapter→Article, Scene→Section, etc.)
-- **Hashnode publishing**: Publish an article or the whole project as a draft, unlisted or public post
+- **Hashnode publishing**: Publish the whole project from the app, or a single article through the REST API, as a draft, unlisted or public post
 
 ### Adventure Games
 - **Game world model**: a GAME project's story bible holds items, flags, stats, acts with goals, worlds, puzzles and hotspot interactions, with conditions and effects limited to the Punland engine's vocabulary — through the `*_game_object` MCP tools and `/api/projects/[id]/game/objects` (see [docs/MCP.md](docs/MCP.md))

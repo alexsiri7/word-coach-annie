@@ -181,7 +181,7 @@ you'd show your face here again."
 
 ### Export Behavior
 
-- The export pipeline (`exportProject`, `exportForMedium`, etc.) **strips** all `<!-- beat: ... -->` comments from the output.
+- The export pipeline (`exportProject`, `exportHashnode`, etc.) **strips** all `<!-- beat: ... -->` comments from the output.
 - This is a simple regex removal during export: `<!-- beat:.*?-->`
 
 > [!NOTE]
