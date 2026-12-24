@@ -105,6 +105,78 @@ describe("GameObjectsEditor", () => {
         expect(container.textContent).toContain("Saved");
     });
 
+    function select(label: string, value: string) {
+        const el = container.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+        expect([...el.options].map((o) => o.value)).toContain(value);
+        el.value = value;
+        act(() => { el.dispatchEvent(new Event("change", { bubbles: true })); });
+    }
+
+    async function lastSaved() {
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        return puts.at(-1)?.body;
+    }
+
+    it("edits a band member's personality and keeps their voice, also once it is cleared (#1876)", async () => {
+        const elvis = { id: "elvis", name: "Elvis", model: "character/crow" };
+        OBJECTS.character = [{ ...elvis, personality: "Smooth." }, { id: "dog", name: "Dog", model: "character/crow" }];
+        try {
+            await mount();
+            act(() => button("Characters").click());
+            act(() => button("Elvis").click());
+
+            // A line being started is on show, but never saved blank.
+            typeInto(labelled("Cares about"), "being on stage\n");
+            expect(labelled("Cares about").value).toBe("being on stage\n");
+            expect(await lastSaved()).toEqual({ ...elvis, persona: "Smooth.", personality: { caresAbout: ["being on stage"] } });
+
+            act(() => button("Add disliked character").click());
+            typeInto(labelled("Warning lines"), "No stage again.\nWhere's my money?");
+            typeInto(labelled("Personality"), "Very smooth.");
+            expect(await lastSaved()).toEqual({
+                ...elvis,
+                persona: "Very smooth.",
+                personality: { caresAbout: ["being on stage"], dislikes: ["dog"], grumbles: ["No stage again.", "Where's my money?"] },
+            });
+
+            typeInto(labelled("Cares about"), "");
+            typeInto(labelled("Warning lines"), "");
+            act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Remove disliked character 1"]')!.click());
+            expect(await lastSaved()).toEqual({ ...elvis, personality: "Very smooth." });
+        } finally {
+            delete OBJECTS.character;
+        }
+    });
+
+    it("edits when weeks run and the week director, keeping the director's other fields (#1876)", async () => {
+        const weeks = { id: "weeks", actions: 6, show: { room: "pub", hotspot: "stage" } };
+        OBJECTS.flag = [{ id: "band-formed" }];
+        OBJECTS.weeks = [{ ...weeks, from: { act: "1" }, director: { scores: ["total"], maxLeaves: 2, news: { quiet: ["Quiet week."] } } }];
+        try {
+            await mount();
+            act(() => button("Weeks").click());
+            select("Weeks run from: act or flag", "flag");
+            select("Weeks stop: act or flag", "act");
+            typeInto(labelled("Max score swing per week"), "20");
+            typeInto(labelled("Max departures per week"), "");
+            typeInto(labelled("Minimum band"), "0");
+            typeInto(labelled("A member leaves"), "{character} walked out.\n{character} is gone.");
+            typeInto(labelled("Nothing happened"), "");
+            expect(await lastSaved()).toEqual({
+                ...weeks,
+                from: { flag: "band-formed" },
+                until: { act: "1" },
+                director: { scores: ["total"], maxSwing: 20, minBand: 0, news: { leave: ["{character} walked out.", "{character} is gone."] } },
+            });
+
+            select("Weeks stop: act or flag", "");
+            expect(await lastSaved()).not.toHaveProperty("until");
+        } finally {
+            delete OBJECTS.flag;
+            delete OBJECTS.weeks;
+        }
+    });
+
     it("edits a character's NPC model, its knowledge and the questions, and who knows what", async () => {
         // Punland docs/CONVERSATIONS.md, "The NPC model" and "Knowledge and the player's open questions".
         OBJECTS.character = [

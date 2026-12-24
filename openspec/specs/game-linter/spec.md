@@ -241,6 +241,10 @@ The linter SHALL report as an error a join on an instrument the character does n
 - WHEN the game has an instrument that no character plays
 - THEN the linter reports a warning on the instrument
 
+#### Scenario: A band member's personality
+- WHEN a deal joins a character to the band and that character's personality has no `caresAbout`, a character's `dislikes` names the character itself, or one of its `grumbles` contains digits
+- THEN the linter reports a warning on that field of the character
+
 ### Requirement: Improv dialogue quality
 The linter SHALL emit non-blocking warnings (never errors) for recurring improv authoring defects: asterisk stage directions in spoken lines, duplicate `asks` across concurrent deals on one character, unconditional `mustNotReveal` overlapping giveable `knowledge`, unscoped or character-specific `common` knowledge, goals omitting `ask` whose names start with talk verbs or cite roles, third-person character `goals`, and `{ not: { act: X } }` gates that still match later acts.
 

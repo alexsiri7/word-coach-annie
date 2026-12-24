@@ -101,6 +101,12 @@ A rule's effects SHALL come only from the engine's vocabulary, the effects liste
 - WHEN the game has a `weeks` config (`id: "weeks"`) with actions, show room/hotspot, `from`/`until` gates, optional `nudge`, `onClose` reactions and `director` bounds, or uses `ago`, `week` or `closeWeek`
 - THEN Annie validates all references and bounds and exports `content/weeks.json`
 
+#### Scenario: Editing weeks and band personalities in the forms
+- WHEN the author opens Weeks
+- THEN the form edits the act or flag weeks run from and stop at, the director's `maxSwing`, `maxLeaves` and `minBand`, and its news lines, and keeps the director's other fields
+- WHEN the author sets what a character cares about, dislikes or grumbles in the character's form
+- THEN the character's improv voice is kept, and it is kept too when those are cleared again
+
 #### Scenario: Trigger gate awareness (schema 1.46)
 - WHEN the author gives a character trigger notYet entries with optional conditions and text describing what is needed in words
 - THEN Annie saves the character, checks every condition reference, warns on digits in the text, and exports notYet in both content/characters.json and the character's sheet as schema 1.46

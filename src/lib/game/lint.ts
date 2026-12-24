@@ -1808,6 +1808,27 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             warn(entry, [], `instrument "${entry.object.id}": no character plays it`);
         }
     }
+    // The week director judges a member's mood by their personality (Punland schema 1.49).
+    const recruited = new Set(
+        triggers
+            .filter((t) => t.entry.kind === "character" && t.path[0] === "deals")
+            .flatMap((t) => flatEffects(t.effects))
+            .flatMap((eff) => ("join" in eff ? [eff.join] : [])),
+    );
+    for (const entry of entries) {
+        if (entry.kind !== "character") continue;
+        const { id, personality } = entry.object;
+        const { caresAbout = [], dislikes = [], grumbles = [] } = isDirectorPersonality(personality) ? personality : {};
+        if (recruited.has(id) && caresAbout.length === 0) {
+            warn(entry, ["personality", "caresAbout"], `character "${id}" can be recruited by a deal, but nothing says what they care about`);
+        }
+        dislikes.forEach((other, i) => {
+            if (other === id) warn(entry, ["personality", "dislikes", i], `character "${id}" dislikes themselves`);
+        });
+        grumbles.forEach((text, i) => {
+            if (/\d/.test(text)) warn(entry, ["personality", "grumbles", i], "contains digits; write warning lines in words, never as numbers");
+        });
+    }
 
     // ── Weeks, days in a week, and week director (Punland schema 1.49, 1.51) ─
     const knowledgeById = new Map(knowledge.map((k) => [k.object.id, k.object] as const));
