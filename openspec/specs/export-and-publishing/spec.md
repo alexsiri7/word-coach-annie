@@ -22,12 +22,16 @@ The author SHALL be able to export a project as Markdown in three shapes: the fu
 
 ### Requirement: Read view downloads
 
-The Read view download menu SHALL offer PDF, EPUB 3 and DOCX. Each download SHALL contain a title page and the part and chapter headings with scene prose, covering the same scenes the Read view shows. When downloading their own project, the author SHALL be able to choose, each time, to include the scenes still marked Outline; the choice SHALL be off by default and shown only to the author, and the server SHALL leave Outline scenes out for anyone else, whatever the request says. DOCX body text SHALL be Arial 12pt, left-justified. No download SHALL contain beat text.
+The Read view download menu SHALL offer PDF, EPUB 3 and DOCX. Each download SHALL contain a title page and the part and chapter headings with scene prose, covering the same scenes the Read view shows. DOCX body text SHALL be Arial 12pt, left-justified. No download SHALL contain beat text.
 
 #### Scenario: Download DOCX
 - GIVEN a project with two chapters of drafted scenes
 - WHEN a reader chooses Download DOCX
 - THEN a .docx file downloads with both chapters in Arial 12pt left-justified paragraphs
+
+### Requirement: Outline scenes in downloads
+
+When downloading their own project, the author SHALL be able to choose, each time, to include the scenes still marked Outline; the choice SHALL be off by default and shown only to the author, and the server SHALL leave Outline scenes out for anyone else, whatever the request says.
 
 #### Scenario: Outline scenes stay out of downloads
 - GIVEN a chapter containing an Outline scene with placeholder text
