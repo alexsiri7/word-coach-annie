@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ANNIE_PERSONA } from "@/lib/ai/annie-voice";
+import { CHAT_TOOL_SPECS } from "@/lib/ai/tool-catalog";
 import {
   buildCoachSystemPrompt,
   buildReviewSystemPrompt,
@@ -23,13 +23,14 @@ function storyContext(overrides: Partial<StoryContext> = {}): StoryContext {
   };
 }
 
-describe("buildCoachSystemPrompt", () => {
-  it("opens with the shared persona and promises no tool the chat agent lacks", () => {
-    const prompt = buildCoachSystemPrompt(formatStoryContext(storyContext()));
-
-    expect(prompt.startsWith(ANNIE_PERSONA)).toBe(true);
-    expect(prompt).toContain("Hard Rule: No Prose");
-    expect(prompt).not.toContain("update_paragraph");
+describe("chat prompts on changing prose", () => {
+  it.each([
+    ["coach", buildCoachSystemPrompt(formatStoryContext(storyContext())), "You NEVER write narrative prose"],
+    ["review", buildReviewSystemPrompt("review-fan", "The Lighthouse"), "Do NOT write new prose"],
+  ])("%s: rules out new prose but allows editorial corrections, with a tool the chat has", (_name, prompt, noProseRule) => {
+    expect(prompt).toContain(noProseRule);
+    expect(prompt).toContain("`update_paragraph` with `intent: 'editorial'`");
+    expect(CHAT_TOOL_SPECS.map((spec) => spec.name)).toContain("update_paragraph");
   });
 });
 
