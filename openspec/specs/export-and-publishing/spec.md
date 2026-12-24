@@ -22,7 +22,7 @@ The author SHALL be able to export a project as Markdown in three shapes: the fu
 
 ### Requirement: Read view downloads
 
-The Read view download menu SHALL offer PDF, EPUB 3 and DOCX. Each download SHALL contain a title page and the part and chapter headings with scene prose, covering the same scenes the Read view shows. DOCX body text SHALL be Arial 12pt, left-justified. No download SHALL contain beat text.
+The Read view download menu SHALL offer PDF, EPUB 3 and DOCX. Each download SHALL contain a title page and the part and chapter headings with scene prose, covering the same scenes the Read view shows. When downloading their own project, the author SHALL be able to choose, each time, to include the scenes still marked Outline; the choice SHALL be off by default and shown only to the author, and the server SHALL leave Outline scenes out for anyone else, whatever the request says. DOCX body text SHALL be Arial 12pt, left-justified. No download SHALL contain beat text.
 
 #### Scenario: Download DOCX
 - GIVEN a project with two chapters of drafted scenes
@@ -31,8 +31,20 @@ The Read view download menu SHALL offer PDF, EPUB 3 and DOCX. Each download SHAL
 
 #### Scenario: Outline scenes stay out of downloads
 - GIVEN a chapter containing an Outline scene with placeholder text
-- WHEN any download format is produced
+- WHEN any download format is produced without the author choosing to include Outline scenes
 - THEN the placeholder text is absent
+
+#### Scenario: Author includes Outline scenes
+- GIVEN a chapter containing an Outline scene with placeholder text
+- WHEN the author turns on "Include Outline scenes" and downloads any format
+- THEN the placeholder text is in the file
+- AND the choice is off again the next time they open the download menu
+
+#### Scenario: Shared reader or editor cannot include Outline scenes
+- GIVEN a project shared with someone as READER or EDITOR
+- WHEN they open the download menu
+- THEN no choice to include Outline scenes is shown
+- AND a download request that asks for Outline scenes anyway produces a file without them
 
 ### Requirement: Google Docs export with comment round-trip
 

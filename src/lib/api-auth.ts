@@ -58,7 +58,7 @@ export async function verifyProjectAccess(
     return { authorized: true, project, role: "OWNER" };
 }
 
-type ProjectReadRole = "OWNER" | "READER" | "EDITOR" | null;
+export type ProjectReadRole = "OWNER" | "READER" | "EDITOR" | null;
 
 /**
  * The read rule: the owner, and readers or editors via a ProjectShare on the

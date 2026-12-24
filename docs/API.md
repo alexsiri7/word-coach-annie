@@ -434,7 +434,9 @@ Export all projects as a ZIP archive.
 ### `GET /api/projects/:id/export/pdf`
 Export the project manuscript as a PDF file.
 
-**Auth**: Project owner or shared reader access required. OUTLINE scenes are omitted for READER shares.
+**Auth**: Project owner or shared reader access required.
+
+**Query params**: `includeOutlineScenes=true` (default off) adds OUTLINE scenes. It works only for the project's owner; READER and EDITOR shares never get them.
 
 **Response**: Binary PDF file (`Content-Type: application/pdf`, `Content-Disposition: attachment; filename="<title>.pdf"`).
 
@@ -443,7 +445,9 @@ Export the project manuscript as a PDF file.
 ### `GET /api/projects/:id/export/epub`
 Export the project manuscript as an EPUB file.
 
-**Auth**: Project owner or shared reader access required. OUTLINE scenes are omitted for READER shares.
+**Auth**: Project owner or shared reader access required.
+
+**Query params**: `includeOutlineScenes=true` (default off) adds OUTLINE scenes. It works only for the project's owner; READER and EDITOR shares never get them.
 
 **Response**: Binary EPUB file (`Content-Type: application/epub+zip`, `Content-Disposition: attachment; filename="<title>.epub"`).
 
@@ -452,7 +456,9 @@ Export the project manuscript as an EPUB file.
 ### `GET /api/projects/:id/export/docx`
 Export the project manuscript as a DOCX file.
 
-**Auth**: Project owner or shared reader access required. OUTLINE scenes are omitted for READER shares.
+**Auth**: Project owner or shared reader access required.
+
+**Query params**: `includeOutlineScenes=true` (default off) adds OUTLINE scenes. It works only for the project's owner; READER and EDITOR shares never get them.
 
 **Response**: Binary DOCX file (`Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `Content-Disposition: attachment; filename="<title>.docx"`).
 
