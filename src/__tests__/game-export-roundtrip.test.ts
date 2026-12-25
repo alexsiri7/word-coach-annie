@@ -9,7 +9,7 @@ import { bundleFile, bundleFilesOf, conversationFiles, objectsOf } from "@/lib/g
 import { exportGame, sheetOf } from "@/lib/game/export";
 import { readManifest, SUPPORTED_SCHEMA } from "@/lib/game/punland/content/manifest";
 import { PROTAGONIST } from "@/lib/game/punland/content/protagonist";
-import { readSheet, type ReadConditions } from "@/lib/game/punland/content/sheets";
+import { readSheet, type ReadConditions, type ReadHints } from "@/lib/game/punland/content/sheets";
 import { Field, readContent, type ContentFiles, type ContentIssue, type Known } from "@/lib/game/punland/content/validate";
 import type { Condition } from "@/lib/game/punland/domain";
 import {
@@ -620,6 +620,7 @@ function fullFeatureFixture(): ContentFiles {
                         { day: { atLeast: 1, atMost: 6 } },
                         { showNight: true },
                         { dayOver: true },
+                        { ran: "pub" },
                     ],
                     effects: [{ announce: "Band ready!", at: "goals" }, { announce: "Check bag!", at: "bag" }, { announce: "Dream!", at: "dream" }],
                     repeat: true,
@@ -965,7 +966,7 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
         // The pinned validator may support newer minors; this fixture needs 1.77 (pullBack).
         expect(SUPPORTED_SCHEMA.major).toBe(1);
         expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(66);
-        expect(read("manifest.json").schemaVersion).toBe("1.93");
+        expect(read("manifest.json").schemaVersion).toBe("1.105");
         expect(readManifest(read("manifest.json")).issues).toEqual([]);
         expect(read("content/characters.json").characters[0].givesHints).toBe(true);
         expect(read("characters/bartender.json").givesHints).toBe(true);
@@ -1167,12 +1168,14 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
             itemNames: new Map(),
         };
         const readSheetConditions: ReadConditions = (list) => list.list((entry) => entry.value as Condition);
+        const noHints: ReadHints = () => [];
         const sheet = readSheet(
             new Field(sheetIssues, sheetPath, "", exportedFiles[sheetPath], sheetWarnings),
             "elvis-parsley",
             character,
             known,
             readSheetConditions,
+            noHints,
         );
         expect(sheetIssues).toEqual([]);
         expect(sheetWarnings).toEqual([]);
@@ -1351,12 +1354,14 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
             itemNames: new Map(),
         };
         const readSheetConditions: ReadConditions = (list) => list.list((entry) => entry.value as Condition);
+        const noHints: ReadHints = () => [];
         const sheet = readSheet(
             new Field(sheetIssues, sheetPath, "", exportedFiles[sheetPath], sheetWarnings),
             "bartender",
             validated.content!.characters.bartender,
             known,
             readSheetConditions,
+            noHints,
         );
         expect(sheetIssues).toEqual([]);
         expect(sheetWarnings).toEqual([]);

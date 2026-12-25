@@ -564,6 +564,8 @@ describe("rule editor", () => {
         expect(onCondition).toHaveBeenLastCalledWith([{ showNight: true }]);
         pick(c, "Condition 1: kind", "dayOver");
         expect(onCondition).toHaveBeenLastCalledWith([{ dayOver: true }]);
+        pick(c, "Condition 1: kind", "ran");
+        expect(onCondition).toHaveBeenLastCalledWith([{ ran: refs.rooms[0] }]);
         act(() => root?.unmount());
 
         const d = render(<ConditionList value={[{ day: { atLeast: 1 } }]} refs={refs} onChange={onCondition} />);

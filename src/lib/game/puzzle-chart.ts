@@ -138,6 +138,7 @@ export function conditionText(c: Condition, goalName: (id: string) => string = b
     }
     if ("showNight" in c) return "show night";
     if ("dayOver" in c) return "day is over";
+    if ("ran" in c) return `ran across ${c.ran}`;
     return `in ${c.world}`;
 }
 

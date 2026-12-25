@@ -8,7 +8,7 @@ import { goalTree } from "@/lib/game/goal-tree";
  * are limited to the engine's vocabulary, listed here in the engine's order.
  */
 
-export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "named", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "any", "not"] as const;
+export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "named", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "ran", "any", "not"] as const;
 export const EFFECT_NAMES = [
   "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "closeChat", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "pullBack", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "startDay", "endDay", "sleep", "caption", "enterWorld", "connect", "prompt",
 ] as const;
@@ -187,6 +187,8 @@ export type Condition =
   | { showNight: true }
   /** True while a day end is pending (the day's action has been taken; Punland schema 1.51). */
   | { dayOver: true }
+  /** The player has just run across this room (Punland schema 1.105). Only a watch may wait for it. */
+  | { ran: string }
   /** At least one of the conditions holds (OR, Punland schema 1.43). */
   | { any: Condition[] }
   | { not: Condition };
@@ -648,6 +650,7 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
     dayOver: z.strictObject({
       dayOver: z.literal(true, { error: () => "must be true" }),
     }),
+    ran: z.strictObject({ ran: Id }),
     any: z.strictObject({ any: z.array(ConditionSchema).min(1, "must list at least one condition") }),
     not: z.strictObject({ not: ConditionSchema }),
   }),
