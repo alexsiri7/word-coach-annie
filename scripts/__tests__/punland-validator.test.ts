@@ -11,24 +11,28 @@ const COMMIT = 'a'.repeat(40);
 /** The fetch, into `out` (and `fixturesOut` when --with-fixtures is used), with the environment given. */
 const fetchInto = (out: string, env: Record<string, string>, args: string[] = [], fixturesOut = `${out}-fixtures`) => {
   const base = { ...process.env, PUNLAND_OUT: out, PUNLAND_FIXTURES_OUT: fixturesOut };
-  for (const name of ['PUNLAND_SRC', 'PUNLAND_RAW_BASE', 'PUNLAND_API_BASE', 'PUNLAND_LOCK', 'PUNLAND_RETRY_MS', 'CI', 'GITHUB_TOKEN']) delete base[name];
+  for (const name of ['PUNLAND_SRC', 'PUNLAND_RAW_BASE', 'PUNLAND_API_BASE', 'PUNLAND_LOCK', 'CI', 'GITHUB_TOKEN']) delete base[name];
   return spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...base, ...env }, encoding: 'utf8' });
 };
 
 /**
- * Preloaded into the script: fetch answers HTTP 503 until the script has waited `ms` in all.
- * Until then its waits are counted, not slept, so the real wait lengths are tested at once.
+ * The environment that makes fetch answer HTTP 503 until the script has waited `ms` in all, by a file
+ * preloaded from `dir`. Until then waits are counted, not slept, so the real wait lengths are tested at once.
  */
-const outageOf = (ms: number) => `
-  const { fetch, setTimeout } = globalThis;
-  let waited = 0;
-  globalThis.fetch = async (...args) => (waited < ${ms} ? new Response(null, { status: 503 }) : fetch(...args));
-  globalThis.setTimeout = (run, wait, ...args) => {
-    if (waited >= ${ms}) return setTimeout(run, wait, ...args);
-    waited += wait;
-    return setTimeout(run, 0, ...args);
-  };
-`;
+function outageOf(ms: number, dir: string): Record<string, string> {
+  const preload = join(dir, 'outage.mjs');
+  writeFileSync(preload, `
+    const { fetch, setTimeout } = globalThis;
+    let waited = 0;
+    globalThis.fetch = async (...args) => (waited < ${ms} ? new Response(null, { status: 503 }) : fetch(...args));
+    globalThis.setTimeout = (run, wait, ...args) => {
+      if (waited >= ${ms}) return setTimeout(run, wait, ...args);
+      waited += wait;
+      return setTimeout(run, 0, ...args);
+    };
+  `);
+  return { NODE_OPTIONS: `--import=${pathToFileURL(preload)}` };
+}
 
 /**
  * A stand-in for GitHub in another process: raw files of `frontend` at COMMIT, and main naming COMMIT.
@@ -156,7 +160,7 @@ describe('punland-validator.mjs', () => {
     });
 
     it('fails, naming the URL, when there is no copy yet', () => {
-      const result = fetchInto(out, { ...OFFLINE, PUNLAND_RETRY_MS: '1' }, [], fixturesOut);
+      const result = fetchInto(out, { ...OFFLINE, ...outageOf(Infinity, root) }, [], fixturesOut);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain("can't fetch Punland's content validator from GitHub");
       expect(result.stderr).toContain(`http://127.0.0.1:9/alexsiri7/punland/${COMMIT}/frontend/src/content/validate.ts`);
@@ -173,7 +177,7 @@ describe('punland-validator.mjs', () => {
 
     it('fails in CI even with an existing copy', () => {
       expect(fetchInto(out, { PUNLAND_SRC: src }, [], fixturesOut).status).toBe(0);
-      const result = fetchInto(out, { ...OFFLINE, PUNLAND_RETRY_MS: '1', CI: 'true' }, [], fixturesOut);
+      const result = fetchInto(out, { ...OFFLINE, ...outageOf(Infinity, root), CI: 'true' }, [], fixturesOut);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain("can't fetch Punland's content validator from GitHub");
     }, 20_000);
@@ -268,9 +272,7 @@ describe('punland-validator.mjs', () => {
     it('waits out 45 seconds of HTTP 503, then writes the verified files', () => {
       expect(fetchInto(out, env, ['--bump'], fixturesOut).status).toBe(0);
       rmSync(out, { recursive: true });
-      const outage = join(root, 'outage.mjs');
-      writeFileSync(outage, outageOf(45_000));
-      const result = fetchInto(out, { ...env, NODE_OPTIONS: `--import=${pathToFileURL(outage)}`, CI: 'true' }, [], fixturesOut);
+      const result = fetchInto(out, { ...env, ...outageOf(45_000, root), CI: 'true' }, [], fixturesOut);
       expect(result.status).toBe(0);
       expect(readFileSync(join(out, 'domain', 'verbs.ts'), 'utf8')).toBe('export const VERBS = [];\n');
     }, 20_000);

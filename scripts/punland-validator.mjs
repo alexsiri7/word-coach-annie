@@ -42,9 +42,8 @@
 // PUNLAND_SRC=/path/to/punland/frontend/src reads a local checkout instead of GitHub (to try a
 // Punland change in Annie before it is merged); the lock is not checked then. PUNLAND_RAW_BASE
 // replaces the https://raw.githubusercontent.com base, PUNLAND_API_BASE https://api.github.com,
-// PUNLAND_LOCK the lock file, PUNLAND_OUT the validator target folder, PUNLAND_FIXTURES_OUT the
-// test-fixtures target folder and PUNLAND_RETRY_MS the 1000 ms wait before the first retry (all for
-// tests).
+// PUNLAND_LOCK the lock file, PUNLAND_OUT the validator target folder and PUNLAND_FIXTURES_OUT the
+// test-fixtures target folder (all for tests).
 //
 // The copy holds the import closure of the entry points, found by following their relative
 // imports. An import of a package, or of anything outside content/ and domain/, fails: the
@@ -71,7 +70,6 @@ const FIXTURES_TARGET = process.env.PUNLAND_FIXTURES_OUT || join(SCRIPT_DIR, "..
 const RAW_BASE = process.env.PUNLAND_RAW_BASE || "https://raw.githubusercontent.com";
 const API_BASE = process.env.PUNLAND_API_BASE || "https://api.github.com";
 const LOCK = process.env.PUNLAND_LOCK || join(SCRIPT_DIR, "punland-validator.lock");
-const RETRY_MS = Number(process.env.PUNLAND_RETRY_MS || 1000);
 /** With doubling waits: 63 s in all, and 3 s when there is a copy to fall back on. */
 const ATTEMPTS = 7;
 const ATTEMPTS_WITH_COPY = 3;
@@ -126,7 +124,7 @@ async function retrying(url, run) {
         } catch (error) {
             const failure = `${url}: ${error.cause?.code ?? error.message}`;
             if (attempt >= maxAttempts) throw new Unreachable(failure);
-            const wait = RETRY_MS * 2 ** (attempt - 1);
+            const wait = 1000 * 2 ** (attempt - 1);
             console.log(`punland-validator: ${failure}; trying again in ${wait / 1000} s`);
             await new Promise((resolve) => setTimeout(resolve, wait));
         }
