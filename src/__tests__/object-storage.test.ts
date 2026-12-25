@@ -71,6 +71,32 @@ describe("object storage (R2)", () => {
         await expect(uploadObject("a.webp", Buffer.from("x"), "image/webp")).rejects.toThrow(/PUT failed: 412/);
     });
 
+    // Node's fetch reports every network failure as this TypeError; only the cause tells them apart.
+    const fetchFailed = (code: string) =>
+        new TypeError("fetch failed", { cause: Object.assign(new Error(code), { code }) });
+
+    it("uploads the same bytes again after a connect timeout", async () => {
+        fetchMock.mockRejectedValueOnce(fetchFailed("UND_ERR_CONNECT_TIMEOUT"));
+        await uploadObject("a.webp", Buffer.from("img"), "image/webp");
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(sent(1).method).toBe("PUT");
+        expect(await sent(1).text()).toBe("img");
+    });
+
+    it("fails with the connect timeout when storage stays unreachable", async () => {
+        const error = fetchFailed("UND_ERR_CONNECT_TIMEOUT");
+        fetchMock.mockRejectedValue(error);
+        await expect(uploadObject("a.webp", Buffer.from("x"), "image/webp")).rejects.toBe(error);
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it("does not repeat an upload that may have reached storage", async () => {
+        const error = fetchFailed("UND_ERR_SOCKET");
+        fetchMock.mockRejectedValueOnce(error);
+        await expect(uploadObject("a.webp", Buffer.from("x"), "image/webp")).rejects.toBe(error);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it("presigns GET URLs locally, in the configured bucket, with the expiry capped at a week", async () => {
         env.R2_BUCKET = "other-bucket";
         const url = new URL(await createSignedUrl("loc/1/a.webp", 3600));
