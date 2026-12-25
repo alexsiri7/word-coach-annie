@@ -2,6 +2,7 @@ import { type ChildProcess, spawn, spawnSync } from 'child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { pathToFileURL } from 'url';
 
 const SCRIPT = join(__dirname, '..', 'punland-validator.mjs');
 
@@ -15,17 +16,30 @@ const fetchInto = (out: string, env: Record<string, string>, args: string[] = []
 };
 
 /**
- * A stand-in for GitHub in another process: raw files of `frontend` at COMMIT, and main naming COMMIT.
- * It answers the first `unavailable` requests with HTTP 503. Resolves to its base URL.
+ * Preloaded into the script: fetch answers HTTP 503 until the script has waited `ms` in all.
+ * Until then its waits are counted, not slept, so the real wait lengths are tested at once.
  */
-function fakeGitHub(frontend: string, unavailable = 0): Promise<{ base: string; server: ChildProcess }> {
+const outageOf = (ms: number) => `
+  const { fetch, setTimeout } = globalThis;
+  let waited = 0;
+  globalThis.fetch = async (...args) => (waited < ${ms} ? new Response(null, { status: 503 }) : fetch(...args));
+  globalThis.setTimeout = (run, wait, ...args) => {
+    if (waited >= ${ms}) return setTimeout(run, wait, ...args);
+    waited += wait;
+    return setTimeout(run, 0, ...args);
+  };
+`;
+
+/**
+ * A stand-in for GitHub in another process: raw files of `frontend` at COMMIT, and main naming COMMIT.
+ * Resolves to its base URL.
+ */
+function fakeGitHub(frontend: string): Promise<{ base: string; server: ChildProcess }> {
   const code = `
     const http = require('http'), fs = require('fs'), path = require('path');
     const frontend = ${JSON.stringify(frontend)}, commit = ${JSON.stringify(COMMIT)};
     const raw = '/alexsiri7/punland/' + commit + '/frontend/';
-    let unavailable = ${unavailable};
     http.createServer((req, res) => {
-      if (unavailable-- > 0) { res.statusCode = 503; return res.end(); }
       if (req.url === '/repos/alexsiri7/punland/commits/main') return res.end(commit);
       if (req.url.startsWith(raw)) {
         const file = path.join(frontend, req.url.slice(raw.length));
@@ -251,17 +265,14 @@ describe('punland-validator.mjs', () => {
       expect(existsSync(out)).toBe(false);
     }, 20_000);
 
-    it('waits out a GitHub that is briefly unavailable, then writes the verified files', async () => {
+    it('waits out 45 seconds of HTTP 503, then writes the verified files', () => {
       expect(fetchInto(out, env, ['--bump'], fixturesOut).status).toBe(0);
       rmSync(out, { recursive: true });
-      const flaky = await fakeGitHub(root, 6);
-      try {
-        const result = fetchInto(out, { ...env, PUNLAND_RAW_BASE: flaky.base, PUNLAND_RETRY_MS: '1', CI: 'true' }, [], fixturesOut);
-        expect(result.status).toBe(0);
-        expect(readFileSync(join(out, 'domain', 'verbs.ts'), 'utf8')).toBe('export const VERBS = [];\n');
-      } finally {
-        flaky.server.kill();
-      }
+      const outage = join(root, 'outage.mjs');
+      writeFileSync(outage, outageOf(45_000));
+      const result = fetchInto(out, { ...env, NODE_OPTIONS: `--import=${pathToFileURL(outage)}`, CI: 'true' }, [], fixturesOut);
+      expect(result.status).toBe(0);
+      expect(readFileSync(join(out, 'domain', 'verbs.ts'), 'utf8')).toBe('export const VERBS = [];\n');
     }, 20_000);
 
     it('keeps a copy that matches the lock without reaching GitHub', () => {
