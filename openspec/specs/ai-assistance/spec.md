@@ -59,7 +59,7 @@ Inline AI actions on a selection (such as brainstorm, expand or summarise) and m
 
 ### Requirement: Consistency check on the open scene
 
-From the scene editor the author SHALL be able to run an AI check of the open scene against the project's character profiles. When the AI answers, the check SHALL return alerts typed as character attribute, plot contradiction, timeline or other, each with a severity, a description and the scene it concerns. It MAY read only the opening of a long scene.
+From the scene editor the author SHALL be able to run an AI check of the open scene against the project's character profiles. When the AI gives a readable answer in the form asked for, the check SHALL return alerts typed as character attribute, plot contradiction, timeline or other, each with a severity, a description and the scene it concerns. It MAY read only the opening of a long scene.
 
 #### Scenario: Contradicted attribute
 - GIVEN a character described as green-eyed and an open scene that calls her eyes brown
@@ -82,7 +82,7 @@ When the project has no characters, or the open scene holds 50 characters of tex
 
 ### Requirement: Character voice check
 
-From the scene editor the author SHALL be able to run a voice check of the open scene. When the AI answers, the check SHALL return a voice profile for each character linked to the scene, and feedback that quotes lines sounding out of character and names the voice that would suit them. It MAY read only the opening of a long scene. With no AI key configured it SHALL return profiles drawn from the characters' own descriptions and no feedback.
+From the scene editor the author SHALL be able to run a voice check of the open scene. When the AI gives a readable answer in the form asked for, the check SHALL return a voice profile for each of the project's own characters linked to the scene, and feedback quoting lines that sound out of character and naming the voice that would suit them. It MAY read only the opening of a long scene. With no AI key it SHALL return profiles drawn from their descriptions and no feedback.
 
 #### Scenario: Line out of character
 - GIVEN a scene linked to a gruff captain who speaks one flowery line
