@@ -61,6 +61,7 @@ function conditionRefs(condition: Condition, path: Path): Reference[] {
     if ("goal" in condition) return ref("goal", condition.goal, "goal");
     if ("shown" in condition) return ref("goal", condition.shown, "shown");
     if ("visited" in condition) return ref("room", condition.visited, "visited");
+    if ("ran" in condition) return ref("room", condition.ran, "ran");
     if ("world" in condition) return ref("world", condition.world, "world");
     if ("known" in condition) return ref("knowledge", condition.known, "known");
     if ("talked" in condition) return ref("character", condition.talked, "talked");

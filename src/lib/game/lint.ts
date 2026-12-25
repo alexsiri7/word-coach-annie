@@ -1345,6 +1345,7 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
             return goal && hiddenForGood(goal) ? `nothing adds or reaches goal ${c.shown}` : null;
         }
         if ("visited" in c) return reached.has(c.visited) ? null : `room ${c.visited} can never be reached`;
+        if ("ran" in c) return reached.has(c.ran) ? null : `room ${c.ran} can never be reached`;
         if ("gathered" in c) return gathered.has(c.gathered) ? null : `nothing gathers ${c.gathered}`;
         if ("any" in c) {
             const reasons = c.any.map(never);

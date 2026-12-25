@@ -2458,6 +2458,24 @@ describe("dancing and a room lit for a party (Punland schema 1.100)", () => {
     });
 });
 
+describe("a watch for the player running across a room (Punland schema 1.105)", () => {
+    const street = playable([]).find((entry) => entry.kind === "room")!.object.id;
+    const watch = (when: object) => e("watch", { id: "runner", when: [when], effects: [{ announce: "Zoom!", at: "goals" }] } as never);
+
+    it("exports the condition as authored and names schema 1.105", () => {
+        const result = exportGame([...playable([]), watch({ ran: street })], clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.105");
+        expect(JSON.stringify(file("content/watches.json"))).toContain(JSON.stringify({ ran: street }));
+    });
+
+    it("lints a room that isn't there", () => {
+        expect(JSON.stringify(lintGame([...playable([]), watch({ ran: "nowhere" })]))).toContain("nowhere");
+        expect(JSON.stringify(lintGame([...playable([]), watch({ ran: street })]).errors)).not.toContain("runner");
+    });
+});
+
 describe("voices calling from a part of a room (Punland schema 1.102)", () => {
     const found = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
     const alley = { id: "alley", name: "Alley", verb: "Look at", target: { node: "alley" }, walkTo: found.start, interactions: [] };
