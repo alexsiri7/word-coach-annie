@@ -10,20 +10,22 @@ const COMMIT = 'a'.repeat(40);
 /** The fetch, into `out` (and `fixturesOut` when --with-fixtures is used), with the environment given. */
 const fetchInto = (out: string, env: Record<string, string>, args: string[] = [], fixturesOut = `${out}-fixtures`) => {
   const base = { ...process.env, PUNLAND_OUT: out, PUNLAND_FIXTURES_OUT: fixturesOut };
-  for (const name of ['PUNLAND_SRC', 'PUNLAND_RAW_BASE', 'PUNLAND_API_BASE', 'PUNLAND_LOCK', 'CI', 'GITHUB_TOKEN']) delete base[name];
+  for (const name of ['PUNLAND_SRC', 'PUNLAND_RAW_BASE', 'PUNLAND_API_BASE', 'PUNLAND_LOCK', 'PUNLAND_RETRY_MS', 'CI', 'GITHUB_TOKEN']) delete base[name];
   return spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...base, ...env }, encoding: 'utf8' });
 };
 
 /**
  * A stand-in for GitHub in another process: raw files of `frontend` at COMMIT, and main naming COMMIT.
- * Resolves to its base URL.
+ * It answers the first `unavailable` requests with HTTP 503. Resolves to its base URL.
  */
-function fakeGitHub(frontend: string): Promise<{ base: string; server: ChildProcess }> {
+function fakeGitHub(frontend: string, unavailable = 0): Promise<{ base: string; server: ChildProcess }> {
   const code = `
     const http = require('http'), fs = require('fs'), path = require('path');
     const frontend = ${JSON.stringify(frontend)}, commit = ${JSON.stringify(COMMIT)};
     const raw = '/alexsiri7/punland/' + commit + '/frontend/';
+    let unavailable = ${unavailable};
     http.createServer((req, res) => {
+      if (unavailable-- > 0) { res.statusCode = 503; return res.end(); }
       if (req.url === '/repos/alexsiri7/punland/commits/main') return res.end(commit);
       if (req.url.startsWith(raw)) {
         const file = path.join(frontend, req.url.slice(raw.length));
@@ -140,12 +142,13 @@ describe('punland-validator.mjs', () => {
     });
 
     it('fails, naming the URL, when there is no copy yet', () => {
-      const result = fetchInto(out, OFFLINE, [], fixturesOut);
+      const result = fetchInto(out, { ...OFFLINE, PUNLAND_RETRY_MS: '1' }, [], fixturesOut);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain("can't fetch Punland's content validator from GitHub");
       expect(result.stderr).toContain(`http://127.0.0.1:9/alexsiri7/punland/${COMMIT}/frontend/src/content/validate.ts`);
     }, 20_000);
 
+    // With the real waits: a developer offline must not wait the minute CI does.
     it('keeps an existing copy with a warning in local dev', () => {
       expect(fetchInto(out, { PUNLAND_SRC: src }, [], fixturesOut).status).toBe(0);
       const result = fetchInto(out, OFFLINE, [], fixturesOut);
@@ -156,7 +159,7 @@ describe('punland-validator.mjs', () => {
 
     it('fails in CI even with an existing copy', () => {
       expect(fetchInto(out, { PUNLAND_SRC: src }, [], fixturesOut).status).toBe(0);
-      const result = fetchInto(out, { ...OFFLINE, CI: 'true' }, [], fixturesOut);
+      const result = fetchInto(out, { ...OFFLINE, PUNLAND_RETRY_MS: '1', CI: 'true' }, [], fixturesOut);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain("can't fetch Punland's content validator from GitHub");
     }, 20_000);
@@ -246,6 +249,19 @@ describe('punland-validator.mjs', () => {
       expect(result.status).toBe(1);
       expect(result.stderr).toContain('does not match');
       expect(existsSync(out)).toBe(false);
+    }, 20_000);
+
+    it('waits out a GitHub that is briefly unavailable, then writes the verified files', async () => {
+      expect(fetchInto(out, env, ['--bump'], fixturesOut).status).toBe(0);
+      rmSync(out, { recursive: true });
+      const flaky = await fakeGitHub(root, 6);
+      try {
+        const result = fetchInto(out, { ...env, PUNLAND_RAW_BASE: flaky.base, PUNLAND_RETRY_MS: '1', CI: 'true' }, [], fixturesOut);
+        expect(result.status).toBe(0);
+        expect(readFileSync(join(out, 'domain', 'verbs.ts'), 'utf8')).toBe('export const VERBS = [];\n');
+      } finally {
+        flaky.server.kill();
+      }
     }, 20_000);
 
     it('keeps a copy that matches the lock without reaching GitHub', () => {

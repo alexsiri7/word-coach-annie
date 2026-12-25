@@ -33,15 +33,18 @@
 //   node scripts/punland-validator.mjs --bump --with-fixtures [ref]  also pin fixturesSha256 in the lock
 //   npm run punland:bump [-- <ref>]                         the same as --bump
 //
-// When GitHub can't be reached it fails, naming the URL, unless a copy is already there and CI is
-// not set: then it keeps that copy and warns that it may not be the pinned one (offline local dev).
+// GitHub's brief errors (HTTP 503) are waited out: each file is tried for about a minute. When GitHub
+// still can't be reached it fails, naming the URL, unless a copy is already there and CI is not set:
+// then it tries for only a few seconds, keeps that copy and warns that it may not be the pinned one
+// (offline local dev).
 // CI and Docker builds always start without a copy.
 //
 // PUNLAND_SRC=/path/to/punland/frontend/src reads a local checkout instead of GitHub (to try a
 // Punland change in Annie before it is merged); the lock is not checked then. PUNLAND_RAW_BASE
 // replaces the https://raw.githubusercontent.com base, PUNLAND_API_BASE https://api.github.com,
-// PUNLAND_LOCK the lock file, PUNLAND_OUT the validator target folder and PUNLAND_FIXTURES_OUT the
-// test-fixtures target folder (all for tests).
+// PUNLAND_LOCK the lock file, PUNLAND_OUT the validator target folder, PUNLAND_FIXTURES_OUT the
+// test-fixtures target folder and PUNLAND_RETRY_MS the 1000 ms wait before the first retry (all for
+// tests).
 //
 // The copy holds the import closure of the entry points, found by following their relative
 // imports. An import of a package, or of anything outside content/ and domain/, fails: the
@@ -68,6 +71,10 @@ const FIXTURES_TARGET = process.env.PUNLAND_FIXTURES_OUT || join(SCRIPT_DIR, "..
 const RAW_BASE = process.env.PUNLAND_RAW_BASE || "https://raw.githubusercontent.com";
 const API_BASE = process.env.PUNLAND_API_BASE || "https://api.github.com";
 const LOCK = process.env.PUNLAND_LOCK || join(SCRIPT_DIR, "punland-validator.lock");
+const RETRY_MS = Number(process.env.PUNLAND_RETRY_MS || 1000);
+/** With doubling waits: 63 s in all, and 3 s when there is a copy to fall back on. */
+const ATTEMPTS = 7;
+const ATTEMPTS_WITH_COPY = 3;
 const COMMIT = /^[0-9a-f]{40}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 
@@ -77,6 +84,7 @@ const local = process.env.PUNLAND_SRC;
 class Unreachable extends Error {}
 
 const cache = new Map();
+let maxAttempts = ATTEMPTS;
 
 /** A file of Punland at `commit` by its path in the repo, or null when there is none. */
 function fetchRepoFile(commit, repoPath) {
@@ -110,14 +118,17 @@ async function load(commit, repoPath) {
     });
 }
 
-/** run(), tried three times; an Unreachable naming url if it never succeeds. */
+/** run(), tried up to maxAttempts times; an Unreachable naming url if it never succeeds. */
 async function retrying(url, run) {
     for (let attempt = 1; ; attempt++) {
         try {
             return await run();
         } catch (error) {
-            if (attempt >= 3) throw new Unreachable(`${url}: ${error.cause?.code ?? error.message}`);
-            await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+            const failure = `${url}: ${error.cause?.code ?? error.message}`;
+            if (attempt >= maxAttempts) throw new Unreachable(failure);
+            const wait = RETRY_MS * 2 ** (attempt - 1);
+            console.log(`punland-validator: ${failure}; trying again in ${wait / 1000} s`);
+            await new Promise((resolve) => setTimeout(resolve, wait));
         }
     }
 }
@@ -208,6 +219,11 @@ async function haveCopy(expected = ENTRY_POINTS, dir = TARGET) {
     return expected.every((path) => present.has(path));
 }
 
+/** Whether dir's copy may be kept when GitHub can't be reached: only outside CI. */
+async function mayKeepCopy(expected, dir) {
+    return !process.env.CI && (await haveCopy(expected, dir));
+}
+
 /** The sha256 of a set of files: each path, its length in bytes and its text, in path order. */
 function digest(files) {
     const hash = createHash("sha256");
@@ -290,12 +306,14 @@ async function syncValidator(lock, target) {
     const present = await copy(TARGET);
     if (present.size > 0 && digest(present) === lock.sha256) return;
 
+    const keepCopy = await mayKeepCopy(ENTRY_POINTS, TARGET);
+    maxAttempts = keepCopy ? ATTEMPTS_WITH_COPY : ATTEMPTS;
     let result;
     try {
         result = await closure(lock.commit);
     } catch (error) {
         if (!(error instanceof Unreachable)) throw error;
-        if (!process.env.CI && (await haveCopy(ENTRY_POINTS, TARGET))) {
+        if (keepCopy) {
             console.warn(
                 `punland-validator: WARNING: can't reach GitHub (${error.message}).\n` +
                     `  Keeping the copy already in ${target}, which may not be the pinned Punland ${lock.commit.slice(0, 7)}.`,
@@ -328,12 +346,14 @@ async function syncFixtures(lock, fixturesTarget) {
     const present = await copy(FIXTURES_TARGET);
     if (lock.fixturesSha256 && present.size > 0 && digest(present) === lock.fixturesSha256) return;
 
+    const keepCopy = await mayKeepCopy(fixtureOutPaths, FIXTURES_TARGET);
+    maxAttempts = keepCopy ? ATTEMPTS_WITH_COPY : ATTEMPTS;
     let result;
     try {
         result = await fetchFixtures(lock.commit);
     } catch (error) {
         if (!(error instanceof Unreachable)) throw error;
-        if (!process.env.CI && (await haveCopy(fixtureOutPaths, FIXTURES_TARGET))) {
+        if (keepCopy) {
             console.warn(
                 `punland-validator: WARNING: can't reach GitHub (${error.message}).\n` +
                     `  Keeping the fixture copy already in ${fixturesTarget}, which may not be the pinned Punland ${lock.commit.slice(0, 7)}.`,
