@@ -123,7 +123,7 @@ Every project-scoped operation, from the web or from an agent, SHALL verify the 
 
 ### Requirement: Browser writes come from Annie's own pages
 
-An API request that changes something and is authenticated by the session cookie SHALL be refused with 403 when the browser reports that another site sent it. Reads, and requests authenticated by a token, SHALL NOT be affected.
+An API request that changes something and is authenticated by the session cookie SHALL be refused with 403 when the browser reports that another site sent it. Reads, requests authenticated by a token, signing out and refreshing the session SHALL NOT be affected.
 
 #### Scenario: Write from another site
 - GIVEN a signed-in author visiting another site
@@ -186,12 +186,12 @@ The app SHALL expose an unauthenticated health check, report errors from browser
 
 ### Requirement: Failed database connections are retried safely
 
-When a database call fails because no connection could be made, so its statement never reached the database, the system SHALL retry it up to twice with short delays and then report the failure. A failure after which the statement may already have run SHALL NOT be retried, so no write is made twice.
+When a database call fails because no connection could be made, so its statement never reached the database, the system SHALL retry it up to twice with short delays and then report the failure. A failure after which the statement may already have run SHALL NOT be retried, so no write is made twice. A failure to open an interactive transaction, such as the one that saves a scene, is reported without a retry.
 
 #### Scenario: Brief connection failure
 - GIVEN the database refuses a connection once and then accepts
-- WHEN the author saves a scene
-- THEN the save succeeds and is written once
+- WHEN the author opens their project list
+- THEN the list loads without an error
 
 #### Scenario: Connection lost mid-statement
 - GIVEN a write whose connection drops while the statement is running

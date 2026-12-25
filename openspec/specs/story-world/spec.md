@@ -162,12 +162,12 @@ The author SHALL be able to view a matrix of story objects against scenes in out
 
 ### Requirement: Plotline status in the outline
 
-While a project has plotlines linked to scenes, the outline SHALL mark each scene, in story order, with the status of those plotlines: introduced at the first scene linked to one, advancing at each later linked scene, and dormant at any scene after the first that is not linked, naming the scene where it was last seen. The status SHALL be worked out from the links, without AI.
+While a project has plotlines linked to scenes, the outline SHALL mark each scene, in story order, with the status of those plotlines: mentioned at the first scene linked to one, advancing at each later linked scene, and dormant at any scene after the first that is not linked, naming the scene where it was last seen. The status SHALL be worked out from the links, without AI.
 
 #### Scenario: A thread goes quiet
 - GIVEN a plotline linked to scenes 1 and 2 but not 3
 - WHEN the author views the outline
-- THEN scene 1 shows it introduced, scene 2 advancing and scene 3 dormant, last seen in scene 2
+- THEN scene 1 shows it mentioned, scene 2 advancing and scene 3 dormant, last seen in scene 2
 
 ### Requirement: Story graph
 
