@@ -2,6 +2,7 @@ import type { SceneBlock } from "@/lib/types";
 import { UserFacingError } from "@/lib/controllers/errors";
 import { BEAT_COMMENT_CLOSE, BEAT_COMMENT_OPEN, beatComment, findBeatComments } from "@/lib/beat-comment";
 import { computeContentHash } from "@/lib/content-hash";
+import { countSceneWords } from "@/lib/scene-text";
 
 /**
  * The scene document rules: a scene is a sequence of CONTENT and BEAT blocks,
@@ -18,7 +19,7 @@ export type SceneParagraph = {
 };
 
 // [\s\S]*? instead of .*? so <p> elements with embedded newlines are matched in full.
-// Only use with match() — the /g flag makes lastIndex stateful, so exec() in a loop would fail across call sites.
+// Never use with exec() or test() — the /g flag makes lastIndex stateful across call sites.
 const P_TAG_RE = /<p(?:\s[^>]*)?>[\s\S]*?<\/p>/gi;
 
 export function parseSceneContent(content: string): SceneBlock[] {
@@ -112,24 +113,25 @@ function paragraphAt(blocks: SceneBlock[], index: number): SceneParagraph {
     return flat[index];
 }
 
-/** Replaces one paragraph, keeping the rest of its block (including inter-`<p>` whitespace) intact. */
+/**
+ * Replaces one paragraph, keeping the rest of its block (headings, scene breaks, whitespace) intact.
+ * A `<p>` can only become `<p>` elements: text outside one would drop out of the paragraph list.
+ */
 export function replaceParagraph(blocks: SceneBlock[], index: number, content: string): SceneBlock[] {
-    const entry = paragraphAt(blocks, index);
+    const { blockIndex, positionWithinBlock, type } = paragraphAt(blocks, index);
     const next = [...blocks];
-    if (entry.type === "BEAT") {
-        next[entry.blockIndex] = { type: "BEAT", content };
+    const blockContent = blocks[blockIndex].content;
+    const target = type === "CONTENT" ? [...blockContent.matchAll(P_TAG_RE)][positionWithinBlock] : undefined;
+    if (!target) {
+        next[blockIndex] = { type, content };
         return next;
     }
-    const blockContent = blocks[entry.blockIndex].content;
-    const matches = blockContent.match(P_TAG_RE);
-    if (!matches || matches.length <= 1) {
-        next[entry.blockIndex] = { type: "CONTENT", content };
-    } else {
-        const pos = entry.positionWithinBlock;
-        const [before, rest] = pos === 0 ? ["", blockContent] : splitAtParagraph(blockContent, pos - 1);
-        const [, after] = splitAtParagraph(rest, 0);
-        next[entry.blockIndex] = { type: "CONTENT", content: before + content + after };
+    if (countSceneWords(content.replace(P_TAG_RE, "")) > 0) {
+        throw new UserFacingError(`Paragraph ${index} is a <p> element — send the replacement wrapped in <p>…</p>, with no text outside it`);
     }
+    const before = blockContent.slice(0, target.index);
+    const after = blockContent.slice(target.index + target[0].length);
+    next[blockIndex] = { type, content: before + content + after };
     return next;
 }
 

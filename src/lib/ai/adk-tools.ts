@@ -30,6 +30,7 @@ import {
   readSceneContent,
   writeSceneContent,
   writeSceneContentFromBlocks,
+  updateParagraph,
   getSceneVersions,
   restoreSceneVersion,
   addAnnotation,
@@ -186,6 +187,16 @@ function buildChatTools(ctx: ToolContext): Record<string, ChatTool> {
         if (a.content === undefined) throw new UserFacingError("Either 'content' or 'blocks' must be provided");
         return writeSceneContent(a.nodeId as string, a.content as string, a.contentHash as string);
       },
+    },
+    update_paragraph: {
+      access: (a) => [node(a.nodeId)],
+      run: async (a) => updateParagraph(
+        a.nodeId as string,
+        a.index as number,
+        a.content as string,
+        a.paragraphContentHash as string,
+        a.sceneContentHash as string | undefined,
+      ),
     },
     get_scene_versions: { access: (a) => [node(a.nodeId)], run: async (a) => getSceneVersions(a.nodeId as string, a.limit as number) },
     restore_scene_version: { access: (a) => [node(a.nodeId)], run: async (a) => restoreSceneVersion(a.nodeId as string, a.versionId as string) },

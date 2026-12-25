@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Annie's in-app AI is a coach and reader, not a ghostwriter. It knows the story, answers questions about it, reviews it from several reader perspectives and offers suggestions — but the prose changes only when the author applies something.
+Annie's in-app AI is a coach and reader, not a ghostwriter. It knows the story, answers questions about it, reviews it from several reader perspectives and offers suggestions. In the chat it can also work on the story's data and correct the author's existing words, but it is guided not to write new prose; suggestions from inline actions and manuscript analyses reach the prose only when the author applies them.
 
 ## Requirements
 
@@ -19,6 +19,25 @@ Each project SHALL have an AI chat panel that streams responses with the story's
 - GIVEN a conversation longer than the model's context
 - WHEN the author sends another message
 - THEN a response is returned rather than an error
+
+### Requirement: The chat may change story data and correct the author's words
+
+The chat, in coaching and review conversations alike, SHALL be able to read and change the project's story data with its tools, including adding and changing beats. It SHALL be able to correct the author's existing words in a scene directly, without an apply step. Every scene change it makes SHALL be saved as a new version in the scene's version history.
+
+#### Scenario: Fix a typo
+- GIVEN a scene containing "teh lighthouse"
+- WHEN the author asks the chat to fix the typo
+- THEN the chat's instructions allow it to correct the paragraph directly, as an editorial edit
+- AND the correction is saved as a new version of the scene
+
+### Requirement: The chat is guided not to write prose
+
+The chat's instructions SHALL tell it not to write new prose and to coach the author instead. This limit is guidance to the model: the system SHALL NOT enforce it by blocking scene writes.
+
+#### Scenario: Asked for a passage
+- GIVEN an open chat
+- WHEN the author asks it to write the next passage
+- THEN its instructions tell it to coach the author through the passage rather than write it
 
 ### Requirement: Suggestions are never applied silently
 

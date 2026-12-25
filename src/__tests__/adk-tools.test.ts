@@ -57,6 +57,7 @@ vi.mock("@/mcp/tools/structure", () => ({
   readSceneContent: vi.fn(async () => ({})),
   writeSceneContent: vi.fn(async () => ({})),
   writeSceneContentFromBlocks: vi.fn(async () => ({})),
+  updateParagraph: vi.fn(async () => ({})),
   getSceneVersions: vi.fn(async () => ({})),
   restoreSceneVersion: vi.fn(async () => ({})),
   addAnnotation: vi.fn(async () => ({})),
@@ -319,6 +320,15 @@ describe("ADK tools", () => {
       await expect(callTool(tool, { nodeId: "node-in-P" })).resolves.toBeDefined();
     });
 
+    it("rejects update_paragraph for a scene outside the pinned project", async () => {
+      const { updateParagraph } = await import("@/mcp/tools/structure");
+      const tool = getAdkToolByName(ctx, "update_paragraph")!;
+      await expect(
+        callTool(tool, { nodeId: "node-in-Q", index: 0, content: "x", paragraphContentHash: "ph" }),
+      ).rejects.toThrow(/Forbidden/);
+      expect(updateParagraph).not.toHaveBeenCalled();
+    });
+
     it("scopes get_open_annotations to the pinned project regardless of args", async () => {
       const { getOpenAnnotations } = await import("@/mcp/tools/structure");
       const tool = getAdkToolByName(ctx, "get_open_annotations")!;
@@ -402,6 +412,15 @@ describe("ADK tools", () => {
       const tool = getAdkToolByName(ctx, "write_scene_content")!;
       await expect(callTool(tool, { nodeId: "node-in-P", content: "x" })).rejects.toThrow();
       expect(writeSceneContent).not.toHaveBeenCalled();
+    });
+
+    it("passes both hashes through update_paragraph", async () => {
+      const { updateParagraph } = await import("@/mcp/tools/structure");
+      const tool = getAdkToolByName(ctx, "update_paragraph")!;
+      await callTool(tool, {
+        nodeId: "node-in-P", index: 2, content: "<p>the</p>", paragraphContentHash: "ph", sceneContentHash: "sh", intent: "editorial",
+      });
+      expect(updateParagraph).toHaveBeenCalledWith("node-in-P", 2, "<p>the</p>", "ph", "sh");
     });
 
     it("passes contentHash to update_node separately from the update data", async () => {

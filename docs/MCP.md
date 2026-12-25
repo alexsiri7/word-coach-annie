@@ -261,7 +261,7 @@ words (typos, punctuation, wording fixes) rather than replacing them with AI-gen
 |-------|------|-------------|
 | `nodeId` | string | The scene node ID |
 | `index` | number | The paragraph index from the paragraphs array |
-| `content` | string | New content for this paragraph (must match existing type: CONTENT or BEAT) |
+| `content` | string | New content for this paragraph (must match existing type: CONTENT or BEAT). When the paragraph is a `<p>` element, text outside `<p>…</p>` is refused |
 | `paragraphContentHash` | string | The `contentHash` from `paragraphs[index]` in `read_scene_content` |
 | `sceneContentHash` | string? | Optional scene-level `contentHash` from `read_scene_content`. The whole scene is always re-checked against what the tool read before writing; this hash only adds an earlier check against the version you read |
 | `intent` | `"editorial"` \| `"creative"` | Optional. `"editorial"` signals the author's words are being corrected — prose-writing guard does not apply. Omit or use `"creative"` for standard behavior. |

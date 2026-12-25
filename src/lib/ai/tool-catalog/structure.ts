@@ -85,6 +85,7 @@ export const updateParagraphSpec = defineTool({
     name: "update_paragraph",
     description: "Patch a single paragraph or beat within a scene by its index (from read_scene_content paragraphs array). Requires paragraphContentHash from the paragraph entry to prevent stale overwrites. Rejects the write if any part of the scene changed after this tool read it. Set intent: 'editorial' when correcting or rearranging the author's existing words rather than replacing them with AI-generated prose.",
     destructive: false,
+    category: "structure",
     parameters: z.object({
         nodeId: z.string().describe("The scene node ID"),
         index: z.number().int().describe("The paragraph index from the paragraphs array"),
