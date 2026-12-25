@@ -15,6 +15,7 @@ vi.mock("../../sentry.server.config", () => {
 });
 vi.mock("@/lib/telemetry", () => ({ initTelemetry: vi.fn() }));
 vi.mock("@/lib/http-metrics", () => ({ startHttpMetrics: vi.fn() }));
+vi.mock("@/lib/disconnect-guard", () => ({ startDisconnectGuard: vi.fn() }));
 vi.mock("@/lib/expired-auth-cleanup", () => ({ startExpiredAuthCleanup: vi.fn() }));
 
 describe("instrumentation register()", () => {

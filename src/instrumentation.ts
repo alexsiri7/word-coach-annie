@@ -17,6 +17,9 @@ export async function register() {
     const { startHttpMetrics } = await import("./lib/http-metrics");
     startHttpMetrics();
 
+    const { startDisconnectGuard } = await import("./lib/disconnect-guard");
+    startDisconnectGuard();
+
     const { startExpiredAuthCleanup } = await import("./lib/expired-auth-cleanup");
     startExpiredAuthCleanup();
   }
