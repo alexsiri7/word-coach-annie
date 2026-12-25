@@ -110,6 +110,22 @@ describe("getConsistencyContext", () => {
         expect(ctx.scenes).toHaveLength(0);
     });
 
+    it("holds only the focus scene when one is given", async () => {
+        const ch = await StructureController.createNode({ projectId, type: "CHAPTER", title: "Ch" });
+        const other = await StructureController.createNode({ projectId, type: "SCENE", title: "Other", parentId: ch.id });
+        const focus = await StructureController.createNode({ projectId, type: "SCENE", title: "Focus", parentId: ch.id });
+        for (const scene of [other, focus]) {
+            await StructureController.writeSceneContent(scene.id,
+                "<p>Content that is long enough to pass the fifty character minimum threshold for inclusion in results</p>");
+        }
+        await testPrisma.storyObject.create({
+            data: { projectId, type: "CHARACTER", name: "Alice" }
+        });
+
+        const ctx = await getConsistencyContext(projectId, focus.id);
+        expect(ctx.scenes.map((s) => s.id)).toEqual([focus.id]);
+    });
+
     it("returns empty when no characters exist", async () => {
         const ctx = await getConsistencyContext(projectId);
         expect(ctx.characters).toHaveLength(0);

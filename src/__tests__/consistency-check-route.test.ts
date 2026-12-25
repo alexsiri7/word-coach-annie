@@ -40,7 +40,7 @@ describe("POST /api/projects/[id]/consistency-check", () => {
     expect(runSimpleCompletion).not.toHaveBeenCalled();
   });
 
-  it("returns typed alerts with their severity and scene", async () => {
+  it("checks the requested scene and returns typed alerts with their severity and scene", async () => {
     vi.mocked(runSimpleCompletion).mockResolvedValue(
       JSON.stringify([
         { type: "CHARACTER_ATTRIBUTE", severity: "high", description: "Eyes change colour", sceneTitle: "Dusk", objectName: "Mara" },
@@ -50,6 +50,7 @@ describe("POST /api/projects/[id]/consistency-check", () => {
 
     const { body } = await check();
 
+    expect(getConsistencyContext).toHaveBeenCalledWith("p1", "s1");
     expect(body.alerts).toMatchObject([
       { type: "CHARACTER_ATTRIBUTE", severity: "high", description: "Eyes change colour", sceneId: "s1", objectName: "Mara" },
       { type: "OTHER", severity: "medium", sceneId: "s1" },
