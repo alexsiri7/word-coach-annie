@@ -1,8 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { prisma } from "@/lib/db";
+import { POOL_MAX, prisma } from "@/lib/db";
 
-/** The pool's `max` in src/lib/db.ts. */
-const POOL_SIZE = 5;
 /** Longer than Prisma's own 2 s limit on starting a transaction. */
 const HOLD_MS = 2_500;
 
@@ -11,7 +9,7 @@ describe("interactive transactions", () => {
         let release = () => {};
         const released = new Promise<void>((resolve) => { release = resolve; });
         const holders: Promise<void>[] = [];
-        const started = Array.from({ length: POOL_SIZE }, () => new Promise<void>((resolve) => {
+        const started = Array.from({ length: POOL_MAX }, () => new Promise<void>((resolve) => {
             holders.push(prisma.$transaction(async () => {
                 resolve();
                 await released;

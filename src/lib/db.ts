@@ -34,6 +34,12 @@ export function rawTable(name: Prisma.ModelName): Prisma.Sql {
   return Prisma.raw(schema ? `"${schema}"."${name}"` : `"${name}"`);
 }
 
+/**
+ * Prod shares one Supabase database (and its pooler's connection budget) with
+ * other apps, so keep this process's footprint small.
+ */
+export const POOL_MAX = 5;
+
 function createPrismaClient() {
   const connectionString = process.env.DATABASE_URL;
   // During next build (page data collection), DATABASE_URL may not be set.
@@ -42,9 +48,7 @@ function createPrismaClient() {
   const adapter = new PrismaPg(
     {
       connectionString: connectionString || "postgresql://build:build@localhost:5432/build",
-      // Prod shares one Supabase database (and its pooler's connection budget)
-      // with other apps, so keep this process's footprint small.
-      max: 5,
+      max: POOL_MAX,
     },
     // DATABASE_SCHEMA names the Postgres schema holding Annie's tables. Unset
     // keeps the historical behaviour (unqualified names, i.e. `public` via the
