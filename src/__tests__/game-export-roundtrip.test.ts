@@ -1448,6 +1448,12 @@ interface ExternalValidator {
     SUPPORTED_SCHEMA: { major: number; minor: number };
 }
 
+/**
+ * For tests that download a validator: scripts/punland-validator.mjs may spend 63 s waiting between
+ * its 7 tries of a file, and 15 s on each try, before it gives up.
+ */
+const DOWNLOAD_TIMEOUT_MS = 180_000;
+
 function loadPunlandPrValidator(pr: number, commit: string): ExternalValidator {
     const cacheDir = join(tmpdir(), "annie-punland-pr-validators", `pr-${pr}-${commit.slice(0, 8)}`);
     const validatePath = join(cacheDir, "content", "validate.ts");
@@ -1460,7 +1466,7 @@ function loadPunlandPrValidator(pr: number, commit: string): ExternalValidator {
                 PUNLAND_OUT: cacheDir,
                 PUNLAND_LOCK: join(cacheDir, "validator.lock"),
             },
-            stdio: "pipe",
+            stdio: "inherit",
         });
     }
     const bundled = buildSync({
@@ -1618,7 +1624,7 @@ describe("Punland Act 2 PR round-trips: 1.47 deals (#594) and 1.48 memories & so
         expect(outputValidated.issues, outputValidated.issues.map(describeIssue).join("\n")).toEqual([]);
         expect(outputValidated.warnings).toEqual([]);
         expect(outputValidated.content).toEqual(inputValidated.content);
-    });
+    }, DOWNLOAD_TIMEOUT_MS);
 
     it("round-trips a memory knowledge item, 3-memory compose, and write verb (schema 1.48) against Punland PR #595's validator", () => {
         const pr595 = loadPunlandPrValidator(595, PR_595_COMMIT);
@@ -1727,7 +1733,7 @@ describe("Punland Act 2 PR round-trips: 1.47 deals (#594) and 1.48 memories & so
         expect(outputValidated.issues, outputValidated.issues.map(describeIssue).join("\n")).toEqual([]);
         expect(outputValidated.warnings).toEqual([]);
         expect(outputValidated.content).toEqual(inputValidated.content);
-    });
+    }, DOWNLOAD_TIMEOUT_MS);
 
     it("round-trips computed changeStat.by, highest.tie, and ranking score-row names at Punland schema 1.54", () => {
         expect(SUPPORTED_SCHEMA.major).toBe(1);
