@@ -21,6 +21,20 @@ An authenticated author SHALL be able to create, rename, archive, unarchive and 
 - WHEN the author deletes it
 - THEN the project and everything it owns is gone
 
+### Requirement: New authors start with a sample project
+
+When an author who owns no projects, active or archived, opens the dashboard, the system SHALL create a sample project for them, marked as a sample, and the dashboard SHALL say it can be edited or deleted. A signed-in author SHALL never have more than one sample project, even when requests arrive at the same time.
+
+#### Scenario: First visit
+- GIVEN an author who has just signed up
+- WHEN they open the dashboard
+- THEN it lists one sample project with a banner explaining it
+
+#### Scenario: Two tabs at once
+- GIVEN a new author opens the dashboard in two tabs at the same moment
+- WHEN both ask for the sample project
+- THEN one sample project exists and neither request fails
+
 ### Requirement: Project types adapt the vocabulary
 
 A project SHALL have one of the types fiction, article collection or general. All types SHALL share the same structure model, and the interface SHALL label levels to match the type — for example Chapter and Scene for fiction, Article and Section for an article collection.
@@ -57,3 +71,13 @@ The author SHALL be able to search a project's scene content and story objects i
 - GIVEN a character named Mara and a scene mentioning Mara
 - WHEN the author searches for "Mara"
 - THEN both the character and the scene are returned with the term highlighted
+
+### Requirement: Keyboard shortcuts in the workspace
+
+In the project workspace, Cmd/Ctrl+K SHALL open or close search, Cmd/Ctrl+/ SHALL show or hide the sidebar, and Escape SHALL close what is open: search, then the selected story object, then the sidebar drawer. In focus mode, Cmd/Ctrl+/ SHALL show or hide the left panel and Escape SHALL collapse the side panels one at a time. The shortcuts SHALL also work while the author is typing in a field.
+
+#### Scenario: Search from the editor
+- GIVEN the author is typing in a scene in the project workspace
+- WHEN they press Cmd/Ctrl+K
+- THEN search opens
+- AND pressing Escape closes it

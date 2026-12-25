@@ -39,6 +39,15 @@ The chat's instructions SHALL tell it not to write new prose and to coach the au
 - WHEN the author asks it to write the next passage
 - THEN its instructions tell it to coach the author through the passage rather than write it
 
+### Requirement: Scene reviews in the chat suit the scene
+
+When the author asks the chat to review the open scene, the chat SHALL use the review skill for the scene's status: outline review for Outline, developmental edit for Draft, line edit for Revised and consistency check for Final. The skill SHALL be chosen by the same mapping agents' review prompt uses.
+
+#### Scenario: Review a revised scene
+- GIVEN an open scene marked Revised
+- WHEN the author asks for a review of it
+- THEN the chat is given the line-edit skill for its answer
+
 ### Requirement: Suggestions are never applied silently
 
 Inline AI actions on a selection (such as brainstorm, expand or summarise) and manuscript-level analyses SHALL return their results in a side panel. Scene content SHALL change only when the author explicitly applies a result.
@@ -47,6 +56,34 @@ Inline AI actions on a selection (such as brainstorm, expand or summarise) and m
 - GIVEN the author runs expand on a paragraph
 - WHEN they discard the suggestion
 - THEN the paragraph is unchanged
+
+### Requirement: Consistency check on the open scene
+
+From the scene editor the author SHALL be able to run an AI check of the open scene against the project's character profiles. It SHALL return alerts typed as character attribute, plot contradiction, timeline or other, each with a severity, a description and the scene it concerns. It MAY read only the opening of a long scene. With no AI key configured it SHALL return no alerts and a warning rather than fail.
+
+#### Scenario: Contradicted attribute
+- GIVEN a character described as green-eyed and an open scene that calls her eyes brown
+- WHEN the author runs the consistency check
+- THEN an alert reports the contradiction with its type, its severity and a link to the scene
+
+#### Scenario: No key configured
+- GIVEN no AI key is configured
+- WHEN the check is requested
+- THEN the answer holds no alerts and a warning that AI is not configured
+
+### Requirement: Character voice check
+
+From the scene editor the author SHALL be able to run a voice check of the open scene. It SHALL return a voice profile for each character linked to the scene, and feedback that quotes lines sounding out of character and names the voice that would suit them. It MAY read only the opening of a long scene. With no AI key configured it SHALL return profiles drawn from the characters' own descriptions and no feedback.
+
+#### Scenario: Line out of character
+- GIVEN a scene linked to a gruff captain who speaks one flowery line
+- WHEN the author runs the voice check
+- THEN the feedback quotes the line and describes the captain's voice
+
+#### Scenario: No key configured
+- GIVEN no AI key is configured and a scene linked to two characters
+- WHEN the author runs the voice check
+- THEN both characters' profiles are shown and no feedback is given
 
 ### Requirement: Peer review from five perspectives
 
@@ -83,3 +120,21 @@ The author SHALL be able to choose the AI model and supply their own provider AP
 - GIVEN the author saved an API key
 - WHEN they reopen settings
 - THEN only a masked form of the key is shown
+
+### Requirement: AI settings belong to each author
+
+Each author's key, model, custom instructions, coaching style, response length and chat compression settings SHALL be their own. An author with a stored key SHALL be served with their key and model; any other author SHALL be served with the deployment's shared ones, and SHALL never be shown any character of the shared key. Custom instructions, coaching style and response length SHALL shape the AI's replies.
+
+#### Scenario: Own key wins
+- GIVEN a deployment with a shared key and an author who stored their own
+- WHEN the author sends a chat message
+- THEN it is answered using the author's key and model
+
+### Requirement: First-run AI setup
+
+While no key is saved in the author's or the deployment's settings, the dashboard SHALL open a setup wizard that takes a key and a model and gives a short tour. The author SHALL be able to skip the key or dismiss the wizard; once finished or dismissed it SHALL stay closed on that device until they sign out. The model SHALL be typed in there; once a key is saved, settings SHALL offer the provider's current list.
+
+#### Scenario: Skip for now
+- GIVEN a new author with no key saved anywhere
+- WHEN they skip the key, finish the tour and reopen the dashboard
+- THEN the wizard does not open again

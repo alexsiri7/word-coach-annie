@@ -121,6 +121,24 @@ Every project-scoped operation, from the web or from an agent, SHALL verify the 
 - WHEN they try to change a scene
 - THEN the change is refused
 
+### Requirement: Browser writes come from Annie's own pages
+
+An API request that changes something and is authenticated by the session cookie SHALL be refused with 403 when the browser reports that another site sent it. Reads, and requests authenticated by a token, SHALL NOT be affected.
+
+#### Scenario: Write from another site
+- GIVEN a signed-in author visiting another site
+- WHEN that site's page sends a write to Annie's API with the author's cookie
+- THEN the write is refused with 403
+
+### Requirement: Sensitive writes carry a protection header
+
+Deleting the account, changing consent, regenerating the calendar feed, creating or revoking an API token, revoking a connected app, and disconnecting Google Docs or Hashnode SHALL each be refused with 403, changing nothing, unless the request carries the `x-csrf-protection: 1` header, however it is authenticated.
+
+#### Scenario: Header missing
+- GIVEN a signed-in author
+- WHEN a request to regenerate their calendar feed arrives without the header
+- THEN it is refused with 403 and the feed's URL still works
+
 ### Requirement: Requests are rate-limited per user
 
 The system SHALL limit each user per endpoint class — chat, reads, writes, project creation, project import, feedback — and SHALL answer excess requests with a too-many-requests response carrying retry timing. The ability to disable rate limiting SHALL have no effect in production.
@@ -165,3 +183,53 @@ The app SHALL expose an unauthenticated health check, report errors from browser
 - GIVEN a migration that would drop a table containing rows
 - WHEN the container starts
 - THEN the migration is refused and the data is untouched
+
+### Requirement: Failed database connections are retried safely
+
+When a database call fails because no connection could be made, so its statement never reached the database, the system SHALL retry it up to twice with short delays and then report the failure. A failure after which the statement may already have run SHALL NOT be retried, so no write is made twice.
+
+#### Scenario: Brief connection failure
+- GIVEN the database refuses a connection once and then accepts
+- WHEN the author saves a scene
+- THEN the save succeeds and is written once
+
+#### Scenario: Connection lost mid-statement
+- GIVEN a write whose connection drops while the statement is running
+- WHEN the failure is reported
+- THEN the write is not retried
+
+### Requirement: Expired sign-in records are pruned
+
+While the server runs, it SHALL delete expired revoked-token records and OAuth authorisation codes at start-up and every hour, and SHALL clear the IP address stored with an MCP client's registration once the per-IP registration window has passed, keeping the client.
+
+#### Scenario: Hourly clean-up
+- GIVEN one expired and one unexpired authorisation code
+- WHEN the clean-up runs
+- THEN only the unexpired one remains
+
+### Requirement: Production is watched by scheduled jobs
+
+Scheduled jobs SHALL check production's health, the age of its database's backups, the database's disk usage, and the container's memory and CPU. A failed health check SHALL send a push notification to the owner. A newest backup over 6 hours old, disk usage at or above 70% of quota, memory at 90% or CPU at 80% SHALL open an issue in Annie's tracker, unless one is already open. A check or notification whose credentials are not configured SHALL be skipped.
+
+#### Scenario: Disk filling up
+- GIVEN the database uses 75% of its disk quota and no disk alert is open
+- WHEN the disk job runs
+- THEN it opens an issue stating the usage
+
+### Requirement: Releases pass staging first
+
+A release SHALL reach production only after end-to-end tests pass against staging, and SHALL deploy the commit staging runs. If production does not then report itself healthy on that commit, the pipeline SHALL try to roll back, notify the owner and open an issue in Annie's tracker.
+
+#### Scenario: Staging tests fail
+- GIVEN a release whose end-to-end tests fail on staging
+- WHEN the pipeline runs
+- THEN production keeps its current version
+
+### Requirement: A dropped deploy is started again
+
+A scheduled job SHALL start the deploy pipeline when the latest commit on the main branch passed its checks but no pipeline run exists for it. It SHALL NOT start it again after a run that failed, so an intermittent regression is not deployed by retrying.
+
+#### Scenario: Pipeline never started
+- GIVEN the latest commit on main passed CI and has no pipeline run
+- WHEN the job runs
+- THEN it starts the pipeline
