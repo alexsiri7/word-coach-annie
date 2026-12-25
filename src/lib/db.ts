@@ -52,7 +52,13 @@ function createPrismaClient() {
     // search_path settings, so a non-public schema must be named explicitly here.
     { schema: databaseSchema() },
   );
-  return new PrismaClient({ adapter }).$extends(connectionRetry);
+  return new PrismaClient({
+    adapter,
+    // Starting an interactive transaction includes waiting for a pool slot and
+    // opening a connection to the pooler. Plain queries wait for those without
+    // limit, but Prisma fails a transaction start after 2 s by default (#1980).
+    transactionOptions: { maxWait: 10_000 },
+  }).$extends(connectionRetry);
 }
 
 type ExtendedPrismaClient = ReturnType<typeof createPrismaClient>;
