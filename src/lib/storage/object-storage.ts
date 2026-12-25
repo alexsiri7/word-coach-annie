@@ -7,6 +7,7 @@
 import { AwsClient } from "aws4fetch";
 import { env } from "@/lib/env";
 import { UserFacingError } from "@/lib/controllers/errors";
+import { logger } from "@/lib/logger";
 
 export class StorageNotConfiguredError extends UserFacingError {
     constructor() {
@@ -64,6 +65,29 @@ async function request(client: AwsClient, url: string, init: RequestInit): Promi
     return res;
 }
 
+/** Each connect timeout takes Node's fetch 10 s, so three attempts hold the caller about 30 s at most. */
+const MAX_CONNECT_ATTEMPTS = 3;
+
+/**
+ * Raised before any byte of the request is sent. Other network failures can follow a write that
+ * reached the bucket, where a second PUT would be refused because the path now exists.
+ */
+function isConnectTimeout(error: unknown): boolean {
+    const cause = error instanceof Error ? error.cause : undefined;
+    return cause instanceof Error && "code" in cause && cause.code === "UND_ERR_CONNECT_TIMEOUT";
+}
+
+async function fetchRetryingConnectTimeouts(url: string, init: RequestInit): Promise<Response> {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await fetch(url, init);
+        } catch (error) {
+            if (attempt === MAX_CONNECT_ATTEMPTS || !isConnectTimeout(error)) throw error;
+            logger.warn("Retrying object storage request after connect timeout", { method: init.method, attempt });
+        }
+    }
+}
+
 /** Objects are immutable once written (an existing path is refused), so they carry a one-year cache lifetime. */
 export async function uploadObject(path: string, data: Buffer, contentType: string): Promise<void> {
     const { client, base } = config();
@@ -75,7 +99,7 @@ export async function uploadObject(path: string, data: Buffer, contentType: stri
         headers: { "content-type": contentType, "cache-control": "max-age=31536000", "if-none-match": "*" },
         body,
     });
-    const res = await fetch(signed.url, { method: "PUT", headers: signed.headers, body });
+    const res = await fetchRetryingConnectTimeouts(signed.url, { method: "PUT", headers: signed.headers, body });
     if (!res.ok) {
         const detail = (await res.text().catch(() => "")).slice(0, 200);
         throw new Error(`Object storage PUT failed: ${res.status} ${detail}`);
