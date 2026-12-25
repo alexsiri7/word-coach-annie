@@ -68,7 +68,7 @@ Deleting an opportunity SHALL delete its candidates; deleting a project SHALL de
 
 ### Requirement: Each contest shows one readable state
 
-Each row of the contests list SHALL name the stories involved and show one state resolved from the opportunity, its candidates and any submission: no candidates yet, considering (names), chosen (names), submitted (names), accepted or rejected (names), or closed with nothing entered. A contest whose close date passed with nothing submitted SHALL be visibly distinct from open and entered contests.
+Each row of the contests list SHALL name the stories involved and show one state resolved from the opportunity, its candidates and any submission: no candidates yet, considering (names), chosen (names), submitted (names), accepted, rejected or withdrawn (names), or closed with nothing entered. A contest whose close date passed with nothing submitted SHALL be visibly distinct from open and entered contests.
 
 #### Scenario: Missed deadline
 - GIVEN an opportunity whose close date has passed and whose candidates were never promoted
@@ -87,7 +87,7 @@ The contests list SHALL be sorted by close date, filterable by status, provider 
 
 ### Requirement: Each story shows where it is
 
-A Publishing and contests hub SHALL list every story with one state across both submission kinds and all candidacies: not out anywhere, shortlisted, chosen, out with a provider (with days waiting), accepted, or back on the shelf — last submission rejected and nothing sent since. Stories SHALL be ordered by what most needs action. Each project SHALL also show the opportunities it is a candidate for.
+A Publishing and contests hub SHALL list every story whose project is not archived, with one state across both submission kinds and all candidacies: not out anywhere, shortlisted, chosen, out with a provider (with days waiting), accepted, or back on the shelf — last submission rejected and nothing sent since. Stories SHALL be ordered by what most needs action. Each project SHALL also show the opportunities it is a candidate for.
 
 #### Scenario: Back on the shelf
 - GIVEN a story whose only submission was rejected last month

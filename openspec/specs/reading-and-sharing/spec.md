@@ -65,3 +65,16 @@ The owner SHALL be able to share a project by email as Reader or Editor, default
 - GIVEN a user the project is not shared with
 - WHEN they request its manuscript
 - THEN access is refused
+
+### Requirement: Readers can report content
+
+Someone reading a project in the Read view SHALL be able to report it as copyright infringement, illegal content, harassment or other, with optional details. The report SHALL be filed as an issue in Annie's tracker, with the reader's text escaped and without their identity, and the reader SHALL be told that it is public. Reports SHALL be limited to 10 per hour per IP address. A report on a project that does not exist SHALL be answered as accepted and file nothing.
+
+#### Scenario: Report a project
+- GIVEN a signed-in reader of a shared project
+- WHEN they report it as harassment with details
+- THEN an issue naming the category and the project's ID is filed, without the reader's name or email
+
+#### Scenario: Unknown project
+- WHEN a report is sent for a project ID that does not exist
+- THEN it is answered as accepted and no issue is filed

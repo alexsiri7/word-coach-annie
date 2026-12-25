@@ -88,3 +88,12 @@ The author SHALL be able to export a project as a complete JSON document and imp
 - GIVEN a project with scenes, characters and relationships
 - WHEN it is exported to JSON and imported
 - THEN the new project has the same structure, content, story objects and relationships
+
+### Requirement: All projects in one download
+
+The author SHALL be able to download every project they own, archived ones included, as one ZIP holding a portable JSON document per project. The ZIP SHALL be streamed as it is built rather than assembled in memory first. An author with no projects SHALL be answered with not found.
+
+#### Scenario: Two projects
+- GIVEN an author who owns two projects and can edit a third shared with them
+- WHEN they export all projects
+- THEN the ZIP holds a JSON document for each of the two they own and none for the third

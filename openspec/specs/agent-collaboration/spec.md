@@ -76,6 +76,15 @@ The server SHALL offer read-only coaching context for an agent — the author's 
 - WHEN an agent requests the beat-planning prompt for it
 - THEN the prompt includes the scene's status, chapter and word count
 
+### Requirement: Agents can fetch a project summary
+
+An agent SHALL be able to fetch a structural summary of a project in one call: its title, author, synopsis and genre, the number of structure nodes at each level, of scenes in each status and of story objects of each type, the number of relationships, and the total word count.
+
+#### Scenario: Summary counts
+- GIVEN a project with one chapter, one Outline scene of three words and one character
+- WHEN an agent fetches its summary
+- THEN the summary counts one chapter, one Outline scene, one character and three words
+
 ### Requirement: Review prompts carry Annie's persona and suit the scene
 
 Review-style MCP prompts SHALL carry Annie's coaching persona and choose the skill appropriate to the scene's status.

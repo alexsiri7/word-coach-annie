@@ -122,3 +122,79 @@ describe("UniversesController", () => {
         expect(dbProject2?.universeId).toBeNull();
     });
 });
+
+/** Runs `action` while the database refuses `event` on `table`, to make an operation fail part-way. */
+async function whileRefusing(event: "INSERT" | "DELETE", table: string, action: () => Promise<void>) {
+    await testPrisma.$executeRawUnsafe(
+        `CREATE FUNCTION refuse_for_test() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'refused for test'; END $$ LANGUAGE plpgsql`
+    );
+    try {
+        await testPrisma.$executeRawUnsafe(
+            `CREATE TRIGGER refuse_for_test BEFORE ${event} ON "${table}" FOR EACH ROW EXECUTE FUNCTION refuse_for_test()`
+        );
+        await action();
+    } finally {
+        await testPrisma.$executeRawUnsafe(`DROP FUNCTION refuse_for_test() CASCADE`);
+    }
+}
+
+describe("moving and copying between a project and its universe", () => {
+    async function setup() {
+        const universe = await UniversesController.createUniverse({ title: "U1" });
+        const project = await ProjectsController.createProject({ title: "P1" });
+        const scene = await testPrisma.structureNode.create({
+            data: { projectId: project.id, type: "SCENE", title: "Scene 1" },
+        });
+        return { universe, project, scene };
+    }
+
+    async function relatedCharacter(projectId: string, sceneId: string) {
+        const mara = await testPrisma.storyObject.create({ data: { projectId, type: "CHARACTER", name: "Mara" } });
+        await testPrisma.relationship.create({
+            data: { type: "APPEARS_IN", label: "from", fromObjectId: mara.id, toNodeId: sceneId },
+        });
+        await testPrisma.relationship.create({
+            data: { type: "APPEARS_IN", label: "to", fromNodeId: sceneId, toObjectId: mara.id },
+        });
+        return mara;
+    }
+
+    it("carries a moved story object's relationships over to the world object", async () => {
+        const { universe, project, scene } = await setup();
+        const mara = await relatedCharacter(project.id, scene.id);
+
+        const moved = await UniversesController.transferStoryObjectToUniverse(mara.id, universe.id);
+
+        expect(await testPrisma.relationship.findMany({ orderBy: { label: "asc" } })).toMatchObject([
+            { fromWorldObjectId: moved.id, fromObjectId: null, toNodeId: scene.id },
+            { fromNodeId: scene.id, toWorldObjectId: moved.id, toObjectId: null },
+        ]);
+    });
+
+    it("leaves everything as it was when a move fails at its last step", async () => {
+        const { universe, project, scene } = await setup();
+        const mara = await relatedCharacter(project.id, scene.id);
+        const before = await testPrisma.relationship.findMany({ orderBy: { label: "asc" } });
+
+        await whileRefusing("DELETE", "StoryObject", async () => {
+            await expect(UniversesController.transferStoryObjectToUniverse(mara.id, universe.id)).rejects.toThrow("refused for test");
+        });
+
+        expect(await testPrisma.worldObject.count()).toBe(0);
+        expect(await testPrisma.relationship.findMany({ orderBy: { label: "asc" } })).toEqual(before);
+    });
+
+    it("leaves no story object behind when a copy fails on its relationships", async () => {
+        const { universe, project, scene } = await setup();
+        const reyes = await UniversesController.createWorldObject({ universeId: universe.id, type: "CHARACTER", name: "Reyes" });
+        await testPrisma.relationship.create({
+            data: { type: "APPEARS_IN", fromWorldObjectId: reyes.id, toNodeId: scene.id },
+        });
+
+        await whileRefusing("INSERT", "Relationship", async () => {
+            await expect(UniversesController.copyWorldObjectToProject(reyes.id, project.id)).rejects.toThrow("refused for test");
+        });
+
+        expect(await testPrisma.storyObject.count()).toBe(0);
+    });
+});

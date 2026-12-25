@@ -65,7 +65,7 @@ describe("Calendar feed", () => {
     describe("token endpoint", () => {
         it("mints a token on first read and keeps returning the same one", async () => {
             const first = await readToken();
-            expect(first).toMatch(/^[\w-]{20,}\.ics$/);
+            expect(first).toMatch(/^[\w-]{43}\.ics$/);
             expect(await readToken()).toBe(first);
         });
 

@@ -131,6 +131,26 @@ The author SHALL be able to create universes, link and unlink projects to them, 
 - WHEN the author moves it to the universe
 - THEN the move is refused, because moving would delete the snapshots and the notes on them
 
+### Requirement: Moving a story object into a universe
+
+Moving a story object into a universe SHALL create the world object with a first timeline entry linked to the project it came from, carry its relationships over to the world object and remove the story object from the project. The move SHALL happen completely or not at all, and only for someone with access to both the project and the universe.
+
+#### Scenario: Relationships survive the move
+- GIVEN local character Mara related to scene 1
+- WHEN the author moves Mara to the universe
+- THEN the universe holds Mara with one timeline entry linked to the project
+- AND scene 1 is related to the universe's Mara
+
+### Requirement: Copying a world object into a project
+
+From a world object the author SHALL be able to copy it into a project linked to its universe, as a new story object with the same type, name, description, notes, tags and relationships. The world object SHALL stay in the universe. The copy SHALL happen completely or not at all, and only for someone with access to both the universe and the project.
+
+#### Scenario: Copy leaves canon alone
+- GIVEN universe U with "Captain Reyes" and a project linked to U
+- WHEN the author copies Captain Reyes into the project
+- THEN the project has its own Captain Reyes
+- AND the universe's Captain Reyes is unchanged
+
 ### Requirement: Timeline matrix
 
 The author SHALL be able to view a matrix of story objects against scenes in outline order, showing in which scenes each character, location or plotline appears, derived from relationships.
@@ -139,3 +159,21 @@ The author SHALL be able to view a matrix of story objects against scenes in out
 - GIVEN Mara appears in scenes 1 and 3 but not 2
 - WHEN the author opens the timeline
 - THEN Mara's row is marked in columns 1 and 3 only
+
+### Requirement: Plotline status in the outline
+
+While a project has plotlines linked to scenes, the outline SHALL mark each scene, in story order, with the status of those plotlines: mentioned at the first scene linked to one, advancing at each later linked scene, and dormant at any scene after the first that is not linked, naming the scene where it was last seen. The status SHALL be worked out from the links, without AI.
+
+#### Scenario: A thread goes quiet
+- GIVEN a plotline linked to scenes 1 and 2 but not 3
+- WHEN the author views the outline
+- THEN scene 1 shows it mentioned, scene 2 advancing and scene 3 dormant, last seen in scene 2
+
+### Requirement: Story graph
+
+The author SHALL be able to open a graph of a project that shows every part, chapter, scene and story object as a node coloured by its kind, laid out by force, with a line for each relationship between them. A relationship's label, when it has one, SHALL appear when the author zooms in.
+
+#### Scenario: Character in a scene
+- GIVEN a project where Mara is related to scene 1
+- WHEN the author opens the story graph
+- THEN Mara and scene 1 are shown as nodes joined by a line
