@@ -2503,6 +2503,42 @@ describe("a cloud of smoke over hotspots (Punland schema 1.107)", () => {
     });
 });
 
+describe("a character creeping up on the one the player talks with (Punland schema 1.108)", () => {
+    const placed = (id: string, x: number, target: object = {}) => ({ id, verb: "Talk to", target: { entity: id, at: { x, z: -1 }, ...target }, walkTo: { x, z: -0.5 }, interactions: [] });
+    const wall = { id: "wall", name: "Wall", verb: "Look at", target: { node: "wall" }, walkTo: { x: 0, z: -0.5 }, interactions: [] };
+    const cast = [e("character", { id: "husk", name: "Husk", model: "character/c" }), e("character", { id: "cop", name: "Beet cop", model: "character/c" })];
+    const metres = { start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -2 }, { x: 3, z: -2 }, { x: 3, z: 0 }, { x: -3, z: 0 }] };
+    const station = (creep: object, husk: object = {}) =>
+        playable(cast).map((entry) => (entry.kind === "room" ? e("room", { ...entry.object, ...metres, hotspots: [wall, placed("husk", -1, husk), placed("cop", 1)], creeps: [creep] } as never) : entry));
+    const creep = { by: "husk", upOn: "cop", when: [{ visited: "street" }] };
+    const lintedAt = (entries: GameObjectEntry[]) => lintGame(entries).errors.map((f) => f.field).filter((field) => field.startsWith("creeps"));
+
+    it("exports the creeps as authored and names schema 1.108", () => {
+        const result = exportGame(station(creep), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.108");
+        expect(file("content/rooms/street.json").creeps).toEqual([creep]);
+    });
+
+    it("lints who creeps up on whom, and conditions naming what the game lacks", () => {
+        expect(lintedAt(station(creep))).toEqual([]);
+        expect(lintedAt(station({ ...creep, by: "nowhere" }))).toEqual(["creeps[0].by"]);
+        expect(lintedAt(station({ ...creep, upOn: "wall" }))).toEqual(["creeps[0].upOn"]);
+        expect(lintedAt(station({ ...creep, upOn: "husk" }))).toEqual(["creeps[0].upOn"]);
+        expect(lintedAt(station(creep, { pose: "sit" }))).toEqual(["creeps[0].by"]);
+        expect(lintedAt(station(creep, { patrol: { path: [{ x: -1, z: -1 }, { x: 0, z: -1 }] } }))).toEqual(["creeps[0].by"]);
+        expect(lintedAt(station({ ...creep, when: [{ has: "no-such-item" }] }))).toEqual(["creeps[0].when[0].has"]);
+    });
+
+    it("warns in a room in scene pixels, where no one creeps", () => {
+        const inPixels = station(creep).map((entry) =>
+            entry.kind === "room" ? e("room", { ...entry.object, ...{ start: { x: 640, y: 600 }, walkable: floor }, hotspots: [] } as never) : entry);
+        expect(lintGame(inPixels).warnings.map((f) => f.field)).toContain("creeps");
+        expect(lintGame(station(creep)).warnings.map((f) => f.field)).not.toContain("creeps");
+    });
+});
+
 describe("voices calling from a part of a room (Punland schema 1.102)", () => {
     const found = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
     const alley = { id: "alley", name: "Alley", verb: "Look at", target: { node: "alley" }, walkTo: found.start, interactions: [] };
