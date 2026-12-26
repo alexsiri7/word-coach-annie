@@ -1125,6 +1125,52 @@ describe("deals, memories and songs, and weeks lint (schemas 1.47 to 1.49)", () 
         expect(warnings.filter((w) => w.object.kind === "item" && w.object.id === "key")).toEqual([]);
     });
 
+    describe("deals that give away the answer, hide their goal or repeat a trigger (#1873)", () => {
+        const mane = e("item", { id: "mane", name: "Mayor Mane", noUse: "No." });
+        const mayor = e("character", { id: "mayor", name: "The Mayor", model: "character/c" });
+        const deal = (fields: object) => ({ id: "string", asks: "something long and strong", judge: "engine", show: ["mane"], gives: { effects: [], line: "Thanks." }, ...fields });
+        const lintCrow = (fields: object, ...others: GameObjectEntry[]) => {
+            const { errors, warnings } = lintGame([...base, room("street", []), mane, mayor, ...others, e("character", { id: "crow", name: "Crow", model: "character/c", ...fields })]);
+            const found = (list: typeof errors) => list.filter((f) => f.object.id === "crow").map((f) => `${f.field}: ${f.message}`);
+            return { errors: found(errors), warnings: found(warnings) };
+        };
+
+        it("warns on one word of the item's name, and errs only on the whole name", () => {
+            const partial = lintCrow({ deals: [deal({ asks: "Bring me the mane" })] });
+            expect(partial.errors).toEqual([]);
+            expect(partial.warnings).toEqual([expect.stringMatching(/^deals\[0\]\.asks: .*"Mane".*"Mayor Mane"/)]);
+
+            const whole = lintCrow({ deals: [deal({ asks: "Bring me the Mayor Mane" })] });
+            expect(whole.errors).toEqual([expect.stringMatching(/^deals\[0\]\.asks: /)]);
+            expect(whole.warnings).toEqual([]);
+
+            // "Mayor" is the character's name too, so it does not give the item away.
+            expect(lintCrow({ deals: [deal({ asks: "The Mayor's blessing" })] })).toEqual({ errors: [], warnings: [] });
+        });
+
+        const hidden = e("act", { id: "1", name: "One", goals: [{ id: "g", name: "G", hidden: true }] });
+        const reaching = { reaches: "g", gives: { effects: [{ reachGoal: "g" }], line: "Thanks." } };
+
+        it("warns when a hidden goal shows only as a deal reaches it", () => {
+            expect(lintCrow({ deals: [deal(reaching)] }, hidden).warnings).toEqual([expect.stringMatching(/^deals\[0\]\.reaches: goal g is hidden/)]);
+            expect(lintCrow({ deals: [deal({ ...reaching, reveal: { effects: [{ addGoal: "g" }] } })] }, hidden).warnings).toEqual([]);
+            expect(lintCrow({ deals: [deal(reaching)], triggers: [{ id: "tell", condition: "asked", onFire: [{ effects: [{ addGoal: "g" }] }] }] }, hidden).warnings).toEqual([]);
+        });
+
+        it("warns when a trigger does what a deal does while both can run", () => {
+            const open = e("act", { id: "1", name: "One", goals: [{ id: "g", name: "G" }], next: [{ act: "2" }] });
+            const second = e("act", { id: "2", name: "Two", goals: [{ id: "g2", name: "G2" }] });
+            const crow = (triggerAct: string) => ({
+                deals: [deal({ ...reaching, when: [{ act: "1" }] })],
+                triggers: [{ id: "old", condition: "shown", when: [{ act: triggerAct }], onFire: [{ effects: [{ reachGoal: "g" }] }] }],
+                briefs: [{ text: "Be kind." }, { when: [{ not: { goal: "g" } }], text: "Ask for it." }],
+            });
+            const duplicates = (triggerAct: string) => lintCrow(crow(triggerAct), open, second).warnings.filter((w) => w.startsWith("triggers[0]: does what deal"));
+            expect(duplicates("1")).toEqual([expect.stringMatching(/"string".*reaches goal g.*\(briefs\[1\]\)/)]);
+            expect(duplicates("2")).toEqual([]);
+        });
+    });
+
     it("allows memory knowledge without answers/line, rejects scene model on memory and sumOf stat in compose.quality (1.48)", () => {
         const a = e("stat", { id: "a", name: "A", start: 0 });
         const total = e("stat", { id: "total", name: "Total", sumOf: ["a"] });
