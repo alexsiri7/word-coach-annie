@@ -53,6 +53,13 @@ describe("usesOf", () => {
         ]);
     });
 
+    it("counts the room a watch waits for the player to run across", () => {
+        const runner = entry("watch", { id: "runner", when: [{ ran: "shop" }], effects: [{ say: "Phew." }] });
+        expect(usesOf(shop, [...game, runner]).map(({ kind, id, field, role }) => ({ kind, id, field, role }))).toEqual([
+            { kind: "watch", id: "runner", field: "when[0].ran", role: "names" },
+        ]);
+    });
+
     it("counts an act's goals, nested ones included, and says which goal", () => {
         expect(usesOf(act, game).map(({ id, goal, where }) => ({ id, goal, where }))).toEqual([
             { id: "shop", goal: "find-key", where: "hotspots door › interactions 1 › effects 3 › reach goal" },
