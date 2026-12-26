@@ -176,6 +176,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("pullBack" in e) return `pull back to ${e.pullBack}`;
     if ("face" in e) return `${e.by} turns to ${typeof e.face === "string" ? e.face : pointLabel(e.face)}`;
     if ("expression" in e) return `${e.by ?? "protagonist"} looks ${e.expression}`;
+    if ("snap" in e) return `photo "${e.snap}"`;
     if ("caption" in e) return `title card "${e.caption}"`;
     if ("enterWorld" in e) return `go into world ${e.enterWorld}`;
     if ("announce" in e) return `call out "${e.announce}" on ${e.at}`;

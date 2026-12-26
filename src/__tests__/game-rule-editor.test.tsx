@@ -433,6 +433,9 @@ describe("rule editor", () => {
         });
         expect(value).toEqual([{ pullBack: "wide", ms: 6000 }]);
         again();
+        pick(c, "Effect 1: kind", "snap");
+        expect(value).toEqual([{ snap: "{band}" }]);
+        again();
         pick(c, "Effect 1: kind", "expression");
         expect(value).toEqual([{ expression: "surprised" }]);
         again();

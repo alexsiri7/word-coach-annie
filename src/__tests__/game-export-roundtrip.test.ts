@@ -413,7 +413,7 @@ function fullFeatureFixture(): ContentFiles {
                         },
                         {
                             when: [{ world: "dream" }],
-                            effects: [{ caption: "Later.", ms: 1200 }, { goBack: true }, { enterWorld: "street" }],
+                            effects: [{ caption: "Later.", ms: 1200 }, { snap: "Us", ms: 1200 }, { goBack: true }, { enterWorld: "street" }],
                         },
                     ],
                 },

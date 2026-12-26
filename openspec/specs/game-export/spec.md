@@ -193,6 +193,12 @@ The manifest SHALL name the schema version the bundle follows. A game that uses 
 - WHEN a caption is empty or its `ms` is not more than 0
 - THEN the object is refused
 
+#### Scenario: A photo taken in a cutscene (schema 1.106)
+- WHEN a game's effects use `snap` (what is written on the print, optional `ms`)
+- THEN the bundle writes it as authored, passes Punland's validator, and names schema 1.106
+- WHEN a snap has no text or its `ms` is not more than 0
+- THEN the object is refused
+
 #### Scenario: Daily routines (schema 1.61)
 - WHEN a game has a `routine` object for a character, with slots (from, to, room, and optionally door, errand, when, jitter)
 - THEN the bundle writes `content/routines.json` with one entry per character, passes Punland's validator, and names schema 1.61

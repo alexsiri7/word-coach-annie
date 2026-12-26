@@ -193,7 +193,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     ask: "open question", learn: "learn", fade: "fade", smoke: "hide in smoke", sound: "play sound", music: "change music", showRanking: "show ranking", join: "join the band", leave: "leave the band",
     face: "turn to look at", enter: "character comes in by a door", exit: "character goes out by a door",
     gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", lie: "lie on a seat", propState: "set prop state", closeWeek: "close week", nameBand: "name the band", startDay: "start day 1", endDay: "end the day", sleep: "sleep after the eve",
-    caption: "title card", prompt: "ask the player", enterWorld: "go into world", connect: "string board",
+    caption: "title card", snap: "take photo", prompt: "ask the player", enterWorld: "go into world", connect: "string board",
 };
 
 const CONDITION_REF: Partial<Record<(typeof CONDITION_NAMES)[number], RefKind>> = {
@@ -287,6 +287,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "endDay": return { endDay: true };
         case "sleep": return { sleep: true };
         case "caption": return { caption: "" };
+        case "snap": return { snap: "{band}" };
         case "prompt": return { prompt: "Should we?", options: [{ text: "Yes", effects: [] }, { text: "Not now", effects: [] }] };
         case "connect": return { connect: [{ id: "a", name: "First photo", picture: "pictures/room/a.webp" }, { id: "b", name: "Second photo", picture: "pictures/room/b.webp" }], links: [["a", "b"]] };
         case "join": {
@@ -1026,6 +1027,14 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                     </>
                 );
             })()}
+            {name === "snap" && (
+                <>
+                    <LineInput label={`${label}: written on the print`} value={String(v.snap ?? "")} onChange={(snap) => onChange({ ...(value as { ms?: number }), snap })} />
+                    <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                        for <NumberInput label={`${label}: milliseconds`} min={1} value={Number(v.ms ?? 3000)} onChange={(ms) => onChange({ snap: String(v.snap ?? ""), ms })} /> ms
+                    </span>
+                </>
+            )}
             {name === "caption" && (
                 <>
                     <LineInput label={`${label}: title card`} value={String(v.caption ?? "")} onChange={(caption) => onChange({ ...(value as { ms?: number }), caption })} />
