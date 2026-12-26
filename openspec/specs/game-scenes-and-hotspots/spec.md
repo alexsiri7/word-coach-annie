@@ -238,6 +238,12 @@ A character's placement MAY rest in a pose: sit, play (its band instrument's cli
 - THEN the export writes it as authored, and the manifest names schema 1.102
 - AND a call from something that is no hotspot of the room is a lint error
 
+#### Scenario: A character creeping up on the one the player talks with
+- WHEN the author has one character's hotspot creep up on another's, in the room editor of a room in metres or as the room's `creeps`, optionally while conditions hold
+- THEN the export writes it as authored, and the manifest names schema 1.108
+- AND a creep by or upon something that is no hotspot of the room or places no character, by one on its rounds or seated, or upon itself is a lint error
+- AND creeps in a room in scene pixels, where the engine plays none, are a lint warning
+
 #### Scenario: Picking clips in the room editor
 - WHEN the author edits a stop of a character's rounds
 - THEN its clip picker lists use, pickup, lean and every gesture, beside a picker for where it faces (the back of the room, the camera or a point)

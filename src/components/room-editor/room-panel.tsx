@@ -28,6 +28,7 @@ import {
     SEATED_CLIPS,
     servicePointPlace,
     serviceTablePlace,
+    standsStill,
     VERBS,
     type EntityHotspot,
     type FloorPoint,
@@ -43,6 +44,7 @@ import {
     type PutDownProp,
     type QueueConfig,
     type Room,
+    type RoomCreep,
     type RoomProp,
     type SeatedClip,
     type Serves,
@@ -1120,6 +1122,74 @@ function CameraFields({ room, onChange }: { room: Room; onChange: (room: Room) =
     );
 }
 
+/** Characters creeping up on the one the player talks with (Punland schema 1.108). */
+function CreepFields({ room, refs, onChange }: { room: Room; refs: GameRefs; onChange: (room: Room) => void }) {
+    const creeps = room.creeps ?? [];
+    const characters = room.hotspots.filter((h): h is EntityHotspot => isEntityHotspot(h) && refs.characters.includes(h.target.entity));
+    const options = { by: characters.filter(standsStill).map((h) => h.id), upOn: characters.map((h) => h.id) };
+    const by = options.by[0];
+    const upOn = options.upOn.find((id) => id !== by);
+    const set = (next: RoomCreep[]) => {
+        const { creeps: _old, ...rest } = room;
+        onChange(next.length ? { ...rest, creeps: next } : rest);
+    };
+    return (
+        <Section title="Creeping up during a chat">
+            <div className="space-y-2" {...fieldProps("creeps")}>
+                {creeps.length === 0 && (
+                    <p className="text-xs italic text-text-muted">No one creeps up on the character the player talks with.</p>
+                )}
+                {creeps.map((creep, i) => {
+                    const change = (next: RoomCreep) => set(replaceAt(creeps, i, next));
+                    const picker = (key: "by" | "upOn", label: string) => (
+                        <select aria-label={`Creep ${i + 1} ${label}`} className={inputClass + " w-auto"} value={creep[key]} onChange={(e) => change({ ...creep, [key]: e.target.value })} {...fieldProps(`creeps[${i}].${key}`)}>
+                            {[...new Set([creep[key], ...options[key]])].map((id) => <option key={id} value={id}>{id}</option>)}
+                        </select>
+                    );
+                    return (
+                        <div key={i} className="space-y-1.5 rounded-md border border-border p-2" {...fieldProps(`creeps[${i}]`)}>
+                            <div className="flex flex-wrap items-center gap-1 text-xs">
+                                {picker("by", "by")}
+                                <span>creeps up on</span>
+                                {picker("upOn", "up on")}
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 text-danger ml-auto shrink-0"
+                                    aria-label={`Remove creep ${i + 1}`}
+                                    onClick={() => set(creeps.filter((_, j) => j !== i))}
+                                >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                            </div>
+                            <ConditionList
+                                value={creep.when ?? []}
+                                refs={refs}
+                                field={`creeps[${i}].when`}
+                                emptyText="Whenever the player talks with the one crept up on"
+                                onChange={(when) => {
+                                    const { when: _old, ...rest } = creep;
+                                    change(when.length ? { ...rest, when } : rest);
+                                }}
+                            />
+                        </div>
+                    );
+                })}
+                <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs gap-1"
+                    disabled={by === undefined || upOn === undefined}
+                    title="Needs two characters in the room, the one who creeps standing still"
+                    onClick={() => by !== undefined && upOn !== undefined && set([...creeps, { by, upOn }])}
+                >
+                    <Plus className="h-3.5 w-3.5" /> Add creep
+                </Button>
+            </div>
+        </Section>
+    );
+}
+
 interface RoomFieldsProps {
     room: Room;
     refs: GameRefs;
@@ -1414,6 +1484,7 @@ export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: Room
                     </Button>
                 </div>
             </Section>
+            {(refs.units === "metres" || room.creeps !== undefined) && <CreepFields room={room} refs={refs} onChange={onChange} />}
             <Section title="On entering (cutscene)">
                 <ReactionList
                     label="Cutscene"

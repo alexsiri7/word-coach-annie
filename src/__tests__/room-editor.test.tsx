@@ -614,23 +614,42 @@ describe("RoomFields and HotspotFields for schemas 1.56-1.60", () => {
     const button = (c: HTMLElement, name: RegExp) =>
         [...c.querySelectorAll("button")].find((b) => name.test(b.textContent ?? "") || name.test(b.getAttribute("aria-label") ?? ""))!;
 
-    it("edits Room.props with place datalist and presentWhen, plus Room.seatGroups", () => {
-        const renderRoom = (room: Room, interact: (c: HTMLDivElement) => void) => {
-            const container = document.createElement("div");
-            const root = createRoot(container);
-            const changes: Room[] = [];
-            act(() =>
-                root.render(
-                    <EditorLinkProvider projectId="proj-1">
-                        <RoomFields room={room} refs={refs} sceneModels={["scene/pub"]} onChange={(r) => changes.push(r)} />
-                    </EditorLinkProvider>,
-                ),
-            );
-            act(() => interact(container));
-            act(() => root.unmount());
-            return changes;
-        };
+    const renderRoom = (room: Room, interact: (c: HTMLDivElement) => void) => {
+        const container = document.createElement("div");
+        const root = createRoot(container);
+        const changes: Room[] = [];
+        act(() =>
+            root.render(
+                <EditorLinkProvider projectId="proj-1">
+                    <RoomFields room={room} refs={refs} sceneModels={["scene/pub"]} onChange={(r) => changes.push(r)} />
+                </EditorLinkProvider>,
+            ),
+        );
+        act(() => interact(container));
+        act(() => root.unmount());
+        return changes;
+    };
 
+    it("has a character who stands still creep up on another, in a room in metres", () => {
+        const [seated, still, other] = ["barmaid", "regular", "pal"].map((id, x): Hotspot => (
+            { id: `${id}-spot`, verb: "Talk to", target: { entity: id, at: { x, z: -1 }, ...(x === 0 && { pose: "sit" as const }) }, walkTo: { x, z: -1 }, interactions: [] }
+        ));
+        const station: Room = { ...pub, start: { x: 0, z: -1 }, walkable: [{ x: -3, z: -2 }, { x: 3, z: -2 }, { x: 3, z: 0 }], hotspots: [seated, still, other] };
+        const added = renderRoom(station, (c) => button(c, /add creep/i).click()).at(-1)!;
+        expect(added.creeps).toEqual([{ by: "regular-spot", upOn: "barmaid-spot" }]);
+
+        const changed = renderRoom(added, (c) => {
+            const by = c.querySelector<HTMLSelectElement>('select[aria-label="Creep 1 by"]')!;
+            expect([...by.options].map((o) => o.value)).toEqual(["regular-spot", "pal-spot"]);
+            by.value = "pal-spot";
+            by.dispatchEvent(new Event("change", { bubbles: true }));
+        }).at(-1)!;
+        expect(changed.creeps).toEqual([{ by: "pal-spot", upOn: "barmaid-spot" }]);
+
+        expect(renderRoom(changed, (c) => button(c, /remove creep 1/i).click()).at(-1)).not.toHaveProperty("creeps");
+    });
+
+    it("edits Room.props with place datalist and presentWhen, plus Room.seatGroups", () => {
         const withProp: Room = { ...pub, props: [{ object: "pint", at: "bar-1" }] };
         let datalistOptions: string[] = [];
         const condChanges = renderRoom(withProp, (c) => {
