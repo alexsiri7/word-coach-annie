@@ -190,7 +190,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     zoom: "zoom in on", zoomOut: "zoom out", closeChat: "close the chat", chat: "chat with", hold: "hold", putAway: "put away",
     compose: "write a song", sing: "sing the song",
     dollyZoom: "dolly zoom on", pullBack: "pull back to camera", expression: "face", announce: "call out", converse: "play conversation",
-    ask: "open question", learn: "learn", fade: "fade", sound: "play sound", music: "change music", showRanking: "show ranking", join: "join the band", leave: "leave the band",
+    ask: "open question", learn: "learn", fade: "fade", smoke: "hide in smoke", sound: "play sound", music: "change music", showRanking: "show ranking", join: "join the band", leave: "leave the band",
     face: "turn to look at", enter: "character comes in by a door", exit: "character goes out by a door",
     gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", lie: "lie on a seat", propState: "set prop state", closeWeek: "close week", nameBand: "name the band", startDay: "start day 1", endDay: "end the day", sleep: "sleep after the eve",
     caption: "title card", prompt: "ask the player", enterWorld: "go into world", connect: "string board",
@@ -257,6 +257,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "zoomOut": return { zoomOut: true };
         case "closeChat": return { closeChat: true };
         case "fade": return { fade: "out" };
+        case "smoke": return { smoke: [refs.hotspots?.[0] ?? ""] };
         case "sound": return { sound: "sfx/" };
         case "music": return { music: "music/" };
         case "hold": return { hold: first("objects") };
@@ -1047,6 +1048,24 @@ export function EffectFields({ value, refs, onChange, label }: { value: Effect; 
                     over <NumberInput label={`${label}: milliseconds`} min={1} value={Number(v.ms ?? 3000)} onChange={(ms) => onChange({ dollyZoom: String(v.dollyZoom ?? "player"), ms })} /> ms
                 </span>
             )}
+            {name === "smoke" && (() => {
+                const { smoke, ms } = value as { smoke: string[]; ms?: number };
+                const timed = ms !== undefined ? { ms } : {};
+                return (
+                    <>
+                        {smoke.map((on, i) => (
+                            <RefSelect key={i} label={`${label}: hotspot ${i + 1}`} value={on} options={refs.hotspots ?? []} names={namesOf(refs, "hotspots")} allowNone={smoke.length > 1 ? "(remove)" : undefined} onChange={(id) => {
+                                if (id === undefined && smoke.length === 1) return;
+                                onChange({ smoke: id === undefined ? smoke.filter((_, j) => j !== i) : smoke.map((was, j) => (j === i ? id : was)), ...timed });
+                            }} />
+                        ))}
+                        <RefSelect label={`${label}: one more hotspot`} value={undefined} options={(refs.hotspots ?? []).filter((id) => !smoke.includes(id))} names={namesOf(refs, "hotspots")} allowNone="(and...)" onChange={(id) => id && onChange({ smoke: [...smoke, id], ...timed })} />
+                        <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                            within <NumberInput label={`${label}: milliseconds`} min={1} value={Number(ms ?? 2000)} onChange={(to) => onChange({ smoke, ms: to })} /> ms
+                        </span>
+                    </>
+                );
+            })()}
             {name === "pullBack" && (
                 <span className="inline-flex items-center gap-1 text-xs text-text-muted">
                     cam_<LineInput label={`${label}: scene camera`} value={String(v.pullBack ?? "")} onChange={(pullBack) => onChange({ ...(value as { ms?: number }), pullBack })} />

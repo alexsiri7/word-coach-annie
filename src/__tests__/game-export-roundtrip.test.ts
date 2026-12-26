@@ -843,6 +843,7 @@ function fullFeatureFixture(): ContentFiles {
                                 { pullBack: "wide", ms: 6000 },
                                 { zoomOut: true },
                                 { closeChat: true },
+                                { smoke: ["bartender"], ms: 900 },
                                 { sing: "La.", along: "bartender" },
                                 { sing: "La la.", along: "bartender", chorus: true },
                                 { move: "player", from: { x: 0, z: -1 }, to: { x: 0.5, z: -1 } },
@@ -966,7 +967,7 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
         // The pinned validator may support newer minors; this fixture needs 1.77 (pullBack).
         expect(SUPPORTED_SCHEMA.major).toBe(1);
         expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(66);
-        expect(read("manifest.json").schemaVersion).toBe("1.105");
+        expect(read("manifest.json").schemaVersion).toBe("1.107");
         expect(readManifest(read("manifest.json")).issues).toEqual([]);
         expect(read("content/characters.json").characters[0].givesHints).toBe(true);
         expect(read("characters/bartender.json").givesHints).toBe(true);
