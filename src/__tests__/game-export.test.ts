@@ -1180,6 +1180,21 @@ describe("exportGame", () => {
             expect(bundleRead([e("stat", { id: "lyrics", name: "Lyrics", start: 0 }), composeRoom])("manifest.json").schemaVersion).toBe("1.48");
         });
 
+        it("emits what a song weighs in a memory, and who teaches it, bumping schemaVersion to 1.109", () => {
+            const memory = { model: "object/guitar", reminisce: "Strings soaked.", line: "Rain on chrome", tags: ["rain"], topic: "The guitar", feeling: "angry", listener: "crowd" };
+            const mem = e("knowledge", { id: "mem-1", fact: "A rainy gig.", memory });
+            expect(bundleRead([mem, room()])("manifest.json").schemaVersion).toBe("1.109");
+            expect(bundleRead([mem, room()])("content/knowledge.json").knowledge[0]).toEqual(mem.object);
+
+            const lesson = e("knowledge", { id: "song-topic", fact: "A good song sticks to one thing.", aspect: "topic" });
+            expect(bundleRead([lesson, room()])("manifest.json").schemaVersion).toBe("1.109");
+
+            const refused = (object: Record<string, unknown>) => expect(() => e("knowledge", { id: "k", fact: "F.", ...object })).toThrow();
+            refused({ memory: { ...memory, listener: undefined } });
+            refused({ memory: { ...memory, feeling: "peckish" } });
+            refused({ aspect: "tempo" });
+        });
+
         it("emits content/weeks.json, structured character personality, ago/week, and closeWeek, bumping schemaVersion to 1.49", () => {
             const stage = {
                 id: "stage", name: "Stage", verb: "Play", target: { node: "stage" }, walkTo: { x: 0, z: -0.5 },

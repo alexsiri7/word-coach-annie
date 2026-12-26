@@ -1970,6 +1970,16 @@ const Memory = z.strictObject({
   reminisce: NonEmptyText,
   line: NonEmptyText,
   tags: z.array(NonEmptyText),
+  /**
+   * What a song weighs (Punland schema 1.109), all three or none: what the memory is about, how it
+   * felt and who it is for. The best song has one topic, three different feelings and one listener.
+   */
+  topic: NonEmptyText.optional(),
+  feeling: z.enum(["hopeful", "touched", "nervous", "angry", "cheeky", "proud", "afraid", "sad"]).optional(),
+  listener: z.enum(["crowd", "someone", "me"]).optional(),
+}).superRefine((m, ctx) => {
+  const given = [m.topic, m.feeling, m.listener].filter((v) => v !== undefined).length;
+  if (given > 0 && given < 3) ctx.addIssue({ code: "custom", message: "A memory needs a topic, a feeling and a listener, or none of them" });
 });
 export type Memory = z.infer<typeof Memory>;
 
@@ -2006,6 +2016,8 @@ const Knowledge = z
     useItems: z.array(Id).optional(),
     /** When set, this knowledge item is a dream memory that can be woven into a song (Punland schema 1.48). */
     memory: Memory.optional(),
+    /** Knowing this, the player sees this aspect of each memory in the dream (Punland schema 1.109). */
+    aspect: z.enum(["topic", "feeling", "listener"]).optional(),
     /**
      * Spread around town at random (Punland schema 1.58): each game picks `holders` of `among` who
      * know it and `pointers` of the rest who know who does; `refer` is a pointer's offline line,

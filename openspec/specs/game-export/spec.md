@@ -193,6 +193,12 @@ The manifest SHALL name the schema version the bundle follows. A game that uses 
 - WHEN a caption is empty or its `ms` is not more than 0
 - THEN the object is refused
 
+#### Scenario: What a song weighs in a memory (schema 1.109)
+- WHEN a memory has a `topic`, a `feeling` and a `listener`, or a knowledge item has an `aspect`
+- THEN the bundle writes them as authored, passes Punland's validator, and names schema 1.109
+- WHEN a memory has only one or two of the three, or a feeling, listener or aspect the engine does not have
+- THEN the object is refused
+
 #### Scenario: A photo taken in a cutscene (schema 1.106)
 - WHEN a game's effects use `snap` (what is written on the print, optional `ms`)
 - THEN the bundle writes it as authored, passes Punland's validator, and names schema 1.106
