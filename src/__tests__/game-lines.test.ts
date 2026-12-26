@@ -61,6 +61,11 @@ describe("withLineFixed", () => {
         });
     });
 
+    it("leaves a model's art prompt alone", () => {
+        const model = { id: "object/sack", artSpec: { prompt: "A cheese sack." } };
+        expect(withLineFixed(model, "A cheese sack.", "Fixed.")).toEqual({ value: model, found: false });
+    });
+
     it("changes only line fields, never ids or names that happen to say the same", () => {
         const object = { id: "Welcome", name: "Welcome", effects: [{ say: "Welcome" }, { caption: " Welcome " }], deals: [{ gives: { line: "Welcome" } }], goals: [{ ask: "Welcome" }] };
         expect(withLineFixed(object, "Welcome", "Hi.")).toEqual({
