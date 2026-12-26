@@ -2500,6 +2500,33 @@ describe("voices calling from a part of a room (Punland schema 1.102)", () => {
     });
 });
 
+describe("a character creeping up during a chat (Punland schema 1.108)", () => {
+    const found = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
+    const placed = (id: string, more: object = {}) => ({ id, name: id, verb: "Talk to", target: { entity: id, at: found.start, ...more }, walkTo: found.start, interactions: [] });
+    const cast = ["husk", "cop"].map((id) => e("character", { id, name: id, model: "character/c" }));
+    const game = (creep: object, husk: object = {}) => [
+        ...playable(cast).filter((entry) => entry.kind !== "room"),
+        e("room", { ...found, hotspots: [...found.hotspots, placed("husk", husk), placed("cop")], creeps: [creep] } as never),
+    ];
+    const creep = { by: "husk", upOn: "cop", when: [{ not: { visited: found.id } }] };
+
+    it("exports it as authored and names schema 1.108", () => {
+        const result = exportGame(game(creep), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.108");
+        expect(file(`content/rooms/${found.id}.json`).creeps).toEqual([creep]);
+    });
+
+    it("lints one that is not of two characters, the creeper standing still", () => {
+        const errors = (...of: Parameters<typeof game>) => JSON.stringify(lintGame(game(...of)).errors);
+        expect(errors(creep)).not.toContain("creep");
+        expect(errors({ ...creep, upOn: "nowhere" })).toContain("is no hotspot of the room");
+        expect(errors({ by: "husk", upOn: "husk" })).toContain("can't creep up on itself");
+        expect(errors(creep, { patrol: { path: [found.start] } })).toContain("only one who stands still can creep");
+    });
+});
+
 describe("instant photo items (Punland schema 1.98)", () => {
     it("exports an item's photo as authored, names schema 1.98, and refuses a bad one", () => {
         const parsed = (photo: string) => GameObjectEntrySchema.safeParse({ kind: "item", object: { id: "snap", name: "Photo", noUse: "A photo.", photo } }).success;

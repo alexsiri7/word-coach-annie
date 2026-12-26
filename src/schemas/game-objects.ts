@@ -2261,6 +2261,13 @@ const RoomCall = z.strictObject({
   when: Conditions.optional(),
 });
 
+/** While the player talks with the character of `upOn`, the character of `by` creeps up behind it, over and over (Punland schema 1.108). */
+const RoomCreep = z.strictObject({
+  by: Id,
+  upOn: Id,
+  when: Conditions.optional(),
+});
+
 const Room = z
   .strictObject({
     id: Id,
@@ -2287,6 +2294,8 @@ const Room = z
     onStart: z.array(Reaction).optional(),
     /** Voices calling now and then from a hotspot of the room, by a character not placed there, while `when` holds (Punland schema 1.102). */
     calls: z.array(RoomCall).optional(),
+    /** Characters of the room creeping up behind the one the player talks to, both named by hotspot (Punland schema 1.108). */
+    creeps: z.array(RoomCreep).optional(),
     /** A room bigger than one view (metres only): the camera follows the player within `bounds`, in metres. */
     camera: z
       .strictObject({

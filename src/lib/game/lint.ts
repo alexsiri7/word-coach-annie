@@ -699,6 +699,16 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
                 error(room, ["calls", i, "from"], `Room ${room.object.id}: a voice calls from "${call.from}", which is no hotspot of the room`);
             }
         });
+        room.object.creeps?.forEach((creep, i) => {
+            for (const key of ["by", "upOn"] as const) {
+                const hotspot = room.object.hotspots.find((h) => h.id === creep[key]);
+                if (!hotspot) error(room, ["creeps", i, key], `Room ${room.object.id}: "${creep[key]}" creeps or is crept up on, and is no hotspot of the room`);
+                else if (!isEntityHotspot(hotspot) || !characterIds.has(hotspot.target.entity)) error(room, ["creeps", i, key], `Room ${room.object.id}: "${creep[key]}" creeps or is crept up on, and places no character`);
+                else if (key === "by" && (hotspot.target.patrol || hotspot.target.visit || hotspot.target.serves || hotspot.target.seat || hotspot.target.seats))
+                    error(room, ["creeps", i, key], `Room ${room.object.id}: "${creep.by}" is on its rounds or seated, and only one who stands still can creep`);
+            }
+            if (creep.by === creep.upOn) error(room, ["creeps", i, "upOn"], `Room ${room.object.id}: "${creep.by}" can't creep up on itself`);
+        });
         room.object.hotspots.forEach((h, index) => {
             if (!isEntityHotspot(h)) {
                 if (h.door === true) {

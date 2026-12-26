@@ -1414,6 +1414,65 @@ export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: Room
                     </Button>
                 </div>
             </Section>
+            <Section title="Creeping up during a chat">
+                <div className="space-y-2" {...fieldProps("creeps")}>
+                    {(room.creeps ?? []).length === 0 && (
+                        <p className="text-xs italic text-text-muted">No one creeps up behind the character the player talks to.</p>
+                    )}
+                    {(room.creeps ?? []).map((creep, i) => {
+                        const change = (next: typeof creep) => onChange({ ...room, creeps: replaceAt(room.creeps ?? [], i, next) });
+                        const placed = room.hotspots.filter((h) => "entity" in h.target).map((h) => h.id);
+                        const pick = (key: "by" | "upOn", label: string) => (
+                            <select aria-label={`Creep ${i + 1} ${label}`} className={inputClass + " w-auto"} value={creep[key]} onChange={(e) => change({ ...creep, [key]: e.target.value })}>
+                                {[...new Set([creep[key], ...placed])].map((id) => <option key={id} value={id}>{id}</option>)}
+                            </select>
+                        );
+                        return (
+                            <div key={i} className="space-y-1.5 rounded-md border border-border p-2" {...fieldProps(`creeps[${i}]`)}>
+                                <div className="flex flex-wrap items-center gap-1 text-xs">
+                                    {pick("by", "by")}
+                                    <span>creeps up on</span>
+                                    {pick("upOn", "on")}
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-8 text-danger ml-auto shrink-0"
+                                        aria-label={`Remove creep ${i + 1}`}
+                                        onClick={() => {
+                                            const next = (room.creeps ?? []).filter((_, j) => j !== i);
+                                            const { creeps: _old, ...rest } = room;
+                                            onChange(next.length ? { ...rest, creeps: next } : rest);
+                                        }}
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                </div>
+                                <ConditionList
+                                    value={creep.when ?? []}
+                                    refs={refs}
+                                    field={`creeps[${i}].when`}
+                                    emptyText="Always"
+                                    onChange={(when) => {
+                                        const { when: _old, ...rest } = creep;
+                                        change(when.length ? { ...rest, when } : rest);
+                                    }}
+                                />
+                            </div>
+                        );
+                    })}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs gap-1"
+                        onClick={() => {
+                            const [by = "", upOn = ""] = room.hotspots.filter((h) => "entity" in h.target).map((h) => h.id);
+                            onChange({ ...room, creeps: [...(room.creeps ?? []), { by, upOn }] });
+                        }}
+                    >
+                        <Plus className="h-3.5 w-3.5" /> Add creep
+                    </Button>
+                </div>
+            </Section>
             <Section title="On entering (cutscene)">
                 <ReactionList
                     label="Cutscene"
