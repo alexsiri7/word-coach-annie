@@ -146,7 +146,7 @@ vi.mock("../lib/export/google-docs-exporter", () => ({
   },
 }));
 
-import { deleteBeat, deleteNode, restoreSceneVersion } from "../mcp/tools/structure";
+import { deleteBeat, deleteNode, getOutline, restoreSceneVersion } from "../mcp/tools/structure";
 import { listProjects } from "../mcp/tools/projects";
 import { deleteRelationship } from "../mcp/tools/relationships";
 import { prisma } from "@/lib/db";
@@ -271,8 +271,23 @@ describe("MCP project ownership checks", () => {
     const tool = getToolHandler(server, "get_outline");
     expect(tool).toBeDefined();
 
-    // assertCanAccess throws — the OTEL span wrapper re-throws
-    await expect(tool.handler({ projectId: "p1" })).rejects.toThrow("access denied");
+    const result = await tool.handler({ projectId: "p1" }) as { isError?: boolean; content: Array<{ text: string }> };
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("Project not found or access denied");
+    expect(getOutline).not.toHaveBeenCalled();
+    const { logger } = await import("@/lib/logger");
+    expect(logger.warn).toHaveBeenCalledOnce();
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("lets an unexpected error out of the handler, so Sentry's MCP instrumentation reports it", async () => {
+    const failure = new Error("connection reset");
+    vi.mocked(getOutline).mockRejectedValueOnce(failure);
+
+    const { createServer } = await import("../mcp/index");
+    const server = createServer({ userId: null });
+
+    await expect(getToolHandler(server, "get_outline").handler({ projectId: "p1" })).rejects.toBe(failure);
   });
 
   it("rejects delete_beat on a scene in a project the user does not own", async () => {

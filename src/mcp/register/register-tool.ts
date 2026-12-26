@@ -3,7 +3,9 @@ import { SpanStatusCode } from "@opentelemetry/api";
 import type { ZodRawShape } from "zod";
 import type { ToolSpec } from "@/lib/ai/tool-catalog";
 import { DESTRUCTIVE_TOOL_DISABLED_MESSAGE } from "@/lib/env";
+import { isCallerError } from "@/lib/storage/object-storage";
 import { getTracer } from "@/lib/telemetry";
+import { logToolError, toolError } from "@/mcp/tool-errors";
 
 /** What every MCP tool registration for one server instance shares. */
 export interface RegisterContext {
@@ -18,7 +20,9 @@ export interface RegisterContext {
 /**
  * Registers `spec` on the MCP server with `handler`, unless the token scope excludes it.
  * The handler runs inside an `mcp.tool.<name>` span; a destructive spec is refused
- * with an error result while destructive tools are disabled.
+ * with an error result while destructive tools are disabled. A caller's error (such as
+ * a denied access check) becomes an error result too, because Sentry's MCP
+ * instrumentation reports whatever a handler throws; any other error is rethrown to it.
  */
 export function registerTool<Shape extends ZodRawShape>(
     ctx: RegisterContext,
@@ -42,7 +46,9 @@ export function registerTool<Shape extends ZodRawShape>(
                     code: SpanStatusCode.ERROR,
                     message: err instanceof Error ? err.message : String(err),
                 });
-                throw err;
+                if (!isCallerError(err)) throw err;
+                logToolError(spec.name, err);
+                return toolError(`Error running ${spec.name}`, err);
             } finally {
                 span.end();
             }

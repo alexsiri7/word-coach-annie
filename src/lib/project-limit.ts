@@ -1,9 +1,10 @@
+import { UserFacingError } from "@/lib/controllers/errors";
 import type { DbClient } from "@/lib/db";
 
 /** Default for `UserAiSettings.maxActiveProjects`; matches the schema's @default(3). */
 const DEFAULT_MAX_ACTIVE_PROJECTS = 3;
 
-export class ActiveProjectLimitError extends Error {
+export class ActiveProjectLimitError extends UserFacingError {
   constructor(limit: number) {
     super(`You've reached your ${limit} active project limit. Archive a project to create a new one.`);
     this.name = "ActiveProjectLimitError";

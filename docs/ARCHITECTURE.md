@@ -181,7 +181,7 @@ See `src/lib/sanitize-server.ts` for `wrapUserContent` and `src/lib/ai/peer-revi
 
 ### MCP Server (external agents)
 
-`src/mcp/index.ts` runs as a separate process via `npx tsx src/mcp/index.ts` inside the Docker container. It uses stdio transport and exposes 119 tools, one per spec in `src/lib/ai/tool-catalog/`; `createServer` composes the per-category handler files in `src/mcp/register/`, whose `registerTool` applies the token scope, the OTEL span and the spec's `destructive` gate. Includes batch operations for bulk scene/object CRUD (`batch_create_nodes`, `batch_update_nodes`, `batch_delete_nodes`, `batch_create_story_objects`, `batch_update_story_objects`, `batch_delete_story_objects`).
+`src/mcp/index.ts` runs as a separate process via `npx tsx src/mcp/index.ts` inside the Docker container. It uses stdio transport and exposes 119 tools, one per spec in `src/lib/ai/tool-catalog/`; `createServer` composes the per-category handler files in `src/mcp/register/`, whose `registerTool` applies the token scope, the OTEL span and the spec's `destructive` gate, and turns a caller's error into an error result instead of a Sentry report. Includes batch operations for bulk scene/object CRUD (`batch_create_nodes`, `batch_update_nodes`, `batch_delete_nodes`, `batch_create_story_objects`, `batch_update_story_objects`, `batch_delete_story_objects`).
 
 Six writing skills are registered as **MCP Prompts** (discoverable via `list_prompts`, invocable via `get_prompt`).
 

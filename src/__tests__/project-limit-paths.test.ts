@@ -19,6 +19,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import { getCurrentUserId } from "@/lib/api-auth";
+import { createServer } from "@/mcp/index";
 import { createProject } from "@/mcp/tools/projects";
 import { getAdkToolByName } from "@/lib/ai/adk-tools";
 import { ActiveProjectLimitError } from "@/lib/project-limit";
@@ -91,10 +92,17 @@ describe("active project limit on non-REST creation paths", () => {
     expect(await projectCount(user.id)).toBe(4);
   });
 
-  it("MCP create_project rejects at the limit and creates no project", async () => {
+  it("MCP create_project returns the limit message as an error result and creates no project", async () => {
     const user = await userAtLimit();
+    const server = createServer({ userId: user.id });
+    const { create_project } = (server as unknown as {
+      _registeredTools: Record<string, { handler: (args: unknown) => Promise<unknown> }>;
+    })._registeredTools;
 
-    await expect(createProject({ title: "P4", userId: user.id })).rejects.toThrow(LIMIT_MESSAGE);
+    expect(await create_project.handler({ title: "P4" })).toEqual({
+      isError: true,
+      content: [{ type: "text", text: expect.stringContaining(LIMIT_MESSAGE) }],
+    });
     expect(await projectCount(user.id)).toBe(3);
   });
 
