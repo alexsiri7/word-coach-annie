@@ -32,21 +32,15 @@ import { logger } from "../lib/logger";
 type ToolResult = { isError?: boolean; content: Array<{ text: string }> };
 
 /**
- * Calls a tool's handler directly, bypassing the MCP protocol dispatch layer.
- * The real dispatch (CallToolRequest handler in @modelcontextprotocol/sdk) catches
- * thrown errors and converts them into `{ isError: true, content: [...] }` — mirror
- * that here so tests see the same shape regardless of whether a given tool wraps its
- * body in `mcpRun` or lets ownership errors propagate.
+ * Calls a tool's handler directly, bypassing the MCP protocol dispatch layer, which
+ * would turn a thrown error into an error result. Sentry reports anything a handler
+ * throws, so a denied call must return its error result itself.
  */
 async function callTool(userId: string | null, name: string, args: Record<string, unknown>): Promise<ToolResult> {
     const { createServer } = await import("../mcp/index");
     const server: McpServer = createServer({ userId, allowDestructive: true });
     const tools = (server as unknown as { _registeredTools: Record<string, { handler: (args: unknown) => Promise<ToolResult> }> })._registeredTools;
-    try {
-        return await tools[name].handler(args);
-    } catch (e) {
-        return { isError: true, content: [{ text: e instanceof Error ? e.message : String(e) }] };
-    }
+    return tools[name].handler(args);
 }
 
 async function createUser(id: string) {
