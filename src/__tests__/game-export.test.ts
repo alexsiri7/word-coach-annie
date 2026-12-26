@@ -2492,6 +2492,33 @@ describe("a watch for the player running across a room (Punland schema 1.105)", 
     });
 });
 
+describe("a cloud of smoke over hotspots (Punland schema 1.107)", () => {
+    const smoking = (on: string[]) => playable([]).map((entry) => {
+        if (entry.kind !== "room") return entry;
+        const wall = { id: "wall", name: "Wall", verb: "Look at", target: { node: "wall" }, walkTo: entry.object.start, interactions: [{ verb: "look", effects: [{ smoke: on, ms: 900 }] }] };
+        return e("room", { ...entry.object, hotspots: [...entry.object.hotspots, wall] });
+    });
+
+    it("exports the effect as authored and names schema 1.107", () => {
+        const result = exportGame(smoking(["wall"]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const manifest = JSON.parse(String(result.bundle.files.find((f) => f.path === "manifest.json")?.content));
+        expect(manifest.schemaVersion).toBe("1.107");
+        expect(result.bundle.files.some((f) => f.path.startsWith("content/rooms/") && /"smoke":\s*\[/.test(String(f.content)))).toBe(true);
+    });
+
+    it("needs a hotspot, and some time", () => {
+        expect(EffectSchema.safeParse({ smoke: ["mural"] }).success).toBe(true);
+        expect(EffectSchema.safeParse({ smoke: [] }).success).toBe(false);
+        expect(EffectSchema.safeParse({ smoke: ["mural"], ms: 0 }).success).toBe(false);
+    });
+
+    it("lints a hotspot the room does not have", () => {
+        expect(JSON.stringify(lintGame(smoking(["nowhere"])).errors)).toContain('puts smoke over \\"nowhere\\"');
+        expect(JSON.stringify(lintGame(smoking(["wall"])).errors)).not.toContain("puts smoke");
+    });
+});
+
 describe("voices calling from a part of a room (Punland schema 1.102)", () => {
     const found = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
     const alley = { id: "alley", name: "Alley", verb: "Look at", target: { node: "alley" }, walkTo: found.start, interactions: [] };

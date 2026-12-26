@@ -301,8 +301,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 103 a written chat topic's `when`: it is only offered while its conditions hold, and its `gives`: what the player gets with the reply.
  * and minor 105 a `ran` condition, for watches: the player has just run across that room.
  * and minor 106 the `snap` effect: a photo of everyone in the room, shown as an instant print.
+ * and minor 107 the `smoke` effect: a cloud hides hotspots of the room while they change, then clears.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesRule(entries, "smoke")) return 107;
     if (usesRule(entries, "snap")) return 106;
     if (entries.some((e) => e.kind === "watch") && usesRule(entries, "ran")) return 105;
     if (entries.some((e) => e.kind === "character" && e.object.chats?.some((stage) => stage.topics.some((t) => t.when || t.gives)))) return 103;

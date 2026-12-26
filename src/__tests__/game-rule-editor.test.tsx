@@ -368,6 +368,22 @@ describe("rule editor", () => {
         expect(value).toEqual([{ zoomOut: true }]);
     });
 
+    it("authors a cloud of smoke over one hotspot and then another, and takes one off", () => {
+        let value: Effect[] = [{ wait: 100 }];
+        const onChange = vi.fn((v: Effect[]) => { value = v; });
+        const withHotspots = { ...refs, hotspots: ["mural", "painter"] };
+        const c = render(<EffectList value={value} refs={withHotspots} onChange={onChange} />);
+        const again = () => act(() => root!.render(<EffectList value={value} refs={withHotspots} onChange={onChange} />));
+        pick(c, "Effect 1: kind", "smoke");
+        expect(value).toEqual([{ smoke: ["mural"] }]);
+        again();
+        pick(c, "Effect 1: one more hotspot", "painter");
+        expect(value).toEqual([{ smoke: ["mural", "painter"] }]);
+        again();
+        pick(c, "Effect 1: hotspot 1", "");
+        expect(value).toEqual([{ smoke: ["painter"] }]);
+    });
+
     it("authors a call-out on the bag, the goals or a world's button", () => {
         let value: Effect[] = [{ wait: 100 }];
         const onChange = vi.fn((v: Effect[]) => { value = v; });
