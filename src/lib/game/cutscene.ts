@@ -120,6 +120,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("music" in effect) return direction(effect.music === null ? "The music stops." : `The music changes to ${effect.music}.`);
         if ("showRanking" in effect) return direction(`The chart opens: ${called(names.ranking, effect.showRanking)}.`);
         if ("fade" in effect) return direction(`${fadeText(effect)}.`);
+        if ("snap" in effect) return direction(`Flash! An instant print of everyone here: "${effect.snap}"`);
         if ("caption" in effect) return direction(`Title card: "${effect.caption}"`);
         if ("enterWorld" in effect) return direction(`Goes into the ${called(names.world, effect.enterWorld)} world.`);
         if ("announce" in effect) return direction(`Called out on the ${isAnnounceButton(effect.at) ? effect.at : `${effect.at} world's`} button: "${effect.announce}"`);

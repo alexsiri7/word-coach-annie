@@ -1879,6 +1879,22 @@ describe("title cards and going into a world (Punland schema 1.62)", () => {
         expect(read("content/rooms/home.json").onStart[0].effects).toEqual(effects);
     });
 
+    it("exports snap as authored and names schema 1.106", () => {
+        const effects = [{ sound: "sfx/camera-shutter" }, { snap: "{band}", ms: 2600 }, { snap: "Us" }];
+        const result = exportGame(playable([online, feed, home(effects)]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.106");
+        expect(read("content/rooms/home.json").onStart[0].effects).toEqual(effects);
+    });
+
+    it("refuses a print with nothing written on it, or one up for no time", () => {
+        const parsed = (effect: object) => GameObjectEntrySchema.safeParse({ kind: "watch", object: { id: "w", when: [{ flag: "x" }], effects: [effect] } });
+        expect(parsed({ snap: "Us" }).success).toBe(true);
+        expect(parsed({ snap: " " }).success).toBe(false);
+        expect(parsed({ snap: "Us", ms: 0 }).success).toBe(false);
+    });
+
     it("refuses an empty title card, or one that takes no time", () => {
         const parsed = (effect: object) => GameObjectEntrySchema.safeParse({ kind: "watch", object: { id: "w", when: [{ flag: "x" }], effects: [effect] } });
         expect(parsed({ caption: "Later." }).success).toBe(true);
