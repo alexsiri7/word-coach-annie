@@ -119,6 +119,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("sound" in effect) return direction(`Sound: ${effect.sound}.`);
         if ("music" in effect) return direction(effect.music === null ? "The music stops." : `The music changes to ${effect.music}.`);
         if ("showRanking" in effect) return direction(`The chart opens: ${called(names.ranking, effect.showRanking)}.`);
+        if ("smoke" in effect) return direction(`A cloud of smoke hides ${effect.smoke.map((id) => called(names.hotspot, id)).join(" and ")}, then clears.`);
         if ("fade" in effect) return direction(`${fadeText(effect)}.`);
         if ("caption" in effect) return direction(`Title card: "${effect.caption}"`);
         if ("enterWorld" in effect) return direction(`Goes into the ${called(names.world, effect.enterWorld)} world.`);

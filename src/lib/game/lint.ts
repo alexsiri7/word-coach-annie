@@ -581,6 +581,20 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         }
     }
 
+    // ── Smoke over hotspots ───────────────────────────────────────────────────
+    for (const t of triggers) {
+        const room = t.room ? entries.find((e): e is Extract<GameObjectEntry, { kind: "room" }> => e.kind === "room" && e.object.id === t.room) : undefined;
+        if (!room) continue;
+        for (const { effect: eff, path } of triggerEffects(t)) {
+            if (!("smoke" in eff)) continue;
+            eff.smoke.forEach((id, i) => {
+                if (!room.object.hotspots.some((h) => h.id === id)) {
+                    error(t.entry, [...path, "smoke", i], `${t.label}: puts smoke over "${id}", which is not a hotspot of room ${t.room}`);
+                }
+            });
+        }
+    }
+
     // ── Fading the screen ─────────────────────────────────────────────────────
     for (const t of triggers) {
         let fadedAt: Path | null = null;
