@@ -2,7 +2,7 @@ import { gameIdOf } from "@/lib/game/bundle";
 import { engineFindings } from "@/lib/game/engine";
 import { modelFileProblem } from "@/lib/game/punland/domain";
 import { checkedAt, type ModelIndex } from "@/lib/game/model-index";
-import { isOnFloor, pointLabel } from "@/lib/game/floor";
+import { isOnFloor, pointLabel, roomUnits } from "@/lib/game/floor";
 import { earlyFactUses, earlyNameUses } from "@/lib/game/fact-uses";
 import { improvQualityIssues } from "@/lib/game/improv-quality";
 import { goalTree } from "@/lib/game/goal-tree";
@@ -20,6 +20,7 @@ import {
     patrolPointsOf,
     servicePointPlace,
     serviceTablePlace,
+    standsStill,
     type Act,
     type Condition,
     type Effect,
@@ -302,6 +303,7 @@ function conditionsOf(entries: GameObjectEntry[]): Condition[] {
             entry.object.hotspots.forEach((h) => (h.presentWhen ?? []).forEach(walk));
             (entry.object.props ?? []).forEach((p) => (p.presentWhen ?? []).forEach(walk));
             (entry.object.hints ?? []).forEach((h) => (h.when ?? []).forEach(walk));
+            (entry.object.creeps ?? []).forEach((c) => (c.when ?? []).forEach(walk));
         }
         if (entry.kind === "conversation") entry.object.nodes.flatMap(nodeConditionsOf).forEach(({ when }) => (when ?? []).forEach(walk));
         if (entry.kind === "ranking") entry.object.entries.forEach((e) => e.score.forEach((row) => (row.when ?? []).forEach(walk)));
@@ -711,6 +713,25 @@ export function lintGame(entries: GameObjectEntry[], options: LintOptions = {}):
         room.object.calls?.forEach((call, i) => {
             if (!room.object.hotspots.some((h) => h.id === call.from)) {
                 error(room, ["calls", i, "from"], `Room ${room.object.id}: a voice calls from "${call.from}", which is no hotspot of the room`);
+            }
+        });
+        if (room.object.creeps?.length && roomUnits(room.object) !== "metres") {
+            warn(room, ["creeps"], `Room ${room.object.id}: its floor is in scene pixels, so no one creeps up on anyone: only a room in metres {x, z} has creeps`);
+        }
+        room.object.creeps?.forEach((creep, i) => {
+            for (const key of ["by", "upOn"] as const) {
+                const hotspot = room.object.hotspots.find((h) => h.id === creep[key]);
+                const problem = !hotspot
+                    ? "is no hotspot of the room"
+                    : !isEntityHotspot(hotspot) || props.has(hotspot.target.entity)
+                      ? "places no character"
+                      : key === "by" && !standsStill(hotspot)
+                        ? "is on its rounds or seated: only one who stands still can creep"
+                        : undefined;
+                if (problem) error(room, ["creeps", i, key], `Room ${room.object.id}: ${key === "by" ? "the one who creeps" : "the one crept up on"}, "${creep[key]}", ${problem}`);
+            }
+            if (creep.by === creep.upOn) {
+                error(room, ["creeps", i, "upOn"], `Room ${room.object.id}: "${creep.by}" creeps up on itself: it must be another character`);
             }
         });
         room.object.hotspots.forEach((h, index) => {

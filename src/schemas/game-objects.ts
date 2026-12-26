@@ -2268,6 +2268,17 @@ const RoomCall = z.strictObject({
   when: Conditions.optional(),
 });
 
+/**
+ * While the player talks with the character of `upOn`, the character of `by` creeps up behind it, it
+ * turns round, and the other strolls on past, over and over (Punland schema 1.108). Both are hotspots
+ * of the room; the linter checks who they place.
+ */
+const RoomCreep = z.strictObject({
+  by: Id,
+  upOn: Id,
+  when: Conditions.optional(),
+});
+
 const Room = z
   .strictObject({
     id: Id,
@@ -2294,6 +2305,8 @@ const Room = z
     onStart: z.array(Reaction).optional(),
     /** Voices calling now and then from a hotspot of the room, by a character not placed there, while `when` holds (Punland schema 1.102). */
     calls: z.array(RoomCall).optional(),
+    /** Characters creeping up on the one the player talks with, while `when` holds (metres only, Punland schema 1.108). */
+    creeps: z.array(RoomCreep).optional(),
     /** A room bigger than one view (metres only): the camera follows the player within `bounds`, in metres. */
     camera: z
       .strictObject({
@@ -2552,6 +2565,11 @@ export type HotspotTarget = Hotspot["target"];
 export function isEntityHotspot(hotspot: Hotspot): hotspot is EntityHotspot {
   return isEntityTarget(hotspot);
 }
+
+/** Whether a placed character stands still in the room: neither on its rounds nor seated, as one who `creeps` must. */
+export function standsStill({ target }: EntityHotspot): boolean {
+  return !target.patrol && !target.visit && !target.serves && target.seat === undefined && !target.seats && !isSeatedPose(target.pose);
+}
 export type GameSettings = z.infer<typeof GameSettings>;
 export type Item = z.infer<typeof Item>;
 export type Flag = z.infer<typeof Flag>;
@@ -2572,6 +2590,7 @@ export type Instrument = z.infer<typeof Instrument>;
 export type Weeks = z.infer<typeof Weeks>;
 export type Model = z.infer<typeof Model>;
 export type Room = z.infer<typeof Room>;
+export type RoomCreep = z.infer<typeof RoomCreep>;
 export type DialogueNode = z.infer<typeof DialogueNode>;
 export type ImprovNode = Extract<DialogueNode, { type: "improv" }>;
 export type Conversation = z.infer<typeof Conversation>;
