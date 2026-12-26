@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "named", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "ran", "any", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "closeChat", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "pullBack", "expression", "announce", "converse", "ask", "learn", "fade", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "startDay", "endDay", "sleep", "caption", "enterWorld", "connect", "prompt",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "closeChat", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "pullBack", "expression", "announce", "converse", "ask", "learn", "fade", "smoke", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "startDay", "endDay", "sleep", "caption", "snap", "enterWorld", "connect", "prompt",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go", "sit", "write"] as const;
 
@@ -270,6 +270,12 @@ export type Effect =
    * in the same effects.
    */
   | { fade: "out" | "in"; ms?: number; colour?: "black" | "white" }
+  /**
+   * A cloud of smoke billows up over these hotspots of the room and hides them within `ms` (2000
+   * unless given); the effects after it run once they are hidden, and then it clears by itself, so
+   * what is there changes unseen (Punland schema 1.107).
+   */
+  | { smoke: string[]; ms?: number }
   /** Opens a ranking's chart, as a ranking board does, from a cutscene or an online room. */
   | { showRanking: string }
   /**
@@ -332,6 +338,12 @@ export type Effect =
    * `ms` (2500 unless given); the effects after it wait for it (Punland schema 1.62).
    */
   | { caption: string; ms?: number }
+  /**
+   * A photo of everyone in the room as they stand then: the view flashes and an instant print of
+   * them develops over the room with `snap` written under it, for `ms` (3000 unless given); the
+   * effects after it wait for it, and it isn't kept (Punland schema 1.106).
+   */
+  | { snap: string; ms?: number }
   /**
    * The player goes into a world as its button in the world switcher takes them: where they left
    * it, or its start. Its room plays its cutscene after the rest (Punland schema 1.62). Goes where
@@ -693,6 +705,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     music: z.strictObject({ music: SoundId("music").nullable(), ms: z.number().min(0, "A cross-fade takes 0 ms or more").optional() }),
     showRanking: z.strictObject({ showRanking: Id }),
     fade: z.strictObject({ fade: z.enum(["out", "in"]), ms: z.number().positive("A fade takes more than 0 ms").optional(), colour: z.enum(["black", "white"]).optional() }),
+    smoke: z.strictObject({ smoke: z.array(Id).min(1, "Smoke covers at least one hotspot"), ms: z.number().positive("Smoke takes more than 0 ms").optional() }),
     chat: z.strictObject({ chat: Id }),
     face: z.strictObject({ face: z.union([FloorPoint, z.literal("player"), z.literal("camera")]), by: Id }),
     hold: z.strictObject({ hold: Id, by: Id.optional(), state: PropState.optional() }),
@@ -752,6 +765,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     expression: z.strictObject({ expression: z.enum(EXPRESSIONS), by: Id.optional() }),
     announce: z.strictObject({ announce: z.string().trim().min(1, "A call-out says something"), at: Id }),
     caption: z.strictObject({ caption: z.string().trim().min(1, "A title card says something"), ms: z.number().positive("A title card stays up more than 0 ms").optional() }),
+    snap: z.strictObject({ snap: z.string().trim().min(1, "A print has something written under it"), ms: z.number().positive("A print stays up more than 0 ms").optional() }),
     enterWorld: z.strictObject({ enterWorld: Id }),
     // stay (Punland schema 1.84): the character ends the improvised conversation, not the player: no Leave until it sets off a trigger.
     converse: z.strictObject({ converse: Id, at: Id.optional(), play: Play, stay: z.literal(true).optional() }),

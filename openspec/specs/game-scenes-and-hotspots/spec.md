@@ -241,7 +241,7 @@ A character's placement MAY rest in a pose: sit, play (its band instrument's cli
 #### Scenario: A character creeping up during a chat
 - WHEN a room's `creeps` has the character of one hotspot creep up on that of another while conditions hold
 - THEN the export writes it as authored, and the manifest names schema 1.108
-- AND one that names no hotspot of the room, no character, or a creeper on its rounds or seated is a lint error
+- AND one that names no hotspot of the room, no character, or a creeper on its rounds, seated or in a pose is a lint error
 
 #### Scenario: Picking clips in the room editor
 - WHEN the author edits a stop of a character's rounds

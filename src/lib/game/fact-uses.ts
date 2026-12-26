@@ -188,6 +188,7 @@ export function earlyFactUses(entries: GameObjectEntry[], places: readonly Effec
         for (const { effect, path } of place.said) {
             if ("say" in effect) check(place.entry, [...path, "say"], effect.say, whenOf(place), place.effects, undefined, place.room);
             if ("caption" in effect) check(place.entry, [...path, "caption"], effect.caption, whenOf(place), place.effects, undefined, place.room);
+            if ("snap" in effect) check(place.entry, [...path, "snap"], effect.snap, whenOf(place), place.effects, undefined, place.room);
         }
     }
     const knowsOf = new Map(entries.flatMap((e) => (e.kind === "character" ? [[e.object.id, e.object.knows ?? []] as const] : [])));
@@ -256,6 +257,7 @@ function hearsName(effects: readonly Effect[], name: string): boolean {
         (e) =>
             ("say" in e && e.by !== undefined && e.by !== "player" && nameSaid(name, e.say) !== undefined) ||
             ("caption" in e && nameSaid(name, e.caption) !== undefined) ||
+            ("snap" in e && nameSaid(name, e.snap) !== undefined) ||
             ("announce" in e && nameSaid(name, e.announce) !== undefined) ||
             ("compose" in e && e.onWritten !== undefined && hearsName(e.onWritten, name)) ||
             ("connect" in e && e.onSolved !== undefined && hearsName(e.onSolved, name)),

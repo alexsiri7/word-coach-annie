@@ -1879,6 +1879,22 @@ describe("title cards and going into a world (Punland schema 1.62)", () => {
         expect(read("content/rooms/home.json").onStart[0].effects).toEqual(effects);
     });
 
+    it("exports snap as authored and names schema 1.106", () => {
+        const effects = [{ sound: "sfx/camera-shutter" }, { snap: "{band}", ms: 2600 }, { snap: "Us" }];
+        const result = exportGame(playable([online, feed, home(effects)]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.106");
+        expect(read("content/rooms/home.json").onStart[0].effects).toEqual(effects);
+    });
+
+    it("refuses a print with nothing written on it, or one up for no time", () => {
+        const parsed = (effect: object) => GameObjectEntrySchema.safeParse({ kind: "watch", object: { id: "w", when: [{ flag: "x" }], effects: [effect] } });
+        expect(parsed({ snap: "Us" }).success).toBe(true);
+        expect(parsed({ snap: " " }).success).toBe(false);
+        expect(parsed({ snap: "Us", ms: 0 }).success).toBe(false);
+    });
+
     it("refuses an empty title card, or one that takes no time", () => {
         const parsed = (effect: object) => GameObjectEntrySchema.safeParse({ kind: "watch", object: { id: "w", when: [{ flag: "x" }], effects: [effect] } });
         expect(parsed({ caption: "Later." }).success).toBe(true);
@@ -2476,6 +2492,33 @@ describe("a watch for the player running across a room (Punland schema 1.105)", 
     });
 });
 
+describe("a cloud of smoke over hotspots (Punland schema 1.107)", () => {
+    const smoking = (on: string[]) => playable([]).map((entry) => {
+        if (entry.kind !== "room") return entry;
+        const wall = { id: "wall", name: "Wall", verb: "Look at", target: { node: "wall" }, walkTo: entry.object.start, interactions: [{ verb: "look", effects: [{ smoke: on, ms: 900 }] }] };
+        return e("room", { ...entry.object, hotspots: [...entry.object.hotspots, wall] });
+    });
+
+    it("exports the effect as authored and names schema 1.107", () => {
+        const result = exportGame(smoking(["wall"]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const manifest = JSON.parse(String(result.bundle.files.find((f) => f.path === "manifest.json")?.content));
+        expect(manifest.schemaVersion).toBe("1.107");
+        expect(result.bundle.files.some((f) => f.path.startsWith("content/rooms/") && /"smoke":\s*\[/.test(String(f.content)))).toBe(true);
+    });
+
+    it("needs a hotspot, and some time", () => {
+        expect(EffectSchema.safeParse({ smoke: ["mural"] }).success).toBe(true);
+        expect(EffectSchema.safeParse({ smoke: [] }).success).toBe(false);
+        expect(EffectSchema.safeParse({ smoke: ["mural"], ms: 0 }).success).toBe(false);
+    });
+
+    it("lints a hotspot the room does not have", () => {
+        expect(JSON.stringify(lintGame(smoking(["nowhere"])).errors)).toContain('puts smoke over \\"nowhere\\"');
+        expect(JSON.stringify(lintGame(smoking(["wall"])).errors)).not.toContain("puts smoke");
+    });
+});
+
 describe("voices calling from a part of a room (Punland schema 1.102)", () => {
     const found = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
     const alley = { id: "alley", name: "Alley", verb: "Look at", target: { node: "alley" }, walkTo: found.start, interactions: [] };
@@ -2523,6 +2566,7 @@ describe("a character creeping up during a chat (Punland schema 1.108)", () => {
         expect(errors(creep)).not.toContain("creep");
         expect(errors({ ...creep, upOn: "nowhere" })).toContain("is no hotspot of the room");
         expect(errors({ by: "husk", upOn: "husk" })).toContain("can't creep up on itself");
+        expect(errors(creep, { pose: "lean" })).toContain("only one who stands still can creep");
         expect(errors(creep, { patrol: { path: [found.start] } })).toContain("only one who stands still can creep");
     });
 });
