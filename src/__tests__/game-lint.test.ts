@@ -1208,6 +1208,27 @@ describe("deals, memories and songs, and weeks lint (schemas 1.47 to 1.49)", () 
         );
     });
 
+    it("warns about a recruitable character who cares about nothing, one who dislikes themselves, and digits in warning lines (#1876)", () => {
+        const drums = e("instrument", { id: "drums", name: "Drums" });
+        const character = (id: string, fields: object) => e("character", { id, name: id, model: "character/c", plays: [{ instrument: "drums", skill: 3 }], ...fields });
+        const recruits = (id: string) => ({ id: `recruit-${id}`, asks: "a real band", judge: "model", say: "Join us!", gives: { effects: [{ join: id, as: "drums" }], line: "In." } });
+        const found = lintGame([
+            ...base, room("street", []), drums,
+            character("agent", { deals: [recruits("agent"), recruits("bea"), recruits("cat")], personality: "Dry." }),
+            character("bea", { personality: { dislikes: ["agent", "bea"], grumbles: ["No stage again.", "Only 2 fans came."] } }),
+            character("cat", { personality: { caresAbout: ["money"], dislikes: ["bea"] } }),
+            character("dan", {}),
+        ]);
+        const personality = [...found.errors, ...found.warnings].filter((f) => f.field.startsWith("personality")).map((f) => `${f.object.id} ${f.field}`);
+        expect(personality.sort()).toEqual([
+            "agent personality.caresAbout",
+            "bea personality.caresAbout",
+            "bea personality.dislikes[1]",
+            "bea personality.grumbles[1]",
+        ]);
+        expect(found.errors.filter((f) => f.field.startsWith("personality"))).toEqual([]);
+    });
+
     it("inspects compose.onWritten, room.hints, bandNamed, songs, nameBand and {band} without false findings (1.50)", () => {
         const wroteFlag = e("flag", { id: "wrote-song" });
         const unusedInOnWritten = e("flag", { id: "unused-song-flag" });
