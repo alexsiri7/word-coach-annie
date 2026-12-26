@@ -302,8 +302,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 105 a `ran` condition, for watches: the player has just run across that room.
  * and minor 106 the `snap` effect: a photo of everyone in the room, shown as an instant print.
  * and minor 107 the `smoke` effect: a cloud hides hotspots of the room while they change, then clears.
+ * and minor 108 a room's `creeps`: a character creeping up behind the one the player talks to.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (entries.some((e) => e.kind === "room" && (e.object.creeps?.length ?? 0) > 0)) return 108;
     if (usesRule(entries, "smoke")) return 107;
     if (usesRule(entries, "snap")) return 106;
     if (entries.some((e) => e.kind === "watch") && usesRule(entries, "ran")) return 105;
