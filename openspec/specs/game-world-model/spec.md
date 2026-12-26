@@ -46,7 +46,7 @@ Annie SHALL let the author create, edit and delete the objects a game is made of
 - THEN Annie lists where it is used and does not delete it until the author confirms
 
 ### Requirement: Conditions
-Rules SHALL be written only from the engine's vocabulary: has, wearing, pickedUp, gathered, flag (optional is), stat (against a number or another stat plus offset), highest (among, optional tie: "first" | "recent"), act, goal, shown, visited, world, known, talked, rank, inBand, bandHas, bandSize, bandNamed, songs, ago, week, day, showNight, dayOver, any (non-empty OR list) and not. Annie MUST refuse a condition outside that vocabulary or naming an object that does not exist.
+Rules SHALL be written only from the engine's vocabulary: has, wearing, pickedUp, gathered, flag (optional is), stat (against a number or another stat plus offset), highest (among, optional tie: "first" | "recent"), act, goal, shown, visited, world, known, talked, rank, inBand, bandHas, bandSize, bandNamed, songs, ago, week, day, showNight, dayOver, ran (watches only), any (non-empty OR list) and not. Annie MUST refuse a condition outside that vocabulary or naming an object that does not exist.
 
 #### Scenario: Building a rule
 - WHEN the author gives an interaction the condition 'has the map' and the effect 'say a line'
