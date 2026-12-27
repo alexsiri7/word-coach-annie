@@ -1,0 +1,80 @@
+import { objectIdsByScene, type SceneObjectLink } from "@/lib/coaching/scene-links";
+
+export type PlotlineStatus = "advancing" | "mentioned" | "dormant";
+
+export interface PlotlineIndicator {
+  id: string;
+  name: string;
+  status: PlotlineStatus;
+  lastSeenTitle?: string;
+}
+
+export interface ScenePlotThreadStatus {
+  sceneId: string;
+  sceneTitle: string;
+  indicators: PlotlineIndicator[];
+}
+
+export interface OutlineNodeInfo {
+  id: string;
+  type: string;
+  title: string;
+  parentId: string | null;
+  orderIndex: number;
+}
+
+/** Scenes in reading order: depth-first through the outline, siblings by orderIndex. */
+export function orderScenes(nodes: OutlineNodeInfo[]): OutlineNodeInfo[] {
+  const childrenMap = new Map<string | null, OutlineNodeInfo[]>();
+  for (const node of nodes) {
+    if (!childrenMap.has(node.parentId)) childrenMap.set(node.parentId, []);
+    childrenMap.get(node.parentId)!.push(node);
+  }
+  for (const children of childrenMap.values()) {
+    children.sort((a, b) => a.orderIndex - b.orderIndex);
+  }
+
+  const scenes: OutlineNodeInfo[] = [];
+  function traverse(parentId: string | null) {
+    for (const child of childrenMap.get(parentId) ?? []) {
+      if (child.type === "SCENE") scenes.push(child);
+      else traverse(child.id);
+    }
+  }
+  traverse(null);
+  return scenes;
+}
+
+/**
+ * A plotline is "mentioned" in the first scene linked to it, "advancing" in later linked scenes,
+ * and "dormant" in every scene after its first that is not linked to it.
+ */
+export function plotThreadStatuses(
+  orderedScenes: { id: string; title: string }[],
+  plotlines: { id: string; name: string }[],
+  links: SceneObjectLink[],
+): ScenePlotThreadStatus[] {
+  const plotlineIdsByScene = objectIdsByScene(links);
+  const nameById = new Map(plotlines.map((p) => [p.id, p.name]));
+  const lastSeenTitleById = new Map<string, string>();
+
+  return orderedScenes.map((scene) => {
+    const activeIds = plotlineIdsByScene.get(scene.id) ?? new Set<string>();
+    const indicators: PlotlineIndicator[] = [];
+
+    for (const id of activeIds) {
+      indicators.push({
+        id,
+        name: nameById.get(id) ?? "Unknown",
+        status: lastSeenTitleById.has(id) ? "advancing" : "mentioned",
+      });
+    }
+    for (const [id, lastSeenTitle] of lastSeenTitleById) {
+      if (activeIds.has(id)) continue;
+      indicators.push({ id, name: nameById.get(id) ?? "Unknown", status: "dormant", lastSeenTitle });
+    }
+
+    for (const id of activeIds) lastSeenTitleById.set(id, scene.title);
+    return { sceneId: scene.id, sceneTitle: scene.title, indicators };
+  });
+}
