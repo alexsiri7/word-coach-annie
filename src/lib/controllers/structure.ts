@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, StructureNode } from "@prisma/client";
 import { prisma, type DbClient } from "@/lib/db";
 import type { SceneBlock } from "@/lib/types";
 import { computeContentHash } from "@/lib/content-hash";
@@ -12,8 +12,9 @@ import {
 import { sanitizeHtml, sanitizeInput } from "@/lib/sanitize-server";
 import { countSceneWords } from "@/lib/scene-text";
 import { assertValidParent, lockProject } from "@/lib/node-tree";
+import { insertAt, moveWithin, orderIndexWrites, removeFrom } from "@/lib/sibling-order";
 import { NodeOrderIndex, NodeType, SceneStatus } from "@/schemas/nodes";
-import { UserFacingError } from "@/lib/controllers/errors";
+import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
 import { getLatestWordCounts } from "@/lib/latest-content";
 import { isHiddenOutlineScene } from "@/lib/outline-tree";
 
@@ -53,6 +54,44 @@ function assertAnnotationWithinLimits(fields: { content: string; range?: string;
 }
 
 export const MAX_SCENE_VERSIONS = 50;
+
+/** The node fields the outline tools answer with. */
+export function toNodeSummary({ id, type, title, synopsis, status, orderIndex, parentId }: StructureNode) {
+    return { id, type, title, synopsis, status, orderIndex, parentId };
+}
+
+async function requireNode(db: DbClient, nodeId: string): Promise<StructureNode> {
+    const node = await db.structureNode.findUnique({ where: { id: nodeId } });
+    if (!node) throw new NotFoundError("Node not found");
+    return node;
+}
+
+/**
+ * Runs `change` with the node's project locked. The node is read again under
+ * the lock, so its parent is the current one when siblings are reordered.
+ */
+async function withLockedNode<T>(nodeId: string, change: (tx: DbClient, node: StructureNode) => Promise<T>): Promise<T> {
+    const { projectId } = await requireNode(prisma, nodeId);
+    return prisma.$transaction(async (tx) => {
+        await lockProject(tx, projectId);
+        return change(tx, await requireNode(tx, nodeId));
+    });
+}
+
+async function loadSiblingIds(tx: DbClient, projectId: string, parentId: string | null): Promise<string[]> {
+    const siblings = await tx.structureNode.findMany({
+        where: { projectId, parentId },
+        orderBy: { orderIndex: "asc" },
+        select: { id: true },
+    });
+    return siblings.map((s) => s.id);
+}
+
+async function writeSiblingOrder(tx: DbClient, ids: string[]): Promise<void> {
+    for (const { id, orderIndex } of orderIndexWrites(ids)) {
+        await tx.structureNode.update({ where: { id }, data: { orderIndex } });
+    }
+}
 
 // The one definition of a scene's latest version: the hash a writer read and
 // the hash checked under the lock must come from the same row on a createdAt tie.
@@ -327,15 +366,7 @@ export class StructureController {
         }
         await Promise.all(createPromises);
 
-        return {
-            id: node.id,
-            type: node.type,
-            title: node.title,
-            synopsis: node.synopsis,
-            status: node.status,
-            orderIndex: node.orderIndex,
-            parentId: node.parentId,
-        };
+        return toNodeSummary(node);
     }
 
     static async updateNode(
@@ -348,8 +379,7 @@ export class StructureController {
             parentId?: string | null;
         }
     ) {
-        const existing = await prisma.structureNode.findUnique({ where: { id: nodeId } });
-        if (!existing) throw new UserFacingError("Node not found");
+        const existing = await requireNode(prisma, nodeId);
 
         if (data.status && !SceneStatus.safeParse(data.status).success) {
             throw new UserFacingError(`status must be one of: ${SceneStatus.options.join(", ")}`);
@@ -371,7 +401,7 @@ export class StructureController {
             throw new UserFacingError("No fields to update");
         }
 
-        const node = await prisma.$transaction(async (tx) => {
+        return prisma.$transaction(async (tx) => {
             await lockProject(tx, existing.projectId);
             if (data.parentId !== undefined && data.parentId !== null) await assertValidParent(tx, existing, data.parentId);
             return tx.structureNode.update({
@@ -379,44 +409,39 @@ export class StructureController {
                 data: updateData,
             });
         });
+    }
 
-        return {
-            id: node.id,
-            type: node.type,
-            title: node.title,
-            synopsis: node.synopsis,
-            status: node.status,
-            orderIndex: node.orderIndex,
-            parentId: node.parentId,
-        };
+    /**
+     * Moves a node to `newIndex` among its siblings, or among the children of
+     * `newParentId` (null is the top level; undefined keeps the current parent).
+     */
+    static async moveNode(
+        nodeId: string,
+        { newParentId, newIndex }: { newParentId?: string | null; newIndex: number }
+    ): Promise<void> {
+        await withLockedNode(nodeId, async (tx, node) => {
+            if (newParentId !== undefined && newParentId !== null) await assertValidParent(tx, node, newParentId);
+
+            const siblingIds = await loadSiblingIds(tx, node.projectId, node.parentId);
+            if (newParentId === undefined || newParentId === node.parentId) {
+                await writeSiblingOrder(tx, moveWithin(siblingIds, nodeId, newIndex));
+                return;
+            }
+
+            const newSiblingIds = await loadSiblingIds(tx, node.projectId, newParentId);
+            await writeSiblingOrder(tx, removeFrom(siblingIds, nodeId));
+            await tx.structureNode.update({ where: { id: nodeId }, data: { parentId: newParentId } });
+            await writeSiblingOrder(tx, insertAt(newSiblingIds, nodeId, newIndex));
+        });
     }
 
     static async deleteNode(nodeId: string) {
-        const node = await prisma.structureNode.findUnique({ where: { id: nodeId } });
-        if (!node) throw new UserFacingError("Node not found");
-
-        await Promise.all([
-            prisma.structureNode.delete({ where: { id: nodeId } }),
-            prisma.project.update({
-                where: { id: node.projectId },
-                data: { updatedAt: new Date() },
-            }),
-        ]);
-
-        const siblings = await prisma.structureNode.findMany({
-            where: { projectId: node.projectId, parentId: node.parentId },
-            orderBy: { orderIndex: "asc" },
-            select: { id: true },
+        return withLockedNode(nodeId, async (tx, node) => {
+            const siblingIds = await loadSiblingIds(tx, node.projectId, node.parentId);
+            await tx.structureNode.delete({ where: { id: nodeId } });
+            await writeSiblingOrder(tx, removeFrom(siblingIds, nodeId));
+            return { deleted: true, id: nodeId, title: node.title };
         });
-
-        for (let i = 0; i < siblings.length; i++) {
-            await prisma.structureNode.update({
-                where: { id: siblings[i].id },
-                data: { orderIndex: i },
-            });
-        }
-
-        return { deleted: true, id: nodeId, title: node.title };
     }
 
     /** Limits apply to the input as given; `sanitize` escapes it afterwards, which can lengthen it. */

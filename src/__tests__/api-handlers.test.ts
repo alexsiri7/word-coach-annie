@@ -192,6 +192,8 @@ describe("API Route Handlers", () => {
             expect(res.status).toBe(200);
             const data = await res.json();
             expect(data.title).toBe("Updated Scene");
+            const row = await testPrisma.structureNode.findUnique({ where: { id: nodeId } });
+            expect(data).toEqual(row);
         });
 
         it("PATCH rejects invalid status", async () => {
