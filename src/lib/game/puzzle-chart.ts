@@ -198,6 +198,7 @@ export function effectText(e: Effect, goalName: (id: string) => string = byId, m
     if ("closeWeek" in e) return "close week";
     if ("nameBand" in e) return "name the band";
     if ("recruitCard" in e) return `${e.recruitCard}'s musician card`;
+    if ("showArticle" in e) return "show article";
     if ("connect" in e && e.look === "cables") return `plug ${e.links.length} leads into sockets on the amps`;
     if ("connect" in e && e.cards) return `string ${e.connect.length} photos to ${e.cards.length} conclusions`;
     if ("prompt" in e) return `ask: ${e.prompt}`;

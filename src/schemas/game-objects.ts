@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "named", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "ran", "any", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "closeChat", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "pullBack", "expression", "announce", "converse", "ask", "learn", "fade", "smoke", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "recruitCard", "startDay", "endDay", "sleep", "caption", "snap", "enterWorld", "connect", "prompt",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "closeChat", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "pullBack", "expression", "announce", "converse", "ask", "learn", "fade", "smoke", "showRanking", "showArticle", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "recruitCard", "startDay", "endDay", "sleep", "caption", "snap", "enterWorld", "connect", "prompt",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go", "sit", "write"] as const;
 
@@ -387,6 +387,8 @@ export type Effect =
    * button once their join deal can be met (Punland schema 1.110).
    */
   | { recruitCard: string }
+  /** Opens Billy Gruff's chewed magazine clipping checklist; effects after it wait until it closes. */
+  | { showArticle: true }
   /** Begins day 1 after the current reaction or conversation finishes (while weeks are active and day is 0), playing `weeks.day` without counting toward the week (schema 1.51). */
   | { startDay: true }
   /** Ends the current day after the current reaction or conversation finishes (while weeks are active), incrementing `day` and playing `weeks.day` (schema 1.51). */
@@ -787,6 +789,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     closeWeek: z.strictObject({ closeWeek: z.literal(true) }),
     nameBand: z.strictObject({ nameBand: z.literal(true, { error: () => "must be true" }) }),
     recruitCard: z.strictObject({ recruitCard: Id }),
+    showArticle: z.strictObject({ showArticle: z.literal(true, { error: () => "must be true" }) }),
     startDay: z.strictObject({ startDay: z.literal(true, { error: () => "must be true" }) }),
     endDay: z.strictObject({ endDay: z.literal(true, { error: () => "must be true" }) }),
     sleep: z.strictObject({ sleep: z.literal(true, { error: () => "must be true" }) }),
@@ -1495,9 +1498,31 @@ export type HintStep = z.infer<typeof HintStep>;
  * An objective. A parent is reached once all its children are, or by a reachGoal aimed at it. A
  * hidden goal does not show until an effect adds or reaches it, and still counts toward its act's end.
  */
+/** Visual icon categories for objectives in the goals panel (Punland #1224). */
+export const GOAL_ICONS = [
+  "flag",
+  "star",
+  "music",
+  "guitar",
+  "stage",
+  "band",
+  "map",
+  "chat",
+  "ask",
+  "gear",
+  "key",
+  "clue",
+  "online",
+  "ticket",
+  "heart",
+] as const;
+export type GoalIcon = (typeof GOAL_ICONS)[number];
+
 export interface Goal {
   id: string;
   name: string;
+  /** Optional visual icon category shown beside the goal in the objectives panel. */
+  icon?: GoalIcon;
   /**
    * What the goal is about, in a sentence or two (Punland schema 1.88): shown when the player points
    * at it in the goals panel, or clicks or taps it. Never the solution: that is for its hints.
@@ -1525,6 +1550,8 @@ const GoalSchema: z.ZodType<Goal> = z.lazy(() =>
   z.strictObject({
     id: Id,
     name: Name,
+    /** Optional visual icon category shown beside the goal in the objectives panel. */
+    icon: z.enum(GOAL_ICONS).optional(),
     /** What the goal is about, shown in the goals panel on hover or a click (Punland schema 1.88). */
     description: z.string().min(1, "a description can't be empty: leave it out").optional(),
     hidden: z.boolean().optional(),
