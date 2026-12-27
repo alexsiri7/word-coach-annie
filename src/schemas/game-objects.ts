@@ -1737,6 +1737,12 @@ export function isDirectorPersonality(personality: Character["personality"]): pe
   return typeof personality === "object" && personality !== null;
 }
 
+/** A character's improv voice: `persona`, or a string `personality` when `persona` is blank; "" when it has none. */
+export function improvVoiceOf({ persona, personality }: Pick<Character, "persona" | "personality">): string {
+  if (persona?.trim()) return persona;
+  return typeof personality === "string" && personality.trim() ? personality : "";
+}
+
 /** Drops a legacy empty `onGoal` array silently (Punland #533 / Annie #1871). */
 function stripEmptyOnGoal(value: unknown): unknown {
   if (typeof value === "object" && value !== null && !Array.isArray(value) && "onGoal" in value) {

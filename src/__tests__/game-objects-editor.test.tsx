@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { GameObjectsEditor, newObject } from "@/components/game-editor/game-objects-editor";
+import { parseGameObject } from "@/schemas/game-objects";
 import { fakeTab } from "./play-link";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -145,6 +146,51 @@ describe("GameObjectsEditor", () => {
             expect(await lastSaved()).toEqual({ ...elvis, personality: "Very smooth." });
         } finally {
             delete OBJECTS.character;
+        }
+    });
+
+    it("keeps a band member's happyWhen when their other band fields change (#1876)", async () => {
+        const elvis = { id: "elvis", name: "Elvis", model: "character/crow", persona: "Smooth." };
+        const happyWhen = [{ flag: "band-formed" }];
+        OBJECTS.character = [{ ...elvis, personality: { caresAbout: ["money"], happyWhen } }];
+        try {
+            await mount();
+            act(() => button("Characters").click());
+            act(() => button("Elvis").click());
+            typeInto(labelled("Warning lines"), "No stage again.");
+            typeInto(labelled("Cares about"), "");
+            expect(await lastSaved()).toEqual({ ...elvis, personality: { happyWhen, grumbles: ["No stage again."] } });
+        } finally {
+            delete OBJECTS.character;
+        }
+    });
+
+    it("shows and keeps the voice the export uses when persona is stored blank (#1876)", async () => {
+        const elvis = { id: "elvis", name: "Elvis", model: "character/crow" };
+        OBJECTS.character = [{ ...elvis, persona: "", personality: "Smooth." }];
+        try {
+            await mount();
+            act(() => button("Characters").click());
+            act(() => button("Elvis").click());
+            expect(labelled("Personality").value).toBe("Smooth.");
+            typeInto(labelled("Cares about"), "money");
+            expect(await lastSaved()).toEqual({ ...elvis, persona: "Smooth.", personality: { caresAbout: ["money"] } });
+        } finally {
+            delete OBJECTS.character;
+        }
+    });
+
+    it("offers no week gate the game has nothing for (#1876)", async () => {
+        OBJECTS.weeks = [{ id: "weeks", actions: 6, show: { room: "pub", hotspot: "stage" }, from: { act: "1" } }];
+        try {
+            await mount();
+            act(() => button("Weeks").click());
+            const gates = (label: string) =>
+                [...container.querySelector<HTMLSelectElement>(`select[aria-label="${label}: act or flag"]`)!.options].filter((o) => !o.disabled).map((o) => o.value);
+            expect(gates("Weeks run from")).toEqual(["act"]);
+            expect(gates("Weeks stop")).toEqual(["", "act"]);
+        } finally {
+            delete OBJECTS.weeks;
         }
     });
 
@@ -777,6 +823,11 @@ describe("GameObjectsEditor", () => {
         const objects = { game: [], item: [], flag: [], stat: [], act: [], world: [], character: [], object: [], room: [{ id: "pub" }], model: [{ id: "character/crow", kind: "character" }] } as never;
         expect(newObject("character", "barb", objects)).toEqual({ id: "barb", name: "barb", model: "character/crow" });
         expect(newObject("world", "street", objects)).toEqual({ id: "street", name: "street", start: "pub" });
+    });
+
+    it("makes new weeks with every id filled in (#1876)", () => {
+        const objects = { act: [{ id: "1" }], room: [{ id: "pub" }], model: [] } as never;
+        expect(parseGameObject("weeks", newObject("weeks", "weeks", objects))).toMatchObject({ success: true });
     });
 });
 
