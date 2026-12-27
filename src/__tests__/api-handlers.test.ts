@@ -192,6 +192,20 @@ describe("API Route Handlers", () => {
             expect(res.status).toBe(200);
             const data = await res.json();
             expect(data.title).toBe("Updated Scene");
+            const row = await testPrisma.structureNode.findUnique({ where: { id: nodeId } });
+            expect(data).toEqual(row);
+        });
+
+        it("PATCH strips markup from the stored title and synopsis", async () => {
+            const { PATCH } = await import("@/app/api/nodes/[id]/route");
+            const req = mockReq(`http://localhost/api/nodes/${nodeId}`, {
+                title: "Storm<script>alert(1)</script>",
+                synopsis: "<img src=x onerror=alert(1)>They <b>meet</b>",
+            });
+            const res = await PATCH(req, mockParams({ id: nodeId }));
+            expect(res.status).toBe(200);
+            const row = await testPrisma.structureNode.findUnique({ where: { id: nodeId } });
+            expect(row).toMatchObject({ title: "Storm", synopsis: "They meet" });
         });
 
         it("PATCH rejects invalid status", async () => {

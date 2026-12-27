@@ -200,6 +200,78 @@ describe("StructureController", () => {
             });
         });
 
+        describe("moveNode", () => {
+            async function createChapters(titles: string[]) {
+                const chapters = [];
+                for (const title of titles) {
+                    chapters.push(await StructureController.createNode({ projectId, type: "CHAPTER", title }));
+                }
+                return chapters;
+            }
+
+            const order = (nodes: { title: string; orderIndex: number }[]) => nodes.map((n) => [n.title, n.orderIndex]);
+
+            it.each([
+                ["omitted", undefined],
+                ["null for a top-level node", null],
+            ])("reorders siblings when the new parent is %s", async (_case, newParentId) => {
+                const [a] = await createChapters(["A", "B", "C"]);
+                await StructureController.moveNode(a.id, { newParentId, newIndex: 1 });
+
+                expect(order(await StructureController.getOutline(projectId))).toEqual([["B", 0], ["A", 1], ["C", 2]]);
+            });
+
+            it("closes the gap in the old parent and inserts into the new one", async () => {
+                const [a, b] = await createChapters(["A", "B", "C"]);
+                for (const title of ["S1", "S2"]) {
+                    await StructureController.createNode({ projectId, type: "SCENE", title, parentId: b.id });
+                }
+                await StructureController.moveNode(a.id, { newParentId: b.id, newIndex: 1 });
+
+                const outline = await StructureController.getOutline(projectId);
+                expect(order(outline)).toEqual([["B", 0], ["C", 1]]);
+                expect(order(outline[0].children)).toEqual([["S1", 0], ["A", 1], ["S2", 2]]);
+            });
+
+            it("keeps a nested node under its parent when the new parent is omitted", async () => {
+                const [a] = await createChapters(["A"]);
+                const scene = await StructureController.createNode({ projectId, type: "SCENE", title: "S1", parentId: a.id });
+                await StructureController.createNode({ projectId, type: "SCENE", title: "S2", parentId: a.id });
+                await StructureController.moveNode(scene.id, { newIndex: 1 });
+
+                const outline = await StructureController.getOutline(projectId);
+                expect(order(outline)).toEqual([["A", 0]]);
+                expect(order(outline[0].children)).toEqual([["S2", 0], ["S1", 1]]);
+            });
+
+            it("moves a nested node to the top level", async () => {
+                const [a] = await createChapters(["A", "B"]);
+                const scene = await StructureController.createNode({ projectId, type: "SCENE", title: "S", parentId: a.id });
+                await StructureController.moveNode(scene.id, { newParentId: null, newIndex: 0 });
+
+                expect(order(await StructureController.getOutline(projectId))).toEqual([["S", 0], ["A", 1], ["B", 2]]);
+            });
+
+            it("throws for non-existent node", async () => {
+                await expect(StructureController.moveNode("bad", { newIndex: 0 })).rejects.toThrow("Node not found");
+            });
+        });
+
+        // Locking the project is what advances its updatedAt.
+        it.each([
+            ["moveNode within the same parent", (id: string) => StructureController.moveNode(id, { newIndex: 0 })],
+            ["deleteNode", (id: string) => StructureController.deleteNode(id)],
+        ])("%s locks the project", async (_case, change) => {
+            const node = await StructureController.createNode({ projectId, type: "CHAPTER", title: "Ch" });
+            const before = new Date("2020-01-01T00:00:00Z");
+            await prisma.project.update({ where: { id: projectId }, data: { updatedAt: before } });
+
+            await change(node.id);
+
+            const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId } });
+            expect(project.updatedAt.getTime()).toBeGreaterThan(before.getTime());
+        });
+
         describe("deleteNode", () => {
             it("deletes node and reindexes siblings", async () => {
                 const _ch1 = await StructureController.createNode({ projectId, type: "CHAPTER", title: "Ch 1" });
@@ -751,6 +823,17 @@ describe("StructureController", () => {
                 ]);
                 expect(result.totalUpdated).toBe(2);
                 expect(result.totalErrors).toBe(0);
+                expect(result.updated[0]).toEqual({
+                    index: 0,
+                    success: true,
+                    id: ch1.id,
+                    type: "CHAPTER",
+                    title: "Updated 1",
+                    synopsis: "",
+                    status: "OUTLINE",
+                    orderIndex: 0,
+                    parentId: null,
+                });
             });
 
             it("reports errors for bad updates", async () => {

@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
 import { getCurrentUserId, verifyProjectWriteAccessByNode } from "@/lib/api-auth";
 import { logger } from "@/lib/logger";
-import { assertValidParent, InvalidParentError } from "@/lib/node-tree";
+import { InvalidParentError } from "@/lib/node-tree";
+import { StructureController } from "@/lib/controllers/structure";
+import { NotFoundError } from "@/lib/controllers/errors";
 
 /**
  * POST /api/nodes/move
@@ -25,89 +26,13 @@ export async function POST(request: NextRequest) {
     const access = await verifyProjectWriteAccessByNode(nodeId, userId, request.headers.get("x-user-email"));
     if (!access.authorized) return access.response;
 
-    const node = await prisma.structureNode.findUnique({
-      where: { id: nodeId },
-    });
-
-    if (!node) {
-      return NextResponse.json({ error: "Node not found" }, { status: 404 });
-    }
-
-    const oldParentId = node.parentId;
-    const resolvedNewParentId = newParentId === undefined ? oldParentId : newParentId;
-    const sameParent = oldParentId === resolvedNewParentId;
-
-    // Use a transaction to keep indices consistent
-    await prisma.$transaction(async (tx) => {
-      if (newParentId !== undefined && newParentId !== null) await assertValidParent(tx, node, newParentId);
-
-      if (sameParent) {
-        // Reorder within the same parent
-        const siblings = await tx.structureNode.findMany({
-          where: {
-            projectId: node.projectId,
-            parentId: oldParentId,
-          },
-          orderBy: { orderIndex: "asc" },
-          select: { id: true },
-        });
-
-        const ids = siblings.map((s) => s.id).filter((id) => id !== nodeId);
-        ids.splice(newIndex, 0, nodeId);
-
-        for (let i = 0; i < ids.length; i++) {
-          await tx.structureNode.update({
-            where: { id: ids[i] },
-            data: { orderIndex: i },
-          });
-        }
-      } else {
-        // Move to a different parent
-        // 1. Remove from old parent and reindex
-        const oldSiblings = await tx.structureNode.findMany({
-          where: {
-            projectId: node.projectId,
-            parentId: oldParentId,
-          },
-          orderBy: { orderIndex: "asc" },
-          select: { id: true },
-        });
-
-        const oldIds = oldSiblings.map((s) => s.id).filter((id) => id !== nodeId);
-        for (let i = 0; i < oldIds.length; i++) {
-          await tx.structureNode.update({
-            where: { id: oldIds[i] },
-            data: { orderIndex: i },
-          });
-        }
-
-        // 2. Insert into new parent at newIndex
-        const newSiblings = await tx.structureNode.findMany({
-          where: {
-            projectId: node.projectId,
-            parentId: resolvedNewParentId,
-          },
-          orderBy: { orderIndex: "asc" },
-          select: { id: true },
-        });
-
-        const newIds = newSiblings.map((s) => s.id);
-        newIds.splice(newIndex, 0, nodeId);
-
-        for (let i = 0; i < newIds.length; i++) {
-          await tx.structureNode.update({
-            where: { id: newIds[i] },
-            data: {
-              orderIndex: i,
-              ...(newIds[i] === nodeId ? { parentId: resolvedNewParentId } : {}),
-            },
-          });
-        }
-      }
-    });
+    await StructureController.moveNode(nodeId, { newParentId, newIndex });
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
     if (error instanceof InvalidParentError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }

@@ -43,6 +43,7 @@ describe("MCP Structure Tools", () => {
         const { contentHash } = outline[0];
         const updated = await structureTools.updateNode(node.id, { title: "Updated" }, contentHash);
         expect(updated.title).toBe("Updated");
+        expect(Object.keys(updated).sort()).toEqual(["id", "orderIndex", "parentId", "status", "synopsis", "title", "type"]);
     });
 
     it("updateNode rejects stale contentHash", async () => {

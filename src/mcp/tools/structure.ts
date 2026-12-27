@@ -1,4 +1,4 @@
-import { ConflictError, StructureController, type OutlineNode } from "@/lib/controllers/structure";
+import { ConflictError, StructureController, toNodeSummary, type OutlineNode } from "@/lib/controllers/structure";
 import { trace } from "@opentelemetry/api";
 import { mcpCache } from "@/lib/cache";
 import { computeContentHash, StaleWriteError, verifyContentHash } from "@/mcp/content-hash";
@@ -73,9 +73,9 @@ export async function updateNode(
         const current = await StructureController.getNode(nodeId);
         verifyContentHash(contentHash, nodeContentHash(current), "get_outline");
     }
-    const result = await StructureController.updateNode(nodeId, data);
+    const node = await StructureController.updateNode(nodeId, data);
     invalidateStructureCaches();
-    return result;
+    return toNodeSummary(node);
 }
 
 export async function deleteNode(nodeId: string) {

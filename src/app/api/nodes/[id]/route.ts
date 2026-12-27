@@ -4,7 +4,9 @@ import { logger } from "@/lib/logger";
 import { getCurrentUserId, verifyProjectReadAccessByNode, verifyProjectWriteAccessByNode } from "@/lib/api-auth";
 import { sanitizeInput } from "@/lib/sanitize-server";
 import { NodeUpdateSchema } from "@/schemas/nodes";
-import { assertValidParent, InvalidParentError } from "@/lib/node-tree";
+import { InvalidParentError } from "@/lib/node-tree";
+import { StructureController } from "@/lib/controllers/structure";
+import { NotFoundError } from "@/lib/controllers/errors";
 import { isHiddenOutlineScene } from "@/lib/outline-tree";
 
 export async function GET(
@@ -60,14 +62,6 @@ export async function PATCH(
     const nodeAccess = await verifyProjectWriteAccessByNode(id, userId, request.headers.get("x-user-email"));
     if (!nodeAccess.authorized) return nodeAccess.response;
 
-    const existing = await prisma.structureNode.findUnique({
-      where: { id },
-    });
-
-    if (!existing) {
-      return NextResponse.json({ error: "Node not found" }, { status: 404 });
-    }
-
     const body = await request.json();
     const parsed = NodeUpdateSchema.safeParse(body);
     if (!parsed.success) {
@@ -76,14 +70,9 @@ export async function PATCH(
         { status: 400 }
       );
     }
-    const { title, synopsis, status, orderIndex, parentId } = parsed.data;
-
-    const data: Record<string, unknown> = {};
-    if (title !== undefined) data.title = sanitizeInput(title);
-    if (synopsis !== undefined) data.synopsis = sanitizeInput(synopsis);
-    if (status !== undefined) data.status = status;
-    if (orderIndex !== undefined) data.orderIndex = orderIndex;
-    if (parentId !== undefined) data.parentId = parentId;
+    const data = { ...parsed.data };
+    if (data.title !== undefined) data.title = sanitizeInput(data.title);
+    if (data.synopsis !== undefined) data.synopsis = sanitizeInput(data.synopsis);
 
     if (Object.keys(data).length === 0) {
       return NextResponse.json(
@@ -92,16 +81,12 @@ export async function PATCH(
       );
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
-      if (parentId !== undefined && parentId !== null) await assertValidParent(tx, existing, parentId);
-      return tx.structureNode.update({
-        where: { id },
-        data,
-      });
-    });
-
+    const updated = await StructureController.updateNode(id, data);
     return NextResponse.json(updated);
   } catch (error) {
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
     if (error instanceof InvalidParentError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
@@ -124,38 +109,13 @@ export async function DELETE(
     const nodeAccess = await verifyProjectWriteAccessByNode(id, userId, request.headers.get("x-user-email"));
     if (!nodeAccess.authorized) return nodeAccess.response;
 
-    const node = await prisma.structureNode.findUnique({
-      where: { id },
-    });
-
-    if (!node) {
-      return NextResponse.json({ error: "Node not found" }, { status: 404 });
-    }
-
-    // Delete the node (cascade handles children, content versions, relationships)
-    await prisma.structureNode.delete({
-      where: { id },
-    });
-
-    // Reindex remaining siblings
-    const siblings = await prisma.structureNode.findMany({
-      where: {
-        projectId: node.projectId,
-        parentId: node.parentId,
-      },
-      orderBy: { orderIndex: "asc" },
-      select: { id: true },
-    });
-
-    for (let i = 0; i < siblings.length; i++) {
-      await prisma.structureNode.update({
-        where: { id: siblings[i].id },
-        data: { orderIndex: i },
-      });
-    }
+    await StructureController.deleteNode(id);
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
     logger.error("Failed to delete node", error);
     return NextResponse.json(
       { error: "Internal server error" },

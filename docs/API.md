@@ -1228,7 +1228,7 @@ Move a structure node to a new parent at a specific position, reindexing sibling
 
 **Body**: `{ nodeId: string, newParentId: string | null, newIndex: number }`
 
-**Response**: Updated node object.
+**Response**: `{ success: true }`
 
 ---
 
