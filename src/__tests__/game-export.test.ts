@@ -2609,6 +2609,52 @@ describe("a musician's card (Punland schema 1.110)", () => {
     });
 });
 
+describe("showArticle effect and Goal.icon", () => {
+    it("accepts and exports showArticle and Goal.icon", () => {
+        const entries = playable([]).map((entry) => {
+            if (entry.kind === "room") {
+                const wall = {
+                    id: "wall",
+                    name: "Wall",
+                    verb: "Look at",
+                    target: { node: "wall" },
+                    walkTo: entry.object.start,
+                    interactions: [{ verb: "look", effects: [{ showArticle: true }] }],
+                };
+                return e("room", { ...entry.object, hotspots: [...entry.object.hotspots, wall] });
+            }
+            if (entry.kind === "act") {
+                return e("act", {
+                    ...entry.object,
+                    goals: entry.object.goals.map((g, i) => (i === 0 ? { ...g, icon: "star" as const } : g)),
+                });
+            }
+            return entry;
+        });
+        const result = exportGame(entries, clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        expect(result.bundle.files.some((f) => f.path.startsWith("content/rooms/") && /"showArticle":\s*true/.test(String(f.content)))).toBe(true);
+        const acts = JSON.parse(String(result.bundle.files.find((f) => f.path === "content/acts.json")?.content));
+        expect(acts.acts[0].goals[0].icon).toBe("star");
+    });
+
+    it("rejects invalid showArticle value and unknown Goal.icon", () => {
+        const room = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
+        const badRoom = {
+            ...room,
+            hotspots: [
+                ...room.hotspots,
+                { id: "wall", name: "Wall", verb: "Look at", target: { node: "wall" }, walkTo: room.start, interactions: [{ verb: "look", effects: [{ showArticle: false }] }] },
+            ],
+        };
+        expect(GameObjectEntrySchema.safeParse({ kind: "room", object: badRoom }).success).toBe(false);
+
+        const act = playable([]).find((entry) => entry.kind === "act")!.object as { id: string; name: string; goals: { id: string; name: string }[] };
+        const badAct = { ...act, goals: [{ ...act.goals[0], icon: "not-an-icon" }] };
+        expect(GameObjectEntrySchema.safeParse({ kind: "act", object: badAct }).success).toBe(false);
+    });
+});
+
 describe("voices calling from a part of a room (Punland schema 1.102)", () => {
     const found = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
     const alley = { id: "alley", name: "Alley", verb: "Look at", target: { node: "alley" }, walkTo: found.start, interactions: [] };
