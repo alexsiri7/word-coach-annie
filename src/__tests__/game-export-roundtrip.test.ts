@@ -846,6 +846,7 @@ function fullFeatureFixture(): ContentFiles {
                                 { closeChat: true },
                                 { smoke: ["bartender"], ms: 900 },
                                 { recruitCard: "bartender" },
+                                { showArticle: true },
                                 { sing: "La.", along: "bartender" },
                                 { sing: "La la.", along: "bartender", chorus: true },
                                 { move: "player", from: { x: 0, z: -1 }, to: { x: 0.5, z: -1 } },
