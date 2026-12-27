@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { getSceneFocus, getConsistencyContext } from "@/mcp/tools/coaching";
 import { ProjectsController } from "@/lib/controllers/projects";
 import { StructureController } from "@/lib/controllers/structure";
+import { UniversesController } from "@/lib/controllers/universes";
 import { testPrisma } from "./setup";
 
 function createNodeDirect(data: {
@@ -64,7 +65,74 @@ describe("getSceneFocus", () => {
     });
 
     it("throws for non-existent sceneId", async () => {
-        await expect(getSceneFocus("nonexistent-id")).rejects.toThrow();
+        await expect(getSceneFocus("nonexistent-id")).rejects.toThrow("Scene not found");
+    });
+
+    it("returns the scene's project, chapter, word count and neighbours", async () => {
+        const ch = await createNodeDirect({ projectId, type: "CHAPTER", title: "Chapter 1" });
+        const s1 = await createNodeDirect({ projectId, type: "SCENE", title: "Scene 1", parentId: ch.id, orderIndex: 0 });
+        const s2 = await createNodeDirect({ projectId, type: "SCENE", title: "Scene 2", parentId: ch.id, orderIndex: 1 });
+        const s3 = await createNodeDirect({ projectId, type: "SCENE", title: "Scene 3", parentId: ch.id, orderIndex: 2 });
+        await testPrisma.contentVersion.create({
+            data: { nodeId: s2.id, content: "Hello world foo bar", wordCount: 4 },
+        });
+
+        const { scene } = await getSceneFocus(s2.id);
+
+        expect(scene).toMatchObject({
+            title: "Scene 2",
+            projectTitle: "Test Novel",
+            chapterTitle: "Chapter 1",
+            wordCount: 4,
+            prevScene: { id: s1.id, title: "Scene 1" },
+            nextScene: { id: s3.id, title: "Scene 3" },
+        });
+    });
+
+    it("returns no chapter and a zero word count for an empty root-level scene", async () => {
+        const s = await createNodeDirect({ projectId, type: "SCENE", title: "Standalone" });
+        const { scene } = await getSceneFocus(s.id);
+        expect(scene.chapterTitle).toBeNull();
+        expect(scene.wordCount).toBe(0);
+    });
+
+    it("loads project and universe elements linked from either end", async () => {
+        const s = await createNodeDirect({ projectId, type: "SCENE", title: "S1" });
+        const universe = await UniversesController.createUniverse({ title: "Test Universe" });
+        await UniversesController.linkProjectToUniverse(projectId, universe.id);
+        const worldHero = await UniversesController.createWorldObject({
+            universeId: universe.id, type: "CHARACTER", name: "Universe Hero",
+        });
+        const projectHero = await testPrisma.storyObject.create({
+            data: { projectId, type: "CHARACTER", name: "Project Hero" },
+        });
+        await testPrisma.relationship.create({
+            data: { type: "APPEARS_IN", fromWorldObjectId: worldHero.id, toNodeId: s.id },
+        });
+        await testPrisma.relationship.create({
+            data: { type: "RELATED_TO", fromNodeId: s.id, toObjectId: projectHero.id },
+        });
+
+        const { relatedElements } = await getSceneFocus(s.id);
+
+        expect(relatedElements.map((e) => [e.name, e.source]).sort()).toEqual([
+            ["Project Hero", "project"],
+            ["Universe Hero", "universe"],
+        ]);
+    });
+
+    it("returns the scene's annotations newest first", async () => {
+        const s = await createNodeDirect({ projectId, type: "SCENE", title: "S1" });
+        await testPrisma.annotation.create({
+            data: { nodeId: s.id, content: "First note", range: "0:5", createdAt: new Date("2026-01-01") },
+        });
+        await testPrisma.annotation.create({
+            data: { nodeId: s.id, content: "Second note", range: "10:15", resolved: true, createdAt: new Date("2026-01-02") },
+        });
+
+        const { annotations } = await getSceneFocus(s.id);
+
+        expect(annotations.map((a) => [a.content, a.resolved])).toEqual([["Second note", true], ["First note", false]]);
     });
 });
 

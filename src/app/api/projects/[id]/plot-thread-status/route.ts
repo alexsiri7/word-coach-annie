@@ -4,7 +4,7 @@ import { getCurrentUserId, verifyProjectReadAccess } from "@/lib/api-auth";
 import { getPlotThreadStatus } from "@/lib/controllers/coaching";
 
 // Re-export types for consumers
-export type { PlotlineStatus, PlotlineIndicator, ScenePlotThreadStatus } from "@/lib/controllers/coaching";
+export type { PlotlineStatus, PlotlineIndicator, ScenePlotThreadStatus } from "@/lib/coaching/plot-threads";
 
 /**
  * GET /api/projects/[id]/plot-thread-status

@@ -135,12 +135,11 @@ Business logic is separated into controller classes under `src/lib/controllers/`
 | `SearchController` | Full-text search across project scenes and story objects |
 | `ShareController` | Project share listing, invitations, role updates, and removal |
 | `ReportController` | Content report validation and GitHub issue submission |
-| `CoachingController` | Plot thread status, scene focus, manuscript/consistency/voice context, story bible cross-reference |
+| `coaching.ts` (functions) | Loads the rows for plot thread status, scene focus, manuscript/consistency/voice context and story bible cross-reference; the rules and context budgets are database-free in `src/lib/coaching/` |
 | `PeerReviewController` | Multi-persona peer review execution and history listing |
 | `StoryObjectsController` | Character/location/plotline CRUD |
 | `UniversesController` | Universe and world object management |
 | `TimelineController` | Timeline data: ordered scenes, story objects, and the relationships linking them |
-| `FocusController` | Focus mode scene context + related elements |
 | `GoogleAuthController` | Google OAuth flow + Docs export |
 | `WritingTaskController` | Writing task CRUD, completion tracking |
 | `ChatController` | Chat history, compaction trigger, system-prompt assembly and agent turns for `/api/chat` |
