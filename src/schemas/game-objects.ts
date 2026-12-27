@@ -1373,7 +1373,7 @@ export const isEntityTarget = (value: unknown) => {
 /**
  * A hotspot on a character or an object (an entity hotspot) is called by that entity's name unless
  * it has a name of its own, which overrides it (four map pins, one entity, four places). A save
- * keeps an entity hotspot's name only when it differs from its entity's (controllers/game-objects.ts),
+ * keeps an entity hotspot's name only when it differs from its entity's (lib/game/save-rules.ts),
  * so renaming the entity renames the hotspots that use its name. A hotspot on a part of the scene
  * (a node hotspot) needs its name.
  */

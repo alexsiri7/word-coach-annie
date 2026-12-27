@@ -9,7 +9,7 @@ import { MAX_SCENE_VERSIONS } from "@/lib/controllers/structure";
 import { NodeType, SceneStatus } from "@/schemas/nodes";
 import { ProjectType } from "@/schemas/projects";
 import { hasExactlyOneEndpoint } from "@/schemas/relationships";
-import { checkGame } from "@/lib/controllers/game-objects";
+import { checkGame } from "@/lib/game/save-rules";
 import { UserFacingError } from "@/lib/controllers/errors";
 import { isGameObjectKind, parseStoredGameObject, unknownKindMessage, type GameObjectEntry } from "@/schemas/game-objects";
 
