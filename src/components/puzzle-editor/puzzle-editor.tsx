@@ -1,7 +1,7 @@
 "use client";
 
 import { ActTagsEditor, type ActFilter } from "@/components/game-editor/act-filter";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,17 +9,39 @@ import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
 import { ConditionFields, ConditionList, EffectList, defaultCondition } from "@/components/game-editor/rule-editor";
 import { useGameRefs } from "@/components/game-editor/use-game-refs";
+import { useObjectAutosave } from "@/components/game-editor/use-object-autosave";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { goalTree } from "@/lib/game/goal-tree";
 import { moverNames, type NamedRoom } from "@/lib/game/hotspot-names";
+import { objectUrl } from "@/lib/game/object-client";
 import { freshPuzzleId, layoutPuzzleChart, type ChartGoal } from "@/lib/game/puzzle-chart";
+import type { SaveEvent, SavePolicy } from "@/lib/game/save-queue";
 import { idProblem, type Act, type Puzzle } from "@/schemas/game-objects";
 import { PuzzleCanvas } from "./puzzle-canvas";
 
-const AUTOSAVE_MS = 800;
+type SaveLabel = "saved" | "unsaved" | "saving";
+const SAVE_LABELS: Record<SaveLabel, string> = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…" };
 
-type SaveState = "saved" | "unsaved" | "saving";
-const SAVE_LABELS: Record<SaveState, string> = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…" };
+/** `error`: why the last save or delete failed, on show until a save succeeds. */
+interface SaveState {
+    label: SaveLabel;
+    error: string | null;
+}
+
+// Known gaps, kept: without a version a save can overwrite someone else's newer copy, and saves
+// that overlap can land out of order.
+const SAVE_POLICY: SavePolicy = { versioned: false, keepFailed: false, rateLimitRetries: 0, overlapping: true };
+
+function reduceSave(save: SaveState, event: SaveEvent): SaveState {
+    switch (event.type) {
+        case "edited": return { ...save, label: "unsaved" };
+        case "saving": return { ...save, label: "saving" };
+        case "saved": return { label: event.more ? "unsaved" : "saved", error: null };
+        case "failed": return { label: "unsaved", error: `Puzzle "${event.id}" was not saved: ${event.reason}` };
+        case "held":
+        case "stale": return save;
+    }
+}
 
 type Load = { state: "loading" } | { state: "failed"; message: string } | { state: "loaded" };
 
@@ -58,14 +80,18 @@ export function PuzzleEditor({ projectId, puzzleId = null, actFilter }: { projec
         setAddress(puzzleId);
         setSelectedId(puzzleId);
     }
-    const [saveState, setSaveState] = useState<SaveState>("saved");
-    const [saveError, setSaveError] = useState<string | null>(null);
+    const { save, setSave, edit, forget } = useObjectAutosave<SaveState>({
+        projectId,
+        policy: SAVE_POLICY,
+        onUnmount: "flush",
+        initial: { label: "saved", error: null },
+        reduce: reduceSave,
+        onStale: () => {}, // Only a save that sends its version is refused as stale.
+    });
     const [newId, setNewId] = useState("");
     const [newIdError, setNewIdError] = useState<string | null>(null);
     const [pendingDelete, setPendingDelete] = useState<{ id: string; usedBy: UsedBy[] } | null>(null);
     const { refs, reload: reloadRefs } = useGameRefs(projectId);
-    const dirty = useRef(new Map<string, Puzzle>());
-    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
         let live = true;
@@ -83,53 +109,9 @@ export function PuzzleEditor({ projectId, puzzleId = null, actFilter }: { projec
         };
     }, [projectId]);
 
-    const flush = useCallback(async () => {
-        timer.current = null;
-        const batch = [...dirty.current.values()];
-        dirty.current.clear();
-        if (batch.length === 0) return;
-        setSaveState("saving");
-        for (const puzzle of batch) {
-            let res: Response | null = null;
-            try {
-                res = await fetch(`/api/projects/${projectId}/game/objects/puzzle/${encodeURIComponent(puzzle.id)}`, {
-                    method: "PUT",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(puzzle),
-                });
-            } catch {
-                res = null;
-            }
-            if (!res?.ok) {
-                setSaveError(`Puzzle "${puzzle.id}" was not saved: ${res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server"}`);
-                setSaveState("unsaved");
-                return;
-            }
-        }
-        setSaveError(null);
-        setSaveState(dirty.current.size > 0 ? "unsaved" : "saved");
-    }, [projectId]);
-
-    const queueSave = useCallback(
-        (puzzle: Puzzle) => {
-            dirty.current.set(puzzle.id, puzzle);
-            setSaveState("unsaved");
-            if (timer.current) clearTimeout(timer.current);
-            timer.current = setTimeout(() => void flush(), AUTOSAVE_MS);
-        },
-        [flush],
-    );
-
-    useEffect(() => () => {
-        if (timer.current) {
-            clearTimeout(timer.current);
-            void flush();
-        }
-    }, [flush]);
-
     const update = (puzzle: Puzzle) => {
         setPuzzles((list) => list.map((p) => (p.id === puzzle.id ? puzzle : p)));
-        queueSave(puzzle);
+        edit("puzzle", puzzle);
     };
 
     const goals: ChartGoal[] = useMemo(
@@ -160,22 +142,23 @@ export function PuzzleEditor({ projectId, puzzleId = null, actFilter }: { projec
         setSelectedId(id);
         setNewId("");
         setNewIdError(null);
-        queueSave(puzzle);
+        edit("puzzle", puzzle);
     };
 
     const remove = async (id: string, confirm: boolean) => {
-        const res = await fetch(`/api/projects/${projectId}/game/objects/puzzle/${encodeURIComponent(id)}${confirm ? "?confirm=true" : ""}`, {
+        const res = await fetch(`${objectUrl(projectId, "puzzle", id)}${confirm ? "?confirm=true" : ""}`, {
             method: "DELETE",
         }).catch(() => null);
         if (!res?.ok) {
             // A puzzle never saved is only in the editor: drop it.
             if (res?.status === 404) {
-                dirty.current.delete(id);
+                forget("puzzle", id);
                 setPuzzles((list) => list.filter((p) => p.id !== id));
                 setSelectedId(null);
                 return;
             }
-            setSaveError(`Puzzle "${id}" was not deleted: ${res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server"}`);
+            const error = `Puzzle "${id}" was not deleted: ${res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server"}`;
+            setSave((s) => ({ ...s, error }));
             return;
         }
         const body = (await res.json()) as { deleted: boolean; usedBy: UsedBy[] };
@@ -183,7 +166,7 @@ export function PuzzleEditor({ projectId, puzzleId = null, actFilter }: { projec
             setPendingDelete({ id, usedBy: body.usedBy });
             return;
         }
-        dirty.current.delete(id);
+        forget("puzzle", id);
         setPendingDelete(null);
         setPuzzles((list) => list.filter((p) => p.id !== id));
         setSelectedId(null);
@@ -204,10 +187,10 @@ export function PuzzleEditor({ projectId, puzzleId = null, actFilter }: { projec
             </div>
             <aside className="flex-1 md:flex-none md:w-96 w-full min-h-0 border-t md:border-t-0 md:border-l border-border bg-surface-raised overflow-y-auto p-4 space-y-4 text-sm">
                 <div className="flex items-center justify-between gap-2">
-                    <span className={cn("text-xs", saveError ? "text-danger" : "text-text-muted")} role="status">{SAVE_LABELS[saveState]}</span>
+                    <span className={cn("text-xs", save.error ? "text-danger" : "text-text-muted")} role="status">{SAVE_LABELS[save.label]}</span>
                     <span className="text-xs text-text-muted">{chartPuzzles.length === puzzles.length ? `${puzzles.length} puzzles` : `${chartPuzzles.length} of ${puzzles.length} puzzles`}</span>
                 </div>
-                {saveError && <p role="alert" className="text-xs text-danger">{saveError}</p>}
+                {save.error && <p role="alert" className="text-xs text-danger">{save.error}</p>}
                 <form
                     className="flex items-start gap-2"
                     onSubmit={(e) => {
