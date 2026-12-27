@@ -1,11 +1,11 @@
 import { goalTree } from "@/lib/game/goal-tree";
-import { entityNames } from "@/lib/game/hotspot-names";
+import { entityNames, hotspotName } from "@/lib/game/hotspot-names";
 import { canGive, mayKnow } from "@/lib/game/knowledge";
 import type { Report } from "@/lib/game/lint/finding";
 import { flatEffects, triggersOf, type Trigger } from "@/lib/game/lint/triggers";
 import type { ModelIndex } from "@/lib/game/model-index";
 import type { ReferenceKind } from "@/lib/game/references";
-import { isEntityHotspot, serviceTablePlace, type Character, type Condition, type Effect, type GameObjectEntry, type GameObjectKind, type Goal, type Knowledge, type Ranking, type Room } from "@/schemas/game-objects";
+import { isEntityHotspot, isPatrolStop, patrolPointsOf, serviceTablePlace, type Character, type Condition, type Effect, type EntityHotspot, type GameObjectEntry, type GameObjectKind, type Goal, type Knowledge, type Path, type Ranking, type Room } from "@/schemas/game-objects";
 
 export type EntryOf<K extends GameObjectKind> = Extract<GameObjectEntry, { kind: K }>;
 
@@ -13,6 +13,8 @@ export interface GameAnalysis {
     entries: GameObjectEntry[];
     /** The model files the game ships, when fetched. */
     modelIndex?: ModelIndex | null;
+    /** The nodes of each model file, when the index lists them. */
+    modelNodes?: Extract<ModelIndex, { files: unknown }>["nodes"];
     game?: EntryOf<"game">;
     weeksEntry?: EntryOf<"weeks">;
     /** Whether the game has an object, or a goal of an act, a reference can name. */
@@ -32,6 +34,8 @@ export interface GameAnalysis {
     characterIds: ReadonlySet<string>;
     /** Each model's file by the model's id. */
     modelFiles: ReadonlyMap<string, string>;
+    /** Each prop's model file by the prop's id. */
+    objectModelFiles: ReadonlyMap<string, string>;
 
     characters: Character[];
     knowledge: EntryOf<"knowledge">[];
@@ -87,6 +91,14 @@ export function analyseGame(entries: GameObjectEntry[], modelIndex?: ModelIndex 
     const rooms = entries.filter((e) => e.kind === "room");
     const roomsById = new Map(entries.flatMap((e) => (e.kind === "room" ? [[e.object.id, e.object] as const] : [])));
     const reachedRooms = reachedRoomsOf({ entries, game, weeksEntry, triggers, allEffects, roomsById });
+    const modelFiles = new Map(entries.flatMap((e) => (e.kind === "model" ? [[e.object.id, e.object.file] as const] : [])));
+    const objectModelFiles = new Map(
+        entries.flatMap((e) => {
+            if (e.kind !== "object") return [];
+            const file = modelFiles.get(e.object.model);
+            return file ? [[e.object.id, file] as const] : [];
+        }),
+    );
     const characters = entries.flatMap((e) => (e.kind === "character" ? [e.object] : []));
     const knowledge = entries.flatMap((e) => (e.kind === "knowledge" ? [e] : []));
     const sums = new Map(entries.flatMap((e) => (e.kind === "stat" && e.object.sumOf ? [[e.object.id, e.object.sumOf] as const] : [])));
@@ -99,6 +111,7 @@ export function analyseGame(entries: GameObjectEntry[], modelIndex?: ModelIndex 
     return {
         entries,
         modelIndex,
+        modelNodes: modelIndex && "nodes" in modelIndex ? modelIndex.nodes : undefined,
         game,
         weeksEntry,
         has: (kind, id) => ids.get(kind)?.has(id) ?? false,
@@ -110,7 +123,8 @@ export function analyseGame(entries: GameObjectEntry[], modelIndex?: ModelIndex 
         entities: entityNames(entries),
         props: new Set(entries.filter((e) => e.kind === "object").map((e) => e.object.id)),
         characterIds: new Set(characters.map((c) => c.id)),
-        modelFiles: new Map(entries.flatMap((e) => (e.kind === "model" ? [[e.object.id, e.object.file] as const] : []))),
+        modelFiles,
+        objectModelFiles,
         characters,
         knowledge,
         // A spread item (Punland schema 1.58) always has holders among its townsfolk.
@@ -138,6 +152,20 @@ export const placedCharactersIn = (room: Room, characterIds: ReadonlySet<string>
 /** The places in a room some character serves. */
 export const servedPlacesIn = (room: Room) =>
     new Set(room.hotspots.filter(isEntityHotspot).flatMap((h) => (h.target.serves?.tables ?? []).map(serviceTablePlace)));
+
+type Placeables = Pick<GameAnalysis, "entities" | "props">;
+
+/** The characters and props a room places, each with the path of its target and what messages call it. */
+export const placementsIn = ({ entities, props }: Placeables, room: Room): { h: EntityHotspot; at: Path; who: string; isProp: boolean }[] =>
+    room.hotspots.flatMap((h, index) =>
+        isEntityHotspot(h) ? [{ h, at: ["hotspots", index, "target"], who: hotspotName(h, entities), isProp: props.has(h.target.entity) }] : [],
+    );
+
+/** The stops of a room's patrols and errands, including stops inside `{ pick, from }` pools. */
+export const stopsIn = (placeables: Placeables, room: Room) =>
+    placementsIn(placeables, room).flatMap(({ h, at, who }) =>
+        patrolPointsOf(h.target.patrol).flatMap(({ point, path }) => (isPatrolStop(point) ? [{ point, stopPath: [...at, "patrol", ...path], who }] : [])),
+    );
 
 function existing(entries: GameObjectEntry[]): Map<ReferenceKind, Set<string>> {
     const ids = new Map<ReferenceKind, Set<string>>();

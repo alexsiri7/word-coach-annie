@@ -1,24 +1,13 @@
 import { hotspotName } from "@/lib/game/hotspot-names";
-import { doorsIn, placedCharactersIn, servedPlacesIn, type GameAnalysis, type Rule } from "@/lib/game/lint/analysis";
+import { doorsIn, placedCharactersIn, placementsIn, servedPlacesIn, stopsIn, type GameAnalysis, type Rule } from "@/lib/game/lint/analysis";
 import type { Report } from "@/lib/game/lint/finding";
 import { neverBoth, triggerEffects } from "@/lib/game/lint/triggers";
-import { heldOf, isEntityHotspot, isPatrolPool, isPatrolStop, patrolPointsOf, servicePointPlace, serviceTablePlace, type EntityHotspot, type GameObjectEntry, type Hotspot, type Path, type Room } from "@/schemas/game-objects";
+import { heldOf, isEntityHotspot, isPatrolPool, isPatrolStop, servicePointPlace, serviceTablePlace, type EntityHotspot, type GameObjectEntry, type Hotspot, type Path } from "@/schemas/game-objects";
 
 const NODE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 
-const modelNodesOf = ({ modelIndex }: GameAnalysis) => (modelIndex && "nodes" in modelIndex ? modelIndex.nodes : undefined);
-
 /** Checks of the ids that name nodes of a room's scene or of a prop's model. */
-function sceneChecks(analysis: GameAnalysis, { error, warn }: Report) {
-    const { entries, modelFiles } = analysis;
-    const objectModelFiles = new Map(
-        entries.flatMap((e) => {
-            if (e.kind !== "object") return [];
-            const file = modelFiles.get(e.object.model);
-            return file ? [[e.object.id, file] as const] : [];
-        }),
-    );
-    const modelNodes = modelNodesOf(analysis);
+function sceneChecks({ modelNodes, objectModelFiles }: GameAnalysis, { error, warn }: Report) {
     const checkNodeId = (entry: GameObjectEntry, path: Path, value: string, kind: "place" | "seat" | "state") => {
         if (!NODE_ID.test(value)) {
             error(
@@ -53,18 +42,6 @@ function sceneChecks(analysis: GameAnalysis, { error, warn }: Report) {
     return { checkNodeId, checkSceneNode, checkObjectStateNode };
 }
 
-/** The characters and props a room places, each with the path of its target and what messages call it. */
-const placementsIn = ({ entities, props }: GameAnalysis, room: Room): { h: EntityHotspot; at: Path; who: string; isProp: boolean }[] =>
-    room.hotspots.flatMap((h, index) =>
-        isEntityHotspot(h) ? [{ h, at: ["hotspots", index, "target"], who: hotspotName(h, entities), isProp: props.has(h.target.entity) }] : [],
-    );
-
-/** The stops of a room's patrols and errands, including stops inside `{ pick, from }` pools. */
-const stopsIn = (analysis: GameAnalysis, room: Room) =>
-    placementsIn(analysis, room).flatMap(({ h, at, who }) =>
-        patrolPointsOf(h.target.patrol).flatMap(({ point, path }) => (isPatrolStop(point) ? [{ point, stopPath: [...at, "patrol", ...path], who }] : [])),
-    );
-
 /** Daily routines (Punland schema 1.61). */
 function routines({ entries, roomsById }: GameAnalysis, { error, warn }: Report) {
     for (const entry of entries) {
@@ -72,7 +49,7 @@ function routines({ entries, roomsById }: GameAnalysis, { error, warn }: Report)
         entry.object.slots.forEach((slot, i) => {
             const room = roomsById.get(slot.room);
             if (!room) return;
-            if (slot.door !== undefined && !room.hotspots.some((h) => h.id === slot.door && "door" in h && h.door === true)) {
+            if (slot.door !== undefined && !doorsIn(room).has(slot.door)) {
                 error(entry, ["slots", i, "door"], `"${slot.door}" is not a door hotspot of room "${slot.room}"`);
             }
             if (slot.errand !== undefined) {
@@ -87,10 +64,7 @@ function routines({ entries, roomsById }: GameAnalysis, { error, warn }: Report)
 }
 
 /** The nodes of a room's scene its doors need (schema 1.39). */
-function doorNodes(analysis: GameAnalysis, report: Report) {
-    const { rooms, modelFiles } = analysis;
-    const { error, warn } = report;
-    const modelNodes = modelNodesOf(analysis);
+function doorNodes({ rooms, modelFiles, modelNodes }: GameAnalysis, { error, warn }: Report) {
     for (const room of rooms) {
         const sceneFile = modelFiles.get(room.object.model);
         const sceneNodes = sceneFile && modelNodes ? modelNodes[sceneFile] : undefined;
@@ -418,7 +392,9 @@ function propPlaces(analysis: GameAnalysis, report: Report) {
     const placedPlacesByRoom = new Map<string, Set<string>>();
     for (const room of rooms) {
         const sceneFile = modelFiles.get(room.object.model);
-        const placedPlaces = new Set<string>();
+        const stops = stopsIn(analysis, room.object);
+        const placedPlaces = servedPlacesIn(room.object);
+        for (const { point } of stops) if (point.putDown !== undefined) placedPlaces.add(point.putDown.at);
         room.object.props?.forEach((p, pIndex) => {
             placedPlaces.add(p.at);
             checkNodeId(room, ["props", pIndex, "at"], p.at, "place");
@@ -432,27 +408,15 @@ function propPlaces(analysis: GameAnalysis, report: Report) {
                 checkObjectStateNode(room, ["props", pIndex, "becomes"], p.object, p.becomes);
             }
         });
-        room.object.hotspots.forEach((h) => {
-            if (!isEntityHotspot(h)) return;
-            h.target.serves?.tables.forEach((t) => placedPlaces.add(serviceTablePlace(t)));
-            for (const { point } of patrolPointsOf(h.target.patrol)) {
-                if (isPatrolStop(point) && point.putDown !== undefined) placedPlaces.add(point.putDown.at);
-            }
-        });
         placedPlacesByRoom.set(room.object.id, placedPlaces);
-        room.object.hotspots.forEach((h, hIndex) => {
-            if (!isEntityHotspot(h)) return;
-            for (const { point, path } of patrolPointsOf(h.target.patrol)) {
-                if (!isPatrolStop(point)) continue;
-                const stopPath: Path = ["hotspots", hIndex, "target", "patrol", ...path];
-                if (point.pickUp !== undefined && !placedPlaces.has(point.pickUp)) {
-                    warn(room, [...stopPath, "pickUp"], `Room ${room.object.id}: place "${point.pickUp}" has no prop placed on it in this room (neither in room props nor by a patrol putDown)`);
-                }
-                if (point.propState !== undefined && !placedPlaces.has(point.propState.at)) {
-                    warn(room, [...stopPath, "propState", "at"], `Room ${room.object.id}: place "${point.propState.at}" has no prop placed on it in this room (neither in room props nor by a patrol putDown)`);
-                }
+        for (const { point, stopPath } of stops) {
+            if (point.pickUp !== undefined && !placedPlaces.has(point.pickUp)) {
+                warn(room, [...stopPath, "pickUp"], `Room ${room.object.id}: place "${point.pickUp}" has no prop placed on it in this room (neither in room props nor by a patrol putDown)`);
             }
-        });
+            if (point.propState !== undefined && !placedPlaces.has(point.propState.at)) {
+                warn(room, [...stopPath, "propState", "at"], `Room ${room.object.id}: place "${point.propState.at}" has no prop placed on it in this room (neither in room props nor by a patrol putDown)`);
+            }
+        }
     }
     for (const t of triggers) {
         for (const { effect: eff, path } of triggerEffects(t)) {

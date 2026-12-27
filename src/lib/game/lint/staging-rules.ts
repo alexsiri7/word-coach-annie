@@ -1,6 +1,5 @@
 import { isOnFloor, pointLabel } from "@/lib/game/floor";
-import { hotspotName } from "@/lib/game/hotspot-names";
-import type { GameAnalysis, Rule } from "@/lib/game/lint/analysis";
+import { placementsIn, type GameAnalysis, type Rule } from "@/lib/game/lint/analysis";
 import type { Report } from "@/lib/game/lint/finding";
 import { triggerEffects } from "@/lib/game/lint/triggers";
 import { isEntityHotspot, type Path } from "@/schemas/game-objects";
@@ -120,24 +119,24 @@ function fading({ triggers }: GameAnalysis, { warn }: Report) {
  * on its room's 3D floor, which only the engine can check: behind a counter, where the player can't
  * walk, is fine. A warning, then.
  */
-function placedOffFloor({ rooms, entities }: GameAnalysis, { warn }: Report) {
-    for (const room of rooms) {
-        room.object.hotspots.forEach((h, index) => {
-            if (isEntityHotspot(h) && !isOnFloor(h.target.at, room.object.walkable)) {
-                warn(room, ["hotspots", index, "target", "at"], `Room ${room.object.id}: ${hotspotName(h, entities)} stands at ${pointLabel(h.target.at)}, off the room's walkable floor: fine behind a counter, if it is on the room's 3D floor; to start it off-screen, give its first move a "from" point instead`);
+function placedOffFloor(analysis: GameAnalysis, { warn }: Report) {
+    for (const room of analysis.rooms) {
+        for (const { h, at, who } of placementsIn(analysis, room.object)) {
+            if (!isOnFloor(h.target.at, room.object.walkable)) {
+                warn(room, [...at, "at"], `Room ${room.object.id}: ${who} stands at ${pointLabel(h.target.at)}, off the room's walkable floor: fine behind a counter, if it is on the room's 3D floor; to start it off-screen, give its first move a "from" point instead`);
             }
-        });
+        }
     }
 }
 
 /** Facing on a prop. Only a character turns to look at a point: a prop stands as it was modelled. */
-function facingProps({ rooms, entities, props }: GameAnalysis, { error }: Report) {
-    for (const room of rooms) {
-        room.object.hotspots.forEach((h, index) => {
-            if (isEntityHotspot(h) && h.target.faces !== undefined && props.has(h.target.entity)) {
-                error(room, ["hotspots", index, "target", "faces"], `Room ${room.object.id}: ${hotspotName(h, entities)} is a prop, so it can't face a point: only a character turns to look`);
+function facingProps(analysis: GameAnalysis, { error }: Report) {
+    for (const room of analysis.rooms) {
+        for (const { h, at, who, isProp } of placementsIn(analysis, room.object)) {
+            if (h.target.faces !== undefined && isProp) {
+                error(room, [...at, "faces"], `Room ${room.object.id}: ${who} is a prop, so it can't face a point: only a character turns to look`);
             }
-        });
+        }
     }
 }
 
