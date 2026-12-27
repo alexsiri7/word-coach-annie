@@ -1096,7 +1096,7 @@ Gather character profiles and scene text for consistency analysis. Optionally fo
 | Param | Type | Description |
 |-------|------|-------------|
 | `projectId` | string | The project ID |
-| `sceneId` | string? | Focus on a specific scene (otherwise checks up to 20 scenes) |
+| `sceneId` | string? | Focus on a specific scene (otherwise checks a limited number of scenes) |
 
 ---
 
@@ -1106,7 +1106,7 @@ Cross-reference prose content against story object definitions to find attribute
 | Param | Type | Description |
 |-------|------|-------------|
 | `projectId` | string | The project ID |
-| `sceneId` | string? | Focus on a specific scene (otherwise checks up to 15 scenes) |
+| `sceneId` | string? | Focus on a specific scene (otherwise checks a limited number of scenes) |
 
 ---
 
