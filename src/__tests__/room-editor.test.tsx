@@ -131,6 +131,36 @@ describe("RoomEditor", () => {
         expect(puts[0]).not.toHaveProperty("storyObjectId");
     });
 
+    /** The answers the next saves get, in order, before saves succeed again. */
+    function answerSaves(...answers: unknown[]) {
+        const ok = vi.mocked(fetch).getMockImplementation()!;
+        vi.mocked(fetch).mockImplementation(async (url, init) => {
+            const answer = await ok(url, init);
+            return init?.method === "PUT" && answers.length ? (answers.shift() as Response) : answer;
+        });
+    }
+
+    it("shows the stored room when a save was made from an older copy", async () => {
+        await open();
+        answerSaves(json({ error: "It changed since you loaded it", object: { ...pub, label: "STORED" } }, 409));
+        await drag("corner:1", 1200, 520);
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        expect([...container.querySelectorAll("input")].some((i) => i.value === "STORED")).toBe(true);
+        expect(container.querySelector('[data-testid="room-save-state"]')?.textContent).toBe("Saved");
+        expect(container.querySelector('[data-testid="room-problem"]')?.textContent).toBe("Not saved: It changed since you loaded it. The latest version is shown now: make your change again.");
+    });
+
+    it("sends a rate-limited save again after the wait the server asks for", async () => {
+        await open();
+        answerSaves({ ...json({ error: "Too many requests" }, 429), headers: new Headers({ "Retry-After": "1" }) });
+        await drag("corner:1", 1200, 520);
+        await act(async () => { await vi.advanceTimersByTimeAsync(850); });
+        expect(puts).toHaveLength(1);
+        await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+        expect(puts).toHaveLength(2);
+        expect(container.querySelector('[data-testid="room-save-state"]')?.textContent).toBe("Saved");
+    });
+
     it("shows an entity hotspot's name read-only, linked to its character, and keeps a node hotspot's editable", async () => {
         rooms = [{
             ...pub,

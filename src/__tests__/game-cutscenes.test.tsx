@@ -103,6 +103,7 @@ describe("CutsceneEditor", () => {
     let root: Root;
     let container: HTMLDivElement;
     let puts: { url: string; body: unknown }[];
+    let conflict: { error: string; object: unknown } | null;
     const bundle = exportBundle;
     let exportAnswer: { ok: boolean; status: number; json: () => Promise<unknown> };
     const bartender = {
@@ -123,10 +124,12 @@ describe("CutsceneEditor", () => {
         objects.room = [defaultRoom];
         vi.useFakeTimers();
         puts = [];
+        conflict = null;
         exportAnswer = { ok: true, status: 200, json: async () => bundle };
         vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
             if (init?.method === "PUT") {
                 puts.push({ url, body: JSON.parse(init.body as string) });
+                if (conflict) return { ok: false, status: 409, json: async () => conflict };
                 return { ok: true, status: 200, json: async () => ({}) };
             }
             if (url.endsWith("/game/export")) return exportAnswer;
@@ -167,6 +170,21 @@ describe("CutsceneEditor", () => {
         expect(puts[0].url).toBe("/api/projects/p1/game/objects/room/pub");
         expect(puts[0].body).toEqual({ ...defaultRoom, onStart: [{ when: [{ act: "1" }], effects: [{ say: "Welcome to Punland.", by: "third-crow" }] }] });
         expect(container.textContent).toContain("Saved");
+    });
+
+    it("shows the stored room when a save was made from an older copy", async () => {
+        act(() => root.render(<CutsceneEditor projectId="p1" />));
+        await settle();
+        conflict = { error: "It changed since you loaded it", object: { ...defaultRoom, onStart: [{ effects: [{ say: "Changed elsewhere." }] }] } };
+        const line = () => container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Effect 1: line"]')!;
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(line(), "Mine.");
+            line().dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => { vi.advanceTimersByTime(1000); });
+        await settle();
+        expect(line().value).toBe("Changed elsewhere.");
+        expect(container.querySelector('[role="alert"]')?.textContent).toBe("Not saved: It changed since you loaded it. The latest version is shown now: make your change again.");
     });
 
     it("plays a room's scene on the dev site, once saved", async () => {

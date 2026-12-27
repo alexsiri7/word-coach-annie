@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { GameObjectsEditor, newObject } from "@/components/game-editor/game-objects-editor";
+import { objectVersion } from "@/lib/game/object-version";
 import { parseGameObject } from "@/schemas/game-objects";
 import { fakeTab } from "./play-link";
 
@@ -30,6 +31,8 @@ describe("GameObjectsEditor", () => {
     let puts: { url: string; body: Record<string, unknown> }[];
     let deletes: string[];
     let refuse: string | null;
+    let conflict: { error: string; object: Record<string, unknown> } | null;
+    let ifMatches: (string | undefined)[];
     let usedBy: unknown[];
     let renames: { url: string; body: unknown; headers: Record<string, string> }[];
     let renameRefusal: string | null;
@@ -41,11 +44,15 @@ describe("GameObjectsEditor", () => {
         renameRefusal = null;
         deletes = [];
         refuse = null;
+        conflict = null;
+        ifMatches = [];
         usedBy = [];
         vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
             if (init?.method === "PUT") {
                 const body = JSON.parse(init.body as string);
                 puts.push({ url, body });
+                ifMatches.push((init.headers as Record<string, string>)["If-Match"]);
+                if (conflict) return json(conflict, 409);
                 return refuse ? json({ error: refuse }, 400) : json({ object: body });
             }
             if (init?.method === "POST" && url.endsWith("/rename")) {
@@ -282,6 +289,37 @@ describe("GameObjectsEditor", () => {
         typeInto(labelled("Name"), "");
         await act(async () => { await vi.advanceTimersByTimeAsync(900); });
         expect(container.querySelector('[role="alert"]')?.textContent).toContain('"map" was not saved: A name is required');
+    });
+
+    it("shows the stored object when a save was made from an older copy, and saves the next edit from it", async () => {
+        const stored = { id: "map", name: "Old map", noUse: "Changed elsewhere." };
+        await mount();
+        act(() => button("Map").click());
+        typeInto(labelled("Name"), "My map");
+        conflict = { error: "It changed since you loaded it", object: stored };
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(labelled("Name").value).toBe("Old map");
+        expect(container.querySelector('[role="alert"]')?.textContent).toBe("It changed since you loaded it. The latest version is shown now: make your change again.");
+
+        conflict = null;
+        typeInto(labelled("Name"), "New map");
+        expect(await lastSaved()).toEqual({ ...stored, name: "New map" });
+        expect(ifMatches.at(-1)).toBe(`"${objectVersion("item", stored)}"`);
+        expect(container.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it("sends a failed save again with the next edit, even one of another object", async () => {
+        await mount();
+        act(() => button("Map").click());
+        refuse = "A name is required";
+        typeInto(labelled("Name"), "My map");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        refuse = null;
+        puts = [];
+        act(() => button("Guitar").click());
+        typeInto(labelled("Name"), "Bass");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(puts.map(({ body }) => body.name).sort()).toEqual(["Bass", "My map"]);
     });
 
     it("edits a character's improv: the player's objective, instructions by situation and triggers", async () => {
