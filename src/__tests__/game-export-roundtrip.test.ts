@@ -732,6 +732,7 @@ function fullFeatureFixture(): ContentFiles {
             ],
             music: "music/pub-jukebox",
             ambience: "ambience/pub-murmur",
+            chatter: [{ id: "bar-talk", between: ["bartender", "crow"], when: [{ bandNamed: true }], lines: [{ by: "bartender", say: "Quiet night." }, { by: "crow", say: "Was." }], once: true, everyMs: 20000 }],
             camera: { follow: true, bounds: { minX: -2, maxX: 2, minZ: -1.5, maxZ: 0 } },
             start: { x: 0, z: -1 },
             walkable: metresFloor,

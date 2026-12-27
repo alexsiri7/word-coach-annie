@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import { bundleFilesOf, conversationFiles } from "@/lib/game/bundle";
 import { exportGame, sheetOf } from "@/lib/game/export";
 import { lintGame } from "@/lib/game/lint";
+import { referencesOf } from "@/lib/game/references";
+import { renameInGame } from "@/lib/game/rename";
 import { EffectSchema, GameObjectEntrySchema, type Character, type GameObjectEntry } from "@/schemas/game-objects";
 import { improvNode } from "./game-fixtures";
 
@@ -2559,6 +2561,29 @@ describe("characters talking to each other in a room (Punland schema 1.104)", ()
         const lint = (characters: typeof cast) => JSON.stringify(lintGame([...playable(characters).filter((entry) => entry.kind !== "room"), e("room", { ...found, chatter: [chatter] } as never)]).errors);
         expect(lint(cast)).not.toContain("chatter");
         expect(lint(cast.slice(1))).toContain("chatter");
+    });
+
+    const withChatter = (extra: object) => [...playable(cast).filter((entry) => entry.kind !== "room"), e("room", { ...found, chatter: [{ ...chatter, ...extra }] } as never)];
+
+    it("lints a condition on something the game does not have", () => {
+        const game = withChatter({ when: [{ visited: "nowhere" }] });
+        expect(lintGame(game).errors.map((f) => f.field)).toContain("chatter[0].when[0].visited");
+        // Saving, used-by and renaming go by the reference list, not the engine's validator.
+        expect(game.flatMap(referencesOf)).toContainEqual({ kind: "room", id: "nowhere", path: ["chatter", 0, "when", 0, "visited"] });
+    });
+
+    it("counts its conditions as reading a flag", () => {
+        const flag = e("flag", { id: "cold" });
+        const setter = e("watch", { id: "w", when: [{ visited: found.id }], effects: [{ set: "cold", to: true }] });
+        const unread = (extra: object) => lintGame([...withChatter(extra), flag, setter]).warnings.filter((w) => w.message.includes("nothing reads it"));
+        expect(unread({})).toHaveLength(1);
+        expect(unread({ when: [{ flag: "cold" }] })).toEqual([]);
+    });
+
+    it("renames a character everywhere it takes part", () => {
+        const room = renameInGame(withChatter({}), "character", "elvis", "presley").changed.find((c) => c.after.kind === "room")!.after;
+        expect(room.object).toMatchObject({ chatter: [{ between: ["presley", "frank"], lines: [{ by: "presley" }, { by: "frank" }] }] });
+        expect(GameObjectEntrySchema.safeParse(room).success).toBe(true);
     });
 });
 

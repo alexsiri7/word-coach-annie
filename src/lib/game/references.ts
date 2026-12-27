@@ -441,8 +441,8 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                     ...conditionsRefs(call.when, ["calls", i, "when"]),
                 ]),
                 ...(object.chatter ?? []).flatMap((chatter, i) => [
-                    // Every line's `by` is one of `between`, which the schema checks.
                     ...chatter.between.map((id, b) => ({ kind: "character" as const, id, path: ["chatter", i, "between", b] })),
+                    ...chatter.lines.map((line, l) => ({ kind: "character" as const, id: line.by, path: ["chatter", i, "lines", l, "by"] })),
                     ...conditionsRefs(chatter.when, ["chatter", i, "when"]),
                 ]),
                 ...(object.creeps ?? []).flatMap((creep, i) => conditionsRefs(creep.when, ["creeps", i, "when"])),

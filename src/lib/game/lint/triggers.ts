@@ -221,6 +221,7 @@ export function conditionsOf(entries: GameObjectEntry[]): Condition[] {
             entry.object.hotspots.forEach((h) => (h.presentWhen ?? []).forEach(walk));
             (entry.object.props ?? []).forEach((p) => (p.presentWhen ?? []).forEach(walk));
             (entry.object.hints ?? []).forEach((h) => (h.when ?? []).forEach(walk));
+            [...(entry.object.calls ?? []), ...(entry.object.chatter ?? []), ...(entry.object.creeps ?? [])].forEach((c) => (c.when ?? []).forEach(walk));
         }
         if (entry.kind === "conversation") entry.object.nodes.flatMap(nodeConditionsOf).forEach(({ when }) => (when ?? []).forEach(walk));
         if (entry.kind === "ranking") entry.object.entries.forEach((e) => e.score.forEach((row) => (row.when ?? []).forEach(walk)));
