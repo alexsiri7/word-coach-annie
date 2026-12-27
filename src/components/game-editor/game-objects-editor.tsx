@@ -10,7 +10,7 @@
 
 import { ActTagsEditor, type ActFilter } from "@/components/game-editor/act-filter";
 import { isTaggableKind } from "@/lib/game/act-tags";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Copy, CornerDownRight, IndentDecrease, IndentIncrease, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,9 @@ import { errorMessage } from "@/lib/response-error";
 import {
     addChildGoal, freshGoalId, goalTree, indentGoal, moveGoal, outdentGoal, removeGoal, replaceGoal, type GoalIndex, type PlacedGoal,
 } from "@/lib/game/goal-tree";
-import { objectVersion, savedObject } from "@/lib/game/object-version";
+import { ifMatch, objectUrl } from "@/lib/game/object-client";
+import { savedObject } from "@/lib/game/object-version";
+import type { SaveEvent, SavePolicy } from "@/lib/game/save-queue";
 import { watchText } from "@/lib/game/watch-text";
 import { CHOICE_TOKEN, DEAL_JUDGES, formatPath, idProblem, improvVoiceOf, isDirectorPersonality, PERFORMANCES, type GameObjectEntry, type Act, type Deal, type DealJudge, type Goal, type HintAfter, type HintStep, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type CharacterPersonality, type DirectorNewsTemplates, type WeekDirectorConfig, type WeekGate, type Weeks, type World, type Instrument, type Preset, type Routine, townMinutes } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
@@ -34,8 +36,7 @@ import { UsedBy, gameEntriesOf } from "./used-by";
 import { ConditionList, EffectList, PointInputs, ReactionList, RefSelect, SkillSelect, namesOf, refsFrom, type GameRefs } from "./rule-editor";
 import { PlayInGameButton, type PreparePlay } from "./play-in-game";
 import { RenameId } from "./rename-id";
-
-const AUTOSAVE_MS = 800;
+import { useObjectAutosave } from "./use-object-autosave";
 
 export const KINDS = ["game", "item", "flag", "stat", "act", "world", "character", "question", "knowledge", "ranking", "watch", "instrument", "weeks", "routine", "preset", "object", "model"] as const;
 export type EditableKind = (typeof KINDS)[number];
@@ -1846,10 +1847,21 @@ function ActPlay({ projectId, act, prepare }: { projectId: string; act: Act; pre
 
 type SaveState = { state: "saved" } | { state: "unsaved" } | { state: "saving" } | { state: "failed"; reason: string };
 
+const SAVE_POLICY: SavePolicy = { versioned: true, keepFailed: true, rateLimitRetries: 0 };
+
+function reduceSave(save: SaveState, event: SaveEvent): SaveState {
+    switch (event.type) {
+        case "edited": return save.state === "failed" ? save : { state: "unsaved" };
+        case "held": return save;
+        case "saving": return { state: "saving" };
+        case "saved": return { state: event.more ? "unsaved" : "saved" };
+        case "stale": return { state: "failed", reason: event.reason };
+        case "failed": return { state: "failed", reason: `${KIND_LABELS[event.kind as EditableKind].replace(/s$/, "")} "${event.id}" was not saved: ${event.reason}` };
+    }
+}
+
 interface DeleteUse { kind: string; id: string; field: string }
 
-const keyOf = (kind: EditableKind, id: string) => `${kind}/${id}`;
-const objectUrl = (projectId: string, kind: string, id: string) => `/api/projects/${projectId}/game/objects/${kind}/${encodeURIComponent(id)}`;
 
 /**
  * `initialKind` and `initialId` are the page's address (`editorHref`): the editor opens on that
@@ -1875,7 +1887,19 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
         setKind(initialKind);
         setSelectedId(initialId);
     }
-    const [save, setSave] = useState<SaveState>({ state: "saved" });
+    const { save, edit: queueSave, flush, forget, setBase, base } = useObjectAutosave<SaveState>({
+        projectId,
+        policy: SAVE_POLICY,
+        keepalive: "small",
+        onUnmount: "flush",
+        initial: { state: "saved" },
+        reduce: reduceSave,
+        onStale: (kind, stored) => {
+            const k = kind as EditableKind;
+            const shown = withoutDerived(k, stored as AnyObject);
+            setObjects((all) => (all ? { ...all, [k]: all[k].map((o) => (o.id === shown.id ? shown : o)) } : all));
+        },
+    });
     const [newId, setNewId] = useState("");
     const [createError, setCreateError] = useState<string | null>(null);
     const [blocked, setBlocked] = useState<{ kind: EditableKind; id: string; usedBy: DeleteUse[] } | null>(null);
@@ -1884,12 +1908,6 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
     // Kept: the page's address drops the field once the editor shows its own.
     const [linkedField, setLinkedField] = useState(initialField);
     if (initialField && initialField !== linkedField) setLinkedField(initialField);
-    // Objects edited since their last save, by kind/id; a timer flushes them.
-    const pending = useRef(new Map<string, { kind: EditableKind; object: AnyObject }>());
-    // The version of each object as last loaded or saved, by kind/id: sent with a save, so one made
-    // from an older copy than the stored one is refused instead of overwriting it.
-    const bases = useRef(new Map<string, string>());
-    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     // Bumped to load the game again, after a rename changed objects across it.
     const [loads, setLoads] = useState(0);
 
@@ -1909,7 +1927,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
         ).then(
             (lists) => {
                 if (!live) return;
-                for (const [k, list] of lists) for (const o of list) bases.current.set(`${k}/${o.id}`, objectVersion(k, o));
+                for (const [k, list] of lists) for (const o of list) setBase(k, o);
                 setObjects({ ...EMPTY_OBJECTS, ...Object.fromEntries(lists) });
             },
             (error: Error) => {
@@ -1919,61 +1937,11 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
         return () => {
             live = false;
         };
-    }, [projectId, loads]);
-
-    const flush = useCallback(async () => {
-        timer.current = null;
-        const batch = [...pending.current.values()];
-        pending.current.clear();
-        if (batch.length === 0) return;
-        setSave({ state: "saving" });
-        for (const { kind: k, object } of batch) {
-            const key = keyOf(k, object.id);
-            const base = bases.current.get(key);
-            const res = await fetch(objectUrl(projectId, k, object.id), {
-                method: "PUT",
-                headers: { "Content-Type": "application/json", ...(base ? { "If-Match": `"${base}"` } : {}) },
-                body: JSON.stringify(object),
-                keepalive: JSON.stringify(object).length < 60_000,
-            }).catch(() => null);
-            if (res?.status === 409) {
-                // Changed elsewhere since it was loaded: show the stored one, and drop this edit.
-                const body = (await res.json().catch(() => null)) as { error?: string; object?: AnyObject } | null;
-                const latest = body?.object;
-                if (latest) {
-                    const shown = withoutDerived(k, latest);
-                    bases.current.set(key, objectVersion(k, shown));
-                    pending.current.delete(key);
-                    setObjects((all) => (all ? { ...all, [k]: all[k].map((o) => (o.id === shown.id ? shown : o)) } : all));
-                }
-                setSave({ state: "failed", reason: `${body?.error ?? "It was changed elsewhere"}. The latest version is shown now: make your change again.` });
-                return;
-            }
-            if (res?.ok) {
-                const saved = (await savedObject(res)) as AnyObject | undefined;
-                if (saved) bases.current.set(key, objectVersion(k, saved));
-            }
-            if (!res?.ok) {
-                const reason = res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server";
-                // Kept, so the next edit or flush sends it again.
-                if (!pending.current.has(keyOf(k, object.id))) pending.current.set(keyOf(k, object.id), { kind: k, object });
-                setSave({ state: "failed", reason: `${KIND_LABELS[k].replace(/s$/, "")} "${object.id}" was not saved: ${reason}` });
-                return;
-            }
-        }
-        setSave(pending.current.size ? { state: "unsaved" } : { state: "saved" });
-    }, [projectId]);
-
-    useEffect(() => () => {
-        if (timer.current) clearTimeout(timer.current);
-        void flush();
-    }, [flush]);
+    }, [projectId, loads, setBase]);
 
     /** A new game in act `act`, in `room` or the game's start room, once every pending edit is saved. */
     const playFromAct = async (act: string, room: string | undefined): ReturnType<PreparePlay> => {
-        if (timer.current) clearTimeout(timer.current);
-        await flush();
-        if (pending.current.size) return { problem: "the game is not saved yet" };
+        if ((await flush()).pending) return { problem: "the game is not saved yet" };
         // The engine starts the act where the act says (Punland #478), else in the game's start room.
         if (!room && !(objects?.game[0] as GameSettings | undefined)?.start.room) return { problem: "the game has no start room" };
         return { start: { act } };
@@ -1981,10 +1949,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
 
     const edit = (k: EditableKind, object: AnyObject) => {
         setObjects((all) => (all ? { ...all, [k]: all[k].map((o) => (o.id === object.id ? object : o)) } : all));
-        pending.current.set(keyOf(k, object.id), { kind: k, object });
-        setSave((s) => (s.state === "failed" ? s : { state: "unsaved" }));
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => void flush(), AUTOSAVE_MS);
+        queueSave(k, object);
     };
 
     useEffect(() => {
@@ -2025,7 +1990,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
         }).catch(() => null);
         if (!res?.ok) return setDuplicateError(res ? await errorMessage(res, "Could not duplicate it") : "Could not reach the server");
         const saved = (await savedObject(res)) as AnyObject | undefined;
-        bases.current.set(keyOf(k, copy.id), saved ? objectVersion(k, saved) : objectVersion(k, copy));
+        setBase(k, saved ?? copy);
         setObjects((all) => (all ? { ...all, [k]: [...all[k], copy] } : all));
         // Filed under the original's acts, as the rest of it is copied.
         const tags = actFilter && isTaggableKind(k) ? actFilter.tagsOf(k, original.id) : [];
@@ -2046,7 +2011,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
             body: JSON.stringify(object),
         }).catch(() => null);
         if (!res?.ok) return setCreateError(res ? await errorMessage(res, "Could not create it") : "Could not reach the server");
-        bases.current.set(keyOf(kind, object.id), objectVersion(kind, object));
+        setBase(kind, object);
         setObjects((all) => (all ? { ...all, [kind]: [...all[kind], object] } : all));
         setSelectedId(object.id);
         setNewId("");
@@ -2055,13 +2020,10 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
 
     /** Renames an object's id across the game, once every edit is saved; answers why not, or null. */
     const rename = async (k: EditableKind, id: string, newId: string): Promise<string | null> => {
-        if (timer.current) clearTimeout(timer.current);
-        await flush();
-        if (pending.current.size) return "Save the edits first: they are not saved yet";
-        const base = bases.current.get(keyOf(k, id));
+        if ((await flush()).pending) return "Save the edits first: they are not saved yet";
         const res = await fetch(`${objectUrl(projectId, k, id)}/rename`, {
             method: "POST",
-            headers: { "Content-Type": "application/json", "x-csrf-protection": "1", ...(base ? { "If-Match": `"${base}"` } : {}) },
+            headers: { "Content-Type": "application/json", "x-csrf-protection": "1", ...ifMatch(base(k, id)) },
             body: JSON.stringify({ id: newId }),
         }).catch(() => null);
         if (!res?.ok) return res ? await errorMessage(res, "Could not rename it") : "Could not reach the server";
@@ -2077,8 +2039,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
         if (!res?.ok) return setDeleteError(res ? await errorMessage(res, "Could not delete it") : "Could not reach the server");
         const body = (await res.json()) as { deleted: boolean; usedBy: DeleteUse[] };
         if (!body.deleted) return setBlocked({ kind: k, id, usedBy: body.usedBy });
-        pending.current.delete(keyOf(k, id));
-        bases.current.delete(keyOf(k, id));
+        forget(k, id);
         setBlocked(null);
         setObjects((all) => (all ? { ...all, [k]: all[k].filter((o) => o.id !== id) } : all));
         setSelectedId(null);
