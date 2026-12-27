@@ -710,7 +710,7 @@ export class StructureController {
             updates,
             "updates",
             "updates",
-            ({ nodeId, ...data }) => StructureController.updateNode(nodeId, data),
+            async ({ nodeId, ...data }) => toNodeSummary(await StructureController.updateNode(nodeId, data)),
             ({ nodeId }) => ({ nodeId })
         );
 
