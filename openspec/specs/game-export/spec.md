@@ -193,6 +193,12 @@ The manifest SHALL name the schema version the bundle follows. A game that uses 
 - WHEN a caption is empty or its `ms` is not more than 0
 - THEN the object is refused
 
+#### Scenario: A musician's card (schema 1.110)
+- WHEN a game's effects use `recruitCard` with a character of the game
+- THEN the bundle writes it as authored, passes Punland's validator, and names schema 1.110
+- WHEN it names a character the game does not have
+- THEN the linter reports it as an error
+
 #### Scenario: What a song weighs in a memory (schema 1.109)
 - WHEN a memory has a `topic`, a `feeling` and a `listener`, or a knowledge item has an `aspect`
 - THEN the bundle writes them as authored, passes Punland's validator, and names schema 1.109

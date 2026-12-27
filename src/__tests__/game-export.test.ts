@@ -2534,6 +2534,56 @@ describe("a cloud of smoke over hotspots (Punland schema 1.107)", () => {
     });
 });
 
+describe("characters talking to each other in a room (Punland schema 1.104)", () => {
+    const found = playable([]).find((entry) => entry.kind === "room")!.object as { id: string };
+    const chatter = { id: "bench", between: ["elvis", "frank"], when: [{ not: { visited: found.id } }], everyMs: 32000, lines: [{ by: "elvis", say: "Cold, Frank?" }, { by: "frank", say: "Always." }] };
+    const cast = [e("character", { id: "elvis", name: "Elvis", model: "character/c" }), e("character", { id: "frank", name: "Frank", model: "character/c" })];
+
+    it("exports the chatter as authored and names schema 1.104", () => {
+        const result = exportGame([...playable(cast).filter((entry) => entry.kind !== "room"), e("room", { ...found, chatter: [chatter] } as never)], clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.104");
+        expect(file(`content/rooms/${found.id}.json`).chatter).toEqual([chatter]);
+    });
+
+    it("refuses one the engine would, and lints a character the game does not have", () => {
+        const parsed = (list: object[]) => GameObjectEntrySchema.safeParse({ kind: "room", object: { ...found, chatter: list } }).success;
+        expect(parsed([chatter])).toBe(true);
+        expect(parsed([chatter, chatter])).toBe(false);
+        expect(parsed([{ ...chatter, between: ["elvis"] }])).toBe(false);
+        expect(parsed([{ ...chatter, between: ["elvis", "elvis", "frank"] }])).toBe(false);
+        expect(parsed([{ ...chatter, lines: [] }])).toBe(false);
+        expect(parsed([{ ...chatter, lines: [{ by: "bob", say: "Hi." }] }])).toBe(false);
+        expect(parsed([{ ...chatter, everyMs: 10 }])).toBe(false);
+        const lint = (characters: typeof cast) => JSON.stringify(lintGame([...playable(characters).filter((entry) => entry.kind !== "room"), e("room", { ...found, chatter: [chatter] } as never)]).errors);
+        expect(lint(cast)).not.toContain("chatter");
+        expect(lint(cast.slice(1))).toContain("chatter");
+    });
+});
+
+describe("a musician's card (Punland schema 1.110)", () => {
+    const opening = (character: string) => playable([]).map((entry) => {
+        if (entry.kind !== "room") return entry;
+        const wall = { id: "wall", name: "Wall", verb: "Look at", target: { node: "wall" }, walkTo: entry.object.start, interactions: [{ verb: "look", effects: [{ recruitCard: character }] }] };
+        return e("room", { ...entry.object, hotspots: [...entry.object.hotspots, wall] });
+    });
+    const elvis = e("character", { id: "elvis", name: "Elvis", model: "character/elvis" });
+
+    it("exports the effect as authored and names schema 1.110", () => {
+        const result = exportGame([...opening("elvis"), elvis], clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const manifest = JSON.parse(String(result.bundle.files.find((f) => f.path === "manifest.json")?.content));
+        expect(manifest.schemaVersion).toBe("1.110");
+        expect(result.bundle.files.some((f) => f.path.startsWith("content/rooms/") && /"recruitCard":\s*"elvis"/.test(String(f.content)))).toBe(true);
+    });
+
+    it("lints a card of a character the game does not have", () => {
+        expect(JSON.stringify(lintGame(opening("nobody")).errors)).toContain("recruitCard");
+        expect(JSON.stringify(lintGame([...opening("elvis"), elvis]).errors)).not.toContain("recruitCard");
+    });
+});
+
 describe("voices calling from a part of a room (Punland schema 1.102)", () => {
     const found = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
     const alley = { id: "alley", name: "Alley", verb: "Look at", target: { node: "alley" }, walkTo: found.start, interactions: [] };
