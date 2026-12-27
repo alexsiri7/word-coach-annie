@@ -22,7 +22,7 @@ import {
 } from "@/lib/game/goal-tree";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 import { watchText } from "@/lib/game/watch-text";
-import { CHOICE_TOKEN, DEAL_JUDGES, formatPath, idProblem, isDirectorPersonality, PERFORMANCES, type GameObjectEntry, type Act, type Deal, type DealJudge, type Goal, type HintAfter, type HintStep, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type CharacterPersonality, type DirectorNewsTemplates, type WeekDirectorConfig, type WeekGate, type Weeks, type World, type Instrument, type Preset, type Routine, townMinutes } from "@/schemas/game-objects";
+import { CHOICE_TOKEN, DEAL_JUDGES, formatPath, idProblem, improvVoiceOf, isDirectorPersonality, PERFORMANCES, type GameObjectEntry, type Act, type Deal, type DealJudge, type Goal, type HintAfter, type HintStep, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type CharacterPersonality, type DirectorNewsTemplates, type WeekDirectorConfig, type WeekGate, type Weeks, type World, type Instrument, type Preset, type Routine, townMinutes } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterOverview } from "./character-overview";
@@ -103,7 +103,7 @@ export function newObject(kind: EditableKind, id: string, objects: Objects): Any
         case "instrument": return { id, name: id };
         case "routine": return { id, slots: [{ from: "09:00", to: "17:00", room: firstRoom }] };
         case "preset": return { id, name: id, about: "What is set up, and what to try.", act: objects.act[0]?.id ?? "", when: [] };
-        case "weeks": return { id: "weeks", actions: 6, show: { room: firstRoom, hotspot: "" }, from: { act: objects.act[0]?.id ?? "" } };
+        case "weeks": return { id: "weeks", actions: 6, show: { room: firstRoom, hotspot: "stage" }, from: { act: objects.act[0]?.id ?? "1" } };
         case "object": return { id, name: id, model: firstModel("object") };
         case "model": return { id, kind: "object", file: `models/objects/${id}.glb`, artSpec: { prompt: "", notes: "", referenceImages: [] }, status: "placeholder" };
     }
@@ -725,7 +725,7 @@ function WorldForm({ value, refs, onChange }: FormProps<World>) {
 
 function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) {
     const band: CharacterPersonality = isDirectorPersonality(value.personality) ? value.personality : {};
-    const voice = value.persona ?? (typeof value.personality === "string" ? value.personality : "");
+    const voice = improvVoiceOf(value);
     // `personality` holds the voice until the character has a band personality; then the voice is in `persona`.
     const setPersonality = (nextVoice: string, nextBand: CharacterPersonality) => {
         const { persona: _persona, personality: _personality, ...rest } = value;
@@ -734,7 +734,7 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
         else onChange({ ...optional(rest, "persona", said), personality: nextBand });
     };
     const setBand = (key: "caresAbout" | "dislikes" | "grumbles", list: string[]) => setPersonality(voice, optional(band, key, list, (l) => l.length === 0));
-    const voiceField = value.persona !== undefined || isDirectorPersonality(value.personality) ? "persona" : "personality";
+    const voiceField = value.persona?.trim() || isDirectorPersonality(value.personality) ? "persona" : "personality";
     return (
         <>
             <CharacterPages id={value.id} except="object" />
@@ -843,8 +843,8 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
                 <PlaysList value={value.plays ?? []} refs={refs} onChange={(plays) => onChange(optional(value, "plays", plays, (l) => l.length === 0))} />
             </Group>
             <Group label="In a band: what they are like" field={voiceField === "persona" ? "personality" : undefined}>
-                <p className="text-[11px] text-text-muted">The week director reads these to decide who is happy in the band and who leaves.</p>
-                <LinesField label="Cares about" field="personality.caresAbout" value={band.caresAbout ?? []} hint="Short qualities, one per line, e.g. “being on stage” or “money”." onChange={(list) => setBand("caresAbout", list)} />
+                <p className="text-[11px] text-text-muted">The week director weighs what they care about and who they dislike when it decides what happens in the band.</p>
+                <LinesField label="Cares about" field="personality.caresAbout" value={band.caresAbout ?? []} hint="Up to 6 short qualities (160 characters each), one per line, e.g. “being on stage” or “money”." onChange={(list) => setBand("caresAbout", list)} />
                 <IdList
                     field="personality.dislikes"
                     label="Dislikes"
@@ -854,7 +854,7 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
                     names={namesOf(refs, "characters")}
                     onChange={(list) => setBand("dislikes", list)}
                 />
-                <LinesField label="Warning lines" field="personality.grumbles" value={band.grumbles ?? []} hint="What they grumble during the week when unhappy, one per line, in words and never as numbers." onChange={(list) => setBand("grumbles", list)} />
+                <LinesField label="Warning lines" field="personality.grumbles" value={band.grumbles ?? []} hint="Grumbles for when they are unhappy during the week, one per line, in words and never as numbers. They are exported, but the game does not say them yet." onChange={(list) => setBand("grumbles", list)} />
             </Group>
             <Group label="In a band: their terms">
                 <p className="text-[11px] text-text-muted">While they are in the band, the moment these stop holding they leave, and what follows runs.</p>
@@ -1657,7 +1657,13 @@ function ModelRenders({ projectId, storyObjectId }: { projectId: string; storyOb
 /** When weeks start or stop: in an act, or while a flag holds. */
 function WeekGateFields({ label, field, value, refs, none, onChange }: { label: string; field: string; value: WeekGate | undefined; refs: GameRefs; none?: string; onChange: (value: WeekGate | undefined) => void }) {
     const gate = value === undefined ? "" : "act" in value ? "act" : "flag";
-    const pick = (kind: string) => onChange(kind === "act" ? { act: refs.acts[0] ?? "" } : kind === "flag" ? { flag: refs.flags[0] ?? "" } : undefined);
+    const [firstAct] = refs.acts;
+    const [firstFlag] = refs.flags;
+    const pick = (kind: string) => {
+        if (kind === "act" && firstAct) onChange({ act: firstAct });
+        else if (kind === "flag" && firstFlag) onChange({ flag: firstFlag });
+        else if (kind === "") onChange(undefined);
+    };
     return (
         <Group label={label} field={field}>
             <div className="flex flex-wrap items-center gap-2">
@@ -1668,23 +1674,29 @@ function WeekGateFields({ label, field, value, refs, none, onChange }: { label: 
                     onChange={(e) => pick(e.target.value)}
                 >
                     {none !== undefined && <option value="">{none}</option>}
-                    <option value="act">in act</option>
-                    <option value="flag">while flag is set</option>
+                    <option value="act" disabled={!firstAct}>{firstAct ? "in act" : "in act (no acts yet)"}</option>
+                    <option value="flag" disabled={!firstFlag}>{firstFlag ? "while flag is set" : "while flag is set (no flags yet)"}</option>
                 </select>
                 {value !== undefined && ("act" in value ? (
-                    <RefSelect label={`${label}: act`} value={value.act} options={refs.acts} names={namesOf(refs, "acts")} onChange={(act) => onChange({ act: act ?? "" })} />
+                    <RefSelect label={`${label}: act`} value={value.act} options={refs.acts} names={namesOf(refs, "acts")} onChange={(act) => act && onChange({ act })} />
                 ) : (
-                    <RefSelect label={`${label}: flag`} value={value.flag} options={refs.flags} onChange={(flag) => onChange({ flag: flag ?? "" })} />
+                    <RefSelect label={`${label}: flag`} value={value.flag} options={refs.flags} onChange={(flag) => flag && onChange({ flag })} />
                 ))}
             </div>
         </Group>
     );
 }
 
-const NEWS_LABELS: Record<keyof DirectorNewsTemplates, string> = {
-    quiet: "Nothing happened", leave: "A member leaves", poach: "The rival takes a member", join: "A musician joins", swingUp: "A score goes up", swingDown: "A score goes down",
+/** Each pool of news lines, and the names the engine fills in for it (Punland `buildCannedNews`). */
+const NEWS_POOLS: Record<keyof DirectorNewsTemplates, { label: string; hint: string }> = {
+    quiet: { label: "Nothing happened", hint: "No names are filled in." },
+    leave: { label: "A member leaves", hint: "{character} is filled in." },
+    poach: { label: "The rival takes a member", hint: "{character} is filled in." },
+    join: { label: "A musician joins", hint: "{character} and {instrument} are filled in." },
+    swingUp: { label: "A score goes up", hint: "{score} is filled in." },
+    swingDown: { label: "A score goes down", hint: "{score} is filled in." },
 };
-const NEWS_KINDS = Object.keys(NEWS_LABELS) as (keyof DirectorNewsTemplates)[];
+const NEWS_KINDS = Object.keys(NEWS_POOLS) as (keyof DirectorNewsTemplates)[];
 
 /** What the week director may do as a week closes, and what it says without the AI. */
 function DirectorFields({ value, onChange }: { value: WeekDirectorConfig; onChange: (value: WeekDirectorConfig) => void }) {
@@ -1698,11 +1710,12 @@ function DirectorFields({ value, onChange }: { value: WeekDirectorConfig; onChan
                 <NumberField label="Minimum band" field="director.minBand" value={value.minBand} onChange={(n) => onChange(optional(value, "minBand", n))} />
             </div>
             <Group label="News without the AI" field="director.news">
-                <p className="text-[11px] text-text-muted">One line of news per line, in words and never as numbers. {"{character}"}, {"{instrument}"} and {"{score}"} are filled in.</p>
+                <p className="text-[11px] text-text-muted">One line of news per line, in words and never as numbers.</p>
                 {NEWS_KINDS.map((kind) => (
                     <LinesField
                         key={kind}
-                        label={NEWS_LABELS[kind]}
+                        label={NEWS_POOLS[kind].label}
+                        hint={NEWS_POOLS[kind].hint}
                         field={`director.news.${kind}`}
                         value={news[kind] ?? []}
                         onChange={(lines) => onChange(optional(value, "news", optional(news, kind, lines, (l) => l.length === 0), (n) => Object.keys(n).length === 0))}

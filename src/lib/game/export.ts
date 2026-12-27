@@ -2,6 +2,7 @@ import { bundleFile, bundleFilesOf, conversationFiles, isStructuredParts, object
 import { describeEngineIssue, engineIssues } from "@/lib/game/engine";
 import { canGive, mayKnow } from "@/lib/game/knowledge";
 import type { Finding, LintResult } from "@/lib/game/lint";
+import { improvVoiceOf } from "@/schemas/game-objects";
 import type { Character, Condition, ConditionalText, Conversation, GameObjectEntry, ImprovNode, Instrument, Knowledge, Question } from "@/schemas/game-objects";
 import { skillWord } from "@/lib/game/band-text";
 
@@ -76,12 +77,7 @@ export function sheetOf(
     // The character's improv voice (`persona`, or legacy string `personality`), once it has one, is
     // how it talks wherever it improvises. A structured `personality` object (schema 1.49) is for
     // the week director in content/characters.json, not the sheet's prose.
-    const voice = character?.persona?.trim()
-        ? character.persona
-        : typeof character?.personality === "string" && character.personality.trim()
-          ? character.personality
-          : "";
-    const persona = voice || node.persona;
+    const persona = (character && improvVoiceOf(character)) || node.persona;
     // What they play, so they can talk about it: "guitar (good), drums (can keep a beat)".
     const instrumentName = (id: string) => world.instruments?.find((i) => i.id === id)?.name ?? id;
     const plays = (character?.plays ?? []).map((p) => `${instrumentName(p.instrument)} (${skillWord(p.skill)})`).join(", ");
