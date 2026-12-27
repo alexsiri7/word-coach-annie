@@ -321,6 +321,9 @@ describe("rule editor", () => {
         act(() => root!.render(<EffectList value={value} refs={refs} onChange={onChange} />));
         pick(c, "Effect 1: kind", "showArticle");
         expect(value).toEqual([{ showArticle: true }]);
+        act(() => root!.render(<EffectList value={value} refs={refs} onChange={onChange} />));
+        pick(c, "Effect 1: kind", "arrangeComplaints");
+        expect(value).toEqual([{ arrangeComplaints: true }]);
     });
 
     it("reads the instruments, and what each character plays", () => {
