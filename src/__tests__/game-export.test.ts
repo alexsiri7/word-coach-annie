@@ -2655,6 +2655,52 @@ describe("showArticle effect and Goal.icon", () => {
     });
 });
 
+describe("arrangeComplaints effect and Goal.note", () => {
+    it("accepts and exports arrangeComplaints and Goal.note", () => {
+        const entries = playable([]).map((entry) => {
+            if (entry.kind === "room") {
+                const board = {
+                    id: "board",
+                    name: "Board",
+                    verb: "Look at",
+                    target: { node: "board" },
+                    walkTo: entry.object.start,
+                    interactions: [{ verb: "look", effects: [{ arrangeComplaints: true }] }],
+                };
+                return e("room", { ...entry.object, hotspots: [...entry.object.hotspots, board] });
+            }
+            if (entry.kind === "act") {
+                return e("act", {
+                    ...entry.object,
+                    goals: entry.object.goals.map((g, i) => (i === 0 ? { ...g, note: "get someone into the band?" } : g)),
+                });
+            }
+            return entry;
+        });
+        const result = exportGame(entries, clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        expect(result.bundle.files.some((f) => f.path.startsWith("content/rooms/") && /"arrangeComplaints":\s*true/.test(String(f.content)))).toBe(true);
+        const acts = JSON.parse(String(result.bundle.files.find((f) => f.path === "content/acts.json")?.content));
+        expect(acts.acts[0].goals[0].note).toBe("get someone into the band?");
+    });
+
+    it("rejects invalid arrangeComplaints value and empty Goal.note", () => {
+        const room = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
+        const badRoom = {
+            ...room,
+            hotspots: [
+                ...room.hotspots,
+                { id: "board", name: "Board", verb: "Look at", target: { node: "board" }, walkTo: room.start, interactions: [{ verb: "look", effects: [{ arrangeComplaints: false }] }] },
+            ],
+        };
+        expect(GameObjectEntrySchema.safeParse({ kind: "room", object: badRoom }).success).toBe(false);
+
+        const act = playable([]).find((entry) => entry.kind === "act")!.object as { id: string; name: string; goals: { id: string; name: string }[] };
+        const badAct = { ...act, goals: [{ ...act.goals[0], note: "" }] };
+        expect(GameObjectEntrySchema.safeParse({ kind: "act", object: badAct }).success).toBe(false);
+    });
+});
+
 describe("voices calling from a part of a room (Punland schema 1.102)", () => {
     const found = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
     const alley = { id: "alley", name: "Alley", verb: "Look at", target: { node: "alley" }, walkTo: found.start, interactions: [] };
