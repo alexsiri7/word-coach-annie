@@ -199,6 +199,12 @@ The manifest SHALL name the schema version the bundle follows. A game that uses 
 - WHEN a memory has only one or two of the three, or a feeling, listener or aspect the engine does not have
 - THEN the object is refused
 
+#### Scenario: A musician's card (schema 1.110)
+- WHEN a game's effects use `recruitCard` (a character)
+- THEN the bundle writes it as authored, passes Punland's validator, and names schema 1.110
+- WHEN it names no character of the game
+- THEN the save is refused
+
 #### Scenario: A photo taken in a cutscene (schema 1.106)
 - WHEN a game's effects use `snap` (what is written on the print, optional `ms`)
 - THEN the bundle writes it as authored, passes Punland's validator, and names schema 1.106

@@ -192,7 +192,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     dollyZoom: "dolly zoom on", pullBack: "pull back to camera", expression: "face", announce: "call out", converse: "play conversation",
     ask: "open question", learn: "learn", fade: "fade", smoke: "hide in smoke", sound: "play sound", music: "change music", showRanking: "show ranking", join: "join the band", leave: "leave the band",
     face: "turn to look at", enter: "character comes in by a door", exit: "character goes out by a door",
-    gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", lie: "lie on a seat", propState: "set prop state", closeWeek: "close week", nameBand: "name the band", startDay: "start day 1", endDay: "end the day", sleep: "sleep after the eve",
+    gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", lie: "lie on a seat", propState: "set prop state", closeWeek: "close week", nameBand: "name the band", recruitCard: "show musician card", startDay: "start day 1", endDay: "end the day", sleep: "sleep after the eve",
     caption: "title card", snap: "take photo", prompt: "ask the player", enterWorld: "go into world", connect: "string board",
 };
 
@@ -207,7 +207,7 @@ export function conditionRefName(refs: GameRefs, condition: string, id: string):
 }
 
 const EFFECT_REF: Partial<Record<(typeof EFFECT_NAMES)[number], RefKind>> = {
-    goTo: "rooms", pickUp: "items", give: "items", take: "items", wear: "items", takeOff: "items", set: "flags", talk: "characters", chat: "characters", converse: "conversations", ask: "questions", learn: "knowledge", showRanking: "rankings", join: "characters", leave: "characters", changeStat: "stats", reachGoal: "goals", addGoal: "goals", hold: "objects", enterWorld: "worlds",
+    goTo: "rooms", pickUp: "items", give: "items", take: "items", wear: "items", takeOff: "items", set: "flags", talk: "characters", chat: "characters", converse: "conversations", ask: "questions", learn: "knowledge", showRanking: "rankings", join: "characters", leave: "characters", recruitCard: "characters", changeStat: "stats", reachGoal: "goals", addGoal: "goals", hold: "objects", enterWorld: "worlds",
 };
 
 const inputClass =

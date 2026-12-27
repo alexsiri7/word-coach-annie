@@ -238,6 +238,11 @@ A character's placement MAY rest in a pose: sit, play (its band instrument's cli
 - THEN the export writes it as authored, and the manifest names schema 1.102
 - AND a call from something that is no hotspot of the room is a lint error
 
+#### Scenario: Characters overheard talking to each other
+- WHEN a room's `chatter` has two characters or more exchange lines, optionally while conditions hold, once, or every so many milliseconds
+- THEN the export writes it as authored, and the manifest names schema 1.104
+- AND one between fewer than two characters, with a line by someone else or no line, repeating less than a second apart, sharing its id with another of the room, or naming no character of the game is refused
+
 #### Scenario: A character creeping up during a chat
 - WHEN a room's `creeps` has the character of one hotspot creep up on that of another while conditions hold
 - THEN the export writes it as authored, and the manifest names schema 1.108

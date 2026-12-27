@@ -119,6 +119,13 @@ describe("save_game_object", () => {
         expect(await game.saveRefusal(projectId, "room", streetWith({ verb: "look", effects: [{ leave: "nobody" }] }))).toBe(
             'hotspots[sign].interactions[0].effects[0].leave: there is no character "nobody" in this game',
         );
+        expect(await game.saveRefusal(projectId, "room", streetWith({ verb: "look", effects: [{ recruitCard: "nobody" }] }))).toBe(
+            'hotspots[sign].interactions[0].effects[0].recruitCard: there is no character "nobody" in this game',
+        );
+        const chatter = { id: "bench", between: ["bartender", "nobody"], lines: [{ by: "bartender", say: "Cold out." }] };
+        expect(await game.saveRefusal(projectId, "room", { ...streetWith({ verb: "look", effects: [] }), chatter: [chatter] })).toBe(
+            'chatter[0].between[1]: there is no character "nobody" in this game',
+        );
     });
 
     it("refuses a condition that names a flag the game does not have", async () => {

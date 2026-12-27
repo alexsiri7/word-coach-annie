@@ -2558,6 +2558,54 @@ describe("voices calling from a part of a room (Punland schema 1.102)", () => {
     });
 });
 
+describe("characters overheard, and a musician's card (Punland schemas 1.104 and 1.110)", () => {
+    const found = playable([]).find((entry) => entry.kind === "room")!.object as { id: string };
+    const chatter = { id: "bench", between: ["elvis", "frank"], when: [{ flag: "night", is: true }], lines: [{ by: "elvis", say: "Nice bench." }, { by: "frank", say: "Cold bench." }], everyMs: 32000 };
+    const cast = ["elvis", "frank"].map((id) => e("character", { id, name: id, model: "character/c" }));
+    const game = (room: object) => [
+        ...playable([...cast, e("flag", { id: "night" })]).filter((entry) => entry.kind !== "room"),
+        e("room", { ...found, ...room } as never),
+    ];
+    const exported = (room: object) => {
+        const result = exportGame(game(room), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        return { version: file("manifest.json").schemaVersion, room: file(`content/rooms/${found.id}.json`) };
+    };
+
+    it("exports a room's chatter as authored and names schema 1.104", () => {
+        const { version, room } = exported({ chatter: [chatter] });
+        expect(version).toBe("1.104");
+        expect(room.chatter).toEqual([chatter]);
+    });
+
+    it("exports recruitCard as authored and names schema 1.110", () => {
+        const onStart = [{ effects: [{ recruitCard: "elvis" }] }];
+        const { version, room } = exported({ chatter: [chatter], onStart });
+        expect(version).toBe("1.110");
+        expect(room.onStart).toEqual(onStart);
+    });
+
+    it("refuses the chatter the engine refuses", () => {
+        const parsed = (...list: object[]) => GameObjectEntrySchema.safeParse({ kind: "room", object: { ...found, chatter: list } }).success;
+        expect(parsed(chatter, { ...chatter, id: "other" })).toBe(true);
+        expect(parsed(chatter, chatter)).toBe(false);
+        expect(parsed({ ...chatter, id: "a bench" })).toBe(false);
+        expect(parsed({ ...chatter, between: ["elvis"], lines: [chatter.lines[0]] })).toBe(false);
+        expect(parsed({ ...chatter, between: ["elvis", "frank", "elvis"] })).toBe(false);
+        expect(parsed({ ...chatter, lines: [] })).toBe(false);
+        expect(parsed({ ...chatter, lines: [{ by: "bob", say: "Hi." }] })).toBe(false);
+        expect(parsed({ ...chatter, everyMs: 999 })).toBe(false);
+    });
+
+    it("counts a flag only a chatter waits for as read", () => {
+        const setsNight = { onStart: [{ effects: [{ set: "night", to: true }] }] };
+        const about = (room: object) => JSON.stringify(lintGame(game({ ...setsNight, ...room })).warnings.filter((f) => f.message.includes("night")));
+        expect(about({})).toContain("night");
+        expect(about({ chatter: [chatter] })).toBe("[]");
+    });
+});
+
 describe("a character creeping up during a chat (Punland schema 1.108)", () => {
     const found = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
     const placed = (id: string, more: object = {}) => ({ id, name: id, verb: "Talk to", target: { entity: id, at: found.start, ...more }, walkTo: found.start, interactions: [] });

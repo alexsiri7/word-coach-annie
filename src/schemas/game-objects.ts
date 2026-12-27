@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "named", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "ran", "any", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "closeChat", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "pullBack", "expression", "announce", "converse", "ask", "learn", "fade", "smoke", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "startDay", "endDay", "sleep", "caption", "snap", "enterWorld", "connect", "prompt",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "closeChat", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "pullBack", "expression", "announce", "converse", "ask", "learn", "fade", "smoke", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "recruitCard", "startDay", "endDay", "sleep", "caption", "snap", "enterWorld", "connect", "prompt",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go", "sit", "write"] as const;
 
@@ -382,6 +382,8 @@ export type Effect =
   | { closeWeek: true }
   /** Opens the band-name prompt; effects after it wait until the player saves a valid band name or cancels (schema 1.50). */
   | { nameBand: true }
+  /** Opens the character's musician card: what they play, what they want, and a Recruit button once their join deal is ready (Punland schema 1.110). */
+  | { recruitCard: string }
   /** Begins day 1 after the current reaction or conversation finishes (while weeks are active and day is 0), playing `weeks.day` without counting toward the week (schema 1.51). */
   | { startDay: true }
   /** Ends the current day after the current reaction or conversation finishes (while weeks are active), incrementing `day` and playing `weeks.day` (schema 1.51). */
@@ -773,6 +775,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     learn: z.strictObject({ learn: Id }),
     join: z.strictObject({ join: Id, as: Id }),
     leave: z.strictObject({ leave: Id }),
+    recruitCard: z.strictObject({ recruitCard: Id }),
     gesture: z.strictObject({ gesture: GestureName, by: Id.optional() }),
     perform: z.strictObject({ perform: oneOf(PERFORMANCES).nullable(), by: Id.optional() }),
     sit: z.strictObject({ sit: SeatId, by: Id.optional() }),
@@ -2293,6 +2296,27 @@ const RoomCall = z.strictObject({
   when: Conditions.optional(),
 });
 
+/** A short exchange between characters of the room, overheard as the player comes by: `lines` in order, each by one of `between` (Punland schema 1.104). */
+const RoomChatter = z
+  .strictObject({
+    id: Id.regex(DEAL_ID, "must be letters, digits, - or _ (at most 64)"),
+    between: z.array(Id).min(2, "A chatter is between two characters or more"),
+    when: Conditions.optional(),
+    lines: z.array(z.strictObject({ by: Id, say: NonEmptyText })).min(1, "A chatter needs a line"),
+    /** Heard to its end, it is not heard again in the game. */
+    once: z.boolean().optional(),
+    /** Play from its end to its next start; left out, the engine's own pause. */
+    everyMs: z.number().min(1000, "must be at least 1000 ms").optional(),
+  })
+  .superRefine(({ between, lines }, ctx) => {
+    between.forEach((id, i) => {
+      if (between.indexOf(id) !== i) ctx.addIssue({ code: "custom", message: `lists "${id}" twice`, path: ["between", i] });
+    });
+    lines.forEach((line, i) => {
+      if (!between.includes(line.by)) ctx.addIssue({ code: "custom", message: `"${line.by}" is not in the chatter's between`, path: ["lines", i, "by"] });
+    });
+  });
+
 /** While the player talks with the character of `upOn`, the character of `by` creeps up behind it, over and over (Punland schema 1.108). */
 const RoomCreep = z.strictObject({
   by: Id,
@@ -2326,6 +2350,8 @@ const Room = z
     onStart: z.array(Reaction).optional(),
     /** Voices calling now and then from a hotspot of the room, by a character not placed there, while `when` holds (Punland schema 1.102). */
     calls: z.array(RoomCall).optional(),
+    /** Exchanges between characters of the room that the player overhears (Punland schema 1.104). */
+    chatter: z.array(RoomChatter).optional(),
     /** Characters of the room creeping up behind the one the player talks to, both named by hotspot (Punland schema 1.108). */
     creeps: z.array(RoomCreep).optional(),
     /** A room bigger than one view (metres only): the camera follows the player within `bounds`, in metres. */
@@ -2419,6 +2445,11 @@ const Room = z
         ctx.addIssue({ code: "custom", message: `another hotspot in this room has the id "${hotspot.id}"`, path: ["hotspots", i, "id"] });
       }
       seen.add(hotspot.id);
+    });
+    const chatterIds = new Set<string>();
+    room.chatter?.forEach(({ id }, i) => {
+      if (chatterIds.has(id)) ctx.addIssue({ code: "custom", message: `another chatter in this room has the id "${id}"`, path: ["chatter", i, "id"] });
+      chatterIds.add(id);
     });
     const unconditionalPlaces = new Set<string>();
     room.props?.forEach((prop, i) => {

@@ -288,6 +288,15 @@ describe("renameInGame", () => {
         expect(waiterAfter.triggers?.[0].notYet?.[0].when).toEqual([{ not: { flag: "trusted" } }]);
     });
 
+    it("renames a character in a room's chatter, as one of its speakers and in their lines", () => {
+        const game: GameObjectEntry[] = [
+            ...["elvis", "frank"].map((id) => entry("character", { id, name: id, model: "character/c" })),
+            entry("room", room("park", [], { chatter: [{ id: "bench", between: ["elvis", "frank"], lines: [{ by: "frank", say: "Cold." }, { by: "elvis", say: "Yes." }] }] })),
+        ];
+        const park = renameInGame(game, "character", "elvis", "elvis-parsley").changed.find((c) => c.after.kind === "room")?.after.object;
+        expect(park).toMatchObject({ chatter: [{ between: ["elvis-parsley", "frank"], lines: [{ by: "frank" }, { by: "elvis-parsley" }] }] });
+    });
+
     it("renames references inside deals (1.47), memories/compose (1.48), and weeks/personality/ago (1.49), and refuses renaming weeks", () => {
         const game: GameObjectEntry[] = [
             entry("flag", { id: "vouched" }),

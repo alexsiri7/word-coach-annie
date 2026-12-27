@@ -164,6 +164,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("learn" in effect) return direction(`Learned: ${effect.learn}.`);
         if ("join" in effect) return direction(`${names.character(effect.join)} joins the band on ${called(names.instrument, effect.as)}.`, named("character", effect.join));
         if ("leave" in effect) return direction(`${names.character(effect.leave)} leaves the band.`, named("character", effect.leave));
+        if ("recruitCard" in effect) return direction(`${names.character(effect.recruitCard)}'s musician card opens.`, named("character", effect.recruitCard));
         if ("enter" in effect) return direction(`${names.mover(effect.enter)} comes in through ${called(names.hotspot, effect.via)}${effect.to ? ` to ${pointLabel(effect.to)}` : ""}.`);
         if ("exit" in effect) return direction(`${names.mover(effect.exit)} goes out through ${called(names.hotspot, effect.via)}.`);
         if ("gesture" in effect) {
