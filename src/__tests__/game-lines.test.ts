@@ -13,7 +13,7 @@ vi.mock("@/lib/storage/object-storage", async (importOriginal) =>
 
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/projects/[id]/game/lines/route";
-import { withLineFixed } from "@/lib/controllers/game-objects";
+import { withLineFixed } from "@/lib/game/fix-line";
 import { seededGame } from "./game-acceptance";
 
 async function fix(projectId: string, body: unknown) {
