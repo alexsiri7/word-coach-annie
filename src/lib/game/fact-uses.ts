@@ -13,7 +13,7 @@ import type { Condition, Effect, GameObjectEntry, Path } from "@/schemas/game-ob
  * the character itself knows (`knows` the fact): it is how the player hears it.
  */
 
-/** A place where effects run, as lint.ts finds them, with each effect's path. */
+/** A place where effects run, as lint/triggers.ts finds them, with each effect's path. */
 export interface EffectPlace {
     entry: GameObjectEntry;
     /** The room it is in, if any: a fact learned on entering the room is known there. */
