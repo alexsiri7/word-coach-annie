@@ -732,6 +732,7 @@ function fullFeatureFixture(): ContentFiles {
             ],
             music: "music/pub-jukebox",
             ambience: "ambience/pub-murmur",
+            chatter: [{ id: "bar-talk", between: ["bartender", "crow"], when: [{ bandNamed: true }], lines: [{ by: "bartender", say: "Quiet night." }, { by: "crow", say: "Was." }], once: true, everyMs: 20000 }],
             camera: { follow: true, bounds: { minX: -2, maxX: 2, minZ: -1.5, maxZ: 0 } },
             start: { x: 0, z: -1 },
             walkable: metresFloor,
@@ -844,6 +845,7 @@ function fullFeatureFixture(): ContentFiles {
                                 { zoomOut: true },
                                 { closeChat: true },
                                 { smoke: ["bartender"], ms: 900 },
+                                { recruitCard: "bartender" },
                                 { sing: "La.", along: "bartender" },
                                 { sing: "La la.", along: "bartender", chorus: true },
                                 { move: "player", from: { x: 0, z: -1 }, to: { x: 0.5, z: -1 } },
@@ -967,7 +969,7 @@ describe("Punland round-trip: Punland content -> Annie schema -> exportGame -> P
         // The pinned validator may support newer minors; this fixture needs 1.77 (pullBack).
         expect(SUPPORTED_SCHEMA.major).toBe(1);
         expect(SUPPORTED_SCHEMA.minor).toBeGreaterThanOrEqual(66);
-        expect(read("manifest.json").schemaVersion).toBe("1.107");
+        expect(read("manifest.json").schemaVersion).toBe("1.110");
         expect(readManifest(read("manifest.json")).issues).toEqual([]);
         expect(read("content/characters.json").characters[0].givesHints).toBe(true);
         expect(read("characters/bartender.json").givesHints).toBe(true);

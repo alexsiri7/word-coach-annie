@@ -299,18 +299,22 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 101 a written chat topic's `ends`: its reply closes the conversation.
  * and minor 102 a room's `calls`: voices calling now and then from one of its hotspots.
  * and minor 103 a written chat topic's `when`: it is only offered while its conditions hold, and its `gives`: what the player gets with the reply.
+ * and minor 104 a room's `chatter`: what its characters say to each other, for the player to overhear.
  * and minor 105 a `ran` condition, for watches: the player has just run across that room.
  * and minor 106 the `snap` effect: a photo of everyone in the room, shown as an instant print.
  * and minor 107 the `smoke` effect: a cloud hides hotspots of the room while they change, then clears.
  * and minor 108 a room's `creeps`: a character creeping up behind the one the player talks to.
  * and minor 109 a memory's `topic`, `feeling` and `listener`, and a knowledge item's `aspect`: knowing it shows that aspect in the dream.
+ * and minor 110 the `recruitCard` effect: a musician's card, with what they play and want, and a Recruit button.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesRule(entries, "recruitCard")) return 110;
     if (entries.some((e) => e.kind === "knowledge" && (e.object.aspect !== undefined || e.object.memory?.topic !== undefined))) return 109;
     if (entries.some((e) => e.kind === "room" && (e.object.creeps?.length ?? 0) > 0)) return 108;
     if (usesRule(entries, "smoke")) return 107;
     if (usesRule(entries, "snap")) return 106;
     if (entries.some((e) => e.kind === "watch") && usesRule(entries, "ran")) return 105;
+    if (entries.some((e) => e.kind === "room" && (e.object.chatter?.length ?? 0) > 0)) return 104;
     if (entries.some((e) => e.kind === "character" && e.object.chats?.some((stage) => stage.topics.some((t) => t.when || t.gives)))) return 103;
     if (entries.some((e) => e.kind === "room" && (e.object.calls?.length ?? 0) > 0)) return 102;
     if (entries.some((e) => e.kind === "character" && e.object.chats?.some((stage) => stage.topics.some((t) => t.ends)))) return 101;
