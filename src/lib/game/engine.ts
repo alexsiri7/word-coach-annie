@@ -1,5 +1,5 @@
 import { bundleFilesOf, CONTENT, conversationFiles, inStoryOrder, objectsOf, type BundleFile } from "@/lib/game/bundle";
-import type { Finding, ObjectRef } from "@/lib/game/lint";
+import { refOf, type Finding } from "@/lib/game/lint/finding";
 import { MANIFEST_FILE, readManifest } from "@/lib/game/punland/content/manifest";
 import { readContent, type ContentIssue } from "@/lib/game/punland/content/validate";
 import { formatPath, type GameObjectEntry, type Path } from "@/schemas/game-objects";
@@ -87,8 +87,6 @@ function locate(entries: GameObjectEntry[], { file, field }: ContentIssue): { en
             return settings([]);
     }
 }
-
-const refOf = (entry: GameObjectEntry): ObjectRef => ({ kind: entry.kind, id: entry.object.id });
 
 /**
  * The engine's problems with the bundle a game's objects export to, as lint errors on the object
