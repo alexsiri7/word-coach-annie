@@ -1082,6 +1082,19 @@ Object.assign(TUNE_STORY_OBJECTS.character.find((c) => (c as { id: string }).id 
       useItem: 'broken-guitar',
     },
   ],
+  deals: [
+    {
+      id: 'agree-to-play',
+      reaches: 'working-guitar',
+      asks: 'an instrument that holds its tune',
+      when: [{ act: '1' }],
+      reveal: { effects: [{ addGoal: 'working-guitar' }], line: 'Nobody plays my stage out of tune.' },
+      requires: [{ flag: 'coach' }],
+      judge: 'engine',
+      show: ['guitar'],
+      gives: { effects: [{ reachGoal: 'working-guitar' }], line: 'A guitar that works. Caw! You can play.' },
+    },
+  ],
 })
 
 async function mockGameObjectsApi(page: Page) {

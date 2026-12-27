@@ -603,7 +603,7 @@ describe("GameObjectsEditor", () => {
             act(() => givesHintsBox.click());
 
             act(() => button("Add deal").click());
-            typeInto(labelled("Asks for (qualities, no digits or item names)"), "something loud");
+            typeInto(labelled("Asks for"), "something loud");
             typeInto(labelled("Player says (for model-judged deal)"), "Listen to this!");
             typeInto(labelled("Line said when fulfilled"), "Sounds great.");
 
@@ -637,6 +637,58 @@ describe("GameObjectsEditor", () => {
             expect(puts.at(-1)?.body).not.toHaveProperty("givesHints");
         } finally {
             delete OBJECTS.character;
+        }
+    });
+
+    it("edits a deal's reveal, choice and repeat, and lists it in the table", async () => {
+        OBJECTS.character = [{
+            id: "elvis", name: "Elvis", model: "character/crow", plays: [{ instrument: "vocals", skill: 4 }],
+            deals: [{ id: "recruit", asks: "a real band", judge: "model", say: "Join us!", gives: { effects: [{ join: "elvis", as: "vocals" }], line: "Count me in." } }],
+        }];
+        OBJECTS.instrument = [{ id: "vocals", name: "Vocals" }];
+        const select = (label: string, value: string) => {
+            const el = container.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+            expect([...el.options].map((o) => o.value)).toContain(value);
+            el.value = value;
+            act(() => { el.dispatchEvent(new Event("change", { bubbles: true })); });
+        };
+        const tick = (text: string) => act(() => [...container.querySelectorAll("label")].find((l) => l.textContent?.startsWith(text))!.querySelector("input")!.click());
+        const saved = async () => {
+            await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+            return (puts.at(-1)!.body.deals as object[])[0];
+        };
+        try {
+            await mount();
+            act(() => button("Characters").click());
+            act(() => button("Elvis").click());
+
+            const table = container.querySelector('table[aria-label="Deals at a glance"]')!;
+            expect(table.textContent).toContain("a real band");
+            act(() => table.querySelector("button")!.click());
+            expect(container.querySelector('section[aria-label="Deal 1"]')!.contains(document.activeElement)).toBe(true);
+
+            act(() => button("Add reveal step").click());
+            typeInto(labelled("Line said on reveal (optional)"), "I need a band.");
+            tick("The player picks what they play");
+            tick("Can be given again");
+            select("Deal 1 effect 1: as", "$choice");
+            const deal = {
+                id: "recruit", asks: "a real band", judge: "model", say: "Join us!",
+                reveal: { effects: [], line: "I need a band." },
+                choose: { from: "plays" },
+                repeat: true,
+                gives: { effects: [{ join: "elvis", as: "$choice" }], line: "Count me in." },
+            };
+            expect(await saved()).toEqual(deal);
+
+            // An engine-judged deal may keep what the player says; once blank, it has none.
+            select("Deal 1 judge", "engine");
+            expect(await saved()).toEqual({ ...deal, judge: "engine" });
+            typeInto(labelled("Player says without the AI (optional)"), "");
+            expect(await saved()).not.toHaveProperty("say");
+        } finally {
+            delete OBJECTS.character;
+            delete OBJECTS.instrument;
         }
     });
 

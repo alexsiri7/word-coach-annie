@@ -22,11 +22,12 @@ import {
 } from "@/lib/game/goal-tree";
 import { objectVersion, savedObject } from "@/lib/game/object-version";
 import { watchText } from "@/lib/game/watch-text";
-import { DEAL_JUDGES, formatPath, idProblem, isDirectorPersonality, PERFORMANCES, type GameObjectEntry, type Act, type Deal, type DealJudge, type Goal, type HintAfter, type HintStep, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type Weeks, type World, type Instrument, type Preset, type Routine, townMinutes } from "@/schemas/game-objects";
+import { CHOICE_TOKEN, DEAL_JUDGES, formatPath, idProblem, isDirectorPersonality, PERFORMANCES, type GameObjectEntry, type Act, type Deal, type DealJudge, type Goal, type HintAfter, type HintStep, type Character, type Flag, type GameSettings, type Item, type Knowledge, type Model, type Prop, type Question, type Ranking, type ScoreValue, type Stat, type Watch, type Weeks, type World, type Instrument, type Preset, type Routine, townMinutes } from "@/schemas/game-objects";
 import { LocationSnapshots } from "@/components/location-snapshots/location-snapshots";
 import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { CharacterOverview } from "./character-overview";
 import { CharacterPages } from "./character-pages";
+import { DealsTable } from "./deals-table";
 import { fieldProps, useFieldFocus } from "./field-focus";
 import { duplicateObject } from "@/lib/game/duplicate";
 import { UsedBy, gameEntriesOf } from "./used-by";
@@ -133,7 +134,7 @@ function Field({ label, children, hint, field }: { label: string; children: Reac
 
 function Group({ label, children, field }: { label: string; children: ReactNode; field?: string }) {
     return (
-        <fieldset className="space-y-2 rounded-lg border border-border p-3" {...fieldProps(field)}>
+        <fieldset className="min-w-0 space-y-2 rounded-lg border border-border p-3" {...fieldProps(field)}>
             <legend className="px-1 text-xs font-medium text-text-secondary">{label}</legend>
             {children}
         </fieldset>
@@ -811,7 +812,8 @@ function CharacterForm({ value, refs, models, onChange }: FormProps<Character>) 
                 <TriggerList value={value.triggers ?? []} refs={refs} field="triggers" onChange={(triggers) => onChange(optional(value, "triggers", triggers, (l) => l.length === 0))} />
             </Group>
             <Group label="Deals" field="deals">
-                <DealList value={value.deals ?? []} refs={refs} field="deals" onChange={(deals) => onChange(optional(value, "deals", deals, (l) => l.length === 0))} />
+                <DealsTable deals={value.deals ?? []} refs={refs} />
+                <DealList value={value.deals ?? []} characterId={value.id} plays={value.plays ?? []} refs={refs} field="deals" onChange={(deals) => onChange(optional(value, "deals", deals, (l) => l.length === 0))} />
             </Group>
             <Group label="In a band: what they play" field="plays">
                 <p className="text-[11px] text-text-muted">They can join the band on any of these. While they are in it, what they play raises these stats; leaving takes it back.</p>
@@ -964,12 +966,17 @@ function TriggerList({ value, refs, onChange, field }: { value: CharacterTrigger
 }
 
 /**
- * Character deals (Punland schema 1.47, hints schema 1.55): what the character asks for, how it
- * is judged, what it gives, and its optional hint ladder.
+ * Character deals (Punland schema 1.47, hints schema 1.55): what the character asks for, when it
+ * says so, how it is judged, what it gives, and its optional hint ladder.
  */
-function DealList({ value, refs, onChange, field }: { value: Deal[]; refs: GameRefs; onChange: (value: Deal[]) => void; field?: string }) {
+function DealList({ value, characterId, plays, refs, onChange, field }: { value: Deal[]; characterId: string; plays: Plays; refs: GameRefs; onChange: (value: Deal[]) => void; field?: string }) {
     const freshId = () => {
         for (let n = value.length + 1; ; n++) if (!value.some((d) => d.id === `deal-${n}`)) return `deal-${n}`;
+    };
+    const choiceRefs: GameRefs = {
+        ...refs,
+        characterInstruments: { ...refs.characterInstruments, [characterId]: [...plays.map((p) => p.instrument), CHOICE_TOKEN] },
+        names: { ...refs.names, instruments: { ...refs.names?.instruments, [CHOICE_TOKEN]: "The player's choice" } },
     };
     return (
         <div className="space-y-3" {...fieldProps(field)}>
@@ -995,8 +1002,7 @@ function DealList({ value, refs, onChange, field }: { value: Deal[]; refs: GameR
                                             const { show: _s, ...rest } = deal;
                                             set({ ...rest, judge, say: rest.say ?? "" });
                                         } else {
-                                            const { say: _say, ...rest } = deal;
-                                            set({ ...rest, judge });
+                                            set(optional({ ...deal, judge }, "say", deal.say, (t) => t.trim() === ""));
                                         }
                                     }}
                                     className="h-8 rounded-md border border-border bg-surface-raised px-2 text-sm text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
@@ -1007,9 +1013,10 @@ function DealList({ value, refs, onChange, field }: { value: Deal[]; refs: GameR
                             <RemoveRow label={`Remove ${label.toLowerCase()}`} onClick={() => onChange(removeAt(value, i))} />
                         </header>
                         <TextField
-                            label="Asks for (qualities, no digits or item names)"
+                            label="Asks for"
                             field={base && `${base}.asks`}
                             value={deal.asks}
+                            hint="Describe what is needed (its qualities), never the item or a number."
                             onChange={(asks) => set({ ...deal, asks })}
                         />
                         <Field label="Reaches goal (optional)" field={base && `${base}.reaches`}>
@@ -1022,7 +1029,7 @@ function DealList({ value, refs, onChange, field }: { value: Deal[]; refs: GameR
                                 onChange={(reaches) => set(optional(deal, "reaches", reaches))}
                             />
                         </Field>
-                        {deal.judge === "engine" ? (
+                        {deal.judge === "engine" && (
                             <IdList
                                 field={base && `${base}.show`}
                                 label="Show items"
@@ -1032,18 +1039,18 @@ function DealList({ value, refs, onChange, field }: { value: Deal[]; refs: GameR
                                 names={namesOf(refs, "items")}
                                 onChange={(show) => set(optional(deal, "show", show, (l) => l.length === 0))}
                             />
-                        ) : (
-                            <TextField
-                                label="Player says (for model-judged deal)"
-                                field={base && `${base}.say`}
-                                value={deal.say ?? ""}
-                                onChange={(say) => set({ ...deal, say })}
-                            />
                         )}
+                        <TextField
+                            label={deal.judge === "model" ? "Player says (for model-judged deal)" : "Player says without the AI (optional)"}
+                            field={base && `${base}.say`}
+                            value={deal.say ?? ""}
+                            onChange={(say) => set(deal.judge === "model" ? { ...deal, say } : optional(deal, "say", say, (t) => t.trim() === ""))}
+                        />
                         <div>
                             <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Only while</span>
                             <ConditionList value={deal.when ?? []} refs={refs} emptyText="Any time" field={base && `${base}.when`} onChange={(when) => set(optional(deal, "when", when, (l) => l.length === 0))} />
                         </div>
+                        <DealRevealFields value={deal.reveal} label={label} refs={refs} field={base && `${base}.reveal`} onChange={(reveal) => set(optional(deal, "reveal", reveal))} />
                         <div>
                             <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Requires</span>
                             <ConditionList value={deal.requires ?? []} refs={refs} emptyText="No extra requirements" field={base && `${base}.requires`} onChange={(requires) => set(optional(deal, "requires", requires, (l) => l.length === 0))} />
@@ -1068,8 +1075,22 @@ function DealList({ value, refs, onChange, field }: { value: Deal[]; refs: GameR
                         />
                         <div>
                             <span className="mb-1 block text-[11px] uppercase tracking-wide text-text-muted">Gives effects</span>
-                            <EffectList value={deal.gives.effects} refs={refs} label={`${label} effect`} field={base && `${base}.gives.effects`} onChange={(effects) => set({ ...deal, gives: { ...deal.gives, effects } })} />
+                            <EffectList value={deal.gives.effects} refs={deal.choose ? choiceRefs : refs} label={`${label} effect`} field={base && `${base}.gives.effects`} onChange={(effects) => set({ ...deal, gives: { ...deal.gives, effects } })} />
                         </div>
+                        <label className="flex items-center gap-2 text-sm" {...fieldProps(base && `${base}.choose`)}>
+                            <input
+                                type="checkbox"
+                                checked={deal.choose !== undefined}
+                                disabled={deal.choose === undefined && plays.length === 0}
+                                onChange={(e) => set(optional(deal, "choose", e.target.checked ? { from: "plays" as const } : undefined))}
+                            />
+                            The player picks what they play
+                            {deal.choose === undefined && plays.length === 0 && <span className="text-xs text-text-muted">(first say what they play, under “In a band”)</span>}
+                        </label>
+                        <label className="flex items-center gap-2 text-sm" {...fieldProps(base && `${base}.repeat`)}>
+                            <input type="checkbox" checked={deal.repeat === true} onChange={(e) => set(optional(deal, "repeat", e.target.checked || undefined))} />
+                            Can be given again
+                        </label>
                         <TextField
                             label="Line once done (optional)"
                             field={base && `${base}.done`}
@@ -1090,6 +1111,22 @@ function DealList({ value, refs, onChange, field }: { value: Deal[]; refs: GameR
             })}
             <AddRow label="Add deal" onClick={() => onChange([...value, { id: freshId(), asks: "", judge: "model", say: "", gives: { effects: [], line: "" } }])} />
         </div>
+    );
+}
+
+/** How the character comes to state a deal: when, what it does (such as adding the deal's goal) and the line it says. */
+function DealRevealFields({ value, label, refs, onChange, field }: { value: Deal["reveal"]; label: string; refs: GameRefs; onChange: (value: Deal["reveal"]) => void; field?: string }) {
+    if (!value) return <AddRow label="Add reveal step" onClick={() => onChange({ effects: [] })} />;
+    return (
+        <section aria-label={`${label} reveal`} className="space-y-2 rounded-md border border-border p-2" {...fieldProps(field)}>
+            <header className="flex items-center justify-between gap-2">
+                <span className="text-[11px] uppercase tracking-wide text-text-muted">Reveal: the character says what they ask for</span>
+                <RemoveRow label={`Remove ${label.toLowerCase()} reveal`} onClick={() => onChange(undefined)} />
+            </header>
+            <ConditionList value={value.when ?? []} refs={refs} label="Reveal condition" emptyText="Any time" field={field && `${field}.when`} onChange={(when) => onChange(optional(value, "when", when, (l) => l.length === 0))} />
+            <EffectList value={value.effects} refs={refs} label="Reveal effect" field={field && `${field}.effects`} onChange={(effects) => onChange({ ...value, effects })} />
+            <TextField label="Line said on reveal (optional)" field={field && `${field}.line`} value={value.line ?? ""} onChange={(line) => onChange(optional(value, "line", line, (t) => t.trim() === ""))} />
+        </section>
     );
 }
 

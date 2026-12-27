@@ -146,6 +146,14 @@ The linter SHALL report as an error a model whose file is not in the list of mod
 - WHEN a choose deal never uses `$choice` in gives.effects, a repeat deal has no gate, a weeks show hotspot has no interaction whose when can always hold during a week, or a week director news template contains digits
 - THEN the linter reports a warning on that field
 
+#### Scenario: Deals that give away the answer, hide their goal or repeat a trigger
+- WHEN a deal's asks or notYet uses one distinctive word of the name of an item from show or requires.has, such as "mane" for "Mane string", without the whole name, and the word is in no character's name
+- THEN the linter reports a warning on that text, and no error
+- WHEN a hidden goal is reached only by deals and no other effect, such as the deal's reveal, adds or reaches it, and no goal opens it
+- THEN the linter reports a warning on the deal
+- WHEN a character's trigger and one of its deals can both run and both reach the same goal, give the same item, join the same character or set the same flag to the same value
+- THEN the linter reports a warning on the trigger that names the deal, and the improv instructions whose conditions name what they share
+
 #### Scenario: The list cannot be read
 - WHEN the game's list of model files cannot be fetched
 - THEN the linter gives one warning that model files were not checked, and reports no error for them
