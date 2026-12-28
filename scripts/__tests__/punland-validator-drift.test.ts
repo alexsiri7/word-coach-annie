@@ -1,5 +1,5 @@
-import { spawn } from 'child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { spawn, spawnSync } from 'child_process';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import http from 'http';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -9,6 +9,7 @@ import type { DriftReport } from '../punland-validator-drift';
 const SCRIPT = join(__dirname, '..', 'punland-validator-drift.ts');
 const TSX_BIN = join(__dirname, '..', '..', 'node_modules', '.bin', 'tsx');
 const WORKFLOWS_DIR = join(__dirname, '..', '..', '.github', 'workflows');
+const canSkipSandbox = !process.env.CI && spawnSync('docker', ['info']).status !== 0;
 const MAIN_COMMIT = 'b'.repeat(40);
 const PINNED_COMMIT = 'a'.repeat(40);
 
@@ -32,12 +33,13 @@ function runDrift(env: Record<string, string>, reportPath: string): Promise<RunR
     'PUNLAND_LOCK',
     'DRIFT_REPORT_PATH',
     'GITHUB_TOKEN',
+    'DRIFT_UNSANDBOXED',
   ]) {
     delete base[name];
   }
   return new Promise((resolve, reject) => {
     const child = spawn(TSX_BIN, [SCRIPT, '--json-out', reportPath], {
-      env: { ...base, DRIFT_RETRY_MS: '10', ...env },
+      env: { ...base, DRIFT_RETRY_MS: '10', DRIFT_UNSANDBOXED: '1', ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
@@ -270,6 +272,68 @@ describe('punland-validator-drift.ts', () => {
     expect(result.stdout + result.stderr + JSON.stringify(result.report)).not.toContain('secret-export-token-12345');
   });
 
+  it.skipIf(canSkipSandbox)(
+    'keeps secrets, the network and the files of the job from Punland main validator',
+    async () => {
+      writeFileSync(
+        join(punlandSrc, 'content', 'validate.ts'),
+        `
+        const fs = process.getBuiltinModule('node:fs');
+        const os = process.getBuiltinModule('node:os');
+        function attempt(run: () => unknown): unknown {
+          try { return run() ?? 'done'; } catch { return 'refused'; }
+        }
+        export function readContent() {
+          const environs = fs.readdirSync('/proc')
+            .filter((name) => /^[0-9]+$/.test(name))
+            .map((pid) => attempt(() => fs.readFileSync('/proc/' + pid + '/environ', 'utf8')));
+          const found = {
+            env: JSON.stringify([process.env, environs]),
+            interfaces: Object.values(os.networkInterfaces()).flat().filter((i) => !i.internal),
+            writes: ['/app/node_modules/planted', '/validator/planted', '/app/planted']
+              .map((path) => attempt(() => fs.writeFileSync(path, 'x'))),
+          };
+          return { content: {}, issues: [{ file: 'probe', message: JSON.stringify(found) }] };
+        }
+        `,
+      );
+
+      const result = await runDrift({ ...baseEnv(), GITHUB_TOKEN: 'secret-github-token-12345', DRIFT_UNSANDBOXED: '' }, reportPath);
+      expect(result.report?.issues).toEqual([expect.stringMatching(/^probe: /)]);
+      expect(result.report?.status).toBe('drift');
+      const found = JSON.parse(result.report!.issues[0].slice('probe: '.length));
+      expect(found.env).toContain('PATH=');
+      expect(found.env).not.toContain('secret-export-token-12345');
+      expect(found.env).not.toContain('secret-github-token-12345');
+      expect(found.interfaces).toEqual([]);
+      expect(found.writes).toEqual(['refused', 'refused', 'refused']);
+    },
+    180_000,
+  );
+
+  it('exits 2 with status error, never loading the validator itself, when the container cannot start', async () => {
+    const loaded = join(root, 'loaded');
+    for (const file of ['content/manifest.ts', 'content/validate.ts', 'domain/index.ts']) {
+      appendFileSync(
+        join(punlandSrc, file),
+        `\nprocess.getBuiltinModule('node:fs').appendFileSync(${JSON.stringify(loaded)}, ${JSON.stringify(`${file}\n`)});\n`,
+      );
+    }
+    await runDrift(baseEnv(), reportPath);
+    expect(readFileSync(loaded, 'utf8').trim().split('\n').sort()).toEqual(['content/manifest.ts', 'content/validate.ts', 'domain/index.ts']);
+    rmSync(loaded);
+
+    const bin = join(root, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'docker'), '#!/bin/sh\nexit 125\n', { mode: 0o755 });
+
+    const result = await runDrift({ ...baseEnv(), DRIFT_UNSANDBOXED: '', PATH: `${bin}:${process.env.PATH}` }, reportPath);
+    expect(result.status).toBe(2);
+    expect(result.report?.status).toBe('error');
+    expect(result.report?.mainCommit).toBe(MAIN_COMMIT);
+    expect(existsSync(loaded)).toBe(false);
+  });
+
   it('exits 2 with status error when required secrets are missing', async () => {
     const result = await runDrift({ PUNLAND_LOCK: lockPath }, reportPath);
     expect(result.status).toBe(2);
@@ -288,7 +352,7 @@ describe('Punland validator workflows', () => {
       name: string;
       on: { schedule?: Array<{ cron: string }>; workflow_dispatch?: unknown };
       permissions: Record<string, string>;
-      jobs: Record<string, { permissions?: Record<string, string> }>;
+      jobs: Record<string, { permissions?: Record<string, string>; steps: Array<{ uses?: string; with?: Record<string, unknown> }> }>;
     };
 
     expect(parsed.name).toBe('Nightly Punland Validator Check');
@@ -301,5 +365,8 @@ describe('Punland validator workflows', () => {
     expect(raw).toContain('scripts/punland-validator-drift.ts');
     expect(raw).toContain('validator-drift');
     expect(raw).not.toContain('ci.yml');
+    expect(raw).not.toContain('DRIFT_UNSANDBOXED');
+    const checkout = parsed.jobs['check-drift'].steps.find((step) => step.uses?.startsWith('actions/checkout@'));
+    expect(checkout?.with?.['persist-credentials']).toBe(false);
   });
 });
