@@ -145,13 +145,6 @@ describe("rate-limit — Redis path", () => {
         expect(result.allowed).toBe(false);
     });
 
-    it("fails open when Redis eval throws", async () => {
-        mockEval.mockRejectedValueOnce(new Error("ECONNREFUSED"));
-        const result = await checkRateLimit("user-1", { limit: 5, windowMs: 60_000 });
-        // Deliberate fail-open: must allow the request
-        expect(result.allowed).toBe(true);
-    });
-
     it("concurrent getRedis calls share a single client", async () => {
         // Both calls resolve to allowed; the ioredis constructor should be called once
         mockEval.mockResolvedValue([1, -1]);
@@ -171,9 +164,9 @@ describe("rate-limit — Redis path", () => {
     });
 });
 
-// ── Auth bucket on Redis failure ───────────────────────────────────────────────
+// ── Redis failure ──────────────────────────────────────────────────────────────
 
-describe("rate-limit — auth bucket when Redis fails", () => {
+describe("rate-limit — when Redis fails", () => {
     beforeEach(() => {
         resetRateLimitStore();
         resetRedisClient();
@@ -187,19 +180,16 @@ describe("rate-limit — auth bucket when Redis fails", () => {
         resetRedisClient();
     });
 
-    it("enforces the auth limit in memory instead of allowing every request", async () => {
-        for (let i = 0; i < RATE_LIMITS.auth.limit; i++) {
-            expect((await checkRateLimit("auth:10.0.0.1", RATE_LIMITS.auth)).allowed).toBe(true);
+    it.each(Object.entries(RATE_LIMITS))("enforces the %s limit in memory", async (name, config) => {
+        const key = `${name}:caller`;
+        for (let i = 0; i < config.limit; i++) {
+            expect((await checkRateLimit(key, config)).allowed).toBe(true);
         }
-        const blocked = await checkRateLimit("auth:10.0.0.1", RATE_LIMITS.auth);
+        const blocked = await checkRateLimit(key, config);
         expect(blocked.allowed).toBe(false);
-        expect(mockEval).toHaveBeenCalledTimes(RATE_LIMITS.auth.limit + 1);
-    });
-
-    it("keeps other buckets fail-open", async () => {
-        for (let i = 0; i < RATE_LIMITS.chat.limit + 1; i++) {
-            expect((await checkRateLimit("chat:user-1", RATE_LIMITS.chat)).allowed).toBe(true);
-        }
+        expect(blocked.retryAfterMs).toBeGreaterThan(0);
+        // Redis is still tried on every check, so the shared count resumes once it answers
+        expect(mockEval).toHaveBeenCalledTimes(config.limit + 1);
     });
 });
 

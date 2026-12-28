@@ -97,7 +97,7 @@ A stored value that no configured key can decrypt is treated as disconnected: th
 
 | Variable | Description |
 |----------|-------------|
-| `REDIS_URL` | Redis connection URL for distributed rate limiting (e.g. `redis://localhost:6379`). When unset, rate limiting uses a per-process in-memory store. Production requires `rediss://` (startup refuses `redis://`). The server must speak RESP3 (Redis 6+ / `HELLO 3`): ioredis 6 negotiates RESP3 by default and does not fall back, and because the limiter fails open (only the auth bucket falls back to the in-memory store) a RESP2-only server would silently disable most rate limiting. |
+| `REDIS_URL` | Redis connection URL for distributed rate limiting (e.g. `redis://localhost:6379`). When unset, rate limiting uses a per-process in-memory store. Production requires `rediss://` (startup refuses `redis://`). The server must speak RESP3 (Redis 6+ / `HELLO 3`): ioredis 6 negotiates RESP3 by default and does not fall back, and because every limit is counted in each process's memory while Redis checks fail, a RESP2-only server would silently leave the limits per-process instead of shared. |
 | `MCP_ALLOW_DESTRUCTIVE` | Set `true` to enable destructive tools (delete tools) in MCP and delete tools in the in-app AI chat. Default: `false` |
 | `GITHUB_FEEDBACK_TOKEN` | GitHub personal access token with `issues:write` for the feedback repo |
 | `GITHUB_FEEDBACK_REPO` | GitHub repo for feedback issues (e.g., `myorg/myrepo`) |

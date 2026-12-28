@@ -171,3 +171,9 @@
 - **Context**: #1215. DEC-016 dropped OUTLINE scenes from PDF/EPUB/DOCX downloads for READER shares only, so an author's own download always carried placeholder text the Read view hides. The owner decided the author chooses each time, off by default, and that only the author sees the choice.
 - **Decision**: The three export routes exclude OUTLINE scenes unless the request has `includeOutlineScenes=true` and the role is OWNER, or null (API_TOKEN/dev, which the Read view also treats as the owner). An EDITOR share does not count as the author: its downloads have no OUTLINE scenes and its menu no choice.
 - **Rationale**: The decision speaks of the author's "own project", and the Read view's `isOwner` already leaves editors out, so the menu and the server agree. An editor can still read OUTLINE scenes through the node routes (DEC-016); this is about what a download contains, not about hiding them from editors.
+
+## DEC-029: Every rate limit is counted in memory while Redis fails
+- **Date**: 2026-12-28
+- **Context**: #2123 (SEC-L3). Since #1368 only the auth bucket fell back to the in-memory limiter when a Redis check failed; the other 11 limits let every request through, so a Redis outage switched them off.
+- **Decision**: On any Redis error every limit, per IP and per user, is enforced by the in-memory limiter, per process. The per-limit `failOverToMemory` flag is gone. This supersedes #1368's choice to keep the other buckets fail-open.
+- **Rationale**: WCA-043 requires the per-user limits without exception, and an opt-in flag is easy to forget: the bad-token limit was added after it, without it. The fallback is the limiter already used without `REDIS_URL`, so nobody within a limit is refused; refusing all requests instead would turn a Redis outage into an Annie outage. Counts start empty and are per process, so limits are looser than normal during an outage.
