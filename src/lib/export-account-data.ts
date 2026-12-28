@@ -1,7 +1,7 @@
 import type { Opportunity, Provider, WritingTask } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { serializeGoogleDocExport, serializeRelationship } from "@/lib/export-json";
-import { GAME_REPORT_EXPORT_SELECT, toPublicGameReport } from "@/lib/game-report-projection";
+import { GAME_REPORT_SELECT, toPublicGameReport } from "@/lib/game-report-projection";
 import { queryMcpGrants } from "@/lib/mcp-grants";
 import { PERSONAL_TOKEN_SUMMARY_SELECT } from "@/lib/personal-tokens";
 
@@ -24,7 +24,7 @@ export async function exportProjectAccountData(project: { id: string; universeId
     prisma.gameReport.findMany({
       where: { projectId },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      select: GAME_REPORT_EXPORT_SELECT,
+      select: GAME_REPORT_SELECT,
     }),
   ]);
 

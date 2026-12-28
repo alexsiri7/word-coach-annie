@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
-/** Storage paths stay server-side: no API, MCP, or export response carries them. */
-export const GAME_REPORT_BASE_FIELDS = {
+/** Storage paths stay server-side: the select reads `storagePath` so `toPublicGameReport` can derive `hasScreenshot` and strip it before any API, MCP, or export response. */
+export const GAME_REPORT_SELECT = {
   id: true,
   text: true,
   context: true,
@@ -11,10 +11,6 @@ export const GAME_REPORT_BASE_FIELDS = {
   note: true,
   createdAt: true,
   updatedAt: true,
-} satisfies Prisma.GameReportSelect;
-
-export const GAME_REPORT_EXPORT_SELECT = {
-  ...GAME_REPORT_BASE_FIELDS,
   storagePath: true,
 } satisfies Prisma.GameReportSelect;
 

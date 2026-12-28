@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { GAME_REPORT_BASE_FIELDS, toPublicGameReport } from "@/lib/game-report-projection";
+import { GAME_REPORT_SELECT, toPublicGameReport } from "@/lib/game-report-projection";
 import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
 import { SIGNED_URL_TTL_SECONDS } from "@/lib/controllers/location-images";
 import { processLocationImage } from "@/lib/location-images/process";
@@ -15,20 +15,15 @@ import type { GameReportStatus, GameReportUpdate } from "@/schemas/game-reports"
  * acts on each and marks it done with a note of what it did.
  */
 
-/** Storage paths stay server-side: no API or MCP response carries them. */
-const publicFields = {
-    ...GAME_REPORT_BASE_FIELDS,
-    projectId: true,
-} satisfies Prisma.GameReportSelect;
+/** Storage paths stay server-side: `select` reads `storagePath` and `toPublicGameReport` strips it. */
+const select = { ...GAME_REPORT_SELECT, projectId: true } satisfies Prisma.GameReportSelect;
 
-type ReportRow = Prisma.GameReportGetPayload<{ select: typeof publicFields }>;
+type ReportRow = Omit<Prisma.GameReportGetPayload<{ select: typeof select }>, "storagePath">;
 
 export type GameReport = ReportRow & { hasScreenshot: boolean };
 
 /** A report in a list: the context cut to what says where it was, not the save. */
 export type GameReportSummary = Omit<GameReport, "context"> & { where: string };
-
-const toPublic = toPublicGameReport;
 
 const str = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
 
@@ -43,8 +38,6 @@ export function reportWhere(context: Prisma.JsonValue): string {
     ].filter((p): p is string => typeof p === "string");
     return parts.join(", ");
 }
-
-const select = { ...publicFields, storagePath: true } satisfies Prisma.GameReportSelect;
 
 export class GameReportsController {
     /** Keeps a report; the screenshot, when there is one, is re-encoded to WebP and stored. */
@@ -75,7 +68,7 @@ export class GameReportsController {
                 },
                 select,
             });
-            return toPublic(row);
+            return toPublicGameReport(row);
         } catch (e) {
             if (storagePath) await purgeImageFiles([storagePath]);
             throw e;
@@ -91,7 +84,7 @@ export class GameReportsController {
             select,
         });
         return rows.map((row) => {
-            const { context, ...rest } = toPublic(row);
+            const { context, ...rest } = toPublicGameReport(row);
             return { ...rest, where: reportWhere(context) };
         });
     }
@@ -99,7 +92,7 @@ export class GameReportsController {
     static async get(reportId: string): Promise<GameReport> {
         const row = await prisma.gameReport.findUnique({ where: { id: reportId }, select });
         if (!row) throw new NotFoundError("Report not found");
-        return toPublic(row);
+        return toPublicGameReport(row);
     }
 
     static async projectId(reportId: string): Promise<string> {
@@ -118,7 +111,7 @@ export class GameReportsController {
             },
             select,
         });
-        return toPublic(row);
+        return toPublicGameReport(row);
     }
 
     /** A fresh signed URL for the screenshot, or null when the report has none. */
