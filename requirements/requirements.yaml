@@ -821,11 +821,11 @@ requirements:
     status: active
     source: src/app/api/projects/export-all/route.ts, src/lib/export-json.ts exportProjectJson, src/app/project/[id]/settings/page.tsx handleExportAll, src/__tests__/export-all-route.test.ts
     acceptance:
-      - "GET /api/projects/export-all returns application/zip as an attachment named annie-export-<date>.zip, with one <sanitized title>.json per owned project, non-alphanumeric title characters replaced by _"
+      - "GET /api/projects/export-all returns application/zip as an attachment named annie-export-<date>.zip, with one <sanitized title>-<project id>.json per owned project (non-alphanumeric title characters replaced by _, sanitized title truncated so the entry name fits within 255 bytes)"
       - "Each file's content equals exportProjectJson for that project"
       - "With no owned projects it returns 404 {error: \"No projects found\"}"
       - "In Google auth mode, a request without a user id returns 401"
-    notes: "Extends WCA-023 (single-project JSON). Shared projects are not included. With no user id (API_TOKEN or auth disabled), every project in the database is exported (WCA-060). The button is \"Export All Projects (ZIP)\" in project settings. Known gaps: two titles that sanitize the same produce duplicate entry names; a mid-stream failure leaves a truncated archive after a 200; the settings button ignores error responses silently."
+    notes: "Extends WCA-023 (single-project JSON). Shared projects are not included. With no user id (API_TOKEN or auth disabled), every project in the database is exported (WCA-060). The button is \"Export All Projects (ZIP)\" in project settings. Known gaps: a mid-stream failure leaves a truncated archive after a 200; the settings button ignores error responses silently."
 
   - id: WCA-066
     title: Pruning of expired auth records
