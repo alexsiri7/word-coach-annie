@@ -236,6 +236,35 @@ The author SHALL be able to download the bundle from the app, an agent SHALL be 
 - WHEN a job calls the export route with a personal API token of the game-export scope
 - THEN it receives the same bundle, and the token reaches no other route or method
 
+### Requirement: A game's version
+
+Annie SHALL answer a request for a game project's version with a fingerprint of its stored game objects, how many there are, and when the most recently saved of them was saved, without exporting or linting the game. The fingerprint SHALL change when an object's content changes or an object is added or removed, and SHALL stay the same otherwise, so a job can sync only after a change. A project that is not a game SHALL be refused.
+
+#### Scenario: Nothing changed
+- WHEN the version is read twice with no edits in between
+- THEN both fingerprints are the same
+
+#### Scenario: An object is deleted
+- WHEN a game object is deleted
+- THEN the fingerprint changes and the count drops by one
+
+### Requirement: Playtest logs and puzzle reports
+
+An agent acting for the owner of a game project SHALL be able to list Punland's recent dev-site playtest sessions, read one session's log (the latest unless it names one), and read the puzzle-quality report, with friction per goal, for the dev or production site over up to 180 days. Annie SHALL only read from Punland. Sessions are the dev site's, whichever game they played, unless the agent names a game. When the connection to Punland is not configured, Annie SHALL say so and send nothing.
+
+#### Scenario: Reading the latest session
+- WHEN an agent asks for a playtest log without naming a session
+- THEN it receives the latest session's log as Markdown, or as JSON if it asked for that
+
+#### Scenario: Not configured
+- GIVEN Annie has no token for Punland's playtest logs
+- WHEN an agent asks for them
+- THEN the answer names the missing setting
+
+#### Scenario: Another user's game
+- WHEN an agent asks with a project its user does not own, or one that is not a game
+- THEN it is refused and Punland is not asked
+
 ### Requirement: The dev site
 
 The export route SHALL let Punland's dev site (https://punland-dev.pages.dev), and no other origin, read a game's export from the browser, and a Dev site page SHALL connect that site with a new game-dev token on the author's confirmation. A game-dev token SHALL reach only the export route and the route that keeps a fixed chat.

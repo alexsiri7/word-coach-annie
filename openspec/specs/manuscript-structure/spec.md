@@ -21,6 +21,35 @@ An authenticated author SHALL be able to create, rename, archive, unarchive and 
 - WHEN the author deletes it
 - THEN the project and everything it owns is gone
 
+### Requirement: Active projects are limited
+
+A signed-in author SHALL own at most a set number of unarchived projects: three, unless their account holds another limit. At the limit, creating, importing or unarchiving a project, from the web or by an agent, SHALL be refused with a message naming the limit and saying to archive a project, and nothing SHALL change. Requests that arrive together SHALL NOT exceed the limit. Creating the sample project SHALL be exempt, but the sample counts as an active project once it exists.
+
+#### Scenario: Fourth project
+- GIVEN an author with three active projects and the default limit
+- WHEN they create, import or unarchive another
+- THEN it is refused with a message to archive a project
+- AND they still have three active projects
+
+#### Scenario: Two requests for the last place
+- GIVEN an author with two active projects and the default limit
+- WHEN two imports arrive at the same moment
+- THEN one project is created and the other request is refused
+
+### Requirement: Deleting a project is deliberate
+
+Deleting a single project SHALL be refused, changing nothing, unless the project is archived and the request carries its exact title. Only its owner SHALL be able to delete it.
+
+#### Scenario: Active project
+- GIVEN a project that is not archived
+- WHEN its owner asks to delete it, giving its title
+- THEN the request is refused and the project is unchanged
+
+#### Scenario: Wrong title
+- GIVEN an archived project
+- WHEN its owner asks to delete it with a title that differs from the project's
+- THEN the request is refused and the project is unchanged
+
 ### Requirement: New authors start with a sample project
 
 When an author who owns no projects, active or archived, opens the dashboard, the system SHALL create a sample project for them, marked as a sample, and the dashboard SHALL say it can be edited or deleted. A signed-in author SHALL never have more than one sample project, even when requests arrive at the same time.

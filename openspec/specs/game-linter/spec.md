@@ -88,6 +88,17 @@ The linter SHALL report states from which the game can no longer be finished, su
 - AND an item that a wear puts on, or a wearing condition names, counts as used
 - AND the linter does not check the player model for a worn_<item> node: Annie knows which model files the game has, not the nodes inside them
 
+### Requirement: A way on without the AI
+The linter SHALL report as an error a goal with no goals under it that something reaches, but nothing that works without the AI does. A character trigger that advances the story SHALL itself be an error unless it has an ask, an item that sets it off, or an effect that gives an item; an item another rule takes away counts only if the trigger requires carrying it. What a conversation's improv outcomes reach counts as reachable. A goal nothing reaches is reported only as such.
+
+#### Scenario: A goal only the AI can grant
+- WHEN a goal is reached only by a character trigger with no ask, item or give
+- THEN the linter reports an error on the trigger and on the goal, and the export is refused
+
+#### Scenario: An offline prompt added
+- WHEN that trigger is given an ask
+- THEN the linter reports neither error
+
 ### Requirement: Unused and incomplete
 The linter SHALL warn about flags that are set but never read, items nothing uses, models still marked as placeholders, improv nodes without a fallback outcome, and an improv node's blank brief or must-say line. It SHALL warn when two hotspots in one room are called the same name, which the player could not tell apart, unless their present-when conditions can never both hold.
 
@@ -109,6 +120,27 @@ The linter SHALL report as an error a question that no knowledge item answers, o
 #### Scenario: A question opened only by an effect
 - GIVEN a question with no opensWhen that an ask effect opens
 - THEN the linter does not warn that it never opens
+
+### Requirement: Facts and names given away too early
+The linter SHALL warn when a text uses a word that gives a fact away where the player may not know the fact yet, and when the player's own words, or a name the player reads, use a stranger's name the player may not have heard. It SHALL accept a text that shows only once the fact or name is known, or where it is learned, and a character's sheet that says what that character knows.
+
+#### Scenario: What is checked
+- WHEN a giveaway word is in a spoken line, a caption, a snap, a hotspot's name, an item's name or does-not-fit line, conversation text, a character's situation or brief, or a says line
+- THEN the linter checks it
+- WHEN a stranger's name is in the player's line, choice or deal line, a hotspot's name, an item's name or does-not-fit line, or a goal's name
+- THEN the linter checks it, except on the stranger's own hotspot
+
+#### Scenario: A line that says too much
+- WHEN a fact's giveaway word is "cheese" and a line says it with no condition
+- THEN the linter warns on that line, naming the fact
+
+#### Scenario: Said once it is known
+- WHEN the same line is conditional on the fact being known, or on a flag set only where the fact is learned
+- THEN the linter does not warn
+
+#### Scenario: A name nobody has told the player
+- WHEN the player's own line uses the name of a character with a stranger description before anyone has said it
+- THEN the linter warns on that line, and not on another character's line that says the name
 
 ### Requirement: The engine's own checks
 The linter SHALL run the game engine's content validator (game-export, "The engine's validator") over the bundle the game exports to, and report each problem it finds as an error and each warning as a warning at the object and field it is about, in the engine's words, unless it already reports a finding of the same severity at that field. The linter's own checks, such as reachability and softlocks, SHALL stay, so Annie is as strict as the engine or stricter.

@@ -61,6 +61,20 @@ Each approval of an MCP client SHALL be recorded as a grant. A signed-in user SH
 - WHEN the user signs out
 - THEN the client's access and refresh tokens are refused
 
+### Requirement: MCP client registration is restricted
+
+An MCP client SHALL be able to register only redirect addresses that are loopback, over HTTP or HTTPS, or HTTPS on an allowed host (claude.ai unless configured otherwise); one address that is neither SHALL refuse the whole registration. Registrations SHALL be limited to 5 an hour and 25 in 24 hours per IP address, answered with 429 beyond that, and to a configurable total across all clients (10,000 by default), answered with 503 once reached.
+
+#### Scenario: Unlisted host
+- GIVEN the default allowed host
+- WHEN a client registers a redirect address on another HTTPS site
+- THEN the registration is refused and no client is stored
+
+#### Scenario: Too many from one address
+- GIVEN 25 clients registered from an IP address in the last 24 hours
+- WHEN another client registers from it
+- THEN it is refused with 429
+
 ### Requirement: Users can issue personal API tokens
 
 A signed-in user SHALL be able to create named personal API tokens, list them with their scope and last use, and revoke them. A token SHALL be shown only once, at creation, and stored only as a hash. A revoked or unknown token SHALL be refused with 401. Requests made with a token SHALL be rate-limited per token, and each token's last use SHALL be recorded.
@@ -148,6 +162,29 @@ The system SHALL limit each user per endpoint class — chat, reads, writes, pro
 - WHEN they send another message
 - THEN it is refused with a retry-after time
 
+### Requirement: Public paths and bad tokens are rate-limited per IP address
+
+Annie SHALL limit requests per IP address on the public paths, which have no user to count against, except the offline page. Token sign-in, session checks and session refresh SHALL share a strict limit, the OAuth token endpoint SHALL have its own, and the other public paths SHALL share a looser one. API requests with a bearer token that fails verification SHALL be limited too. Excess requests SHALL be answered with 429 and retry timing.
+
+#### Scenario: Guessing tokens
+- GIVEN an IP address that sent 20 API requests with invalid bearer tokens within a minute
+- WHEN it sends another
+- THEN the answer is 429 with a retry-after time, instead of 401
+
+#### Scenario: The limits
+- WHEN an IP address sends requests within one minute
+- THEN it is allowed 5 token sign-ins, session checks, refreshes and collaborator checks together, 10 OAuth token requests, 60 requests to the other public paths together, and 20 API requests with a bad token
+
+#### Scenario: Shared counter unreachable
+- GIVEN the counter the server processes share cannot be reached
+- WHEN requests arrive
+- THEN the strict limit is still enforced by each process on its own, and the other limits let requests through
+
+#### Scenario: Separate limits
+- GIVEN an IP address that used up its limit for session checks
+- WHEN it opens the landing page
+- THEN the page is served
+
 ### Requirement: Input is validated and content is sanitised
 
 All input SHALL be validated against a schema and per-endpoint size limits before processing, and stored HTML SHALL be sanitised on write and on render so scripts and event handlers cannot run. Pages SHALL be served with a content security policy that allows only the app's own and per-request-nonced scripts and forbids framing.
@@ -183,6 +220,48 @@ The app SHALL expose an unauthenticated health check, report errors from browser
 - GIVEN a migration that would drop a table containing rows
 - WHEN the container starts
 - THEN the migration is refused and the data is untouched
+
+### Requirement: Production refuses an insecure configuration
+
+In production the app SHALL refuse to start, before it connects to the database, when neither an API token nor Google sign-in is configured; when the session-signing secret, API token or encryption key is set but shorter than 32 characters; when a configured database or Redis connection does not require encryption; or when storing credentials unencrypted is switched on. It SHALL report every such problem at once, naming the setting and never a secret value.
+
+#### Scenario: Unencrypted database connection
+- GIVEN a production configuration whose database connection does not require TLS
+- WHEN the container starts
+- THEN it exits with a message naming the setting, without the connection's password, and no migration runs
+
+#### Scenario: Local development
+- GIVEN the same configuration outside production
+- WHEN the app starts
+- THEN it is not refused
+
+### Requirement: Stored credentials follow an encryption key change
+
+When the container starts with an encryption key configured, Annie SHALL re-encrypt under that key every stored third-party credential that is held under a configured previous key or in plaintext. A credential no configured key can decrypt SHALL be left unchanged and counted in the log, and Annie SHALL treat it as disconnected until its key is configured again or the user reconnects.
+
+#### Scenario: Rotating the key
+- GIVEN a new encryption key, with the old one configured as a previous key
+- WHEN the container starts
+- THEN credentials stored under the old key are re-encrypted under the new one, and the old key can then be removed
+
+#### Scenario: Missing key
+- GIVEN a credential stored under a key that is no longer configured
+- WHEN the container starts
+- THEN its stored value is unchanged and it is counted as undecryptable
+
+### Requirement: Operational metrics
+
+Annie SHALL expose, in Prometheus format, the number of HTTP requests by method, route and status, their durations by method and route, process metrics, and the total number of projects and users. With authentication configured, only the deployment's API token SHALL be able to read them. Requests SHALL be labelled by route, never by the address requested, so no project id appears. When the totals cannot be read, the endpoint SHALL answer 503.
+
+#### Scenario: Scrape
+- GIVEN the deployment's API token
+- WHEN a monitoring job reads the metrics endpoint
+- THEN it receives request counts, durations, process metrics and the project and user totals
+
+#### Scenario: Signed-in user
+- GIVEN a signed-in user without the API token
+- WHEN they open the metrics endpoint
+- THEN the request is refused with 401
 
 ### Requirement: Failed database connections are retried safely
 
