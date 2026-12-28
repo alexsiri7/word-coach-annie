@@ -20,9 +20,7 @@ describe("apiPath", () => {
     }
   );
 
-  it("keeps query text", () => {
-    expect(
-      new URL(apiPath`/api/x?q=${".. & a=b"}`, "https://annie.test").searchParams.get("q")
-    ).toBe(".. & a=b");
+  it.each(["..", ".", ".. & a=b"])("keeps query value %j", (q) => {
+    expect(new URL(apiPath`/api/x?q=${q}`, "https://annie.test").searchParams.get("q")).toBe(q);
   });
 });
