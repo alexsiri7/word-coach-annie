@@ -353,6 +353,46 @@ describe("MCP Structure Tools", () => {
         expect(resolved.resolved).toBe(true);
     });
 
+    it("readSceneContent reflects updateAnnotation after a cached read", async () => {
+        const scene = await structureTools.createNode({ projectId, type: "SCENE", title: "S1" });
+        const ann = await structureTools.addAnnotation(scene.id, "Original");
+        const before = await structureTools.readSceneContent(scene.id);
+        expect(before.annotations).toHaveLength(1);
+        expect(before.annotations[0].content).toBe("Original");
+
+        await structureTools.updateAnnotation(ann.id, { content: "Updated" });
+
+        const after = await structureTools.readSceneContent(scene.id);
+        expect(after.annotations).toHaveLength(1);
+        expect(after.annotations[0].content).toBe("Updated");
+    });
+
+    it("readSceneContent reflects resolveAnnotation after a cached read", async () => {
+        const scene = await structureTools.createNode({ projectId, type: "SCENE", title: "S1" });
+        const ann = await structureTools.addAnnotation(scene.id, "To resolve");
+        const before = await structureTools.readSceneContent(scene.id);
+        expect(before.annotations).toHaveLength(1);
+        expect(before.annotations[0].resolved).toBe(false);
+
+        await structureTools.resolveAnnotation(ann.id, true);
+
+        const after = await structureTools.readSceneContent(scene.id);
+        expect(after.annotations).toHaveLength(1);
+        expect(after.annotations[0].resolved).toBe(true);
+    });
+
+    it("readSceneContent reflects deleteAnnotation after a cached read", async () => {
+        const scene = await structureTools.createNode({ projectId, type: "SCENE", title: "S1" });
+        const ann = await structureTools.addAnnotation(scene.id, "To delete");
+        const before = await structureTools.readSceneContent(scene.id);
+        expect(before.annotations).toHaveLength(1);
+
+        await structureTools.deleteAnnotation(ann.id);
+
+        const after = await structureTools.readSceneContent(scene.id);
+        expect(after.annotations).toHaveLength(0);
+    });
+
     it("getOpenAnnotations delegates to StructureController", async () => {
         const scene = await structureTools.createNode({ projectId, type: "SCENE", title: "S1" });
         await structureTools.addAnnotation(scene.id, "Open one");
