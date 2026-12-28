@@ -190,6 +190,7 @@ requirements:
       - "An annotation created from the Read view selection popover persists and is highlighted"
       - "Annotations created in the Reader view appear in the editor and survive click interactions"
       - "Resolving an annotation removes it from the active highlight set"
+      - "A reader cannot annotate an Outline scene"
     notes: "Anchoring re-locates ranges when content shifts (annotation-anchoring.ts); exact re-anchor tolerance is encoded in its tests."
 
   - id: WCA-016
