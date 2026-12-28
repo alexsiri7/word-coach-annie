@@ -139,8 +139,13 @@ A rule's effects SHALL come only from the engine's vocabulary, the effects liste
 - WHEN the author opens Weeks
 - THEN the form edits the act or flag weeks run from and stop at, the director's `maxSwing`, `maxLeaves` and `minBand`, and its news lines, and keeps the director's other fields
 - AND it offers an act or flag gate only when the game has an act or a flag
+- AND each pool of news lines says which names the game fills in for it, `{band}` among them
 - WHEN the author sets what a character cares about, dislikes or grumbles in the character's form
 - THEN the character's improv voice and `happyWhen` are kept, and the voice is kept too when those are cleared again
+
+#### Scenario: A warning that the rival is courting a band member
+- WHEN the author writes a line at a spot, such as the dog saying a member was seen chatting with him, shown while the member is in the band, the dog tops the chart and the member's `happyWhen` does not hold
+- THEN Annie saves and exports it as an ordinary interaction with those conditions; a personality has no field for such lines
 
 #### Scenario: Trigger gate awareness (schema 1.46)
 - WHEN the author gives a character trigger notYet entries with optional conditions and text describing what is needed in words

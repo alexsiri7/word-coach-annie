@@ -710,6 +710,31 @@ describe("exportGame", () => {
         expect(read("content/rooms/street.json").hotspots[0]).toMatchObject({ board: "charts", size: 5, interactions: [{ effects: [{ showRanking: "charts" }] }] });
     });
 
+    // #1876: the "dog seen chatting" warning has no personality field in the engine; it is an ordinary
+    // line at a spot, shown while the member is in the band and unhappy and the dog tops the chart.
+    it("exports a line the dog says about an unhappy band member while the dog tops the chart, which the engine accepts", () => {
+        const when = [{ inBand: "drummer" }, { rank: "charts", entry: "dog", atMost: 1 }, { not: { stat: "looks", atLeast: 120 } }];
+        const effects = [{ say: "Your drummer was seen chatting with me.", by: "dog" }];
+        const spot = { id: "corner", name: "Corner", verb: "Listen at", target: { node: "corner" }, walkTo: { x: 0, z: -0.5 }, interactions: [{ verb: "look", when, effects }] };
+        const entries = [
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("stat", { id: "looks", name: "Looks", start: 0 }),
+            e("character", { id: "dog", name: "Dog", model: "character/c" }),
+            e("character", { id: "drummer", name: "Drummer", model: "character/c", personality: { caresAbout: ["looking good"], happyWhen: [{ stat: "looks", atLeast: 120 }] } }),
+            e("ranking", { id: "charts", name: "Charts", entries: [{ id: "dog", name: "Dog", character: "dog", score: [{ value: 2 }] }, { id: "paws", name: "Paws", player: true, score: [{ value: 1 }] }] }),
+            e("room", {
+                id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }], hotspots: [spot],
+            }),
+            e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+        ];
+        const result = exportGame(entries, clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const room = result.bundle.files.find((f) => f.path === "content/rooms/street.json");
+        expect(JSON.parse(String(room?.content)).hotspots[0].interactions[0]).toEqual({ verb: "look", when, effects });
+    });
+
     it("names schema 1.25 and writes the watches to their own file and a band member's terms with the character", () => {
         // The engine at the pinned commit can't run watches yet (punland#406), so this reads the files Annie writes.
         const watch = { id: "walk-out", when: [{ flag: "angry" }], effects: [{ say: "Bye." }], repeat: true };
