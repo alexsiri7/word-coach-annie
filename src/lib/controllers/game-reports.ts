@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { GAME_REPORT_BASE_FIELDS, toPublicGameReport } from "@/lib/game-report-projection";
 import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
 import { SIGNED_URL_TTL_SECONDS } from "@/lib/controllers/location-images";
 import { processLocationImage } from "@/lib/location-images/process";
@@ -16,16 +17,8 @@ import type { GameReportStatus, GameReportUpdate } from "@/schemas/game-reports"
 
 /** Storage paths stay server-side: no API or MCP response carries them. */
 const publicFields = {
-    id: true,
+    ...GAME_REPORT_BASE_FIELDS,
     projectId: true,
-    text: true,
-    context: true,
-    width: true,
-    height: true,
-    status: true,
-    note: true,
-    createdAt: true,
-    updatedAt: true,
 } satisfies Prisma.GameReportSelect;
 
 type ReportRow = Prisma.GameReportGetPayload<{ select: typeof publicFields }>;
@@ -35,10 +28,7 @@ export type GameReport = ReportRow & { hasScreenshot: boolean };
 /** A report in a list: the context cut to what says where it was, not the save. */
 export type GameReportSummary = Omit<GameReport, "context"> & { where: string };
 
-function toPublic(row: ReportRow & { storagePath: string | null }): GameReport {
-    const { storagePath, ...rest } = row;
-    return { ...rest, hasScreenshot: storagePath !== null };
-}
+const toPublic = toPublicGameReport;
 
 const str = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
 

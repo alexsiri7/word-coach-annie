@@ -11,6 +11,7 @@
  *
  * Node.js only, like src/lib/token-blocklist.ts.
  */
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { REFRESH_TOKEN_TTL } from "@/lib/oauth-tokens";
@@ -77,8 +78,19 @@ export async function isMcpGrantActive(familyId: string, userId: string): Promis
     return true;
 }
 
+export interface McpGrantRecord extends McpGrantSummary {
+    clientId: string;
+}
+
+const MCP_GRANT_SELECT = {
+    id: true,
+    clientId: true,
+    createdAt: true,
+    lastUsedAt: true,
+} satisfies Prisma.McpGrantSelect;
+
 /** Resolve registered client names for a list of client IDs. */
-export async function mcpClientNames(clientIds: string[]): Promise<Map<string, string>> {
+async function mcpClientNames(clientIds: string[]): Promise<Map<string, string>> {
     const unique = [...new Set(clientIds)];
     const clients = unique.length
         ? await prisma.oAuthClient.findMany({ where: { id: { in: unique } }, select: { id: true, clientName: true } })
@@ -86,20 +98,23 @@ export async function mcpClientNames(clientIds: string[]): Promise<Map<string, s
     return new Map(clients.map((c) => [c.id, c.clientName]));
 }
 
-/** The user's grants, most recently used first, each named by its client's registered name. */
-export async function listMcpGrants(userId: string): Promise<McpGrantSummary[]> {
-    const grants = await prisma.mcpGrant.findMany({
-        where: { userId },
-        orderBy: { lastUsedAt: "desc" },
-        select: { id: true, clientId: true, createdAt: true, lastUsedAt: true },
-    });
+/** Query approved grants with their registered client names resolved (empty string when missing). */
+export async function queryMcpGrants(
+    where: Prisma.McpGrantWhereInput,
+    orderBy: Prisma.McpGrantOrderByWithRelationInput | Prisma.McpGrantOrderByWithRelationInput[],
+): Promise<McpGrantRecord[]> {
+    const grants = await prisma.mcpGrant.findMany({ where, orderBy, select: MCP_GRANT_SELECT });
     const names = await mcpClientNames(grants.map((g) => g.clientId));
     return grants.map((g) => ({
-        id: g.id,
+        ...g,
         clientName: names.get(g.clientId) ?? "",
-        createdAt: g.createdAt,
-        lastUsedAt: g.lastUsedAt,
     }));
+}
+
+/** The user's grants, most recently used first, each named by its client's registered name. */
+export async function listMcpGrants(userId: string): Promise<McpGrantSummary[]> {
+    const grants = await queryMcpGrants({ userId }, { lastUsedAt: "desc" });
+    return grants.map(({ clientId: _, ...summary }) => summary);
 }
 
 /** The blocklist row must outlive every token of the family: the newest refresh token is at most this old. */

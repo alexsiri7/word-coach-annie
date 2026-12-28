@@ -311,6 +311,12 @@ describe("GET /api/auth/export-data", () => {
         context: { room: "town" },
       },
     });
+    const siblingProject = await testPrisma.project.create({
+      data: { title: "Side Story", userId: user.id },
+    });
+    await testPrisma.gameReport.create({
+      data: { projectId: siblingProject.id, text: "Other project report" },
+    });
 
     const zip = await exportZip(user.id);
     const data = await readJson(zip, `projects/Novel-${project.id}.json`);
@@ -451,6 +457,10 @@ describe("GET /api/auth/export-data", () => {
     await createMcpGrant("grant-a-1", userA.id, "client-claude");
     await createMcpGrant("grant-b-1", userB.id, "client-claude");
 
+    const projectA = await testPrisma.project.create({ data: { title: "A Game", userId: userA.id } });
+    await testPrisma.gameReport.create({
+      data: { projectId: projectA.id, text: "A game report" },
+    });
     const projectB = await testPrisma.project.create({ data: { title: "B Game", userId: userB.id } });
     await testPrisma.gameReport.create({
       data: { projectId: projectB.id, text: "B private report", storagePath: `${projectB.id}/reports/b.webp` },
@@ -491,6 +501,11 @@ describe("GET /api/auth/export-data", () => {
     expect(mcpGrants[0]).not.toHaveProperty("userId");
     expect(JSON.stringify(mcpGrants)).not.toContain("grant-b-1");
     expect(zip.file(`projects/B_Game-${projectB.id}.json`)).toBeNull();
+
+    const projectAData = await readJson(zip, `projects/A_Game-${projectA.id}.json`);
+    expect(projectAData.gameReports).toHaveLength(1);
+    expect(projectAData.gameReports[0]).toMatchObject({ text: "A game report" });
+    expect(JSON.stringify(projectAData.gameReports)).not.toContain("B private report");
   });
 
   it("includes API tokens, MCP grants, and game reports in API_TOKEN single-user mode", async () => {
