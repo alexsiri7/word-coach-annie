@@ -166,17 +166,16 @@ describe("GET /api/projects/export-all", () => {
     expect(res.status).toBe(404);
   });
 
-  it("keeps distinct ZIP entries when sanitized titles collide", async () => {
+  it("keeps distinct ZIP entries when titles are identical or sanitize alike", async () => {
     vi.mocked(getCurrentUserId).mockReturnValue("user-collide");
     const user = await testPrisma.user.create({
       data: { id: "user-collide", email: "collide@test.com", googleId: "g-collide" },
     });
-    const draftSpace = await testPrisma.project.create({
-      data: { title: "Draft 1", author: "Author", userId: user.id },
-    });
-    const draftHyphen = await testPrisma.project.create({
-      data: { title: "Draft-1", author: "Author", userId: user.id },
-    });
+    const created = await Promise.all([
+      testPrisma.project.create({ data: { title: "Draft 1", author: "Author", userId: user.id } }),
+      testPrisma.project.create({ data: { title: "Draft-1", author: "Author", userId: user.id } }),
+      testPrisma.project.create({ data: { title: "Draft 1", author: "Author", userId: user.id } }),
+    ]);
 
     const { GET } = await import("@/app/api/projects/export-all/route");
     const res = await GET(makeGetRequest());
@@ -184,31 +183,33 @@ describe("GET /api/projects/export-all", () => {
 
     const zip = await JSZip.loadAsync(Buffer.from(await res.arrayBuffer()));
     const entries = Object.keys(zip.files).sort();
-    expect(entries).toEqual(
-      [`Draft_1-${draftSpace.id}.json`, `Draft_1-${draftHyphen.id}.json`].sort()
-    );
-    expect(entries[0]).not.toBe(entries[1]);
+    expect(entries).toHaveLength(3);
+    expect(entries).toEqual(created.map((p) => `Draft_1-${p.id}.json`).sort());
 
-    const dataSpace = JSON.parse(
-      await zip.file(`Draft_1-${draftSpace.id}.json`)!.async("string")
-    );
-    const dataHyphen = JSON.parse(
-      await zip.file(`Draft_1-${draftHyphen.id}.json`)!.async("string")
-    );
-    expect(dataSpace.project.id).toBe(draftSpace.id);
-    expect(dataHyphen.project.id).toBe(draftHyphen.id);
+    for (const project of created) {
+      const data = JSON.parse(
+        await zip.file(`Draft_1-${project.id}.json`)!.async("string")
+      );
+      expect(data.project.id).toBe(project.id);
+    }
   });
 
-  it("keeps distinct ZIP entries when projects have identical titles", async () => {
-    vi.mocked(getCurrentUserId).mockReturnValue("user-identical");
+  it("caps long entry names at 255 bytes while keeping entries distinct", async () => {
+    vi.mocked(getCurrentUserId).mockReturnValue("user-long-title");
     const user = await testPrisma.user.create({
-      data: { id: "user-identical", email: "identical@test.com", googleId: "g-identical" },
+      data: { id: "user-long-title", email: "long@test.com", googleId: "g-long" },
     });
+    const prefix = "A".repeat(240);
     const first = await testPrisma.project.create({
-      data: { title: "Untitled Novel", author: "Author", userId: user.id },
+      data: { title: `${prefix}1`, author: "Author", userId: user.id },
     });
     const second = await testPrisma.project.create({
-      data: { title: "Untitled Novel", author: "Author", userId: user.id },
+      data: {
+        id: "12345678-1234-1234-1234-123456789012",
+        title: `${prefix}2`,
+        author: "Author",
+        userId: user.id,
+      },
     });
 
     const { GET } = await import("@/app/api/projects/export-all/route");
@@ -216,18 +217,16 @@ describe("GET /api/projects/export-all", () => {
     expect(res.status).toBe(200);
 
     const zip = await JSZip.loadAsync(Buffer.from(await res.arrayBuffer()));
-    const entries = Object.keys(zip.files).sort();
-    expect(entries).toEqual(
-      [`Untitled_Novel-${first.id}.json`, `Untitled_Novel-${second.id}.json`].sort()
-    );
+    const entries = Object.keys(zip.files);
+    expect(entries).toHaveLength(2);
 
-    const dataFirst = JSON.parse(
-      await zip.file(`Untitled_Novel-${first.id}.json`)!.async("string")
-    );
-    const dataSecond = JSON.parse(
-      await zip.file(`Untitled_Novel-${second.id}.json`)!.async("string")
-    );
-    expect(dataFirst.project.id).toBe(first.id);
-    expect(dataSecond.project.id).toBe(second.id);
+    for (const project of [first, second]) {
+      const entryName = entries.find((name) => name.endsWith(`-${project.id}.json`));
+      expect(entryName).toBeDefined();
+      expect(entryName).toMatch(/^A{200,}-/);
+      expect(Buffer.byteLength(entryName!, "utf8")).toBeLessThanOrEqual(255);
+      const data = JSON.parse(await zip.file(entryName!)!.async("string"));
+      expect(data.project.id).toBe(project.id);
+    }
   });
 });
