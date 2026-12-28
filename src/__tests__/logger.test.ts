@@ -111,6 +111,14 @@ describe("logger", () => {
         });
     });
 
+    it("logs self-referencing metadata", () => {
+        const meta: Record<string, unknown> = { status: 502 };
+        meta.self = meta;
+        logger.warn("cycle", meta);
+        const output = JSON.parse((console.warn as ReturnType<typeof vi.fn>).mock.calls[0][0]);
+        expect(output.error.status).toBe(502);
+    });
+
     it("masks emails in console messages", () => {
         logger.warn("lookup for jane@example.com failed", new Error("no user jane@example.com"));
         const line = (console.warn as ReturnType<typeof vi.fn>).mock.calls[0][0];

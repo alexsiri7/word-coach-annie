@@ -49,14 +49,18 @@ function summarizeError(err: Error): Record<string, unknown> {
     };
 }
 
+const MAX_DEPTH = 6;
+const TRUNCATED = "[truncated]";
+
 export function redact<T>(node: T, depth = 0): T {
-    if (depth > 6 || node == null) return node;
+    if (node == null) return node;
     if (typeof node === "string") {
         const truncated = node.length > 2000 ? node.slice(0, 2000) + "…[truncated]" : node;
         return truncated as unknown as T;
     }
     if (typeof node !== "object") return node;
     if (node instanceof Error) return summarizeError(node) as T;
+    if (depth > MAX_DEPTH) return TRUNCATED as unknown as T;
     if (Array.isArray(node)) return node.map((n) => redact(n, depth + 1)) as unknown as T;
     const source = node as Record<string, unknown>;
     const out: Record<string, unknown> = {};

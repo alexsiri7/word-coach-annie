@@ -49,22 +49,21 @@ describe("sentry-scrub beforeSend", () => {
     expect(truncated.endsWith("…[truncated]")).toBe(true);
   });
 
-  it("respects depth limit of 6 — nested objects at depth 7 pass through unredacted", () => {
-    // Build a nested object 7 levels deep with a sensitive key at the bottom
-    let obj: Record<string, unknown> = { secret: "should-remain" };
-    for (let i = 0; i < 6; i++) {
-      obj = { nested: obj };
-    }
-    const event = makeEvent({ extra: { deep: obj } });
-    const result = beforeSend(event)!;
-
-    // Walk down to find the deepest object
-    let current: unknown = result.extra!.deep;
-    for (let i = 0; i < 6; i++) {
-      current = (current as Record<string, unknown>).nested;
-    }
-    // At depth 7, redact() returns the node unchanged
-    expect((current as Record<string, unknown>).secret).toBe("should-remain");
+  it("replaces objects and arrays nested past the depth limit instead of passing them through", () => {
+    const nest = (leaf: unknown) => {
+      let node = leaf;
+      for (let i = 0; i < 6; i++) node = { nested: node };
+      return node;
+    };
+    const event = makeEvent({
+      extra: { obj: nest({ secret: "leak-1" }), list: nest([{ secret: "leak-2" }]), count: nest(3), detail: nest("x".repeat(3000)) },
+    });
+    const extra = beforeSend(event)!.extra!;
+    expect(JSON.stringify(extra)).not.toContain("leak-");
+    expect(extra.obj).toEqual(nest("[truncated]"));
+    expect(extra.list).toEqual(nest("[truncated]"));
+    expect(extra.count).toEqual(nest(3));
+    expect(extra.detail).toEqual(nest("x".repeat(2000) + "…[truncated]"));
   });
 
   it("redacts event.request.cookies to [REDACTED]", () => {

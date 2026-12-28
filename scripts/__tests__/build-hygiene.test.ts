@@ -80,3 +80,30 @@ describe('Node major', () => {
     }
   });
 });
+
+function npmCiSegments(content: string): string[] {
+  return content
+    .replace(/^\s*#.*$/gm, '')
+    .replace(/\\\r?\n/g, ' ')
+    .split('\n')
+    .flatMap((line) => line.replace(/(?:^|\s)#.*$/, '').split(/[;&|]+/))
+    .map((segment) => segment.trim())
+    .filter((segment) => /\bnpm\s+ci(?![\w-])/.test(segment));
+}
+
+describe('npm ci', () => {
+  it('passes --ignore-scripts at every automated npm ci', () => {
+    const workflows = readdirSync(join(__dirname, '../..', '.github/workflows')).map(
+      (file) => `.github/workflows/${file}`,
+    );
+    const files = ['Dockerfile', 'Dockerfile.dev', 'scripts/gates.sh', ...workflows];
+    const commands = files.flatMap((file) =>
+      npmCiSegments(read(file)).map((segment) => ({ file, segment })),
+    );
+
+    expect(commands.length).toBeGreaterThan(0);
+    for (const { file, segment } of commands) {
+      expect(segment, `${file}: ${segment}`).toMatch(/\bnpm\s+ci\b.*\s--ignore-scripts(?=\s|["')]|$)/);
+    }
+  });
+});
