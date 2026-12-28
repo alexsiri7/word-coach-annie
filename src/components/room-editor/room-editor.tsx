@@ -6,24 +6,42 @@ import { Button } from "@/components/ui/button";
 import { PlayInGameButton, type PreparePlay } from "@/components/game-editor/play-in-game";
 import { useGameRefs } from "@/components/game-editor/use-game-refs";
 import { useFieldFocus } from "@/components/game-editor/field-focus";
+import { useObjectAutosave } from "@/components/game-editor/use-object-autosave";
 import { duplicateHotspot } from "@/lib/game/duplicate";
 import { fieldListId } from "@/lib/game/field-path";
 import { errorMessage } from "@/lib/response-error";
 import { floorProblem, isOnFloor, pointLabel, roomUnits } from "@/lib/game/floor";
 import { entityRefs, hotspotName } from "@/lib/game/hotspot-names";
+import type { SaveEvent, SavePolicy } from "@/lib/game/save-queue";
 import { locationSlugs } from "@/lib/location-snapshots/slug";
 import { isEntityHotspot, parseGameObject, type Character, type FloorPoint, type Hotspot, type Model, type Prop, type Room } from "@/schemas/game-objects";
 import { RoomOverview } from "./room-overview";
 import { RoomCanvas, type Background, type Handle } from "./room-canvas";
 import { EntitiesStatus, HotspotFields, RoomFields, type Entities } from "./room-panel";
 import { exitsOf, insertCorner, locationGuesses, newHotspot, removeCorner, replaceAt } from "./geometry";
-import { objectVersion, savedObject } from "@/lib/game/object-version";
 
-const AUTOSAVE_MS = 800;
-const RATE_LIMIT_RETRIES = 3;
+type SaveLabel = "saved" | "unsaved" | "saving" | "invalid";
+const SAVE_LABELS: Record<SaveLabel, string> = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…", invalid: "Not saved: fix the problem" };
 
-type SaveState = "saved" | "unsaved" | "saving" | "invalid";
-const SAVE_LABELS: Record<SaveState, string> = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…", invalid: "Not saved: fix the problem" };
+/** `error`: why the last save failed, on show until one succeeds. */
+interface SaveState {
+    label: SaveLabel;
+    error: string | null;
+}
+
+// A save sends the whole room, so only the newest one waiting goes.
+const SAVE_POLICY: SavePolicy = { versioned: true, keepFailed: false, rateLimitRetries: 3, skipOvertaken: true, staleSubject: "The room" };
+
+function reduceSave(save: SaveState, event: SaveEvent): SaveState {
+    switch (event.type) {
+        case "edited": return { ...save, label: "unsaved" };
+        case "held": return { ...save, label: "invalid" };
+        case "saving": return { ...save, label: "saving" };
+        case "saved": return { label: event.more ? "unsaved" : "saved", error: null };
+        case "stale": return { label: "saved", error: event.reason };
+        case "failed": return { label: "unsaved", error: event.reason };
+    }
+}
 
 type Load = { state: "loading" } | { state: "failed"; message: string } | { state: "missing" } | { state: "loaded" };
 
@@ -92,25 +110,30 @@ export function RoomEditor({ projectId, roomId, field = null, onFailedSaveChange
     const [selected, setSelected] = useState<string | null>(null);
     /** The linked field whose hotspot (or the room's own fields) has been opened. */
     const [openedField, setOpenedField] = useState<string | null>(null);
-    const [saveState, setSaveState] = useState<SaveState>("saved");
-    const [saveError, setSaveError] = useState<string | null>(null);
     const { refs } = useGameRefs(projectId);
 
     const latest = useRef<Room | null>(null);
     /** The LOCATION story object Annie links the room to, if any. */
     const linkedLocation = useRef<string | null>(null);
     const [linked, setLinked] = useState(false);
-    const autosave = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    const queue = useRef<Promise<void>>(Promise.resolve());
-    // The version of the room as last loaded or saved: sent with a save, so one made from an older
-    // copy than the stored room is refused instead of overwriting it.
-    const base = useRef<string | null>(null);
-    /** Why the last save failed, for a play to check after the saves queued before it. */
-    const lastSaveError = useRef<string | null>(null);
+    const { save, edit, flush, hold, setBase } = useObjectAutosave<SaveState>({
+        projectId,
+        policy: SAVE_POLICY,
+        keepalive: "always",
+        // Known gap, kept: an edit made just before leaving the page is not saved.
+        onUnmount: "drop",
+        initial: { label: "saved", error: null },
+        reduce: reduceSave,
+        onStale: (_kind, stored) => {
+            const { storyObjectId: _derived, ...fresh } = stored as Room & { storyObjectId?: string | null };
+            latest.current = fresh;
+            setRoom(fresh);
+        },
+    });
 
     useEffect(() => {
-        onFailedSaveChange?.(saveError !== null);
-    }, [saveError, onFailedSaveChange]);
+        onFailedSaveChange?.(save.error !== null);
+    }, [save.error, onFailedSaveChange]);
 
     useEffect(() => {
         let cancelled = false;
@@ -125,7 +148,7 @@ export function RoomEditor({ projectId, roomId, field = null, onFailedSaveChange
                 const { storyObjectId, ...found } = read;
                 linkedLocation.current = storyObjectId ?? null;
                 latest.current = found;
-                base.current = objectVersion("room", found as unknown as Record<string, unknown>);
+                setBase("room", found);
                 setRoom(found);
                 setLoad({ state: "loaded" });
             },
@@ -136,7 +159,7 @@ export function RoomEditor({ projectId, roomId, field = null, onFailedSaveChange
         return () => {
             cancelled = true;
         };
-    }, [projectId, roomId]);
+    }, [projectId, roomId, setBase]);
 
     // Only an entity hotspot's name and its pick of character or prop need these, so a failure to
     // load them leaves the rest of the room editable.
@@ -207,62 +230,6 @@ export function RoomEditor({ projectId, roomId, field = null, onFailedSaveChange
         };
     }, [locationId]);
 
-    const put = useCallback(
-        (doc: Room) =>
-            fetch(`/api/projects/${projectId}/game/objects/room/${encodeURIComponent(doc.id)}`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json", ...(base.current ? { "If-Match": `"${base.current}"` } : {}) },
-                body: JSON.stringify(doc),
-                keepalive: true,
-            }),
-        [projectId],
-    );
-
-    // One save at a time, in order; a save sends the whole room, so only the newest queued one goes.
-    const save = useCallback(
-        (doc: Room) => {
-            queue.current = queue.current.then(async () => {
-                if (latest.current !== doc) return;
-                setSaveState("saving");
-                let res = await put(doc).catch(() => null);
-                for (let retry = 0; res?.status === 429 && retry < RATE_LIMIT_RETRIES; retry++) {
-                    const seconds = Number(res.headers.get("Retry-After") ?? undefined);
-                    await new Promise((r) => setTimeout(r, (Number.isFinite(seconds) ? seconds : 1) * 1000));
-                    if (latest.current !== doc) return;
-                    res = await put(doc).catch(() => null);
-                }
-                if (res?.status === 409) {
-                    // Changed elsewhere since it was loaded: show the stored room, and drop this edit.
-                    const body = (await res.json().catch(() => null)) as { error?: string; object?: Room } | null;
-                    if (body?.object) {
-                        const { storyObjectId: _derived, ...fresh } = body.object as Room & { storyObjectId?: string | null };
-                        base.current = objectVersion("room", fresh as unknown as Record<string, unknown>);
-                        latest.current = fresh;
-                        setRoom(fresh);
-                    }
-                    lastSaveError.current = `${body?.error ?? "The room was changed elsewhere"}. The latest version is shown now: make your change again.`;
-                    setSaveError(lastSaveError.current);
-                    setSaveState("saved");
-                    return;
-                }
-                if (res?.ok) {
-                    const saved = await savedObject(res);
-                    if (saved) base.current = objectVersion("room", saved);
-                    lastSaveError.current = null;
-                    setSaveError(null);
-                    setSaveState(latest.current === doc ? "saved" : "unsaved");
-                } else {
-                    lastSaveError.current = res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server";
-                    setSaveError(lastSaveError.current);
-                    setSaveState("unsaved");
-                }
-            });
-        },
-        [put],
-    );
-
-    useEffect(() => () => clearTimeout(autosave.current), []);
-
     // A linked field in a hotspot opens that hotspot; any other, the room's own fields.
     useEffect(() => {
         const r = latest.current;
@@ -277,16 +244,14 @@ export function RoomEditor({ projectId, roomId, field = null, onFailedSaveChange
 
     /** Before a play: the room as it stands saved, then a new game in it. */
     const preparePlay = useCallback<PreparePlay>(async () => {
-        clearTimeout(autosave.current);
         const doc = latest.current;
         if (!doc) return { problem: "the room has not loaded" };
         const invalid = roomProblem(doc);
         if (invalid) return { problem: `fix the room first: ${invalid.message}` };
-        save(doc);
-        await queue.current;
-        if (lastSaveError.current) return { problem: `the room is not saved: ${lastSaveError.current}` };
+        const { error } = await flush({ kind: "room", object: doc });
+        if (error) return { problem: `the room is not saved: ${error}` };
         return { start: { room: doc.id } };
-    }, [save]);
+    }, [flush]);
 
     const problem = useMemo(() => (room ? roomProblem(room) : null), [room]);
     const nameOf = useMemo(() => {
@@ -298,12 +263,10 @@ export function RoomEditor({ projectId, roomId, field = null, onFailedSaveChange
         (next: Room) => {
             latest.current = next;
             setRoom(next);
-            clearTimeout(autosave.current);
-            if (roomProblem(next)) return setSaveState("invalid");
-            setSaveState("unsaved");
-            autosave.current = setTimeout(() => save(next), AUTOSAVE_MS);
+            if (roomProblem(next)) hold();
+            else edit("room", next);
         },
-        [save],
+        [edit, hold],
     );
 
     const move = useCallback(
@@ -341,8 +304,8 @@ export function RoomEditor({ projectId, roomId, field = null, onFailedSaveChange
         <div className="flex flex-col lg:flex-row h-full overflow-y-auto lg:overflow-hidden">
             <div className="sticky top-0 z-10 bg-surface lg:static lg:flex-1 min-w-0 lg:overflow-y-auto p-3 space-y-2" data-testid="room-stage">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className={saveState === "saved" ? "text-text-muted" : saveState === "invalid" ? "text-danger" : "text-text-secondary"} data-testid="room-save-state">
-                        {SAVE_LABELS[saveState]}
+                    <span className={save.label === "saved" ? "text-text-muted" : save.label === "invalid" ? "text-danger" : "text-text-secondary"} data-testid="room-save-state">
+                        {SAVE_LABELS[save.label]}
                     </span>
                     <PlayInGameButton projectId={projectId} label="Play this room in the game" prepare={preparePlay} />
                     {!linked && <label className="ml-auto inline-flex items-center gap-1 text-text-muted">
@@ -373,9 +336,9 @@ export function RoomEditor({ projectId, roomId, field = null, onFailedSaveChange
                         <Plus className="h-3.5 w-3.5" /> Add hotspot
                     </Button>
                 </div>
-                {(problem || saveError) && (
+                {(problem || save.error) && (
                     <p role="alert" className="text-xs text-danger" data-testid="room-problem">
-                        {problem ? problem.message : `Not saved: ${saveError}`}
+                        {problem ? problem.message : `Not saved: ${save.error}`}
                     </p>
                 )}
                 {room.hotspots.some(isEntityHotspot) && <EntitiesStatus entities={entities} />}

@@ -114,6 +114,19 @@ describe("PuzzleEditor", () => {
         expect(container.querySelector('[data-puzzle-id="get-map"]')).toBeNull();
     });
 
+    it("saves an edit still waiting for a pause when the editor closes", async () => {
+        await mount();
+        await act(async () => node("get-map").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 })));
+        const name = container.querySelector<HTMLInputElement>('[data-testid="puzzle-panel"] input')!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Find the map");
+            name.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(puts).toHaveLength(0);
+        await act(async () => root.unmount());
+        expect(puts.map((p) => p.body.name)).toEqual(["Find the map"]);
+    });
+
     it("shows the server's reason when a save is refused", async () => {
         refuse = 'unknown flag "nope"';
         await mount();

@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorLinkProvider } from "@/components/game-editor/editor-link";
 import { GameObjectsEditor, newObject } from "@/components/game-editor/game-objects-editor";
+import { objectVersion } from "@/lib/game/object-version";
 import { parseGameObject } from "@/schemas/game-objects";
 import { fakeTab } from "./play-link";
 
@@ -30,6 +31,8 @@ describe("GameObjectsEditor", () => {
     let puts: { url: string; body: Record<string, unknown> }[];
     let deletes: string[];
     let refuse: string | null;
+    let conflict: { error: string; object: Record<string, unknown> } | null;
+    let ifMatches: (string | undefined)[];
     let usedBy: unknown[];
     let renames: { url: string; body: unknown; headers: Record<string, string> }[];
     let renameRefusal: string | null;
@@ -41,11 +44,15 @@ describe("GameObjectsEditor", () => {
         renameRefusal = null;
         deletes = [];
         refuse = null;
+        conflict = null;
+        ifMatches = [];
         usedBy = [];
         vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
             if (init?.method === "PUT") {
                 const body = JSON.parse(init.body as string);
                 puts.push({ url, body });
+                ifMatches.push((init.headers as Record<string, string>)["If-Match"]);
+                if (conflict) return json(conflict, 409);
                 return refuse ? json({ error: refuse }, 400) : json({ object: body });
             }
             if (init?.method === "POST" && url.endsWith("/rename")) {
@@ -286,6 +293,98 @@ describe("GameObjectsEditor", () => {
         typeInto(labelled("Name"), "");
         await act(async () => { await vi.advanceTimersByTimeAsync(900); });
         expect(container.querySelector('[role="alert"]')?.textContent).toContain('"map" was not saved: A name is required');
+    });
+
+    it("shows the stored object when a save was made from an older copy, and saves the next edit from it", async () => {
+        const stored = { id: "map", name: "Old map", noUse: "Changed elsewhere." };
+        await mount();
+        act(() => button("Map").click());
+        typeInto(labelled("Name"), "My map");
+        conflict = { error: "It changed since you loaded it", object: stored };
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(labelled("Name").value).toBe("Old map");
+        expect(container.querySelector('[role="alert"]')?.textContent).toBe("It changed since you loaded it. The latest version is shown now: make your change again.");
+
+        conflict = null;
+        typeInto(labelled("Name"), "New map");
+        expect(await lastSaved()).toEqual({ ...stored, name: "New map" });
+        expect(ifMatches.at(-1)).toBe(`"${objectVersion("item", stored)}"`);
+        expect(container.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it("sends a failed save again with the next edit, even one of another object", async () => {
+        await mount();
+        act(() => button("Map").click());
+        refuse = "A name is required";
+        typeInto(labelled("Name"), "My map");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        refuse = null;
+        puts = [];
+        act(() => button("Guitar").click());
+        typeInto(labelled("Name"), "Bass");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(puts.map(({ body }) => body.name).sort()).toEqual(["Bass", "My map"]);
+    });
+
+    it("opens no game while an edit has failed to save", async () => {
+        OBJECTS.game = [{ id: "game", name: "G", start: { room: "pub", items: [] }, protagonist: { name: "P", model: "character/crow" } }];
+        const tab = { ...fakeTab(), close: vi.fn() };
+        vi.stubGlobal("open", vi.fn(() => tab));
+        try {
+            await mount();
+            act(() => button("Acts").click());
+            act(() => button("Act 1").click());
+            refuse = "A name is required";
+            typeInto(labelled("Name"), "The second act");
+            await act(async () => { button("Play from this act").click(); });
+            await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+            expect(puts).toHaveLength(1);
+            expect(container.textContent).toContain("the game is not saved yet");
+            expect(tab.close).toHaveBeenCalled();
+            expect(tab.location.href).toBe("");
+        } finally {
+            delete OBJECTS.game;
+            window.localStorage.clear();
+        }
+    });
+
+    it("renames nothing while an edit has failed to save", async () => {
+        await mount();
+        act(() => button("Guitar").click());
+        refuse = "A name is required";
+        typeInto(labelled("Name"), "Bass guitar");
+        act(() => button("Rename id").click());
+        typeInto(container.querySelector<HTMLInputElement>('input[aria-label="New id for item guitar"]')!, "bass");
+        await act(async () => { button("Rename").click(); });
+        expect(puts).toHaveLength(1);
+        expect(renames).toEqual([]);
+        expect(container.textContent).toContain("Save the edits first: they are not saved yet");
+    });
+
+    it("never sends a deleted object's failed edit again", async () => {
+        await mount();
+        act(() => button("Map").click());
+        refuse = "A name is required";
+        typeInto(labelled("Name"), "My map");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        refuse = null;
+        await act(async () => { button("Delete").click(); });
+        expect(deletes).toHaveLength(1);
+        puts = [];
+        act(() => button("Guitar").click());
+        typeInto(labelled("Name"), "Bass");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(puts.map(({ body }) => body.id)).toEqual(["guitar"]);
+    });
+
+    it("saves an edit still waiting for a pause when the editor closes, so that it outlives the page", async () => {
+        await mount();
+        act(() => button("Map").click());
+        typeInto(labelled("Name"), "My map");
+        expect(puts).toHaveLength(0);
+        await act(async () => root.unmount());
+        expect(puts.map(({ body }) => body.name)).toEqual(["My map"]);
+        expect(vi.mocked(fetch).mock.calls.at(-1)![1]).toMatchObject({ method: "PUT", keepalive: true });
     });
 
     it("edits a character's improv: the player's objective, instructions by situation and triggers", async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Clapperboard, DoorOpen, MessagesSquare, Pause, Play, SkipForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,19 +12,34 @@ import { editorHref, showAddress } from "@/lib/game/editor-href";
 import { goalTree } from "@/lib/game/goal-tree";
 import { duplicateAt } from "@/lib/game/duplicate";
 import { moverNames, type NamedRoom } from "@/lib/game/hotspot-names";
+import type { SaveEvent, SavePolicy } from "@/lib/game/save-queue";
 import type { Act, Character, GameSettings, Item, Stat } from "@/schemas/game-objects";
 import { useConversationsByCharacter } from "./character-pages";
 import { EditorLinkContext, NameLink } from "./editor-link";
 import { PlayInGameButton } from "./play-in-game";
 import { ReactionList, conditionRefName, refName } from "./rule-editor";
 import { useGameRefs } from "./use-game-refs";
-import { objectVersion, savedObject } from "@/lib/game/object-version";
+import { useObjectAutosave } from "./use-object-autosave";
 
-const AUTOSAVE_MS = 800;
 const STEP_MS = 1400;
 
 type Owner = { kind: "room"; object: NamedRoom };
 type SaveState = { state: "saved" } | { state: "unsaved" } | { state: "saving" } | { state: "failed"; reason: string };
+
+// Known gap, kept: one edit waits at a time, so editing a second room drops the first one's unsent edit.
+const SAVE_POLICY: SavePolicy = { versioned: true, keepFailed: false, rateLimitRetries: 0, newestOnly: true };
+
+function reduceSave(save: SaveState, event: SaveEvent): SaveState {
+    switch (event.type) {
+        case "edited": return { state: "unsaved" };
+        case "held": return save;
+        case "saving": return { state: "saving" };
+        case "saved": return { state: event.more ? "unsaved" : "saved" };
+        case "stale": return { state: "failed", reason: event.reason };
+        // With a newer edit waiting, that edit's save reports.
+        case "failed": return event.more ? save : { state: "failed", reason: event.reason };
+    }
+}
 
 const keyOf = (o: { kind: string; object: { id: string } }) => `${o.kind}:${o.object.id}`;
 
@@ -154,13 +169,15 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
         setPreviewIndex(addressScene);
     }
     const conversations = useConversationsByCharacter(useContext(EditorLinkContext));
-    const [save, setSave] = useState<SaveState>({ state: "saved" });
-    const pending = useRef<Owner | null>(null);
-    // The version of each room or character as last loaded or saved: sent with a save, so one made
-    // from an older copy than the stored one is refused instead of overwriting it.
-    const bases = useRef(new Map<string, string>());
-    const timer = useRef<number | null>(null);
-    const saving = useRef<Promise<boolean>>(Promise.resolve(true));
+    const replaceOwner = (next: Owner) => setOwners((list) => list?.map((o) => (keyOf(o) === keyOf(next) ? next : o)) ?? list);
+    const { save, edit, flush, setBase } = useObjectAutosave<SaveState>({
+        projectId,
+        policy: SAVE_POLICY,
+        onUnmount: "flush",
+        initial: { state: "saved" },
+        reduce: reduceSave,
+        onStale: (_kind, stored) => replaceOwner({ kind: "room", object: stored as NamedRoom }),
+    });
 
     useEffect(() => {
         let live = true;
@@ -175,7 +192,7 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
             ([rooms, characters, items, stats, acts, game]) => {
                 if (!live) return;
                 const all: Owner[] = rooms.map((object): Owner => ({ kind: "room", object }));
-                for (const o of all) bases.current.set(keyOf(o), objectVersion(o.kind, o.object as unknown as Record<string, unknown>));
+                for (const o of all) setBase(o.kind, o.object);
                 setOwners(all);
                 setNames({
                     characters, items, stats,
@@ -190,67 +207,18 @@ export function CutsceneEditor({ projectId, owner: addressOwner = null, scene: a
         return () => {
             live = false;
         };
-    }, [projectId]);
-
-    const saveNow = useCallback(async (): Promise<boolean> => {
-        const owner = pending.current;
-        if (!owner) return true;
-        pending.current = null;
-        setSave({ state: "saving" });
-        const base = bases.current.get(keyOf(owner));
-        const res = await fetch(`/api/projects/${projectId}/game/objects/${owner.kind}/${encodeURIComponent(owner.object.id)}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json", ...(base ? { "If-Match": `"${base}"` } : {}) },
-            body: JSON.stringify(owner.object),
-        }).catch(() => null);
-        if (res?.status === 409) {
-            // Changed elsewhere since it was loaded: show the stored one, and drop this edit.
-            const body = (await res.json().catch(() => null)) as { error?: string; object?: Owner["object"] } | null;
-            if (body?.object) {
-                const latest = { kind: owner.kind, object: body.object } as Owner;
-                bases.current.set(keyOf(latest), objectVersion(latest.kind, latest.object as unknown as Record<string, unknown>));
-                setOwners((list) => list?.map((o) => (keyOf(o) === keyOf(latest) ? latest : o)) ?? list);
-            }
-            pending.current = null;
-            setSave({ state: "failed", reason: `${body?.error ?? "It was changed elsewhere"}. The latest version is shown now: make your change again.` });
-            return false;
-        }
-        if (res?.ok) {
-            const saved = await savedObject(res);
-            if (saved) bases.current.set(keyOf(owner), objectVersion(owner.kind, saved));
-        }
-        if (pending.current) return res?.ok ?? false; // a newer edit is queued; its save reports.
-        if (res?.ok) setSave({ state: "saved" });
-        else setSave({ state: "failed", reason: res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server" });
-        return res?.ok ?? false;
-    }, [projectId]);
-
-    /** Saves the pending edit, after any save already under way; true when it saved. */
-    const flush = useCallback((): Promise<boolean> => {
-        saving.current = saving.current.then(saveNow, saveNow);
-        return saving.current;
-    }, [saveNow]);
+    }, [projectId, setBase]);
 
     /** Before a play: the pending edit saved, and the room's scene to start at. */
     const prepareScene = (room: string, cutscene: number) => async () => {
-        if (timer.current !== null) window.clearTimeout(timer.current);
-        timer.current = null;
-        if (!(await flush())) return { problem: "the latest edit is not saved yet" };
+        if (!(await flush()).saved) return { problem: "the latest edit is not saved yet" };
         return { start: { room, cutscene } };
     };
 
-    useEffect(() => () => {
-        if (timer.current !== null) window.clearTimeout(timer.current);
-        void flush();
-    }, [flush]);
-
     const update = (owner: Owner, reactions: CutsceneReaction[]) => {
         const next = withReactions(owner, reactions);
-        setOwners((list) => list?.map((o) => (keyOf(o) === keyOf(next) ? next : o)) ?? list);
-        pending.current = next;
-        setSave({ state: "unsaved" });
-        if (timer.current !== null) window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => void flush(), AUTOSAVE_MS);
+        replaceOwner(next);
+        edit(next.kind, next.object);
     };
 
     const current = owners?.find((o) => keyOf(o) === selected) ?? null;
