@@ -5,7 +5,7 @@ import { assertActiveProjectLimit } from "@/lib/project-limit";
 import { sanitizeInput } from "@/lib/sanitize-server";
 import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
 import { runSerializable } from "@/lib/controllers/serializable";
-import { collectLocationFilePaths, purgeImageFiles } from "@/lib/location-images/files";
+import { collectProjectFilePaths, purgeImageFiles } from "@/lib/location-images/files";
 
 export class ProjectsController {
     static async listProjects(
@@ -248,7 +248,7 @@ export class ProjectsController {
             throw new UserFacingError("You must type the project title to confirm deletion");
         }
 
-        const filePaths = await collectLocationFilePaths({ projectId });
+        const filePaths = await collectProjectFilePaths({ id: projectId });
         await prisma.project.delete({ where: { id: projectId } });
         await purgeImageFiles(filePaths);
 

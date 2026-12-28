@@ -12,6 +12,15 @@ export async function collectLocationFilePaths(where: Prisma.StoryObjectWhereInp
     return [...images.flatMap((r) => [r.storagePath, r.thumbPath]), ...snapshots.map((r) => r.storagePath)];
 }
 
+/** Every stored file of the matching projects, game-report screenshots included, collected before their rows are deleted. */
+export async function collectProjectFilePaths(where: Prisma.ProjectWhereInput): Promise<string[]> {
+    const [locationPaths, reports] = await Promise.all([
+        collectLocationFilePaths({ project: where }),
+        prisma.gameReport.findMany({ where: { project: where, storagePath: { not: null } }, select: { storagePath: true } }),
+    ]);
+    return [...locationPaths, ...reports.flatMap((r) => r.storagePath ?? [])];
+}
+
 /**
  * Best effort, never throws: callers delete rows first, so a failed purge
  * leaves orphaned files rather than rows pointing at missing files.
@@ -22,7 +31,7 @@ export async function purgeImageFiles(paths: string[]): Promise<void> {
         try {
             await removeObjects(chunk);
         } catch (e) {
-            logger.warn("Location image files not removed from storage", { count: chunk.length, error: String(e) });
+            logger.warn("Stored files not removed from storage", { count: chunk.length, error: String(e) });
         }
     }
 }

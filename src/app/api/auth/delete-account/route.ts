@@ -5,7 +5,7 @@ import { isGoogleAuthMode } from "@/lib/auth";
 import { clearSessionCookies, revokeRequestTokens } from "@/lib/end-session";
 import { AccountDeleteSchema } from "@/schemas/account";
 import { logger } from "@/lib/logger";
-import { collectLocationFilePaths, purgeImageFiles } from "@/lib/location-images/files";
+import { collectProjectFilePaths, purgeImageFiles } from "@/lib/location-images/files";
 
 export async function DELETE(request: NextRequest) {
   try {
@@ -39,7 +39,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: "Email does not match" }, { status: 400 });
     }
 
-    const filePaths = await collectLocationFilePaths({ project: { userId } });
+    const filePaths = await collectProjectFilePaths({ userId });
 
     // Credentials and GoogleDocExports lack cascade; delete them explicitly before removing the user.
     // Project and Universe rows are also deleted explicitly (cascade covers them too, belt-and-suspenders).
