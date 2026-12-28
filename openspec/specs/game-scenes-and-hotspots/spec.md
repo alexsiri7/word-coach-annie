@@ -21,6 +21,13 @@ A room SHALL have a label, a place (a verb and a name), a hint, a world, a scene
 - WHEN the author saves a floor polygon with a dent, round an obstacle the player walks behind
 - THEN Annie keeps it
 
+### Requirement: A room's lighting
+A room MAY name the mood its scene is lit in: street, pub, bright-interior, noir, dream, screen or party; left out, the engine picks one. Annie SHALL refuse any other.
+
+#### Scenario: A room lit as noir (schema 1.83)
+- WHEN the author gives a room the lighting noir
+- THEN the room's file holds it, and the manifest names schema 1.83
+
 ### Requirement: Hotspots
 A hotspot SHALL have an id that is unique in its room, a default verb, a target, a walk-to point on the floor, its interactions and, optionally, conditions for when it is present. The target is a character or object placed at a floor point, or a named node of the scene model. A hotspot on a node SHALL have a name; one placing a character or object SHALL be called by its own name if it has one, else that entity's name. A hotspot MUST NOT carry a screen shape: its model places it.
 
@@ -43,6 +50,13 @@ A hotspot SHALL have an id that is unique in its room, a default verb, a target,
 #### Scenario: A hotspot's own name
 - WHEN the author gives a hotspot that places a character or object a name of its own, such as each of four map pins its place, or a snapshot's name request gives it one
 - THEN it is called by that name, whatever the character or object is called; a name that only repeats theirs is not kept as its own
+
+### Requirement: Hotspots renamed as the player learns more
+A hotspot MAY list names with conditions. The first whose conditions hold is what the player sees, else the name the hotspot goes by. Annie SHALL export them as authored.
+
+#### Scenario: Whose door it is (schema 1.67)
+- WHEN a hotspot named "Door" has the name "The Song Master's door" for when a flag is set
+- THEN the room's file holds both, and the manifest names schema 1.67
 
 ### Requirement: Exits
 An exit SHALL be a hotspot with a goTo effect to another room, arriving at a floor point on that room's floor. Annie MUST refuse an exit to a room that does not exist and an arrival point that is off the floor.
@@ -220,6 +234,13 @@ A character placed in a room MAY face a floor point of the room, or the camera a
 #### Scenario: A face effect turns a character
 - WHEN a cutscene turns the bartender to the protagonist
 - THEN the cutscene saves, the face effect names a character of the game, and the export writes it as authored
+
+### Requirement: What a placed character has on
+A character placed in a room MAY wear items, each optionally under conditions, drawn only while those hold. Annie SHALL refuse an empty list, and the linter SHALL report a worn item the game does not have.
+
+#### Scenario: A key round the dog's neck (schema 1.97)
+- WHEN a placed character wears a key while the player does not have it
+- THEN the room's file holds it with its condition, and the manifest names schema 1.97
 
 ### Requirement: Clips from content
 A character's placement MAY rest in a pose: sit, play (its band instrument's clip), lean on a counter, or a stage loop. Its rounds, and each stop of them, MAY play use, pickup, lean or a gesture, and a stop MAY say where the character faces there. An instrument MAY name the stage loop it is played with. Annie SHALL refuse a pose or clip the engine does not have.

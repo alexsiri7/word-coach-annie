@@ -42,6 +42,20 @@ The header SHALL show one of: up to date, offline with the number of pending cha
 - WHEN they look at the header
 - THEN it reads offline with 2 pending
 
+### Requirement: Offline data does not outlive its user
+
+When a sign-out reaches the server, when an account is deleted, or when a different user than the one recorded on the browser signs in, the app SHALL clear the previous user's offline data from the browser: cached projects, queued changes, cached pages, and stored replay, setup and act choices. Before a sign-out the app SHALL try to sync queued changes when online; if any remain it SHALL say how many would be lost, or that they could not be checked, and sign out only if the author confirms.
+
+#### Scenario: Unsynced changes at sign-out
+- GIVEN two queued changes that have not synced
+- WHEN the author chooses Sign out
+- THEN Annie says two changes will be lost and stays signed in until the author confirms
+
+#### Scenario: Another user on the same browser
+- GIVEN a user's session ended without a sign-out and the browser holds their offline data
+- WHEN a different user signs in
+- THEN the previous user's offline data is cleared before the offline cache is read
+
 ### Requirement: The page is never reloaded without the author's say
 
 Regaining connectivity SHALL never reload or navigate the page, and a new app version or service worker taking control SHALL never reload it either. When a new version is available the app SHALL show a dismissible update banner, and the page SHALL reload only when the author chooses to refresh from it. Unsaved editor content SHALL survive the offline-to-online transition untouched.
