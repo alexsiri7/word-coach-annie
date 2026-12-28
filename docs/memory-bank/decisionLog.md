@@ -177,3 +177,9 @@
 - **Context**: #2123 (SEC-L3). Since #1368 only the auth bucket fell back to the in-memory limiter when a Redis check failed; the other 11 limits let every request through, so a Redis outage switched them off.
 - **Decision**: On any Redis error every limit, per IP and per user, is enforced by the in-memory limiter, per process. The per-limit `failOverToMemory` flag is gone. This supersedes #1368's choice to keep the other buckets fail-open.
 - **Rationale**: WCA-043 requires the per-user limits without exception, and an opt-in flag is easy to forget: the bad-token limit was added after it, without it. The fallback is the limiter already used without `REDIS_URL`, so nobody within a limit is refused; refusing all requests instead would turn a Redis outage into an Annie outage. Counts start empty and are per process, so limits are looser than normal during an outage.
+
+## DEC-030: Punland's unpinned validator runs in a no-network container
+- **Date**: 2026-12-28
+- **Context**: #2119. The nightly drift check loaded Punland `main`'s validator into the process holding `ANNIE_EXPORT_TOKEN` and a `GITHUB_TOKEN` with `issues: write`, so anyone able to push to Punland could take both.
+- **Decision**: `scripts/punland-validator-drift.ts` keeps the tokens and writes the report; `scripts/punland-validate-bundle.ts` loads the validator in a Docker container with no network, no environment, read-only mounts and an unprivileged user, on the node image the root `Dockerfile` pins. Without Docker the check ends as `error`; `DRIFT_UNSANDBOXED=1` opts out, for tests and trusted refs, and the workflow never sets it.
+- **Rationale**: Steps of one job share processes, disk and the `node_modules` cache, so step-level `env` isolates nothing. A separate job without secrets would need the export handed over as an artifact, and artifacts of a public repository are public. The validator can still report a false result; that comes with asking it for one.

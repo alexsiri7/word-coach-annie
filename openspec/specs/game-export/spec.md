@@ -85,6 +85,13 @@ Every build, test run, typecheck and dev server of Annie SHALL use Punland's val
 - WHEN Annie is built in CI or Docker and GitHub can't be reached
 - THEN the build fails, naming the validator file it could not fetch
 
+### Requirement: Isolating the unreviewed validator
+Punland main's validator is code no one has reviewed for Annie, so the nightly job SHALL run it without access to any secret, write credential or the network.
+
+#### Scenario: Punland main's validator tries to reach the job's secrets
+- WHEN Punland main's validator tries to read the nightly job's tokens, reach the network or change files the job uses later
+- THEN it can't, and the check still reports the validator's result
+
 ### Requirement: Engine compatibility
 The manifest SHALL name the schema version the bundle follows. A game that uses something the schema version cannot express MUST NOT export, and Annie SHALL say what it is. The minor version SHALL be the oldest that plays everything the game uses.
 

@@ -16,6 +16,12 @@
 //   GITHUB_TOKEN           Optional token for GitHub API rate limits (passed through)
 //   DRIFT_REPORT_PATH      Optional path to write the JSON DriftReport (same as --json-out)
 //   DRIFT_RETRY_MS         Base retry delay in ms for transient HTTP errors (default: 1000)
+//   DRIFT_UNSANDBOXED      Set to 1 to run Punland's validator without Docker. It can then read this
+//                          process's tokens and change your files: only for tests and a ref you trust
+//
+// Needs Docker. Punland's validator at PUNLAND_REF is unreviewed code, so only
+// punland-validate-bundle.ts loads it, in a container with no network, no environment and read-only
+// mounts. This process holds the tokens and must never import it.
 //
 // Exit codes:
 //   0  Live GAME export passed Punland <ref>'s validator (status: "ok")
@@ -23,10 +29,12 @@
 //   2  Transient/config/network error (status: "error")
 
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import type { BundleFile, BundleResult } from "./punland-validate-bundle";
 
 export type DriftStatus = "ok" | "drift" | "export-refused" | "validator-broken" | "error";
 
@@ -44,31 +52,13 @@ export interface DriftReport {
     summary: string;
 }
 
-interface ContentIssue {
-    file: string;
-    field?: string;
-    message: string;
-}
-
-interface BundleFile {
-    path: string;
-    content: string;
-}
-
-interface ValidatorModules {
-    MANIFEST_FILE: string;
-    readManifest: (raw: unknown) => { issues: ContentIssue[] };
-    readContent: (files: Record<string, unknown>) => { content: unknown; issues: ContentIssue[] };
-}
-
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const VALIDATOR_SCRIPT = join(SCRIPT_DIR, "punland-validator.mjs");
+const BUNDLE_SCRIPT = join(SCRIPT_DIR, "punland-validate-bundle.ts");
+const REPO_DIR = join(SCRIPT_DIR, "..");
+const TSX_CLI = "node_modules/tsx/dist/cli.mjs";
 const DEFAULT_ANNIE_URL = "https://annie.interstellarai.net";
 const DEFAULT_LOCK = join(SCRIPT_DIR, "punland-validator.lock");
-
-function describeIssue({ file, field, message }: ContentIssue): string {
-    return `${file}${field ? ` ${field}` : ""}: ${message}`;
-}
 
 function parseJsonOut(argv: string[]): string | undefined {
     for (let i = 0; i < argv.length; i++) {
@@ -168,6 +158,7 @@ async function fetchMainValidator(workDir: string, punlandRef: string): Promise<
     const tempLock = join(workDir, "main.lock");
     const childEnv: NodeJS.ProcessEnv = { ...process.env, PUNLAND_OUT: validatorDir, PUNLAND_LOCK: tempLock };
     delete childEnv.PUNLAND_SRC;
+    delete childEnv.ANNIE_EXPORT_TOKEN;
 
     const result = spawnSync(process.execPath, [VALIDATOR_SCRIPT, "--bump", punlandRef], {
         env: childEnv,
@@ -189,50 +180,51 @@ async function fetchMainValidator(workDir: string, punlandRef: string): Promise<
     return { kind: "ok", commit: lock.commit, sha256: lock.sha256, validatorDir };
 }
 
-async function loadValidator(validatorDir: string): Promise<ValidatorModules | { broken: string }> {
-    try {
-        const manifestMod = (await import(pathToFileURL(join(validatorDir, "content", "manifest.ts")).href)) as Partial<ValidatorModules>;
-        const validateMod = (await import(pathToFileURL(join(validatorDir, "content", "validate.ts")).href)) as Partial<ValidatorModules>;
-        if (
-            typeof manifestMod.MANIFEST_FILE !== "string" ||
-            typeof manifestMod.readManifest !== "function" ||
-            typeof validateMod.readContent !== "function"
-        ) {
-            return {
-                broken: "Punland validator no longer exports MANIFEST_FILE, readManifest, and readContent",
-            };
-        }
-        return {
-            MANIFEST_FILE: manifestMod.MANIFEST_FILE,
-            readManifest: manifestMod.readManifest,
-            readContent: validateMod.readContent,
-        };
-    } catch (error) {
-        return {
-            broken: `Failed to load Punland validator: ${error instanceof Error ? error.message : String(error)}`,
-        };
-    }
+/** The node image Annie's own Dockerfile pins, so Dependabot bumps the sandbox with it. */
+function sandboxImage(): string {
+    const image = /^FROM (node:\S+@sha256:[0-9a-f]{64})/m.exec(readFileSync(join(REPO_DIR, "Dockerfile"), "utf8"))?.[1];
+    if (!image) throw new Error("Dockerfile has no digest-pinned node image to run Punland's validator in");
+    return image;
 }
 
-function validateBundle(files: BundleFile[], validator: ValidatorModules): string[] {
-    const parsed: Record<string, unknown> = {};
-    const parseIssues: string[] = [];
-    for (const file of files) {
-        try {
-            parsed[file.path] = JSON.parse(file.content);
-        } catch (error) {
-            parseIssues.push(`${file.path}: invalid JSON (${error instanceof Error ? error.message : String(error)})`);
-        }
-    }
-    if (parseIssues.length > 0) return parseIssues;
+function sandboxArgs(validatorDir: string): string[] {
+    const readOnlyMount = (src: string, dst: string) => ["--mount", `type=bind,src=${src},dst=${dst},readonly`];
+    return [
+        ...["run", "--rm", "-i", "--network", "none", "--read-only", "--tmpfs", "/tmp"],
+        ...["--user", "65534:65534", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"],
+        ...readOnlyMount(join(REPO_DIR, "node_modules"), "/app/node_modules"),
+        ...readOnlyMount(BUNDLE_SCRIPT, "/app/punland-validate-bundle.ts"),
+        ...readOnlyMount(validatorDir, "/validator"),
+        ...["-w", "/app", sandboxImage()],
+        ...["timeout", "-s", "KILL", "120", "node", TSX_CLI, "punland-validate-bundle.ts", "/validator"],
+    ];
+}
 
-    const { issues: manifestIssues } = validator.readManifest(parsed[validator.MANIFEST_FILE]);
-    const content = validator.readContent(parsed);
-    const unread: ContentIssue[] =
-        content.content === null && content.issues.length === 0
-            ? [{ file: "", field: "", message: "the game cannot read the content" }]
-            : [];
-    return [...manifestIssues, ...content.issues, ...unread].map(describeIssue);
+function parseBundleResult(stdout: string): BundleResult | null {
+    try {
+        const raw = JSON.parse(stdout.trimEnd().split("\n").pop() ?? "") as { issues?: unknown; broken?: unknown } | null;
+        if (typeof raw?.broken === "string") return { broken: raw.broken };
+        if (Array.isArray(raw?.issues) && raw.issues.every((issue): issue is string => typeof issue === "string")) {
+            return { issues: raw.issues };
+        }
+    } catch {
+        // not a result
+    }
+    return null;
+}
+
+/** Runs the validator over files, or only loads it when files is null. `failure` lines say why it could not run. */
+function runValidator(validatorDir: string, files: BundleFile[] | null): BundleResult | { failure: string[] } {
+    const options = { input: JSON.stringify(files), encoding: "utf8", maxBuffer: 10 * 1024 * 1024 } as const;
+    const child =
+        process.env.DRIFT_UNSANDBOXED === "1"
+            ? spawnSync(process.execPath, [join(REPO_DIR, TSX_CLI), BUNDLE_SCRIPT, validatorDir], { ...options, env: {} as NodeJS.ProcessEnv })
+            : spawnSync("docker", sandboxArgs(validatorDir), options);
+
+    const stderrTail = (child.stderr ?? "").trim().split("\n").slice(-20).filter(Boolean);
+    if (child.error) return { failure: [child.error.message, ...stderrTail] };
+    if (child.status !== 0) return { failure: [`exited with status ${child.status}`, ...stderrTail] };
+    return parseBundleResult(child.stdout) ?? { failure: ["printed no result", ...stderrTail] };
 }
 
 async function writeReport(path: string | undefined, report: DriftReport): Promise<void> {
@@ -306,20 +298,20 @@ async function main(): Promise<void> {
             pinBehind: pinned.sha256 !== null && fetched.sha256 !== pinned.sha256,
         };
 
-        const loaded = await loadValidator(fetched.validatorDir);
-        if ("broken" in loaded) {
+        const exported = await fetchLiveExport(annieUrl, projectId, token, Number.isFinite(retryMs) ? retryMs : 1000);
+        const result = runValidator(fetched.validatorDir, exported.kind === "ok" ? exported.files : null);
+        if ("broken" in result) {
             const report: DriftReport = {
                 ...withMain,
                 status: "validator-broken",
-                issues: [loaded.broken],
+                issues: [result.broken],
                 summary: `Punland ${punlandRef} (${fetched.commit.slice(0, 7)}) validator module contract broke`,
             };
             await writeReport(jsonOut, report);
-            console.error(`punland-validator-drift: ${report.summary}\n  ${loaded.broken}`);
+            console.error(`punland-validator-drift: ${report.summary}\n  ${result.broken}`);
             process.exit(1);
         }
 
-        const exported = await fetchLiveExport(annieUrl, projectId, token, Number.isFinite(retryMs) ? retryMs : 1000);
         if (exported.kind === "refused") {
             const report: DriftReport = {
                 ...withMain,
@@ -343,7 +335,19 @@ async function main(): Promise<void> {
             process.exit(2);
         }
 
-        const issues = validateBundle(exported.files, loaded);
+        if ("failure" in result) {
+            const report: DriftReport = {
+                ...withMain,
+                status: "error",
+                issues: result.failure,
+                summary: `Could not run Punland ${punlandRef} (${fetched.commit.slice(0, 7)})'s validator in its sandbox`,
+            };
+            await writeReport(jsonOut, report);
+            console.error(`punland-validator-drift: ${report.summary}\n${result.failure.map((l) => `  ${l}`).join("\n")}`);
+            process.exit(2);
+        }
+
+        const { issues } = result;
         if (issues.length > 0) {
             const report: DriftReport = {
                 ...withMain,

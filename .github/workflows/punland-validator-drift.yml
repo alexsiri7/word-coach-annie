@@ -58,6 +58,8 @@ jobs:
       - name: Checkout repository
         if: steps.config.outputs.configured == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node 22
         if: steps.config.outputs.configured == 'true'
@@ -78,6 +80,8 @@ jobs:
         if: steps.config.outputs.configured == 'true'
         run: npm ci --ignore-scripts
 
+      # Punland's code is unreviewed here: the script runs it only in its own no-network container.
+      # Steps share a runner, so step-level `env` would not keep these tokens from it.
       - name: Run Punland main validator against live GAME export
         id: drift
         if: steps.config.outputs.configured == 'true'
@@ -89,9 +93,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           REPORT_PATH="${RUNNER_TEMP}/punland-validator-drift.json"
+          # The log carries the validator's text, which must not be read as workflow commands.
+          STOP="$(uuidgen)"
+          echo "::stop-commands::$STOP"
           set +e
           npx --no-install tsx scripts/punland-validator-drift.ts --json-out "$REPORT_PATH"
           EXIT_CODE=$?
+          echo "::$STOP::"
           set -e
 
           STATUS="error"
