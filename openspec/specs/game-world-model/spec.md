@@ -332,7 +332,7 @@ An item MAY name the object model the bag shows it by. Annie SHALL refuse a save
 - THEN Annie refuses it, saying the model is a character model, not an object model
 
 ### Requirement: An item that is a photo
-An item MAY be an instant photo of a picture, named by the path of a .webp file under the game's pictures folder: the player is shown the print as it goes into the bag, and the bag shows the picture. Annie SHALL refuse a path of any other form and export it as authored.
+An item MAY be an instant photo of a picture, named by a path of the form pictures/<folder>/<name>.webp in lowercase letters, digits and hyphens: the player is shown the print as it goes into the bag, and the bag shows the picture. Annie SHALL refuse a path of any other form and export it as authored.
 
 #### Scenario: A photographed clue (schema 1.98)
 - WHEN an item has the photo pictures/detectives-office/paw-print.webp

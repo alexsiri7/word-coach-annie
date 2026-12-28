@@ -88,13 +88,14 @@ The system SHALL record writing sessions automatically — project, scene, words
 A project's progress page SHALL show, for each top-level part or chapter, the share of its scenes that are past outline. From the last four weeks' writing sessions it SHALL show the average words per day written on, the number of such days and, when it can be calculated, an estimate of the writing days left. While a scene is not final it SHALL offer Resume Writing, which opens the first outlined scene, else the first draft, else the first revised one.
 
 #### Scenario: Estimate
-- GIVEN two written scenes averaging 1,000 words, one outlined scene and an average of 500 words per day written on
+- GIVEN two written scenes averaging 1,000 words, one outlined scene with no text and an average of 500 words per day written on
 - WHEN the author opens the progress page
 - THEN it estimates 2 days
 
 #### Scenario: How the estimate is made
 - WHEN the project has outlined scenes, written scenes and a positive average
-- THEN the estimate is the outlined scenes times the average length of a written scene, divided by the average words per day written on, rounded up
+- THEN the estimate is the number of outlined scenes times the average scene length, divided by the average words per day written on, rounded up
+- AND the average scene length is all the project's words, those in outlined scenes included, divided by the number of written scenes
 - AND without any of the three no estimate is shown
 
 #### Scenario: Nothing to estimate from

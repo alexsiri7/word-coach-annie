@@ -17,8 +17,8 @@ An authenticated author SHALL be able to create, rename, archive, unarchive and 
 - AND unarchiving restores it with all three scenes intact
 
 #### Scenario: Delete removes everything
-- GIVEN a project with scenes, versions and story objects
-- WHEN the author deletes it
+- GIVEN an archived project with scenes, versions and story objects
+- WHEN the author deletes it, giving its exact title
 - THEN the project and everything it owns is gone
 
 ### Requirement: Active projects are limited

@@ -164,7 +164,7 @@ The system SHALL limit each user per endpoint class — chat, reads, writes, pro
 
 ### Requirement: Public paths and bad tokens are rate-limited per IP address
 
-Annie SHALL limit requests per IP address on the public paths, which have no user to count against, except the offline page. Token sign-in, session checks and session refresh SHALL share a strict limit, the OAuth token endpoint SHALL have its own, and the other public paths SHALL share a looser one. API requests with a bearer token that fails verification SHALL be limited too. Excess requests SHALL be answered with 429 and retry timing.
+Annie SHALL limit requests per IP address on the public paths, which have no user to count against, except the offline page. Token sign-in, session checks, session refresh and the collaborator check SHALL share a strict limit, the OAuth token endpoint SHALL have its own, and the other public paths SHALL share a looser one. API requests with a bearer token that fails verification SHALL be limited too. Excess requests SHALL be answered with 429 and retry timing.
 
 #### Scenario: Guessing tokens
 - GIVEN an IP address that sent 20 API requests with invalid bearer tokens within a minute

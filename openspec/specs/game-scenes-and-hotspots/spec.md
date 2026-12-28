@@ -26,7 +26,7 @@ A room MAY name the mood its scene is lit in: street, pub, bright-interior, noir
 
 #### Scenario: A room lit as noir (schema 1.83)
 - WHEN the author gives a room the lighting noir
-- THEN the room's file holds it, and the manifest names schema 1.83 (party names 1.100)
+- THEN the room's file holds it, and the manifest names schema 1.83
 
 ### Requirement: Hotspots
 A hotspot SHALL have an id that is unique in its room, a default verb, a target, a walk-to point on the floor, its interactions and, optionally, conditions for when it is present. The target is a character or object placed at a floor point, or a named node of the scene model. A hotspot on a node SHALL have a name; one placing a character or object SHALL be called by its own name if it has one, else that entity's name. A hotspot MUST NOT carry a screen shape: its model places it.
