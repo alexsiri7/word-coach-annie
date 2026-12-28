@@ -41,8 +41,8 @@ type ProjectScopedKind =
 export type ResourceKind =
     | "project" | ProjectScopedKind | "writingTask" | "relationship"
     | "universe" | "worldObject" | "timelineEntry"
-    /** A universe the caller owns outright — for chat, the pinned project's linked universe does not count. */
-    | "ownedUniverse";
+    /** For tools that only read: in chat, the pinned project's linked universe counts as well as owned ones. */
+    | "readableUniverse" | "readableWorldObject";
 
 export type ResourceRef =
     | { kind: ResourceKind; id: string }
@@ -84,17 +84,19 @@ async function checkOne(principal: Principal, kind: ResourceKind, id: string): P
         case "project":
             return checkProject(principal, id);
         case "universe":
-            return checkUniverse(principal, id);
-        case "ownedUniverse":
             return assertUniverseOwner(id, principal.userId);
         case "worldObject":
-            return checkUniverse(principal, await universeIdForWorldObject(id));
+            return assertUniverseOwner(await universeIdForWorldObject(id), principal.userId);
         case "timelineEntry":
-            return checkUniverse(principal, await universeIdForTimelineEntry(id));
+            return assertUniverseOwner(await universeIdForTimelineEntry(id), principal.userId);
+        case "readableUniverse":
+            return checkUniverseReadable(principal, id);
+        case "readableWorldObject":
+            return checkUniverseReadable(principal, await universeIdForWorldObject(id));
         case "relationship": {
             const owner = await relationshipOwner(id);
             if (owner.projectId) return checkProject(principal, owner.projectId);
-            if (owner.universeId) return checkUniverse(principal, owner.universeId);
+            if (owner.universeId) return assertUniverseOwner(owner.universeId, principal.userId);
             return;
         }
         case "writingTask": {
@@ -127,7 +129,7 @@ async function checkProject(principal: Principal, projectId: string): Promise<vo
     if (projectId !== principal.pinnedProjectId) throw forbidden("project");
 }
 
-async function checkUniverse(principal: Principal, universeId: string): Promise<void> {
+async function checkUniverseReadable(principal: Principal, universeId: string): Promise<void> {
     if (isChat(principal) && (await linkedUniverseId(principal.pinnedProjectId)) === universeId) return;
     return assertUniverseOwner(universeId, principal.userId);
 }

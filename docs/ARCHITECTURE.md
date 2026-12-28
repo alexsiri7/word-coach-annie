@@ -156,7 +156,7 @@ The chat endpoint (`POST /api/chat`) uses OpenAI-compatible streaming with dynam
 
 This saves ~81% of token overhead vs loading all 48 tools upfront.
 
-Tool names, descriptions and schemas come from the shared catalog in `src/lib/ai/tool-catalog/`; the specs with a chat `category` are offered to the chat. `src/lib/ai/adk-tools.ts` holds their executors, built per chat turn and pinned to the conversation's project. MCP and chat tools both declare the resources they touch, and `src/lib/access/resource-access.ts` decides access: ownership for an MCP caller, the pinned project (or its linked universe) for chat. Tools whose spec is `destructive` follow the MCP destructive gate (`MCP_ALLOW_DESTRUCTIVE`), and writes require the `contentHash` from a prior read (WCA-053).
+Tool names, descriptions and schemas come from the shared catalog in `src/lib/ai/tool-catalog/`; the specs with a chat `category` are offered to the chat. `src/lib/ai/adk-tools.ts` holds their executors, built per chat turn and pinned to the conversation's project. Chat tools declare the resources they touch, and `src/lib/access/resource-access.ts` checks them against the pinned project; MCP handlers instead call the ownership checks in `src/lib/ownership.ts` directly. Chat may also read that project's linked universe, but may change only a universe the user owns. Tools whose spec is `destructive` follow the MCP destructive gate (`MCP_ALLOW_DESTRUCTIVE`), and writes require the `contentHash` from a prior read (WCA-053).
 
 ### Prompt Security (Prompt Injection Mitigation)
 

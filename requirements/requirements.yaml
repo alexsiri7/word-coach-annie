@@ -647,6 +647,7 @@ requirements:
     source: src/lib/ai/adk-tools.ts, src/lib/ai/adk-agent.ts, src/__tests__/adk-tools.test.ts
     acceptance:
       - "Every chat tool call is pinned to the conversation's project; IDs outside it are rejected (SEC-01)"
+      - "In chat, changing or deleting a universe, its world objects, timeline entries or world-object-only relationships requires owning the universe; an EDITOR of a linked project can only read it"
       - "Chat delete tools error unless MCP_ALLOW_DESTRUCTIVE=true; non-destructive tools keep working"
       - "Chat write/update tools require the contentHash from the matching read tool, and a stale hash rejects the write without changing content"
       - "snapshot_database, list_snapshots, restore_snapshot and google_auth_* are absent from the chat toolset"

@@ -5,6 +5,7 @@ const db = vi.hoisted(() => ({
     universe: { findFirst: vi.fn() },
     structureNode: { findUnique: vi.fn() },
     writingTask: { findUnique: vi.fn() },
+    relationship: { findUnique: vi.fn() },
 }));
 vi.mock("@/lib/db", () => ({ prisma: db }));
 
@@ -76,16 +77,28 @@ describe("assertCanAccess — chat principal pinned to a project", () => {
         expect(db.project.findFirst).not.toHaveBeenCalled();
     });
 
-    it("allows the project's linked universe without an owner check, and falls back to ownership otherwise", async () => {
-        await expect(assertCanAccess(chat({ userId: "bob" }), [{ kind: "universe", id: "U" }])).resolves.toBeUndefined();
-        expect(db.universe.findFirst).not.toHaveBeenCalled();
-        await expect(assertCanAccess(chat(), [{ kind: "universe", id: "V" }])).resolves.toBeUndefined();
-        await expect(assertCanAccess(chat({ userId: "bob" }), [{ kind: "universe", id: "V" }]))
-            .rejects.toThrow("Universe not found or access denied");
+    it("lets an editor read the linked universe but not change it, nor reach another one", async () => {
+        const editor = chat({ userId: "bob", role: "EDITOR" });
+        await expect(assertCanAccess(editor, [{ kind: "readableUniverse", id: "U" }])).resolves.toBeUndefined();
+        for (const ref of [{ kind: "readableUniverse", id: "V" }, { kind: "universe", id: "U" }] as const) {
+            await expect(assertCanAccess(editor, [ref])).rejects.toThrow("Universe not found or access denied");
+        }
     });
 
-    it("does not count the linked universe for an ownedUniverse ref", async () => {
-        await expect(assertCanAccess(chat({ userId: "bob" }), [{ kind: "ownedUniverse", id: "U" }]))
+    it("lets the universe owner and single-user mode change a universe", async () => {
+        await expect(assertCanAccess(chat(), [{ kind: "universe", id: "U" }, { kind: "universe", id: "V" }]))
+            .resolves.toBeUndefined();
+        await expect(assertCanAccess(chat({ userId: null, role: null }), [{ kind: "universe", id: "U" }]))
+            .resolves.toBeUndefined();
+    });
+
+    it("lets an editor change a relationship touching the project, but not one between world objects only", async () => {
+        const editor = chat({ userId: "bob", role: "EDITOR" });
+        const inUniverse = { universeId: "U" };
+        db.relationship.findUnique.mockResolvedValueOnce({ fromNode: { projectId: "P" }, toWorldObject: inUniverse });
+        await expect(assertCanAccess(editor, [{ kind: "relationship", id: "r" }])).resolves.toBeUndefined();
+        db.relationship.findUnique.mockResolvedValueOnce({ fromWorldObject: inUniverse, toWorldObject: inUniverse });
+        await expect(assertCanAccess(editor, [{ kind: "relationship", id: "r" }]))
             .rejects.toThrow("Universe not found or access denied");
     });
 });

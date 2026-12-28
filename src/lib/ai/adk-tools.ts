@@ -128,13 +128,16 @@ const storyObject = (id: unknown): ResourceRef => ({ kind: "storyObject", id: id
 const annotation = (id: unknown): ResourceRef => ({ kind: "annotation", id: id as string });
 const universe = (id: unknown): ResourceRef => ({ kind: "universe", id: id as string });
 const worldObject = (id: unknown): ResourceRef => ({ kind: "worldObject", id: id as string });
+const readableUniverse = (id: unknown): ResourceRef => ({ kind: "readableUniverse", id: id as string });
+const readableWorldObject = (id: unknown): ResourceRef => ({ kind: "readableWorldObject", id: id as string });
 const timelineEntry = (id: unknown): ResourceRef => ({ kind: "timelineEntry", id: id as string });
 const optional = (id: unknown, ref: (id: unknown) => ResourceRef): ResourceRef[] => (id ? [ref(id)] : []);
 
 /**
  * Builds the chat tools for one turn, pinned to `ctx.projectId`. Each tool
  * declares the resources it touches; the chat principal accepts only those in
- * the pinned project, its linked universe, or a universe `ctx.userId` owns.
+ * the pinned project, a universe `ctx.userId` owns, or, for reading, the
+ * project's linked universe.
  */
 function buildChatTools(ctx: ToolContext): Record<string, ChatTool> {
   const pid = ctx.projectId;
@@ -241,7 +244,7 @@ function buildChatTools(ctx: ToolContext): Record<string, ChatTool> {
 
     // World Building
     list_universes: { run: async () => listUniverses(ctx.userId) },
-    get_universe: { access: (a) => [universe(a.universeId)], run: async (a) => getUniverse(a.universeId as string) },
+    get_universe: { access: (a) => [readableUniverse(a.universeId)], run: async (a) => getUniverse(a.universeId as string) },
     create_universe: { run: async (a) => createUniverse(a as Parameters<typeof createUniverse>[0], ctx.userId) },
     update_universe: {
       access: (a) => [universe(a.universeId)],
@@ -252,10 +255,10 @@ function buildChatTools(ctx: ToolContext): Record<string, ChatTool> {
     },
     delete_universe: { access: (a) => [universe(a.universeId)], run: async (a) => deleteUniverse(a.universeId as string) },
     list_world_objects: {
-      access: (a) => [universe(a.universeId)],
+      access: (a) => [readableUniverse(a.universeId)],
       run: async (a) => listWorldObjects(a.universeId as string, a.type as string | undefined),
     },
-    get_world_object: { access: (a) => [worldObject(a.objectId)], run: async (a) => getWorldObject(a.objectId as string) },
+    get_world_object: { access: (a) => [readableWorldObject(a.objectId)], run: async (a) => getWorldObject(a.objectId as string) },
     create_world_object: {
       access: (a) => [universe(a.universeId)],
       run: async (a) => createWorldObject(a as Parameters<typeof createWorldObject>[0]),
@@ -286,12 +289,12 @@ function buildChatTools(ctx: ToolContext): Record<string, ChatTool> {
     },
     transfer_story_object_to_universe: {
       ownerOnly: true,
-      access: (a) => [storyObject(a.storyObjectId), { kind: "ownedUniverse", id: a.universeId as string }],
+      access: (a) => [storyObject(a.storyObjectId), universe(a.universeId)],
       run: async (a) => transferStoryObjectToUniverse(a.storyObjectId as string, a.universeId as string),
     },
     link_project_to_universe: {
       ownerOnly: true,
-      access: (a) => [project(a.projectId), { kind: "ownedUniverse", id: a.universeId as string }],
+      access: (a) => [project(a.projectId), universe(a.universeId)],
       run: async (a) => linkProjectToUniverse(pid, a.universeId as string),
     },
     unlink_project_from_universe: {
