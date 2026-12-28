@@ -28,6 +28,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import { prisma } from "@/lib/db";
+import { UniversesController } from "@/lib/controllers/universes";
 import { POST } from "@/app/api/world-objects/[id]/timeline/reorder/route";
 
 function makeRequest(body: unknown): NextRequest {
@@ -101,6 +102,7 @@ describe("POST /api/world-objects/[id]/timeline/reorder — route-level ownershi
 
     expect(res.status).toBe(200);
     expect(body.success).toBe(true);
+    expect(UniversesController.reorderTimelineEntries).toHaveBeenCalledWith("wo-1", ["e1", "e2"]);
   });
 
   it("returns 400 when orderedIds is not an array", async () => {
@@ -119,5 +121,44 @@ describe("POST /api/world-objects/[id]/timeline/reorder — route-level ownershi
     expect(res.status).toBe(400);
     expect(body.error).toBe("orderedIds must contain at most 500 entries");
     expect(prisma.worldObjectTimelineEntry.findMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["numbers", [123]],
+    ["null elements", [null]],
+    ["objects", [{ id: "e1" }]],
+    ["mixed valid and non-string elements", ["e1", 42]],
+    ["empty strings", [""]],
+  ])(
+    "returns 400 before data access when orderedIds contains %s",
+    async (_label, orderedIds) => {
+      const res = await POST(makeRequest({ orderedIds }), mockParams);
+      const body = await res.json();
+
+      expect(res.status).toBe(400);
+      expect(typeof body.error).toBe("string");
+      expect(body.error.length).toBeGreaterThan(0);
+      expect(prisma.worldObjectTimelineEntry.findMany).not.toHaveBeenCalled();
+      expect(UniversesController.reorderTimelineEntries).not.toHaveBeenCalled();
+    }
+  );
+
+  it("returns 400 when request body is null or malformed JSON", async () => {
+    const nullRes = await POST(makeRequest(null), mockParams);
+    expect(nullRes.status).toBe(400);
+
+    const malformedReq = new NextRequest(
+      "http://localhost/api/world-objects/wo-1/timeline/reorder",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{not valid json",
+      }
+    );
+    const malformedRes = await POST(malformedReq, mockParams);
+    expect(malformedRes.status).toBe(400);
+
+    expect(prisma.worldObjectTimelineEntry.findMany).not.toHaveBeenCalled();
+    expect(UniversesController.reorderTimelineEntries).not.toHaveBeenCalled();
   });
 });

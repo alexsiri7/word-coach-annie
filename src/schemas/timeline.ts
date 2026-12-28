@@ -19,5 +19,20 @@ export const TimelineEntryUpdateSchema = z
     message: "No fields to update",
   });
 
+export const TimelineReorderSchema = z.object({
+  orderedIds: z
+    .array(
+      z
+        .string({ error: "orderedIds must contain only non-empty strings" })
+        .min(1, "orderedIds must contain only non-empty strings"),
+      { error: "orderedIds must be an array" }
+    )
+    .max(500, "orderedIds must contain at most 500 entries")
+    .refine(
+      (ids) => new Set(ids).size === ids.length,
+      "orderedIds contains duplicate entries"
+    ),
+});
+
 export type TimelineEntryCreateInput = z.infer<typeof TimelineEntryCreateSchema>;
 export type TimelineEntryUpdateInput = z.infer<typeof TimelineEntryUpdateSchema>;
