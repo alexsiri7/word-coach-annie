@@ -14,11 +14,11 @@ function parseDatabaseQuery(url) {
  * Return the DATABASE_URL to connect with.
  *
  * In production, any URL with an accepted sslmode is upgraded to
- * `uselibpqcompat=false&sslmode=verify-full` so pg always verifies the server's
- * certificate chain and hostname, regardless of whether the URL names
- * `no-verify`, `require`, `verify-ca`, or `uselibpqcompat=true`. When targeting
- * a Supabase host without an explicit `sslrootcert`, the shipped Supabase root
- * CA in `certs/` is also appended.
+ * `sslmode=verify-full` so pg always verifies the server's certificate chain
+ * and hostname, regardless of whether the URL names `no-verify`, `require`,
+ * `verify-ca`, or `uselibpqcompat=true`. When targeting a Supabase host without
+ * an explicit `sslrootcert`, the shipped Supabase root CA in `certs/` is also
+ * appended.
  *
  * @param {Record<string, string | undefined>} env - Usually process.env
  * @returns {string | undefined}
@@ -29,7 +29,7 @@ export function databaseConnectionString(env) {
   const { beforeFragment, params } = parseDatabaseQuery(url);
   const last = (name) => params.getAll(name).at(-1);
   if (!DB_TLS_MODES.has(last('sslmode')?.toLowerCase())) return url;
-  let upgraded = `${beforeFragment}&uselibpqcompat=false&sslmode=verify-full`;
+  let upgraded = `${beforeFragment}&sslmode=verify-full`;
   const host = last('host') || URL.parse(beforeFragment)?.hostname || '';
   if (!last('sslrootcert') && /\.supabase\.(com|co)$/i.test(host)) {
     upgraded += `&sslrootcert=${SUPABASE_CA}`;
