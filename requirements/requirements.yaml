@@ -686,9 +686,10 @@ requirements:
     category: non-functional
     priority: must
     status: active
-    source: src/lib/rate-limit-config.ts RATE_LIMITS, src/proxy.ts publicPathLimit, src/app/oauth/register/route.ts, src/app/api/projects/[id]/report/route.ts
+    source: src/lib/rate-limit-config.ts RATE_LIMITS, src/lib/client-ip.ts, src/proxy.ts publicPathLimit, src/app/oauth/register/route.ts, src/app/api/projects/[id]/report/route.ts
     acceptance:
       - "Public paths are throttled per client IP before reaching the route: /api/auth/login, /api/auth/refresh and /api/auth/me share the auth bucket (5/min), /oauth/token uses its own (10/min), every other public path the generic one (60/min); the 429 carries Retry-After and X-RateLimit-* headers"
+      - "An IPv6 client is counted by its /64 prefix, an IPv4-mapped IPv6 address by its IPv4 address"
       - "POST /oauth/register returns 429 after 5 registrations per IP per hour, and POST /api/projects/[id]/report returns 429 with Retry-After after 10 reports per IP per hour"
       - "When a Redis check fails, the auth bucket is enforced from the in-memory limiter; the other per-IP buckets fail open"
     notes: "Complements WCA-043's per-user limits; the DISABLE_RATE_LIMIT production guard applies to these buckets too. The OAuth register route's DB-persisted 24h per-IP cap is separate from this limit. POST /api/projects/[id]/report is not a public path: the proxy rejects unauthenticated requests to it with 401, so its per-IP cap bounds reports per source across accounts rather than anonymous traffic."
