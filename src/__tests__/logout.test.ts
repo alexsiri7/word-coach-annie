@@ -29,6 +29,7 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/auth-server", () => ({
     verifySessionTokenNode: mockVerifySessionTokenNode,
     verifyRefreshToken: mockVerifyRefreshToken,
+    verifyRefreshTokenClaims: vi.fn(async () => null),
 }));
 
 import { POST } from "@/app/api/auth/logout/route";

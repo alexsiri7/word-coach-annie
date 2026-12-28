@@ -15,7 +15,7 @@ import { MIN_SECRET_LENGTH, secretStrengthProblems } from "../../scripts/secret-
 
 const SESSION_COOKIE_NAME = "annie_session";
 const REFRESH_COOKIE_NAME = "annie_refresh";
-const SESSION_MAX_AGE = 60 * 60; // 1 hour — Edge Runtime cannot check blocklist; short lifetime is the compensating control
+const SESSION_MAX_AGE = 60 * 60; // 1 hour — renewed through /api/auth/refresh
 const REFRESH_MAX_AGE = 60 * 60 * 24 * 30; // 30 days — long-lived refresh token, verified only in Node.js (blocklist checked)
 
 export { SESSION_COOKIE_NAME, REFRESH_COOKIE_NAME, SESSION_MAX_AGE, REFRESH_MAX_AGE };
@@ -31,7 +31,10 @@ export interface SessionPayload {
     name: string;
     picture?: string;
     jti?: string; // present on tokens created after the blocklist was added
-    familyId?: string; // login lineage, revoked as a whole on refresh-token reuse; absent on older tokens
+    familyId?: string; // login lineage, revoked as a whole on sign-out or refresh-token reuse; absent on older tokens
+    // Epoch seconds of the last sign-in or refresh-token use. Renewing from the session cookie alone
+    // carries it unchanged, which bounds how long that can go on. Read from iat on older tokens.
+    authTime?: number;
 }
 
 /**
@@ -79,7 +82,7 @@ export async function getJwtKey(): Promise<CryptoKey> {
  */
 export async function createSessionToken(payload: SessionPayload): Promise<string> {
     const key = await getJwtKey();
-    return new SignJWT({ ...payload })
+    return new SignJWT({ ...payload, authTime: payload.authTime ?? Math.floor(Date.now() / 1000) })
         .setProtectedHeader({ alg: "HS256" })
         .setIssuer(JWT_ISSUER)
         .setAudience(JWT_AUDIENCE_SESSION)
@@ -109,12 +112,11 @@ export async function verifySessionToken(token: string): Promise<SessionPayload 
                 picture: payload.picture as string | undefined,
                 jti: payload.jti as string | undefined,
                 familyId: payload.familyId as string | undefined,
+                authTime: (payload.authTime ?? payload.iat) as number | undefined,
             };
 
-            // Revocation blocklist check is intentionally absent here so that
-            // this function is Edge-safe (no Node.js DB imports).
-            // Node.js API routes that need blocklist enforcement must use
-            // verifySessionTokenNode from auth-server.ts instead.
+            // Signature and claims only, with no DB import. Anything that authenticates a request
+            // must use verifySessionTokenNode (auth-server.ts), which also checks the blocklist.
 
             return session;
         }

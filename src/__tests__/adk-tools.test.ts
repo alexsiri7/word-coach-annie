@@ -355,6 +355,43 @@ describe("ADK tools", () => {
     });
   });
 
+  describe("owner-only project administration", () => {
+    const adminCalls = [
+      ["update_project", { projectId: "P", title: "New", contentHash: "h" }],
+      ["link_project_to_universe", { projectId: "P", universeId: "U" }],
+      ["unlink_project_from_universe", { projectId: "P" }],
+      ["transfer_story_object_to_universe", { storyObjectId: "so-1", universeId: "U" }],
+    ] as const;
+
+    async function adminMocks() {
+      const projects = await import("@/mcp/tools/projects");
+      const universes = await import("@/mcp/tools/universes");
+      return [
+        projects.updateProject,
+        universes.linkProjectToUniverse,
+        universes.unlinkProjectFromUniverse,
+        universes.transferStoryObjectToUniverse,
+      ];
+    }
+
+    it.each(adminCalls)("refuses %s to an EDITOR", async (name, args) => {
+      const tool = getAdkToolByName({ ...ctx, role: "EDITOR" }, name)!;
+      await expect(callTool(tool, { ...args })).rejects.toThrow(/only the project owner/);
+      for (const mock of await adminMocks()) expect(mock).not.toHaveBeenCalled();
+    });
+
+    it.each(adminCalls)("allows %s to the OWNER", async (name, args) => {
+      const tool = getAdkToolByName(ctx, name)!;
+      await expect(callTool(tool, { ...args })).resolves.toBeDefined();
+    });
+
+    it("passes the caller to update_project so its own owner check runs", async () => {
+      const { updateProject } = await import("@/mcp/tools/projects");
+      await callTool(getAdkToolByName(ctx, "update_project")!, { projectId: "P", title: "New", contentHash: "h" });
+      expect(updateProject).toHaveBeenCalledWith("user-A", "P", { title: "New" }, "h");
+    });
+  });
+
   describe("chat destructive gating (WCA-032 parity)", () => {
     let saved: string | undefined;
     beforeEach(() => {
@@ -434,7 +471,7 @@ describe("ADK tools", () => {
       const { updateProject } = await import("@/mcp/tools/projects");
       const tool = getAdkToolByName(ctx, "update_project")!;
       await callTool(tool, { projectId: "P", title: "t", contentHash: "h" });
-      expect(updateProject).toHaveBeenCalledWith(null, "P", { title: "t" }, "h");
+      expect(updateProject).toHaveBeenCalledWith("user-A", "P", { title: "t" }, "h");
     });
 
     it("passes contentHash to update_story_object separately from the update data", async () => {

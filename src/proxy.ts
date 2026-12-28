@@ -3,11 +3,11 @@ import * as Sentry from "@sentry/nextjs";
 import {
     SESSION_COOKIE_NAME,
     verifyLegacySessionCookie,
-    verifySessionToken,
     isAuthEnabled,
     isGoogleAuthMode,
     safeEqual,
 } from "@/lib/auth";
+import { verifySessionTokenNode } from "@/lib/auth-server";
 import { verifyMcpToken } from "@/lib/oauth-tokens";
 import { isMcpGrantActive } from "@/lib/mcp-grants";
 import {
@@ -371,7 +371,7 @@ async function route(request: NextRequest, nonce: string): Promise<NextResponse>
             return NextResponse.json({ error: "Cross-origin request refused" }, { status: 403 });
         }
         // Try JWT verification first (Google OAuth sessions)
-        const session = await verifySessionToken(sessionCookie);
+        const session = await verifySessionTokenNode(sessionCookie);
         if (session) {
             // Rate limit by authenticated user ID
             const rateLimited = await applyRateLimit(request, session.userId);

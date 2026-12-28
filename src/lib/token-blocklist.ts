@@ -1,7 +1,8 @@
 /**
  * Token revocation blocklist backed by the Prisma database.
  *
- * Node.js only — do NOT import this in Edge Runtime (middleware).
+ * Node.js only — do NOT import this in Edge Runtime. src/proxy.ts runs on Node.js and
+ * checks it on every session-cookie request (via verifySessionTokenNode).
  * Use the `isEdgeRuntime()` helper defined below for the guard pattern.
  */
 import { prisma } from "@/lib/db";
@@ -54,7 +55,7 @@ export async function revokeToken(jti: string, userId: string, expiresAt: Date):
 /**
  * Check whether a jti has been revoked.
  * Throws on DB errors (fail-closed); callers must reject the token on a throw.
- * Returns false in Edge runtime (middleware relies on short token lifetime instead).
+ * Returns false in Edge runtime, where there is no database.
  */
 export async function isTokenRevoked(jti: string): Promise<boolean> {
     if (isEdgeRuntime()) return false;

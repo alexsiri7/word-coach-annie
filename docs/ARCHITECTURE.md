@@ -206,14 +206,16 @@ Google OAuth uses a two-token model:
 
 | Token | Cookie | Lifetime | Verified in | Blocklist checked |
 |-------|--------|----------|-------------|-------------------|
-| **Session JWT** | `annie_session` | 1 hour | Edge + Node.js (`verifySessionToken`) | No — short lifetime is the compensating control |
+| **Session JWT** | `annie_session` | 1 hour | Node.js (`verifySessionTokenNode`), including `src/proxy.ts` | Yes |
 | **Refresh JWT** | `annie_refresh` | 30 days | Node.js only (`verifyRefreshToken`) | Yes |
 
-On logout and account deletion, both tokens' `jti` claims are written to the `RevokedToken` table (`src/lib/end-session.ts`). The client silently renews the session cookie every 45 minutes via `POST /api/auth/refresh`.
+On logout and account deletion, both tokens' `jti` claims and the login's `family:<id>` are written to the `RevokedToken` table (`src/lib/end-session.ts`), so copies of the session renewed elsewhere stop working too. The client silently renews the session cookie every 45 minutes via `POST /api/auth/refresh`.
 
 Every refresh — both `/api/auth/refresh` paths and the `/oauth/token` refresh grant — re-loads the `User` row and re-applies `ALLOWED_EMAILS`, so deleted or de-invited accounts are cut off at their next renewal. Single-use refresh tokens are claimed atomically (`claimToken`) before new tokens are issued, and blocklist or user-lookup DB errors fail closed.
 
-Session, refresh and MCP tokens carry a `familyId` shared by everything minted from one login (Google sign-in or MCP `authorization_code` grant); tokens minted before this claim existed join a new family at their next rotation. Reusing a refresh token whose `jti` was claimed more than 30 seconds earlier (`REFRESH_REUSE_GRACE_MS`) means the chain has forked, so a `family:<id>` row is written to `RevokedToken` and the whole lineage stops working: `verifyRefreshToken`, `verifySessionTokenNode`, `/api/auth/refresh` and the `/oauth/token` refresh grant reject revoked families. A reuse inside that window is treated as a concurrent double-use (two tabs renewing together) and only that request is rejected. The Edge/proxy session check and MCP access tokens still rely on their 1-hour lifetime.
+Session, refresh and MCP tokens carry a `familyId` shared by everything minted from one login (Google sign-in or MCP `authorization_code` grant); tokens minted before this claim existed join a new family at their next rotation. Reusing a refresh token whose `jti` was claimed more than 30 seconds earlier (`REFRESH_REUSE_GRACE_MS`) means the chain has forked, so a `family:<id>` row is written to `RevokedToken` and the whole lineage stops working: `verifyRefreshToken`, `verifySessionTokenNode`, `/api/auth/refresh` and the `/oauth/token` refresh grant reject revoked families. A reuse inside that window is treated as a concurrent double-use (two tabs renewing together) and only that request is rejected. `src/proxy.ts` checks the blocklist on every session-cookie request and rejects the request if the lookup fails. MCP access tokens are gated by their grant in the proxy instead.
+
+A session cookie can renew itself only for 30 days past its `authTime` claim (the last Google sign-in or refresh-token use); after that `/api/auth/refresh` needs the refresh token. Tokens without the claim use their `iat`.
 
 ### Personal API Tokens
 
@@ -224,7 +226,7 @@ A signed-in user can mint named personal API tokens in Settings (`/api/account/a
 - **Scope and surface**: `read`, `write` (read + write scenes), `snapshots` (a game's build job posting location snapshots) or `mark-sent` (the story sync marking exported snapshot annotations sent). A `snapshots` token reaches only `POST /api/projects/:id/locations/:slug/snapshots`; anything else returns 403 `This API token can only post location snapshots`. A `mark-sent` token reaches only `POST /api/projects/:id/snapshot-annotations/sent`; anything else returns 403 `This API token can only mark snapshot annotations sent`. A `read` or `write` token reaches only `/api/nodes/**` and `/api/mcp`; anything else returns 403 `Personal API tokens can only access scenes`, and a `read` token writing to `/api/nodes/**` returns 403 `This API token is read-only`. On `/api/mcp`, `createServer({ tokenScope })` registers only the tools in `src/mcp/token-scopes.ts` and no prompts.
 - **Rate limits and usage**: each token has its own read/write buckets (key `pat:<tokenId>`), so a busy integration cannot exhaust the author's own editor quota. `lastUsedAt` is written at most once a minute and shown in Settings.
 
-**Module split**: Edge-safe functions (JWT create/verify without DB) live in `src/lib/auth.ts`. Node.js-only functions (blocklist-aware verification, refresh token operations) live in `src/lib/auth-server.ts`. `src/proxy.ts` runs on the Node.js runtime and reaches the database only to verify personal API tokens, through `src/lib/personal-tokens.ts`; it still does not import `auth-server.ts` or `token-blocklist.ts`, and neither may any Edge-compatible module.
+**Module split**: Edge-safe functions (JWT create/verify without DB) live in `src/lib/auth.ts`. Node.js-only functions (blocklist-aware verification, refresh token operations) live in `src/lib/auth-server.ts`. `src/proxy.ts` runs on the Node.js runtime and reaches the database to verify session cookies (`auth-server.ts`), personal API tokens (`personal-tokens.ts`) and MCP grants (`mcp-grants.ts`). No Edge-compatible module may import `auth-server.ts` or `token-blocklist.ts`.
 
 - In Node.js API routes, use `verifySessionTokenNode` (from `auth-server.ts`) instead of `verifySessionToken` to ensure revoked sessions are rejected.
 
