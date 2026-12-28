@@ -48,6 +48,9 @@ export async function POST(
         const userId = getCurrentUserId(request);
         const access = await verifyProjectReadAccessByNode(nodeId, userId, request.headers.get("x-user-email"));
         if (!access.authorized) return access.response;
+        if (access.role === "READER" && (await isHiddenOutlineSceneId(nodeId))) {
+            return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
 
         const body = await request.json();
         const { content = "", range, selectedText } = body;

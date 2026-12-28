@@ -526,12 +526,16 @@ Restore a previous content version.
 ### `GET /api/nodes/:id/annotations`
 List annotations for a node.
 
+**Errors**: `403` for READER shares on an OUTLINE scene
+
+---
+
 ### `POST /api/nodes/:id/annotations`
 Add an annotation to a node.
 
 **Body**: `{ content: string, range?: string, selectedText?: string }`
 
-**Errors**: `400` if `content` is empty, a field is not a string, `content` exceeds 10,000 characters, or `selectedText` exceeds 2 MiB (2,097,152) or `range` 4 MiB (4,194,304) characters. Limits apply before sanitization
+**Errors**: `400` if `content` is empty, a field is not a string, `content` exceeds 10,000 characters, or `selectedText` exceeds 2 MiB (2,097,152) or `range` 4 MiB (4,194,304) characters (limits apply before sanitization); `403` for READER shares on an OUTLINE scene
 
 ---
 

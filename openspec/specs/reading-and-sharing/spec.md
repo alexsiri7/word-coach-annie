@@ -17,7 +17,7 @@ Opening a project's Read view SHALL render its chapters and scenes in order, inc
 
 ### Requirement: Range annotations
 
-A user with access SHALL be able to select text in the Read view or editor and attach an annotation. The annotation SHALL keep its selected text and range, be shown as a highlight in both the Read view and the editor, follow its text when surrounding content shifts, and be resolvable or deletable. Resolved annotations SHALL no longer be highlighted.
+A user with access SHALL be able to select text in the Read view or editor and attach an annotation. The annotation SHALL keep its selected text and range, be shown as a highlight in both the Read view and the editor, follow its text when surrounding content shifts, and be resolvable or deletable. Resolved annotations SHALL no longer be highlighted. Readers SHALL NOT annotate Outline scenes.
 
 #### Scenario: Annotation made in Read view appears in editor
 - GIVEN a reader highlights a sentence in the Read view and adds a note
