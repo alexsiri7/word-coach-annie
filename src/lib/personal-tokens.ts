@@ -37,7 +37,7 @@ export interface VerifiedPersonalToken {
     scope: PersonalTokenScope;
 }
 
-const SUMMARY_SELECT = {
+export const PERSONAL_TOKEN_SUMMARY_SELECT = {
     id: true,
     name: true,
     scope: true,
@@ -59,7 +59,7 @@ export async function createPersonalToken(
     const token = PERSONAL_TOKEN_PREFIX + randomBytes(32).toString("base64url");
     const row = await prisma.apiToken.create({
         data: { userId, name, scope, tokenHash: hashPersonalToken(token), hint: token.slice(-4) },
-        select: SUMMARY_SELECT,
+        select: PERSONAL_TOKEN_SUMMARY_SELECT,
     });
     return { token, apiToken: row };
 }
@@ -68,7 +68,7 @@ export async function listPersonalTokens(userId: string): Promise<PersonalTokenS
     return prisma.apiToken.findMany({
         where: { userId },
         orderBy: { createdAt: "desc" },
-        select: SUMMARY_SELECT,
+        select: PERSONAL_TOKEN_SUMMARY_SELECT,
     });
 }
 

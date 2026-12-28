@@ -77,6 +77,15 @@ export async function isMcpGrantActive(familyId: string, userId: string): Promis
     return true;
 }
 
+/** Resolve registered client names for a list of client IDs. */
+export async function mcpClientNames(clientIds: string[]): Promise<Map<string, string>> {
+    const unique = [...new Set(clientIds)];
+    const clients = unique.length
+        ? await prisma.oAuthClient.findMany({ where: { id: { in: unique } }, select: { id: true, clientName: true } })
+        : [];
+    return new Map(clients.map((c) => [c.id, c.clientName]));
+}
+
 /** The user's grants, most recently used first, each named by its client's registered name. */
 export async function listMcpGrants(userId: string): Promise<McpGrantSummary[]> {
     const grants = await prisma.mcpGrant.findMany({
@@ -84,11 +93,7 @@ export async function listMcpGrants(userId: string): Promise<McpGrantSummary[]> 
         orderBy: { lastUsedAt: "desc" },
         select: { id: true, clientId: true, createdAt: true, lastUsedAt: true },
     });
-    const clientIds = [...new Set(grants.map((g) => g.clientId))];
-    const clients = clientIds.length
-        ? await prisma.oAuthClient.findMany({ where: { id: { in: clientIds } }, select: { id: true, clientName: true } })
-        : [];
-    const names = new Map(clients.map((c) => [c.id, c.clientName]));
+    const names = await mcpClientNames(grants.map((g) => g.clientId));
     return grants.map((g) => ({
         id: g.id,
         clientName: names.get(g.clientId) ?? "",

@@ -92,6 +92,8 @@ Export all personal data for the authenticated user as a ZIP archive (GDPR Artic
   - `providers.json` — contest/publication providers
   - `opportunities.json` — tracked opportunities
   - `writing-tasks.json` — practice tasks not tied to a project
+  - `api-tokens.json` — personal API token metadata (`id`, `name`, `scope`, `hint`, `createdAt`, `lastUsedAt`; token hashes **omitted** for security)
+  - `mcp-grants.json` — approved MCP client grants (`id`, `clientId`, `clientName`, `createdAt`, `lastUsedAt`)
   - `projects/<title>-<id>.json` — full project JSON for each project (the id keeps titles that sanitize alike from colliding), including:
     - structure nodes, story objects, chat messages, annotations, relationships
     - `gameObjects` — a GAME project's world model, each as `{ kind, object, createdAt }` with the object in the shape `save_game_object` takes
@@ -99,7 +101,7 @@ Export all personal data for the authenticated user as a ZIP archive (GDPR Artic
     - `conversations` — AI chat threads (title, type, summary; messages excluded)
     - `googleDocExports` — Google Docs sync records (credential tokens **omitted**)
     - `hashnodeExports` — Hashnode publish records (`credentialId` **omitted** for security)
-    - `universeId`, `shares`, `peerReviews`, `writingTasks`, `contestSubmissions`, `publicationSubmissions`, `opportunityCandidates`
+    - `universeId`, `shares`, `peerReviews`, `writingTasks`, `contestSubmissions`, `publicationSubmissions`, `opportunityCandidates`, `gameReports` (screenshot `storagePath` **omitted**)
   - `universes/<title>-<id>.json` — each universe with its `worldObjects` (and their `timeline`), world-object `relationships` and `googleDocExports` (credential tokens **omitted**)
 - `401 Unauthorized` — not authenticated
 - `500 Internal Server Error` — export generation failed
