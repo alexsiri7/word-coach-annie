@@ -176,7 +176,7 @@ Visual regression screenshots live in `e2e/visual.spec.ts-snapshots/`.
 | `JWT_SECRET` | OAuth session signing | No |
 | `ENCRYPTION_KEY` | Data-at-rest encryption | Production |
 | `ENCRYPTION_KEY_PREVIOUS` | Older encryption keys, decrypt-only (key rotation) | No |
-| `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | Private Cloudflare R2 bucket for location images and snapshots; the keys are an R2 API token scoped to that bucket (server only, never `NEXT_PUBLIC`) | No (image upload and image URLs answer 503 without them) |
+| `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | Private Cloudflare R2 bucket for location images, snapshots and game-report screenshots; the keys are an R2 API token scoped to that bucket (server only, never `NEXT_PUBLIC`) | No (image upload and image URLs answer 503 without them) |
 | `R2_BUCKET` | Bucket name (default: `annie-location-images`) | No |
 | `SENTRY_ORG` / `SENTRY_PROJECT` / `SENTRY_AUTH_TOKEN` | Error tracking | No |
 | `RAILWAY_TOKEN` | Railway API (for deploy pipeline) | CI only |
@@ -191,7 +191,7 @@ See `.env.example` for the full list.
 | Service | Purpose | Auth |
 |---------|---------|------|
 | Supabase PostgreSQL | Production database | Connection string |
-| Cloudflare R2 | Location images and snapshots (private bucket, presigned URLs, no egress fees) | `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` |
+| Cloudflare R2 | Location images, snapshots and game-report screenshots (private bucket, presigned URLs, no egress fees) | `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` |
 | Railway | Hosting (staging + production) | API token |
 | Google AI | Gemini 2.0 Flash (via @google/adk) | `GEMINI_API_KEY` |
 | Google Docs/Drive | Document export & sync | OAuth2 |

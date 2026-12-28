@@ -212,6 +212,20 @@ Manual backup:
 cp data/word-coach-annie.db data/word-coach-annie.db.bak
 ```
 
+### Removing orphaned game-report screenshots
+
+Deleting a project or an account deletes its game-report screenshots from storage. Before #2115 it left them behind. The owner removes those once, after the fix is live in production (deleted files cannot be recovered):
+
+1. From the repo root, with production's `DATABASE_URL`, `DATABASE_SCHEMA`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` (if set) in the environment, run the dry run, which deletes nothing:
+   ```bash
+   npx tsx scripts/sweep_orphaned_report_files.ts
+   ```
+2. Check that the bucket, database host and schema it prints are production's, and that the number of projects found is plausible. A bucket paired with another environment's database, or with an old copy of its own, makes live screenshots look orphaned.
+3. Run it again with `--delete`, then once more without. The last run should report 0 orphaned files.
+4. Open a live project's Reports screen and confirm its screenshots still load.
+
+It refuses to run when none of the bucket's projects is in the database. Staging has its own bucket and schema; repeat with staging's values if needed.
+
 ### Recovering from agent edits
 
 The MCP server does not snapshot the database. Undo an agent's edit to a scene with `get_scene_versions` / `restore_scene_version`; whole-database recovery is Supabase point-in-time recovery (Supabase Dashboard → Database → Backups).
