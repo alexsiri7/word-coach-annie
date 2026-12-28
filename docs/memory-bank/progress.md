@@ -138,6 +138,9 @@
 - XSS protection via DOMPurify on all user content
 - N+1 query fixes for performance
 
+### 2026-12-28: Rate limits hold when Redis fails
+- Every rate limit is enforced from each process's memory while Redis checks fail, instead of only the auth one (#2123, DEC-029)
+
 ## Current State (as of 2026-03-14)
 
 **Test suite**: 12 test files, 69+ tests, ~6.6% coverage
