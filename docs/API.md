@@ -991,7 +991,7 @@ Stream an AI chat response within a conversation thread.
 {
   "conversationId": "string",
   "message": "string",
-  "sceneContext": "string (optional — injects scene content into context)"
+  "sceneContext": "string (optional, max 10,000 chars — injects scene content into context)"
 }
 ```
 
@@ -1002,6 +1002,8 @@ Event shapes:
 - `{ type: "tool_call", name: "string", result: any }` — tool execution result
 - `{ type: "done" }` — stream complete
 - `{ type: "error", message: "string" }` — error
+
+**Errors**: `400` if `conversationId` or `message` is missing; `413` if `sceneContext` or `message` exceeds 10,000 characters, or `conversationId` exceeds 100
 
 ---
 

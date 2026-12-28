@@ -9,6 +9,7 @@ import { ChatController } from "@/lib/controllers/chat";
 import { validationErrorResponse } from "@/lib/request-validation";
 
 const MAX_MESSAGE_LENGTH = 10_000;
+const MAX_SCENE_CONTEXT_LENGTH = 10_000;
 const MAX_ID_LENGTH = 100;
 const CHAT_POST_REQUIRED = "conversationId and message are required";
 
@@ -21,7 +22,10 @@ const ChatPostSchema = z.object({
     .string({ error: CHAT_POST_REQUIRED })
     .min(1, CHAT_POST_REQUIRED)
     .max(MAX_MESSAGE_LENGTH, `Message exceeds maximum length of ${MAX_MESSAGE_LENGTH} characters`),
-  sceneContext: z.string().optional(),
+  sceneContext: z
+    .string()
+    .max(MAX_SCENE_CONTEXT_LENGTH, `Scene context exceeds maximum length of ${MAX_SCENE_CONTEXT_LENGTH} characters`)
+    .optional(),
   reviewSceneId: z.string().optional(),
 });
 
