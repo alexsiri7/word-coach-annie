@@ -6,12 +6,17 @@ import { fetchRemoteImage, isBlockedAddress } from "@/lib/location-images/fetch-
 describe("isBlockedAddress", () => {
     it.each([
         "127.0.0.1", "10.1.2.3", "172.16.5.4", "192.168.1.1", "169.254.169.254", "100.64.0.1",
-        "0.0.0.0", "224.0.0.1", "::", "::1", "fd00::1", "fe80::1", "ff02::1", "::ffff:127.0.0.1", "not-an-ip",
+        "0.0.0.0", "192.0.0.1", "198.18.0.1", "198.19.255.255", "224.0.0.1",
+        "::", "::1", "64:ff9b::127.0.0.1", "64:ff9b::8.8.8.8", "2002::1", "2002:7f00:1::",
+        "fd00::1", "fe80::1", "ff02::1", "::ffff:127.0.0.1", "not-an-ip",
     ])("blocks %s", (ip) => {
         expect(isBlockedAddress(ip)).toBe(true);
     });
 
-    it.each(["93.184.216.34", "8.8.8.8", "2606:2800::1", "::ffff:93.184.216.34"])("allows %s", (ip) => {
+    it.each([
+        "93.184.216.34", "8.8.8.8", "192.0.1.1", "198.20.0.1",
+        "2606:2800::1", "64:ff9b:1::1", "2003::1", "::ffff:93.184.216.34",
+    ])("allows %s", (ip) => {
         expect(isBlockedAddress(ip)).toBe(false);
     });
 });
@@ -22,7 +27,11 @@ describe("fetchRemoteImage", () => {
         ["file:///etc/passwd", "Image URL must use https"],
         ["not a url", "Invalid image URL"],
         ["https://127.0.0.1/a.png", "That address is not reachable"],
+        ["https://192.0.0.1/a.png", "That address is not reachable"],
+        ["https://198.18.0.1/a.png", "That address is not reachable"],
         ["https://[::1]/a.png", "That address is not reachable"],
+        ["https://[64:ff9b::127.0.0.1]/a.png", "That address is not reachable"],
+        ["https://[2002:7f00:1::]/a.png", "That address is not reachable"],
         ["https://169.254.169.254/latest/meta-data", "That address is not reachable"],
     ])("refuses %s without connecting", async (url, message) => {
         await expect(fetchRemoteImage(url)).rejects.toThrow(message);

@@ -44,7 +44,7 @@ Uploads SHALL be re-encoded to WebP at most 2048 px on the longest side with a 4
 
 ### Requirement: Images fetched by URL are refused from internal addresses
 
-When an agent adds a location image by URL, Annie SHALL fetch it only over HTTPS, refusing an address that is, or resolves to, an unspecified, private, carrier-grade NAT, loopback, link-local or multicast one, or one in 240.0.0.0/4. The same checks SHALL apply to every redirect. It SHALL follow at most three redirects, stop after 15 seconds in all, and refuse a file over 20 MB. When it refuses, nothing SHALL be stored.
+When an agent adds a location image by URL, Annie SHALL fetch it only over HTTPS, refusing an address that is, or resolves to, an unspecified, private, carrier-grade NAT, loopback, link-local or multicast one, or one in 192.0.0.0/24, 198.18.0.0/15, 240.0.0.0/4, 64:ff9b::/96 or 2002::/16. The same checks SHALL apply to every redirect. It SHALL follow at most three redirects, stop after 15 seconds in all, and refuse a file over 20 MB. When it refuses, nothing SHALL be stored.
 
 #### Scenario: Internal address
 - GIVEN a hostname that resolves to a private address
