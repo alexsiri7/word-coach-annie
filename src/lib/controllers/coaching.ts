@@ -21,7 +21,15 @@ async function loadOrderedScenes(projectId: string) {
   const nodes = await prisma.structureNode.findMany({
     where: { projectId },
     orderBy: { orderIndex: "asc" },
-    select: { id: true, type: true, title: true, parentId: true, orderIndex: true },
+    select: {
+      id: true,
+      type: true,
+      title: true,
+      parentId: true,
+      orderIndex: true,
+      status: true,
+      parent: { select: { title: true } },
+    },
   });
   return orderScenes(nodes);
 }
@@ -73,20 +81,7 @@ export async function getSceneFocus(
   if (!scene) throw new UserFacingError("Scene not found");
   if (excludeOutlineScenes && isHiddenOutlineScene(scene)) throw new ForbiddenError("Forbidden");
 
-  const allNodes = await prisma.structureNode.findMany({
-    where: { projectId: scene.projectId },
-    orderBy: { orderIndex: "asc" },
-    select: {
-      id: true,
-      type: true,
-      title: true,
-      parentId: true,
-      orderIndex: true,
-      status: true,
-      parent: { select: { title: true } },
-    },
-  });
-  const orderedScenes = orderScenes(allNodes);
+  const orderedScenes = await loadOrderedScenes(scene.projectId);
   const siblings = excludeOutlineScenes
     ? orderedScenes.filter((s) => !isHiddenOutlineScene(s))
     : orderedScenes;

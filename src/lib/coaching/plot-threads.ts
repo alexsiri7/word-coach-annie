@@ -21,11 +21,6 @@ export interface OrderableOutlineNode {
   orderIndex: number;
 }
 
-export interface OutlineNodeInfo extends OrderableOutlineNode {
-  type: string;
-  title: string;
-}
-
 /** Nodes in outline order: depth-first pre-order traversal, siblings by orderIndex. */
 export function orderOutlineNodes<T extends OrderableOutlineNode>(nodes: T[]): T[] {
   const childrenMap = new Map<string | null, T[]>();
@@ -39,11 +34,8 @@ export function orderOutlineNodes<T extends OrderableOutlineNode>(nodes: T[]): T
   }
 
   const ordered: T[] = [];
-  const visited = new Set<string>();
   function traverse(parentId: string | null) {
     for (const child of childrenMap.get(parentId) ?? []) {
-      if (visited.has(child.id)) continue;
-      visited.add(child.id);
       ordered.push(child);
       traverse(child.id);
     }
