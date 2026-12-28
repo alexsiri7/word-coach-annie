@@ -1,9 +1,14 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+import * as Sentry from "@sentry/nextjs";
 import type { ErrorEvent } from "@sentry/nextjs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { beforeBreadcrumb, beforeSend, dataCollection } from "@/lib/sentry-scrub";
+import { beforeBreadcrumb, beforeSend, beforeSendSpan, dataCollection } from "@/lib/sentry-scrub";
+import { getTracer } from "@/lib/telemetry";
 import { mcpTransportOptions } from "@/mcp/transport-options";
+
+// setup.ts mocks the SDK; the tests that send through it need the real one.
+vi.unmock("@sentry/nextjs");
 
 function makeEvent(overrides: Partial<ErrorEvent> = {}): ErrorEvent {
   return {
@@ -194,6 +199,93 @@ describe("sentry-scrub beforeSend", () => {
     const result = beforeSend(event)!;
     expect((result.contexts!.user as Record<string, unknown>).email).toBe("[REDACTED]");
     expect((result.contexts!.user as Record<string, unknown>).name).toBe("Test");
+  });
+});
+
+describe("sentry-scrub on what the SDK sends", () => {
+  type Transport = ReturnType<NonNullable<NonNullable<Parameters<typeof Sentry.init>[0]>["transport"]>>;
+  const sent: unknown[] = [];
+
+  beforeAll(() => {
+    const transport: Transport = {
+      send: async (envelope) => {
+        sent.push(envelope);
+        return {};
+      },
+      flush: async () => true,
+    };
+    Sentry.init({
+      dsn: "https://key@o1.ingest.sentry.io/1",
+      dataCollection,
+      beforeSend,
+      beforeSendSpan,
+      beforeBreadcrumb,
+      tracesSampleRate: 1,
+      transport: () => transport,
+    });
+  });
+
+  beforeEach(() => {
+    sent.length = 0;
+  });
+
+  afterAll(async () => {
+    await Sentry.close();
+  });
+
+  async function flushed(): Promise<string> {
+    await Sentry.flush(2000);
+    return JSON.stringify(sent);
+  }
+
+  // Built at run time: the SDK attaches source lines around each frame, this file's included.
+  const manuscript = ["MANU", "SCRIPT"].join("");
+  // Each line but the first parses as a stack frame, the third with a line number.
+  const message = [
+    "Could not save:",
+    `She looked at the ${manuscript} rain`,
+    `at half past ${manuscript} 10:30:00`,
+    `    at ${manuscript} dawn she left`,
+  ].join("\n");
+
+  function saveScene(): never {
+    throw new Error("save failed", { cause: new Error(message) });
+  }
+
+  it("sends an error's own frames but none parsed from its message", async () => {
+    try {
+      saveScene();
+    } catch (err) {
+      Sentry.captureException(err);
+      Sentry.captureException((err as Error).cause);
+    }
+    const payload = await flushed();
+    expect(payload.match(/"function":"saveScene"/g)).toHaveLength(3);
+    expect(payload).not.toContain(manuscript);
+  });
+
+  it("sends no message text from an error in metadata", async () => {
+    Sentry.captureMessage("save failed", { extra: { meta: { error: new Error(message) } } });
+    const payload = await flushed();
+    expect(payload).toContain('"name":"Error"');
+    expect(payload).not.toContain(manuscript);
+  });
+
+  it("sends no message text in a failed span's status", async () => {
+    getTracer().startActiveSpan("tool.save", (span) => {
+      span.setStatus({ code: 2, message });
+      span.end();
+    });
+    const payload = await flushed();
+    expect(payload).toContain("tool.save");
+    expect(payload).not.toContain(manuscript);
+  });
+
+  it("scrubs spans in every Sentry.init config", async () => {
+    const { readFileSync } = await import("node:fs");
+    for (const f of ["sentry.server.config.ts", "sentry.edge.config.ts", "sentry.client.config.ts"]) {
+      expect(readFileSync(f, "utf8"), f).toMatch(/^\s*beforeSendSpan,\s*$/m);
+    }
   });
 });
 

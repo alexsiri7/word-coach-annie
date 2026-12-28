@@ -25,9 +25,12 @@ function isSensitive(key: string, value: unknown): boolean {
     return carriesText(value) && SENSITIVE_KEY.test(key) && !IDENTIFIER_KEY.test(key);
 }
 
-// V8 stacks open with the error's message, so only the frame lines are kept.
-function stackFrames(stack: string): string {
-    return stack
+// V8 stacks open with the error's message, and a line of it can look like a
+// frame ("  at dawn she left"), so the message is cut before the lines are filtered.
+function stackFrames(stack: string, message: unknown): string {
+    const messageStart = typeof message === "string" ? stack.indexOf(message) : -1;
+    const afterMessage = messageStart < 0 ? stack : stack.slice(messageStart + String(message).length);
+    return afterMessage
         .split("\n")
         .filter((line) => /^\s+at /.test(line))
         .join("\n");
@@ -42,7 +45,7 @@ function summarizeError(err: Error): Record<string, unknown> {
         name: err.name,
         ...(typeof code === "string" || typeof code === "number" ? { code } : {}),
         message: "[REDACTED]",
-        stack: err.stack && stackFrames(err.stack),
+        stack: err.stack && stackFrames(err.stack, err.message),
     };
 }
 
@@ -55,10 +58,11 @@ export function redact<T>(node: T, depth = 0): T {
     if (typeof node !== "object") return node;
     if (node instanceof Error) return summarizeError(node) as T;
     if (Array.isArray(node)) return node.map((n) => redact(n, depth + 1)) as unknown as T;
+    const source = node as Record<string, unknown>;
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+    for (const [k, v] of Object.entries(source)) {
         if (isSensitive(k, v)) out[k] = "[REDACTED]";
-        else out[k] = redact(k === "stack" && typeof v === "string" ? stackFrames(v) : v, depth + 1);
+        else out[k] = redact(k === "stack" && typeof v === "string" ? stackFrames(v, source.message) : v, depth + 1);
     }
     return out as T;
 }
