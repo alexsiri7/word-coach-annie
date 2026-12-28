@@ -63,7 +63,7 @@ Each approval of an MCP client SHALL be recorded as a grant. A signed-in user SH
 
 ### Requirement: MCP client registration is restricted
 
-An MCP client SHALL be able to register only redirect addresses that are loopback, over HTTP or HTTPS, or HTTPS on an allowed host (claude.ai unless configured otherwise); one address that is neither SHALL refuse the whole registration. Registrations SHALL be limited to 5 an hour and 25 in 24 hours per IP address, answered with 429 beyond that, and to a configurable total across all clients (10,000 by default), answered with 503 once reached.
+An MCP client SHALL be able to register only redirect addresses that are loopback, over HTTP or HTTPS, or HTTPS on an allowed host (claude.ai unless configured otherwise); one address that is neither SHALL refuse the whole registration. Registrations SHALL be limited to 5 an hour and 25 in 24 hours per IP address (per /64 network for IPv6), answered with 429 beyond that, and to a configurable total across all clients (10,000 by default), answered with 503 once reached.
 
 #### Scenario: Unlisted host
 - GIVEN the default allowed host
@@ -164,7 +164,7 @@ The system SHALL limit each user per endpoint class — chat, reads, writes, pro
 
 ### Requirement: Public paths and bad tokens are rate-limited per IP address
 
-Annie SHALL limit requests per IP address on the public paths, which have no user to count against, except the offline page. Token sign-in, session checks, session refresh and the collaborator check SHALL share a strict limit, the OAuth token endpoint SHALL have its own, and the other public paths SHALL share a looser one. API requests with a bearer token that fails verification SHALL be limited too. Excess requests SHALL be answered with 429 and retry timing.
+Annie SHALL limit requests per IP address (per /64 network for IPv6) on the public paths, which have no user to count against, except the offline page. Token sign-in, session checks, session refresh and the collaborator check SHALL share a strict limit, the OAuth token endpoint SHALL have its own, and the other public paths SHALL share a looser one. API requests with a bearer token that fails verification SHALL be limited too. Excess requests SHALL be answered with 429 and retry timing.
 
 #### Scenario: Guessing tokens
 - GIVEN an IP address that sent 20 API requests with invalid bearer tokens within a minute
@@ -184,6 +184,11 @@ Annie SHALL limit requests per IP address on the public paths, which have no use
 - GIVEN an IP address that used up its limit for session checks
 - WHEN it opens the landing page
 - THEN the page is served
+
+#### Scenario: Changing address within an IPv6 network
+- GIVEN an IPv6 client that used up a limit
+- WHEN it sends another request from a different address in the same /64 network
+- THEN the answer is 429
 
 ### Requirement: Input is validated and content is sanitised
 

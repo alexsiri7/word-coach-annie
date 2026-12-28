@@ -27,4 +27,31 @@ describe("getClientIp", () => {
         expect(getClientIp(new Headers({ "x-real-ip": "" }))).toBe("anon");
         expect(getClientIp(new Headers({ "x-real-ip": "   " }))).toBe("anon");
     });
+
+    const keyOf = (ip: string) => getClientIp(new Headers({ "x-real-ip": ip }));
+
+    it.each([
+        ["2001:db8:1:2::1", "2001:db8:1:2::/64"],
+        ["2001:db8:1:2:aaaa:bbbb:cccc:dddd", "2001:db8:1:2::/64"],
+        ["2001:0DB8:0001:0002:0:0:0:1", "2001:db8:1:2::/64"],
+        ["2001:db8:1:2:3:4:192.0.2.1", "2001:db8:1:2::/64"],
+        ["2001:db8::1", "2001:db8:0:0::/64"],
+        ["2001:db8:0:0:1::", "2001:db8:0:0::/64"],
+        ["2001:db8:0:1::1", "2001:db8:0:1::/64"],
+        ["2001::a:b:c:d:e", "2001:0:0:a::/64"],
+        ["::1", "0:0:0:0::/64"],
+    ])("keys IPv6 %s by its /64 prefix", (ip, key) => {
+        expect(keyOf(ip)).toBe(key);
+    });
+
+    it.each(["::ffff:203.0.113.7", "::FFFF:cb00:7107", "0:0:0:0:0:ffff:203.0.113.7"])(
+        "keys IPv4-mapped %s by its IPv4 address",
+        (ip) => {
+            expect(keyOf(ip)).toBe("203.0.113.7");
+        },
+    );
+
+    it("returns a value that is not an IP address unchanged", () => {
+        expect(keyOf("unknown")).toBe("unknown");
+    });
 });
