@@ -284,6 +284,69 @@ describe("MCP Structure Tools", () => {
         });
     });
 
+    type SceneSnapshot = Awaited<ReturnType<typeof structureTools.readSceneContent>>;
+
+    describe.each([
+        [
+            "writeSceneContent",
+            (id: string, snap: SceneSnapshot) =>
+                structureTools.writeSceneContent(id, "<p>Agent edit</p>", snap.contentHash),
+        ],
+        [
+            "updateParagraph",
+            (id: string, snap: SceneSnapshot) =>
+                structureTools.updateParagraph(id, 0, "<p>Agent edit</p>", snap.paragraphs[0].contentHash),
+        ],
+    ] as const)("%s recovery after stale-write refusal", (_name, writeWithSnapshot) => {
+        it("returns latest text and hash on re-read so a retry write succeeds", async () => {
+            const scene = await structureTools.createNode({ projectId, type: "SCENE", title: "S1" });
+            await StructureController.writeSceneContent(scene.id, "<p>Draft</p>");
+
+            const firstRead = await structureTools.readSceneContent(scene.id);
+            await StructureController.writeSceneContent(scene.id, "<p>Editor saved</p>");
+
+            await expect(writeWithSnapshot(scene.id, firstRead)).rejects.toThrow(StaleWriteError);
+
+            const reread = await structureTools.readSceneContent(scene.id);
+            expect(reread.content).toBe("<p>Editor saved</p>");
+            expect(reread.contentHash).toBe(computeContentHash("<p>Editor saved</p>"));
+
+            await writeWithSnapshot(scene.id, reread);
+            expect((await StructureController.readSceneContent(scene.id)).content).toBe("<p>Agent edit</p>");
+        });
+    });
+
+    describe.each([
+        [
+            "updateParagraph",
+            (id: string, snap: SceneSnapshot) =>
+                structureTools.updateParagraph(id, 1, "<p>Agent edit</p>", snap.paragraphs[1].contentHash),
+        ],
+        [
+            "deleteBeat",
+            (id: string, snap: SceneSnapshot) =>
+                structureTools.deleteBeat(id, 1, snap.paragraphs[1].contentHash),
+        ],
+    ] as const)("%s recovery after scene is shortened", (_name, writeRemovedParagraph) => {
+        it("evicts cached scene on out-of-range refusal so re-read returns shortened text", async () => {
+            const scene = await structureTools.createNode({ projectId, type: "SCENE", title: "S1" });
+            await StructureController.writeSceneContent(scene.id, "<p>A</p><!-- beat: B -->");
+
+            const firstRead = await structureTools.readSceneContent(scene.id);
+            await StructureController.writeSceneContent(scene.id, "<p>A2</p>");
+
+            await expect(writeRemovedParagraph(scene.id, firstRead)).rejects.toThrow(/out of range/);
+
+            const reread = await structureTools.readSceneContent(scene.id);
+            expect(reread.content).toBe("<p>A2</p>");
+            expect(reread.contentHash).toBe(computeContentHash("<p>A2</p>"));
+            expect(reread.paragraphs).toHaveLength(1);
+
+            await structureTools.updateParagraph(scene.id, 0, "<p>Updated</p>", reread.paragraphs[0].contentHash);
+            expect((await StructureController.readSceneContent(scene.id)).content).toBe("<p>Updated</p>");
+        });
+    });
+
     it("writeSceneContent sanitizes markup before storing it", async () => {
         const scene = await structureTools.createNode({ projectId, type: "SCENE", title: "S1" });
         const result = await structureTools.writeSceneContent(
