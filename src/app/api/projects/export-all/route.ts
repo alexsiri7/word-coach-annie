@@ -48,8 +48,9 @@ export async function GET(request: NextRequest) {
       for (const project of projects) {
         const data = await exportProjectJson(project.id);
         const safeTitle = project.title.replace(/[^a-zA-Z0-9]/g, "_");
+        // The id suffix keeps identical or look-alike sanitized titles distinct.
         archive.append(JSON.stringify(data, null, 2), {
-          name: `${safeTitle}.json`,
+          name: `${safeTitle}-${project.id}.json`,
         });
       }
       await archive.finalize();
