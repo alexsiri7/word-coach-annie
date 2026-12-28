@@ -18,6 +18,7 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/auth-server", () => ({
   verifySessionTokenNode: vi.fn(async () => null),
   verifyRefreshToken: vi.fn(async () => null),
+  verifyRefreshTokenClaims: vi.fn(async () => null),
 }));
 vi.mock("@/lib/token-blocklist", () => ({
   revokeToken: vi.fn(),

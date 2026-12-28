@@ -1,8 +1,8 @@
 /**
  * Server-only authentication utilities.
  *
- * Node.js ONLY — do NOT import this file in Edge Runtime (middleware) or
- * client components. It imports from token-blocklist → db → pg, all of which
+ * Node.js ONLY — do NOT import this file in Edge Runtime or client components
+ * (src/proxy.ts runs on Node.js and does import it). It imports from token-blocklist → db → pg, all of which
  * require Node.js built-ins.
  *
  * Edge-safe functions (JWT creation/verification without DB) live in auth.ts.

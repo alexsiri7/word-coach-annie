@@ -50,7 +50,7 @@ Returns the current authenticated user (Google OAuth only).
 ---
 
 ### `POST /api/auth/logout`
-Revokes the session and refresh token JTIs (via blocklist) and clears both `annie_session` and `annie_refresh` cookies.
+Revokes the session and refresh token JTIs and the login's token family (via blocklist) and clears both `annie_session` and `annie_refresh` cookies.
 
 ---
 
@@ -59,7 +59,7 @@ Silently renew the session cookie. Called automatically by the client every 45 m
 
 Both paths re-load the user from the database and mint the new cookies from the current user row; a user whose account was deleted or whose email no longer passes `ALLOWED_EMAILS` gets `401`.
 
-**Path 1** (session still valid): Verifies the `annie_session` cookie and re-issues it with a fresh 1-hour `Max-Age`. Returns `401` if the session's token family was revoked by a refresh-token reuse detected elsewhere.
+**Path 1** (session still valid): Verifies the `annie_session` cookie and re-issues it with a fresh 1-hour `Max-Age`. Returns `401` if the session's token family was revoked (sign-out, or a refresh-token reuse detected elsewhere). More than 30 days after the last sign-in or refresh-token use, the session cookie alone is no longer enough and Path 2 applies.
 
 **Path 2** (session expired): Falls back to the `annie_refresh` cookie (30-day lifetime, blocklist-checked). If valid, atomically claims the old refresh token (single use) and issues a new `annie_session` cookie and a rotated `annie_refresh` cookie. Presenting an already-claimed refresh token (e.g. a replayed or concurrently used cookie) returns `401`. If the claim is more than 30 seconds old (not a concurrent double-submit), the reuse also revokes the whole token family — every session and refresh token minted from the same login — so other tabs and devices on that login also get `401` until the user signs in again.
 
@@ -122,7 +122,7 @@ Permanently delete the authenticated user's account and all associated data (GDP
 The `email` field must exactly match the authenticated user's email as a confirmation step.
 
 **Response**:
-- `200 OK` — `{ "ok": true }`. Session and refresh token JTIs are revoked (via blocklist) and both `annie_session` and `annie_refresh` cookies are cleared (`Max-Age=0`).
+- `200 OK` — `{ "ok": true }`. Session and refresh token JTIs and the login's token family are revoked (via blocklist) and both `annie_session` and `annie_refresh` cookies are cleared (`Max-Age=0`).
 - `400 Bad Request` — missing/invalid email, or email does not match (`{ "error": "Email does not match" }`)
 - `401 Unauthorized` — not authenticated or user not found
 - `403 Forbidden` — missing CSRF header, or API_TOKEN mode
