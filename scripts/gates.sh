@@ -14,7 +14,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 run_setup() {
     echo "=== Setup ==="
-    npm ci
+    npm ci --ignore-scripts && npx prisma generate
 }
 
 run_lint() {

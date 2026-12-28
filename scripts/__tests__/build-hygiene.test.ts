@@ -80,3 +80,28 @@ describe('Node major', () => {
     }
   });
 });
+
+describe('npm ci', () => {
+  it('passes --ignore-scripts at every automated npm ci', () => {
+    const workflows = readdirSync(join(__dirname, '../..', '.github/workflows')).map(
+      (file) => `.github/workflows/${file}`,
+    );
+    const files = ['Dockerfile', 'Dockerfile.dev', 'scripts/gates.sh', ...workflows];
+    const commands: Array<{ file: string; line: string }> = [];
+
+    for (const file of files) {
+      for (const raw of read(file).split('\n')) {
+        const line = raw.trim();
+        if (/^(?:RUN\s+|run:\s*)?npm ci(?:\s|$)/.test(line)) {
+          commands.push({ file, line });
+        }
+      }
+    }
+
+    expect(commands.length).toBeGreaterThan(0);
+    for (const { file, line } of commands) {
+      const npmCiCmd = line.split(/[;&|#]/, 1)[0];
+      expect(npmCiCmd, `${file}: ${line}`).toMatch(/\s--ignore-scripts(?:\s|$)/);
+    }
+  });
+});
