@@ -4,8 +4,6 @@ import { logger } from "@/lib/logger";
 
 export type McpResult = { content: [{ type: "text"; text: string }]; isError?: true };
 
-export { UNEXPECTED_ERROR_REASON };
-
 /**
  * Tool error result for an MCP client. Only a UserFacingError's message is
  * shown; anything else (Prisma, crypto, upstream API text) stays in the server
