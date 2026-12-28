@@ -22,6 +22,7 @@ import {
   keySources,
 } from './encryption-keyring.mjs';
 import { quotedDatabaseSchema } from './database-schema.mjs';
+import { databaseConnectionString } from './transport-security.mjs';
 
 /**
  * Sweep every column in ENCRYPTED_COLUMNS and rewrite values decrypted with a
@@ -79,7 +80,7 @@ async function main() {
     console.log('reencrypt: ENCRYPTION_KEY is not set — nothing to encrypt.');
     return;
   }
-  const connectionString = process.env.DATABASE_URL;
+  const connectionString = databaseConnectionString(process.env);
   if (!connectionString) {
     console.warn('reencrypt: DATABASE_URL is not set — skipping.');
     return;

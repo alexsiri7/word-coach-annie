@@ -2,6 +2,7 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { withConnectionRetry } from "@/lib/db-retry";
 import { configuredDatabaseSchema } from "../../scripts/database-schema.mjs";
+import { databaseConnectionString } from "../../scripts/transport-security.mjs";
 
 const globalForPrisma = globalThis as unknown as {
   prisma: ExtendedPrismaClient | undefined;
@@ -41,7 +42,7 @@ export function rawTable(name: Prisma.ModelName): Prisma.Sql {
 export const POOL_MAX = 5;
 
 function createPrismaClient() {
-  const connectionString = process.env.DATABASE_URL;
+  const connectionString = databaseConnectionString(process.env);
   // During next build (page data collection), DATABASE_URL may not be set.
   // Use a placeholder URL so PrismaClient can be constructed; it will fail on
   // first actual query, which is fine since builds don't query the database.
