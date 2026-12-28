@@ -426,11 +426,19 @@ describe("ADK tools", () => {
     });
 
     it.each([
-      ["get_universe", { universeId: "U" }],
-      ["list_world_objects", { universeId: "U" }],
-      ["get_world_object", { objectId: "wo-1" }],
-    ] as const)("allows %s to an EDITOR", async (name, args) => {
-      await expect(callTool(getAdkToolByName(editorCtx, name)!, { ...args })).resolves.toBeDefined();
+      ["get_universe", "getUniverse", { universeId: "U" }],
+      ["list_world_objects", "listWorldObjects", { universeId: "U" }],
+      ["get_world_object", "getWorldObject", { objectId: "wo-1" }],
+    ] as const)("lets an EDITOR use %s on the linked universe only", async (name, handler, args) => {
+      const universes = await import("@/mcp/tools/universes");
+      const tool = getAdkToolByName(editorCtx, name)!;
+      await expect(callTool(tool, { ...args })).resolves.toBeDefined();
+      expect(universes[handler]).toHaveBeenCalledTimes(1);
+
+      const ownership = await import("@/lib/ownership");
+      vi.mocked(ownership.linkedUniverseId).mockResolvedValue("another-universe");
+      await expect(callTool(tool, { ...args })).rejects.toThrow(/Universe not found or access denied/);
+      expect(universes[handler]).toHaveBeenCalledTimes(1);
     });
   });
 
