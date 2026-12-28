@@ -54,8 +54,9 @@ export function beforeSend(event: ErrorEvent): ErrorEvent | null {
         }
     }
     if (event.message) event.message = maskEmails(event.message);
+    // Error messages can quote manuscript text (a Prisma validation error prints the data being saved).
     for (const ex of event.exception?.values ?? []) {
-        if (ex.value) ex.value = maskEmails(ex.value);
+        if (ex.value) ex.value = "[REDACTED]";
     }
     if (event.extra) event.extra = redact(event.extra);
     if (event.contexts) event.contexts = redact(event.contexts) as ErrorEvent["contexts"];

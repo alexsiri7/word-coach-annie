@@ -83,14 +83,15 @@ describe("sentry-scrub beforeSend", () => {
     expect(result.request!.headers!["content-type"]).toBe("text/html");
   });
 
-  it("keeps name and stack of an error Sentry normalized to a plain object", () => {
-    const stack = "Error: boom\n    at foo (/app/x.ts:1:1)";
+  it("keeps name and stack frames, not the message, of an error Sentry normalized to a plain object", () => {
+    const frame = "    at foo (/app/x.ts:1:1)";
+    const stack = `Error: boom\n${frame}`;
     const event = makeEvent({
       extra: { meta: { error: { message: "boom", name: "Error", stack }, projectId: "p1" } },
     });
     const result = beforeSend(event)!;
     expect(result.extra!.meta).toEqual({
-      error: { message: "[REDACTED]", name: "Error", stack },
+      error: { message: "[REDACTED]", name: "Error", stack: frame },
       projectId: "p1",
     });
   });
@@ -135,20 +136,31 @@ describe("sentry-scrub beforeSend", () => {
     expect(meta.status).toBe(500);
   });
 
-  it("masks email addresses in event.message and exception values", () => {
+  it("masks email addresses in event.message", () => {
+    const event = makeEvent({ message: "No account for jane.doe@example.com or a@x.com" });
+    expect(beforeSend(event)!.message).toBe("No account for [EMAIL] or [EMAIL]");
+  });
+
+  it("removes exception messages, which can quote manuscript text, but keeps type and stack trace", () => {
+    const stacktrace = { frames: [{ filename: "/app/x.ts", function: "save", lineno: 1 }] };
     const event = makeEvent({
-      message: "No account for jane.doe@example.com or a@x.com",
       exception: {
         values: [
-          { type: "Error", value: "Invite to a+b@x.co failed" },
-          { type: "Error", value: "cause: c@y.org, d@z.net" },
+          { type: "SyntaxError", value: "Unexpected token in She walked into the rain" },
+          {
+            type: "PrismaClientValidationError",
+            value: 'Invalid invocation: { data: { content: "She walked into the rain" } }',
+            stacktrace,
+          },
         ],
       },
     });
     const result = beforeSend(event)!;
-    expect(result.message).toBe("No account for [EMAIL] or [EMAIL]");
-    expect(result.exception!.values![0].value).toBe("Invite to [EMAIL] failed");
-    expect(result.exception!.values![1].value).toBe("cause: [EMAIL], [EMAIL]");
+    expect(JSON.stringify(result)).not.toContain("She walked into the rain");
+    expect(result.exception!.values).toEqual([
+      { type: "SyntaxError", value: "[REDACTED]" },
+      { type: "PrismaClientValidationError", value: "[REDACTED]", stacktrace },
+    ]);
   });
 
   it("keeps the logger's diagnostic label on Error-path captures", () => {

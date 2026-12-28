@@ -27,7 +27,7 @@ export default function PrivacyPage() {
           Privacy Policy
         </h1>
         <p className="text-sm text-text-muted mb-8">
-          Last updated: November 2026
+          Last updated: December 2026
         </p>
 
         <div className="space-y-8 text-sm text-text-secondary leading-relaxed">
@@ -132,11 +132,10 @@ export default function PrivacyPage() {
               <li>
                 <strong>Sentry</strong> — error reports tagged with your internal
                 account ID (not your email) to help us fix bugs. Before sending we
-                drop request bodies and console logs, mask email addresses in error
-                messages, and redact credentials and fields that hold text or
-                response bodies. An error message itself can still include a short
-                fragment of what caused it. Session replay, if enabled, requires
-                your separate consent in Settings
+                drop request bodies, console logs and the message text of errors,
+                mask email addresses, and redact credentials and fields that hold
+                text or response bodies. Session replay, if enabled, requires your
+                separate consent in Settings
               </li>
             </ul>
             <p>
