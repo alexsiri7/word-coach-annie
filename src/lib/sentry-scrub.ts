@@ -30,6 +30,13 @@ export const dataCollection = {
 
 const SENSITIVE_HEADER = /^(authorization|cookie|x-user-email|x-user-id)$/i;
 
+/** The path segment after this prefix is the calendar feed's only credential. */
+const CALENDAR_FEED_TOKEN = /(\/api\/calendar\/opportunities\/)[^/?#\s"'\\]+/gi;
+
+function maskFeedToken(text: string): string {
+    return text.replace(CALENDAR_FEED_TOKEN, "$1[REDACTED]");
+}
+
 /**
  * The MCP SDK answers a client whose `Mcp-Protocol-Version` it doesn't support
  * with a 400 carrying this message. That is spec-defined version negotiation
@@ -71,6 +78,7 @@ function dropFramesParsedFromMessage(ex: ExceptionValue): void {
 
 export function beforeSend(event: ErrorEvent): ErrorEvent | null {
     if (isMcpProtocolVersionMismatch(event)) return null;
+    if (event.request?.url) event.request.url = maskFeedToken(event.request.url);
     if (event.request?.cookies) {
         (event.request as Record<string, unknown>).cookies = "[REDACTED]";
     }
@@ -93,8 +101,12 @@ export function beforeSend(event: ErrorEvent): ErrorEvent | null {
 }
 
 // `beforeSend` never sees spans. Tool, agent and Next.js spans take their status
-// message from the error that failed them.
+// message from the error that failed them, and every sampled request's span
+// carries its URL, not only requests that fail.
 export function beforeSendSpan(span: Span): Span {
+    for (const [key, value] of Object.entries(span.attributes ?? {})) {
+        if (typeof value === "string") span.attributes[key] = maskFeedToken(value);
+    }
     if (span.attributes?.["sentry.status.message"]) {
         span.attributes["sentry.status.message"] = "[REDACTED]";
     }
