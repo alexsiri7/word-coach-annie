@@ -190,15 +190,21 @@ export async function addAnnotation(nodeId: string, content: string, range: stri
 }
 
 export async function updateAnnotation(annotationId: string, data: { content?: string; resolved?: boolean }) {
-    return StructureController.updateAnnotation(annotationId, data);
+    const result = await StructureController.updateAnnotation(annotationId, data);
+    mcpCache.delete(`sceneContent:${result.nodeId}`);
+    return result;
 }
 
 export async function deleteAnnotation(annotationId: string) {
-    return StructureController.deleteAnnotation(annotationId);
+    const result = await StructureController.deleteAnnotation(annotationId);
+    mcpCache.delete(`sceneContent:${result.nodeId}`);
+    return result;
 }
 
 export async function resolveAnnotation(annotationId: string, resolved: boolean) {
-    return StructureController.resolveAnnotation(annotationId, resolved);
+    const result = await StructureController.resolveAnnotation(annotationId, resolved);
+    mcpCache.delete(`sceneContent:${result.nodeId}`);
+    return result;
 }
 
 export async function batchCreateNodes(
