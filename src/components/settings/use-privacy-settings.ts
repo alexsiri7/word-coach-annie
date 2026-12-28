@@ -1,6 +1,12 @@
 import { useState, useEffect } from "react";
+import * as Sentry from "@sentry/nextjs";
 import { clearClientData } from "@/lib/offline/clear-client-data";
 import { SENTRY_REPLAY_CONSENT_KEY } from "@/lib/constants";
+
+function stopReplayRecording() {
+  // Pass flush: false so buffered events are discarded rather than uploaded on withdrawal.
+  void Sentry.getReplay?.()?.stop({ flush: false });
+}
 
 export function usePrivacySettings() {
   const [replayAllowed, setReplayAllowed] = useState(true);
@@ -20,11 +26,17 @@ export function usePrivacySettings() {
       })
       .then((rows: Array<{ feature: string; consentGiven: boolean }>) => {
         const replay = rows.find((r) => r.feature === "sentry_replay");
-        setReplayAllowed(replay?.consentGiven ?? true);
+        const allowed = replay?.consentGiven ?? true;
+        setReplayAllowed(allowed);
+        if (!allowed) {
+          localStorage.setItem(SENTRY_REPLAY_CONSENT_KEY, "false");
+          stopReplayRecording();
+        }
       })
       .catch((err) => {
         console.error(err);
         setReplayAllowed(false); // fail closed: assume opted-out on error
+        stopReplayRecording();
       })
       .finally(() => setConsentLoading(false));
   }, []);
@@ -33,6 +45,11 @@ export function usePrivacySettings() {
     const previous = replayAllowed;
     setReplayAllowed(allowed);
     localStorage.setItem(SENTRY_REPLAY_CONSENT_KEY, String(allowed));
+    if (!allowed) {
+      // Stop immediately before the PUT so in-flight errors/events are never recorded or flushed;
+      // on PUT failure we do not restart so uncertain consent stays on the non-recording side.
+      stopReplayRecording();
+    }
     try {
       const res = await fetch("/api/account/consent", {
         method: "PUT",

@@ -9,6 +9,7 @@ vi.mock("@sentry/nextjs", () => ({
   captureMessage: vi.fn(),
   setUser: vi.fn(),
   replayIntegration: vi.fn(),
+  getReplay: vi.fn(),
   browserTracingIntegration: vi.fn(),
   captureRequestError: vi.fn(),
 }));
