@@ -236,7 +236,7 @@ The in-app AI chat (`POST /api/chat`) loads tools from `src/lib/ai/adk-tools.ts`
 
 When adding a tool to the in-app chat:
 1. Give the tool's catalog spec in `src/lib/ai/tool-catalog/` a `category` (`core` for tier 1, any other category for tier 2); a spec without one is MCP-only
-2. Add its entry to `buildChatTools` in `adk-tools.ts`: `run` executes it, `access` declares the resources it touches as `ResourceRef[]` (checked by `src/lib/access/resource-access.ts` before `run`), and `ownerOnly` refuses editors
+2. Add its entry to `buildChatTools` in `adk-tools.ts`: `run` executes it, `access` declares the resources it touches as `ResourceRef[]` (checked by `src/lib/access/resource-access.ts` before `run`), and `ownerOnly` refuses editors. A tool that only reads a universe or world object uses the `readable*` refs; one that changes a universe, world object or timeline entry uses `universe`, `worldObject` or `timelineEntry`, which require owning the universe
 3. Pass the spec's `ContentHash` field through to the controller; a `destructive` spec is gated behind `MCP_ALLOW_DESTRUCTIVE` automatically
 
 This two-tier approach saves ~81% token overhead vs loading all tools upfront.

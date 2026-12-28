@@ -392,6 +392,48 @@ describe("ADK tools", () => {
     });
   });
 
+  describe("linked universe of a shared project", () => {
+    const editorCtx: ToolContext = { ...ctx, role: "EDITOR" };
+
+    beforeEach(async () => {
+      vi.stubEnv("MCP_ALLOW_DESTRUCTIVE", "true");
+      const ownership = await import("@/lib/ownership");
+      vi.mocked(ownership.linkedUniverseId).mockResolvedValue("U");
+      vi.mocked(ownership.assertUniverseOwner).mockRejectedValue(new Error("Universe not found or access denied"));
+    });
+    afterEach(async () => {
+      vi.unstubAllEnvs();
+      const ownership = await import("@/lib/ownership");
+      vi.mocked(ownership.linkedUniverseId).mockResolvedValue(null);
+      vi.mocked(ownership.assertUniverseOwner).mockResolvedValue(undefined);
+    });
+
+    it.each([
+      ["update_universe", "updateUniverse", { universeId: "U", title: "t", contentHash: "h" }],
+      ["delete_universe", "deleteUniverse", { universeId: "U" }],
+      ["create_world_object", "createWorldObject", { universeId: "U", type: "CHARACTER", name: "n" }],
+      ["update_world_object", "updateWorldObject", { objectId: "wo-1", name: "n", contentHash: "h" }],
+      ["delete_world_object", "deleteWorldObject", { objectId: "wo-1" }],
+      ["add_timeline_entry", "addTimelineEntry", { worldObjectId: "wo-1", label: "l", content: "c" }],
+      ["update_timeline_entry", "updateTimelineEntry", { entryId: "te-1", label: "l", contentHash: "h" }],
+      ["delete_timeline_entry", "deleteTimelineEntry", { entryId: "te-1" }],
+      ["reorder_timeline_entries", "reorderTimelineEntries", { worldObjectId: "wo-1", orderedIds: ["te-1"] }],
+    ] as const)("refuses %s to an EDITOR who does not own the universe", async (name, handler, args) => {
+      const universes = await import("@/mcp/tools/universes");
+      const tool = getAdkToolByName(editorCtx, name)!;
+      await expect(callTool(tool, { ...args })).rejects.toThrow(/Universe not found or access denied/);
+      expect(universes[handler]).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["get_universe", { universeId: "U" }],
+      ["list_world_objects", { universeId: "U" }],
+      ["get_world_object", { objectId: "wo-1" }],
+    ] as const)("allows %s to an EDITOR", async (name, args) => {
+      await expect(callTool(getAdkToolByName(editorCtx, name)!, { ...args })).resolves.toBeDefined();
+    });
+  });
+
   describe("chat destructive gating (WCA-032 parity)", () => {
     let saved: string | undefined;
     beforeEach(() => {
