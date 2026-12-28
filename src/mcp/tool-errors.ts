@@ -1,10 +1,8 @@
-import { UserFacingError } from "@/lib/controllers/errors";
+import { UNEXPECTED_ERROR_REASON, UserFacingError } from "@/lib/controllers/errors";
 import { isCallerError } from "@/lib/storage/object-storage";
 import { logger } from "@/lib/logger";
 
 export type McpResult = { content: [{ type: "text"; text: string }]; isError?: true };
-
-export const UNEXPECTED_ERROR_REASON = "an unexpected error occurred";
 
 /**
  * Tool error result for an MCP client. Only a UserFacingError's message is

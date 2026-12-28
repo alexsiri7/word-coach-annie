@@ -15,6 +15,7 @@ import { assertValidParent, lockProject } from "@/lib/node-tree";
 import { insertAt, moveWithin, orderIndexWrites, removeFrom } from "@/lib/sibling-order";
 import { NodeOrderIndex, NodeType, SceneStatus } from "@/schemas/nodes";
 import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
+import { runBatch } from "@/lib/controllers/batch";
 import { getLatestWordCounts } from "@/lib/latest-content";
 import { isHiddenOutlineScene } from "@/lib/outline-tree";
 
@@ -197,27 +198,6 @@ export interface OutlineNode {
     wordCount?: number;
     children: OutlineNode[];
     hasNewFeedback?: boolean;
-}
-
-async function runBatch<T, R>(
-    items: T[],
-    emptyLabel: string,
-    maxLabel: string,
-    fn: (item: T, index: number) => Promise<R>,
-    describeError: (item: T, index: number) => Record<string, unknown>
-): Promise<{ results: (R & { index: number; success: true })[]; errors: Record<string, unknown>[] }> {
-    if (items.length === 0) throw new UserFacingError(`${emptyLabel} array must not be empty`);
-    if (items.length > 50) throw new UserFacingError(`Maximum 50 ${maxLabel} per batch`);
-    const results: (R & { index: number; success: true })[] = [];
-    const errors: Record<string, unknown>[] = [];
-    for (let i = 0; i < items.length; i++) {
-        try {
-            results.push({ index: i, success: true, ...(await fn(items[i], i)) });
-        } catch (e) {
-            errors.push({ index: i, success: false, ...describeError(items[i], i), error: e instanceof Error ? e.message : String(e) });
-        }
-    }
-    return { results, errors };
 }
 
 export class StructureController {
@@ -686,6 +666,7 @@ export class StructureController {
         if (!project) throw new UserFacingError("Project not found");
 
         const { results, errors } = await runBatch(
+            "batchCreateNodes",
             nodes,
             "nodes",
             "nodes",
@@ -707,6 +688,7 @@ export class StructureController {
         }>
     ) {
         const { results, errors } = await runBatch(
+            "batchUpdateNodes",
             updates,
             "updates",
             "updates",
@@ -719,6 +701,7 @@ export class StructureController {
 
     static async batchDeleteNodes(nodeIds: string[]) {
         const { results, errors } = await runBatch(
+            "batchDeleteNodes",
             nodeIds,
             "nodeIds",
             "deletions",

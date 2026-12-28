@@ -14,7 +14,7 @@ import { NextRequest } from "next/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { getCurrentUserId } from "@/lib/api-auth";
-import { UNEXPECTED_ERROR_REASON } from "@/mcp/tool-errors";
+import { UNEXPECTED_ERROR_REASON } from "@/lib/controllers/errors";
 import { testPrisma } from "./setup";
 
 // ─── The engine's vocabulary ─────────────────────────────────────────────────
