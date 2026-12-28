@@ -1,16 +1,8 @@
 import { prisma } from "@/lib/db";
+import { isReportPath } from "@/lib/location-images/files";
 import { listObjectPaths, removeObjects } from "@/lib/storage/object-storage";
 
-/** The path GameReportsController.create gives a screenshot; location images and snapshots never match it. */
-const REPORT_PATH = /^[^/]+\/reports\/[0-9a-f-]{36}\.webp$/;
-
 const projectIdOf = (path: string) => path.split("/", 1)[0];
-
-function inChunks<T>(items: T[], size: number): T[][] {
-    const chunks: T[][] = [];
-    for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
-    return chunks;
-}
 
 /**
  * Finds the game-report screenshots whose project is gone and, with `remove`, deletes them.
@@ -22,22 +14,16 @@ export async function sweepOrphanedReportFiles({ remove }: { remove: boolean }) 
     const paths = await listObjectPaths();
 
     const projectIds = [...new Set(paths.map(projectIdOf))];
-    const existing = new Set<string>();
-    for (const ids of inChunks(projectIds, 1000)) {
-        for (const { id } of await prisma.project.findMany({ where: { id: { in: ids } }, select: { id: true } })) existing.add(id);
-    }
+    const projects = await prisma.project.findMany({ where: { id: { in: projectIds } }, select: { id: true } });
+    const existing = new Set(projects.map((p) => p.id));
     if (paths.length > 0 && existing.size === 0) {
         throw new Error("None of the bucket's projects is in this database: the bucket and the database belong to different environments. Nothing was deleted.");
     }
 
-    const candidates = paths.filter((path) => REPORT_PATH.test(path) && !existing.has(projectIdOf(path)));
-    const referenced = new Set<string | null>();
-    for (const chunk of inChunks(candidates, 1000)) {
-        for (const row of await prisma.gameReport.findMany({ where: { storagePath: { in: chunk } }, select: { storagePath: true } })) referenced.add(row.storagePath);
-    }
-    const orphaned = candidates.filter((path) => !referenced.has(path));
+    // Report rows cascade with their project, so none can still name one of these.
+    const orphaned = paths.filter((path) => isReportPath(path) && !existing.has(projectIdOf(path)));
 
-    if (remove) for (const chunk of inChunks(orphaned, 100)) await removeObjects(chunk);
+    if (remove) for (let i = 0; i < orphaned.length; i += 100) await removeObjects(orphaned.slice(i, i + 100));
 
     return { listed: paths.length, projectsInBucket: projectIds.length, projectsFound: existing.size, orphaned, removed: remove ? orphaned.length : 0 };
 }

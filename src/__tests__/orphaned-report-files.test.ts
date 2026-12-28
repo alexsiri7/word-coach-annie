@@ -1,21 +1,22 @@
+import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { testPrisma } from "./setup";
 
 vi.mock("@/lib/storage/object-storage", () => ({ listObjectPaths: vi.fn(), removeObjects: vi.fn() }));
 
 import { listObjectPaths, removeObjects } from "@/lib/storage/object-storage";
+import { newReportPath } from "@/lib/location-images/files";
 import { sweepOrphanedReportFiles } from "@/lib/location-images/orphaned-report-files";
 
-const uuid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
-const ORPHAN = `gone/reports/${uuid(1)}.webp`;
+const ORPHAN = newReportPath("gone");
 
 describe("sweepOrphanedReportFiles", () => {
     beforeEach(async () => {
         const { id } = await testPrisma.project.create({ data: { title: "Live" } });
-        const reported = `${id}/reports/${uuid(2)}.webp`;
+        const reported = newReportPath(id);
         await testPrisma.gameReport.create({ data: { projectId: id, text: "Look", storagePath: reported } });
-        const uploading = `${id}/reports/${uuid(3)}.webp`;
-        vi.mocked(listObjectPaths).mockResolvedValue([ORPHAN, reported, uploading, `gone/location/${uuid(4)}/full.webp`]);
+        const uploading = newReportPath(id);
+        vi.mocked(listObjectPaths).mockResolvedValue([ORPHAN, reported, uploading, `gone/location/${randomUUID()}/full.webp`]);
     });
 
     it("finds only the reports of deleted projects, and deletes nothing unasked", async () => {

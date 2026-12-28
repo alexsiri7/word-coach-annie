@@ -1,7 +1,15 @@
+import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { removeObjects } from "@/lib/storage/object-storage";
+
+const REPORT_PATH = /^[^/]+\/reports\/[0-9a-f-]{36}\.webp$/;
+
+export const newReportPath = (projectId: string) => `${projectId}/reports/${randomUUID()}.webp`;
+
+/** Whether `newReportPath` made this path; location images and snapshots never match. */
+export const isReportPath = (path: string) => REPORT_PATH.test(path);
 
 /** Storage paths of the matching story objects' images and snapshots, collected before their rows are deleted. */
 export async function collectLocationFilePaths(where: Prisma.StoryObjectWhereInput): Promise<string[]> {

@@ -5,14 +5,13 @@
  *
  *   npx tsx scripts/sweep_orphaned_report_files.ts [--delete]
  */
+import { parseArgs } from "node:util";
 import { databaseSchema, prisma } from "../src/lib/db";
 import { sweepOrphanedReportFiles } from "../src/lib/location-images/orphaned-report-files";
 import { storageBucket } from "../src/lib/storage/object-storage";
 
 async function main() {
-    const args = process.argv.slice(2);
-    const remove = args[0] === "--delete";
-    if (args.length > (remove ? 1 : 0)) throw new Error("Usage: npx tsx scripts/sweep_orphaned_report_files.ts [--delete]");
+    const remove = parseArgs({ options: { delete: { type: "boolean" } } }).values.delete ?? false;
 
     const databaseUrl = process.env.DATABASE_URL;
     if (!databaseUrl || !URL.canParse(databaseUrl)) throw new Error("DATABASE_URL is not set to a valid URL");
