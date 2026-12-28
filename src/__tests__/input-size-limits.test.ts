@@ -73,6 +73,17 @@ describe("POST /api/chat — input size limits", () => {
     expect(res.status).not.toBe(413);
   });
 
+  it("returns 413 when sceneContext exceeds 10,000 chars", async () => {
+    vi.mocked(runChatAgent).mockClear();
+    const res = await chatPost(postJson("http://localhost/api/chat", {
+      conversationId: "conv-1",
+      message: "Hello",
+      sceneContext: "a".repeat(10_001),
+    }));
+    expect(res.status).toBe(413);
+    expect(runChatAgent).not.toHaveBeenCalled();
+  });
+
   it("returns 413 when conversationId exceeds 100 chars", async () => {
     const res = await chatPost(postJson("http://localhost/api/chat", {
       conversationId: "x".repeat(101),

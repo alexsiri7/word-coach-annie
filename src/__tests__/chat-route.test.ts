@@ -133,6 +133,13 @@ describe("POST /api/chat", () => {
     expect(res.headers.get("Content-Type")).toBe("text/event-stream");
   });
 
+  it("runs the agent when sceneContext is exactly at its 10,000 char limit", async () => {
+    const { POST } = await import("@/app/api/chat/route");
+    const res = await POST(makePostRequest({ conversationId, message: "hi", sceneContext: "a".repeat(10_000) }));
+    expect(res.status).toBe(200);
+    expect(runChatAgent).toHaveBeenCalledOnce();
+  });
+
   it("passes a toolContext pinned to the conversation's project and caller identity", async () => {
     vi.mocked(getCurrentUserId).mockReturnValue("user-1");
     vi.mocked(verifyProjectWriteAccess).mockResolvedValue({ authorized: true, role: "OWNER" } as never);
