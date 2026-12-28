@@ -21,7 +21,11 @@ export async function POST(
         }
 
         const userId = getCurrentUserId(request);
-        const access = await verifyProjectWriteAccess(projectId, userId);
+        const access = await verifyProjectWriteAccess(
+            projectId,
+            userId,
+            request.headers.get("x-user-email")
+        );
         if (!access.authorized) return access.response;
 
         // Verify user owns the source world object's universe
