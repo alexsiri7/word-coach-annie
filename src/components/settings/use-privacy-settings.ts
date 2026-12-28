@@ -5,7 +5,7 @@ import { SENTRY_REPLAY_CONSENT_KEY } from "@/lib/constants";
 
 function stopReplayRecording() {
   // Pass flush: false so buffered events are discarded rather than uploaded on withdrawal.
-  void Sentry.getReplay?.()?.stop({ flush: false });
+  void Sentry.getReplay()?.stop({ flush: false });
 }
 
 export function usePrivacySettings() {

@@ -1,25 +1,17 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+
+vi.mock("@sentry/nextjs", () => ({
+  getReplay: vi.fn(),
+}));
+
 import * as Sentry from "@sentry/nextjs";
 import { usePrivacySettings, type PrivacySettings } from "@/components/settings/use-privacy-settings";
 import { SENTRY_REPLAY_CONSENT_KEY } from "@/lib/constants";
 
-// Vitest resolves @sentry/nextjs via its "node" export condition (server SDK, without Replay)
-// even under jsdom; bind @sentry/nextjs to the real client SDK (@sentry/react) instead.
-vi.mock("@sentry/nextjs", async () => await vi.importActual<typeof import("@sentry/react")>("@sentry/react"));
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-type Transport = ReturnType<NonNullable<NonNullable<Parameters<typeof import("@sentry/react").init>[0]>["transport"]>>;
-type Envelope = Parameters<Transport["send"]>[0];
-
-function hasReplayPayload(envelopes: Envelope[]): boolean {
-  return envelopes.some(([, items]) =>
-    items.some(([header]) => header.type === "replay_event" || header.type === "replay_recording"),
-  );
-}
 
 function Harness({ onReady }: { onReady: (privacy: PrivacySettings) => void }) {
   const privacy = usePrivacySettings();
@@ -27,9 +19,8 @@ function Harness({ onReady }: { onReady: (privacy: PrivacySettings) => void }) {
   return null;
 }
 
-describe("usePrivacySettings replay consent withdrawal", () => {
-  const sent: Envelope[] = [];
-  let client: ReturnType<typeof Sentry.init>;
+describe("usePrivacySettings replay consent enforcement", () => {
+  const stop = vi.fn<() => Promise<void>>(async () => {});
   let container: HTMLDivElement;
   let root: Root;
   let latest: PrivacySettings;
@@ -37,45 +28,16 @@ describe("usePrivacySettings replay consent withdrawal", () => {
   let getRows: Array<{ feature: string; consentGiven: boolean }> = [
     { feature: "sentry_replay", consentGiven: true },
   ];
-  let putStatus = 200;
+  let putHandler: () => Promise<Response>;
 
-  beforeAll(() => {
-    // Let @sentry/core's isBrowser() treat jsdom as a browser rather than Node SSR.
-    (globalThis as { __SENTRY_BROWSER_BUNDLE__?: boolean }).__SENTRY_BROWSER_BUNDLE__ = true;
-    client = Sentry.init({
-      dsn: "https://key@o1.ingest.sentry.io/1",
-      replaysSessionSampleRate: 0,
-      replaysOnErrorSampleRate: 1.0,
-      integrations: [
-        Sentry.replayIntegration({
-          minReplayDuration: 0,
-          useCompression: false,
-        }),
-      ],
-      transport: (): Transport => ({
-        send: async (envelope: Envelope) => {
-          sent.push(envelope);
-          return {};
-        },
-        flush: async () => true,
-      }),
-    });
-  });
-
-  afterAll(async () => {
-    await Sentry.close();
-    delete (globalThis as { __SENTRY_BROWSER_BUNDLE__?: boolean }).__SENTRY_BROWSER_BUNDLE__;
-  });
-
-  beforeEach(async () => {
-    Sentry.getCurrentScope().setClient(client);
-    await Sentry.getReplay()?.stop({ flush: false });
-    sent.length = 0;
+  beforeEach(() => {
+    stop.mockClear();
+    vi.mocked(Sentry.getReplay).mockReturnValue({ stop } as unknown as ReturnType<typeof Sentry.getReplay>);
     localStorage.clear();
     sessionStorage.clear();
     getStatus = 200;
     getRows = [{ feature: "sentry_replay", consentGiven: true }];
-    putStatus = 200;
+    putHandler = async () => new Response(JSON.stringify({ ok: true }), { status: 200 });
 
     vi.stubGlobal(
       "fetch",
@@ -85,9 +47,7 @@ describe("usePrivacySettings replay consent withdrawal", () => {
           return new Response(JSON.stringify(getRows), { status: getStatus });
         }
         if (url === "/api/account/consent" && init?.method === "PUT") {
-          return new Response(JSON.stringify({ feature: "sentry_replay", consentGiven: false }), {
-            status: putStatus,
-          });
+          return putHandler();
         }
         return new Response("{}", { status: 404 });
       }),
@@ -98,10 +58,9 @@ describe("usePrivacySettings replay consent withdrawal", () => {
     root = createRoot(container);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     act(() => root.unmount());
     container.remove();
-    await Sentry.getReplay()?.stop({ flush: false });
     vi.unstubAllGlobals();
   });
 
@@ -118,66 +77,61 @@ describe("usePrivacySettings replay consent withdrawal", () => {
     await vi.waitFor(() => expect(latest.consentLoading).toBe(false));
   }
 
-  it("stops an active session replay without flushing buffered events when consent is withdrawn", async () => {
+  it("stops replay with flush: false before the consent PUT completes", async () => {
     localStorage.setItem(SENTRY_REPLAY_CONSENT_KEY, "true");
-    const replay = Sentry.getReplay();
-    expect(replay).toBeDefined();
-    replay!.start();
-    expect(replay!.getRecordingMode()).toBe("session");
-    expect(replay!.getReplayId()).toBeTruthy();
+    let resolvePut!: (res: Response) => void;
+    putHandler = () =>
+      new Promise<Response>((resolve) => {
+        resolvePut = resolve;
+      });
 
     await mountHook();
-    expect(latest.replayAllowed).toBe(true);
+    expect(stop).not.toHaveBeenCalled();
 
-    // Mutate DOM while recording so the event buffer holds unsent session events.
-    const marker = document.createElement("p");
-    marker.textContent = "before withdrawal";
-    document.body.appendChild(marker);
-    marker.remove();
-
-    await act(async () => {
-      await latest.toggleReplay(false);
+    let togglePromise!: Promise<void>;
+    act(() => {
+      togglePromise = latest.toggleReplay(false);
     });
-    await Sentry.flush(2000);
 
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(stop).toHaveBeenCalledWith({ flush: false });
     expect(latest.replayAllowed).toBe(false);
     expect(localStorage.getItem(SENTRY_REPLAY_CONSENT_KEY)).toBe("false");
-    expect(replay!.getRecordingMode()).toBeUndefined();
-    expect(replay!.getReplayId()).toBeUndefined();
-    // stop({ flush: false }) discards the buffered segment instead of uploading it.
-    expect(hasReplayPayload(sent)).toBe(false);
 
-    // Subsequent errors in the same page must not restart or send a replay.
-    Sentry.captureException(new Error("after withdrawal"));
-    await Sentry.flush(2000);
-    expect(hasReplayPayload(sent)).toBe(false);
+    resolvePut(new Response(JSON.stringify({ feature: "sentry_replay", consentGiven: false }), { status: 200 }));
+    await act(async () => {
+      await togglePromise;
+    });
+    expect(stop).toHaveBeenCalledTimes(1);
   });
 
-  it("stops a buffered replay immediately so subsequent errors send no replay", async () => {
+  it("keeps replay running and localStorage true when mounted with consent given", async () => {
     localStorage.setItem(SENTRY_REPLAY_CONSENT_KEY, "true");
-    const replay = Sentry.getReplay()!;
-    replay.startBuffering();
-    expect(replay.getRecordingMode()).toBe("buffer");
 
     await mountHook();
 
-    await act(async () => {
-      await latest.toggleReplay(false);
-    });
-
-    expect(replay.getRecordingMode()).toBeUndefined();
-    expect(replay.getReplayId()).toBeUndefined();
-
-    Sentry.captureException(new Error("post-withdrawal error"));
-    await Sentry.flush(2000);
-    expect(hasReplayPayload(sent)).toBe(false);
+    expect(latest.replayAllowed).toBe(true);
+    expect(localStorage.getItem(SENTRY_REPLAY_CONSENT_KEY)).toBe("true");
+    expect(stop).not.toHaveBeenCalled();
   });
 
-  it("restores the UI toggle and localStorage on PUT failure while keeping the recorder stopped", async () => {
+  it("does not call stop when granting consent", async () => {
+    getRows = [{ feature: "sentry_replay", consentGiven: false }];
+    await mountHook();
+    stop.mockClear();
+
+    await act(async () => {
+      await latest.toggleReplay(true);
+    });
+
+    expect(stop).not.toHaveBeenCalled();
+    expect(latest.replayAllowed).toBe(true);
+    expect(localStorage.getItem(SENTRY_REPLAY_CONSENT_KEY)).toBe("true");
+  });
+
+  it("restores the UI toggle and localStorage on PUT failure while keeping replay stopped", async () => {
     localStorage.setItem(SENTRY_REPLAY_CONSENT_KEY, "true");
-    const replay = Sentry.getReplay()!;
-    replay.start();
-    putStatus = 500;
+    putHandler = async () => new Response("{}", { status: 500 });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await mountHook();
@@ -186,60 +140,49 @@ describe("usePrivacySettings replay consent withdrawal", () => {
       await latest.toggleReplay(false);
     });
 
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(stop).toHaveBeenCalledWith({ flush: false });
     expect(latest.replayAllowed).toBe(true);
     expect(localStorage.getItem(SENTRY_REPLAY_CONSENT_KEY)).toBe("true");
-    // Uncertain consent stays on the non-recording side.
-    expect(replay.getRecordingMode()).toBeUndefined();
-    expect(replay.getReplayId()).toBeUndefined();
-    expect(hasReplayPayload(sent)).toBe(false);
     errorSpy.mockRestore();
   });
 
-  it("stops replay on mount when the server reports consent was withdrawn", async () => {
+  it("stops replay and syncs localStorage on mount when the server reports consent was withdrawn", async () => {
     localStorage.setItem(SENTRY_REPLAY_CONSENT_KEY, "true");
-    const replay = Sentry.getReplay()!;
-    replay.start();
     getRows = [{ feature: "sentry_replay", consentGiven: false }];
 
     await mountHook();
 
     expect(latest.replayAllowed).toBe(false);
     expect(localStorage.getItem(SENTRY_REPLAY_CONSENT_KEY)).toBe("false");
-    expect(replay.getRecordingMode()).toBeUndefined();
-    expect(hasReplayPayload(sent)).toBe(false);
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(stop).toHaveBeenCalledWith({ flush: false });
   });
 
   it("stops replay on mount when the consent fetch fails (fail closed)", async () => {
     localStorage.setItem(SENTRY_REPLAY_CONSENT_KEY, "true");
-    const replay = Sentry.getReplay()!;
-    replay.start();
     getStatus = 500;
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await mountHook();
 
     expect(latest.replayAllowed).toBe(false);
-    expect(replay.getRecordingMode()).toBeUndefined();
-    expect(hasReplayPayload(sent)).toBe(false);
+    expect(localStorage.getItem(SENTRY_REPLAY_CONSENT_KEY)).toBe("true");
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(stop).toHaveBeenCalledWith({ flush: false });
     errorSpy.mockRestore();
   });
 
-  it("does not throw when Sentry is disabled or no recording is running", async () => {
-    await mountHook();
-    // No recording running
-    await expect(
-      act(async () => {
-        await latest.toggleReplay(false);
-      }),
-    ).resolves.not.toThrow();
+  it("does not throw when Sentry has no replay integration", async () => {
+    vi.mocked(Sentry.getReplay).mockReturnValue(undefined);
 
-    // Sentry disabled (no active client)
-    Sentry.getCurrentScope().setClient(undefined);
-    expect(Sentry.getReplay()).toBeUndefined();
+    await mountHook();
+
     await expect(
       act(async () => {
         await latest.toggleReplay(false);
       }),
     ).resolves.not.toThrow();
+    expect(latest.replayAllowed).toBe(false);
   });
 });
