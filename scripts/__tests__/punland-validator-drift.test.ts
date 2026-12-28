@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import http from 'http';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -311,7 +311,18 @@ describe('punland-validator-drift.ts', () => {
     180_000,
   );
 
-  it('exits 2 with status error, never running the validator itself, when the container cannot start', async () => {
+  it('exits 2 with status error, never loading the validator itself, when the container cannot start', async () => {
+    const loaded = join(root, 'loaded');
+    for (const file of ['content/manifest.ts', 'content/validate.ts', 'domain/index.ts']) {
+      appendFileSync(
+        join(punlandSrc, file),
+        `\nprocess.getBuiltinModule('node:fs').appendFileSync(${JSON.stringify(loaded)}, ${JSON.stringify(`${file}\n`)});\n`,
+      );
+    }
+    await runDrift(baseEnv(), reportPath);
+    expect(readFileSync(loaded, 'utf8').trim().split('\n').sort()).toEqual(['content/manifest.ts', 'content/validate.ts', 'domain/index.ts']);
+    rmSync(loaded);
+
     const bin = join(root, 'bin');
     mkdirSync(bin);
     writeFileSync(join(bin, 'docker'), '#!/bin/sh\nexit 125\n', { mode: 0o755 });
@@ -319,6 +330,8 @@ describe('punland-validator-drift.ts', () => {
     const result = await runDrift({ ...baseEnv(), DRIFT_UNSANDBOXED: '', PATH: `${bin}:${process.env.PATH}` }, reportPath);
     expect(result.status).toBe(2);
     expect(result.report?.status).toBe('error');
+    expect(result.report?.mainCommit).toBe(MAIN_COMMIT);
+    expect(existsSync(loaded)).toBe(false);
   });
 
   it('exits 2 with status error when required secrets are missing', async () => {

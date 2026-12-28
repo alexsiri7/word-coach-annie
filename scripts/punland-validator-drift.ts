@@ -19,9 +19,10 @@
 //   DRIFT_UNSANDBOXED      Set to 1 to run Punland's validator without Docker. It can then read this
 //                          process's tokens and change your files: only for tests and a ref you trust
 //
-// Needs Docker. Punland's validator at PUNLAND_REF is unreviewed code, so only
-// punland-validate-bundle.ts loads it, in a container with no network, no environment and read-only
-// mounts. This process holds the tokens and must never import it.
+// Needs Docker on a Linux host, because the container uses this checkout's node_modules. Punland's
+// validator at PUNLAND_REF is unreviewed code, so only punland-validate-bundle.ts loads it, in a
+// container with no network, no environment and read-only mounts. This process holds the tokens and
+// must never import it.
 //
 // Exit codes:
 //   0  Live GAME export passed Punland <ref>'s validator (status: "ok")
