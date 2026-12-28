@@ -41,6 +41,7 @@ export const ENCRYPTED_COLUMNS = /** @type {const} */ ([
   { table: 'HashnodeCredential', columns: ['accessToken'] },
   { table: 'UserAiSettings', columns: ['apiKey'] },
   { table: 'AiSettings', columns: ['apiKey'] },
+  { table: 'User', columns: ['calendarFeedToken'] },
 ]);
 
 /**

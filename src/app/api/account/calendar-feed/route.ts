@@ -3,14 +3,17 @@ import { CalendarFeedController, feedPath } from "@/lib/controllers/calendar-fee
 import { getCurrentUserId, validateCsrfHeader } from "@/lib/api-auth";
 import { logger } from "@/lib/logger";
 
-/** The caller joins this with its own origin — the browser knows the public one. */
+/**
+ * The caller joins this with its own origin — the browser knows the public one.
+ * feedPath is null when the stored token cannot be decrypted.
+ */
 export async function GET(request: NextRequest) {
     try {
         const userId = getCurrentUserId(request);
         if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
         const token = await CalendarFeedController.getOrCreateToken(userId);
-        return NextResponse.json({ feedPath: feedPath(token) });
+        return NextResponse.json({ feedPath: token === null ? null : feedPath(token) });
     } catch (error) {
         logger.error("GET /api/account/calendar-feed error", error);
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });

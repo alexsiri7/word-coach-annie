@@ -14,7 +14,7 @@ export function useCalendarFeed() {
         if (!res.ok) throw new Error(`calendar feed fetch failed: ${res.status}`);
         return res.json();
       })
-      .then((data: { feedPath: string }) => setFeedPath(data.feedPath))
+      .then((data: { feedPath: string | null }) => setFeedPath(data.feedPath))
       .catch(console.error)
       .finally(() => setLoading(false));
   }, []);

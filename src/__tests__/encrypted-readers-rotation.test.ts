@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { HashnodeAuthController, readHashnodeToken } from "@/lib/controllers/hashnode-auth";
+import { readFeedToken } from "@/lib/controllers/calendar-feed";
 import { readGlobalApiKey, readUserApiKey } from "@/lib/ai/settings";
 import { decrypt, encrypt } from "@/lib/crypto";
 import { logger } from "@/lib/logger";
@@ -29,7 +30,10 @@ function rotateToB() {
     process.env.ENCRYPTION_KEY_PREVIOUS = KEY_A;
 }
 
-type Row = { id: string; apiKey: string } | { id: string; accessToken: string };
+type Row =
+    | { id: string; apiKey: string }
+    | { id: string; accessToken: string }
+    | { id: string; calendarFeedToken: string | null };
 
 const readers = [
     {
@@ -76,6 +80,22 @@ const readers = [
             await testPrisma.aiSettings.update({ where: { id: row.id }, data: { apiKey: value } });
         },
         missing: "",
+    },
+    {
+        name: "User.calendarFeedToken",
+        async create(value: string) {
+            return testPrisma.user.create({
+                data: { email: "r@example.com", googleId: "g-readers", calendarFeedToken: value },
+            });
+        },
+        read: (row: Row) => readFeedToken(row as { id: string; calendarFeedToken: string }),
+        async stored(row: Row) {
+            return (await testPrisma.user.findUniqueOrThrow({ where: { id: row.id } })).calendarFeedToken!;
+        },
+        async overwrite(row: Row, value: string) {
+            await testPrisma.user.update({ where: { id: row.id }, data: { calendarFeedToken: value } });
+        },
+        missing: null,
     },
 ];
 

@@ -1,4 +1,6 @@
-import { randomBytes } from "crypto";
+import { createHash, randomBytes } from "crypto";
+import { isEmailAllowed } from "@/lib/auth";
+import { encrypt, readEncrypted } from "@/lib/crypto";
 import { prisma } from "@/lib/db";
 import { buildCalendar, type CalendarEvent } from "@/lib/ics";
 import { NotFoundError } from "@/lib/controllers/errors";
@@ -9,6 +11,30 @@ export const CALENDAR_NAME = "Annie — submission deadlines";
 /** 256 bits: the URL is the only credential a calendar client can present. */
 function newToken(): string {
     return randomBytes(32).toString("base64url");
+}
+
+function hashFeedToken(token: string): string {
+    return createHash("sha256").update(token).digest("hex");
+}
+
+/** Both stored forms of a token; every write goes through here so they cannot diverge. */
+function storedToken(token: string) {
+    return { calendarFeedToken: encrypt(token), calendarFeedTokenHash: hashFeedToken(token) };
+}
+
+/**
+ * Decrypt a stored feed token, rewriting it under the current key when it was
+ * read with a previous one. Null when no configured key decrypts it.
+ */
+export function readFeedToken(user: { id: string; calendarFeedToken: string }): Promise<string | null> {
+    return readEncrypted(user.calendarFeedToken, {
+        field: "User.calendarFeedToken",
+        // Compare-and-swap: a regenerate that already replaced the token wins.
+        rewrite: (reencrypted) => prisma.user.updateMany({
+            where: { id: user.id, calendarFeedToken: user.calendarFeedToken },
+            data: { calendarFeedToken: reencrypted },
+        }),
+    });
 }
 
 export function feedPath(token: string): string {
@@ -56,50 +82,54 @@ export class CalendarFeedController {
     /**
      * The token is minted on first read rather than at signup, so accounts created
      * before the feed existed get one the moment they open Settings.
+     * Returns null when a token exists but no configured key decrypts it: it still
+     * serves existing subscriptions, so it is not replaced.
      */
-    static async getOrCreateToken(userId: string): Promise<string> {
+    static async getOrCreateToken(userId: string): Promise<string | null> {
         const user = await prisma.user.findUnique({
             where: { id: userId },
             select: { calendarFeedToken: true },
         });
         if (!user) throw new NotFoundError("User not found");
-        if (user.calendarFeedToken) return user.calendarFeedToken;
+        if (user.calendarFeedToken) {
+            return readFeedToken({ id: userId, calendarFeedToken: user.calendarFeedToken });
+        }
 
         // Conditional on the column still being null, so a concurrent mint wins outright
         // rather than both callers handing out a token only one of them persisted.
-        const calendarFeedToken = newToken();
+        const token = newToken();
         const { count } = await prisma.user.updateMany({
             where: { id: userId, calendarFeedToken: null },
-            data: { calendarFeedToken },
+            data: storedToken(token),
         });
-        if (count > 0) return calendarFeedToken;
+        if (count > 0) return token;
 
         const committed = await prisma.user.findUnique({
             where: { id: userId },
             select: { calendarFeedToken: true },
         });
         if (!committed?.calendarFeedToken) throw new NotFoundError("User not found");
-        return committed.calendarFeedToken;
+        return readFeedToken({ id: userId, calendarFeedToken: committed.calendarFeedToken });
     }
 
     /** Regenerating invalidates the previous URL — subscriptions using it stop resolving. */
     static async regenerateToken(userId: string): Promise<string> {
-        const calendarFeedToken = newToken();
-        await prisma.user.update({ where: { id: userId }, data: { calendarFeedToken } });
-        return calendarFeedToken;
+        const token = newToken();
+        await prisma.user.update({ where: { id: userId }, data: storedToken(token) });
+        return token;
     }
 
     /**
      * Renders the current state of every opportunity that is not closed. Nothing is
      * stored, so a closed or deleted opportunity simply stops appearing on the next refresh.
-     * Returns null when no account owns the token.
+     * Returns null when no account owns the token, or its owner is no longer in ALLOWED_EMAILS.
      */
     static async renderOpportunityFeed(token: string, origin: string): Promise<string | null> {
         const user = await prisma.user.findUnique({
-            where: { calendarFeedToken: token },
-            select: { id: true },
+            where: { calendarFeedTokenHash: hashFeedToken(token) },
+            select: { id: true, email: true },
         });
-        if (!user) return null;
+        if (!user || !isEmailAllowed(user.email)) return null;
 
         const opportunities = await prisma.opportunity.findMany({
             where: { userId: user.id, status: { not: "closed" } },

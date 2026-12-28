@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -72,13 +73,17 @@ describe("Calendar feed", () => {
         it("returns the token another request committed rather than one it minted itself", async () => {
             const { CalendarFeedController } = await import("@/lib/controllers/calendar-feed");
             const committed = "committed-by-a-concurrent-request";
-            await prisma.user.update({ where: { id: userId }, data: { calendarFeedToken: committed } });
+            const calendarFeedTokenHash = createHash("sha256").update(committed).digest("hex");
+            await prisma.user.update({
+                where: { id: userId },
+                data: { calendarFeedToken: committed, calendarFeedTokenHash },
+            });
 
             // The read that decides "no token yet" is stale by the time the write lands.
             const staleRead = vi
                 .spyOn(prisma.user, "findUnique")
                 .mockResolvedValueOnce({ calendarFeedToken: null } as never);
-            let issued: string;
+            let issued: string | null;
             try {
                 issued = await CalendarFeedController.getOrCreateToken(userId);
             } finally {
@@ -104,6 +109,33 @@ describe("Calendar feed", () => {
 
             expect(first).toBe(second);
             expect((await fetchFeed(`${first}.ics`)).status).toBe(200);
+        });
+
+        it("stores no usable token, yet keeps showing and serving the same URL", async () => {
+            vi.stubEnv("ENCRYPTION_KEY", "feed-key");
+            const shown = await readToken();
+
+            const stored = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+            expect(stored.calendarFeedToken).toMatch(/^enc:/);
+            expect(JSON.stringify(stored)).not.toContain(shown.replace(".ics", ""));
+
+            expect(await readToken()).toBe(shown);
+            expect((await fetchFeed(shown)).status).toBe(200);
+        });
+
+        it("reports a token no configured key decrypts as unavailable without replacing it", async () => {
+            vi.stubEnv("ENCRYPTION_KEY", "lost-key");
+            const subscribed = await readToken();
+            const before = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+
+            vi.stubEnv("ENCRYPTION_KEY", "other-key");
+            const { GET } = await import("@/app/api/account/calendar-feed/route");
+            const res = await GET(tokenRequest("GET"));
+
+            expect(res.status).toBe(200);
+            expect(await res.json()).toEqual({ feedPath: null });
+            expect(await prisma.user.findUniqueOrThrow({ where: { id: userId } })).toEqual(before);
+            expect((await fetchFeed(subscribed)).status).toBe(200);
         });
 
         it("returns 401 when unauthenticated", async () => {
@@ -222,6 +254,19 @@ describe("Calendar feed", () => {
 
             expect(body).toContain("SUMMARY:Spring Prize");
             expect(body).not.toContain("Their Prize");
+        });
+
+        it("stops serving an owner removed from ALLOWED_EMAILS, exactly as an unknown token", async () => {
+            const token = await readToken();
+            vi.stubEnv("ALLOWED_EMAILS", "feed@test.com");
+            expect((await fetchFeed(token)).status).toBe(200);
+
+            vi.stubEnv("ALLOWED_EMAILS", "someone-else@test.com");
+            const refused = await fetchFeed(token);
+            const unknown = await fetchFeed("not-a-real-token.ics");
+
+            expect(refused.status).toBe(404);
+            expect(await refused.text()).toBe(await unknown.text());
         });
 
         it("returns 404 for an unknown token and for a path missing the .ics suffix", async () => {

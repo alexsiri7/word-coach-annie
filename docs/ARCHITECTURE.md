@@ -226,6 +226,14 @@ A signed-in user can mint named personal API tokens in Settings (`/api/account/a
 - **Scope and surface**: `read`, `write` (read + write scenes), `snapshots` (a game's build job posting location snapshots) or `mark-sent` (the story sync marking exported snapshot annotations sent). A `snapshots` token reaches only `POST /api/projects/:id/locations/:slug/snapshots`; anything else returns 403 `This API token can only post location snapshots`. A `mark-sent` token reaches only `POST /api/projects/:id/snapshot-annotations/sent`; anything else returns 403 `This API token can only mark snapshot annotations sent`. A `read` or `write` token reaches only `/api/nodes/**` and `/api/mcp`; anything else returns 403 `Personal API tokens can only access scenes`, and a `read` token writing to `/api/nodes/**` returns 403 `This API token is read-only`. On `/api/mcp`, `createServer({ tokenScope })` registers only the tools in `src/mcp/token-scopes.ts` and no prompts.
 - **Rate limits and usage**: each token has its own read/write buckets (key `pat:<tokenId>`), so a busy integration cannot exhaust the author's own editor quota. `lastUsedAt` is written at most once a minute and shown in Settings.
 
+### Calendar feed URL
+
+Settings shows each user a subscription URL, `/api/calendar/opportunities/{token}.ics`. Calendar clients cannot sign in, so the 256-bit token in the path is the only credential.
+
+- **Storage**: the feed is looked up by `User.calendarFeedTokenHash` (SHA-256). `User.calendarFeedToken` holds the token encrypted with `ENCRYPTION_KEY`, only so Settings can show the URL again. If no configured key decrypts it, `GET /api/account/calendar-feed` returns `feedPath: null` and existing subscriptions keep working.
+- **Revocation**: regenerating replaces both values. The token's owner must also pass `ALLOWED_EMAILS` on every fetch; otherwise the feed answers the same 404 as an unknown token.
+- **Sentry**: `beforeSend` and `beforeSendSpan` (`src/lib/sentry-scrub.ts`) mask the token in request URLs and span attributes.
+
 **Module split**: Edge-safe functions (JWT create/verify without DB) live in `src/lib/auth.ts`. Node.js-only functions (blocklist-aware verification, refresh token operations) live in `src/lib/auth-server.ts`. `src/proxy.ts` runs on the Node.js runtime and reaches the database to verify session cookies (`auth-server.ts`), personal API tokens (`personal-tokens.ts`) and MCP grants (`mcp-grants.ts`). No Edge-compatible module may import `auth-server.ts` or `token-blocklist.ts`.
 
 - In Node.js API routes, use `verifySessionTokenNode` (from `auth-server.ts`) instead of `verifySessionToken` to ensure revoked sessions are rejected.

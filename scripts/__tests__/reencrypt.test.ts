@@ -132,12 +132,12 @@ describe('reencryptStoredValues()', () => {
       data: { userId: 'local', accessToken: 'hashnode-plain', publicationId: 'p', username: 'u' },
     });
     await testPrisma.aiSettings.create({ data: { id: 'default', apiKey: 'sk-legacy-plaintext' } });
-    const user = await testPrisma.user.create({ data: { email: 'u@example.com', googleId: 'g-1' } });
+    const user = await testPrisma.user.create({ data: { email: 'u@example.com', googleId: 'g-1', calendarFeedToken: 'feed-plain' } });
     await testPrisma.userAiSettings.create({ data: { userId: user.id, apiKey: '' } });
 
     await expect(reencryptStoredValues(testPrisma, { qschema: 'public', env: onlyCurrent, log: quietLog })).resolves.toEqual({
       rewritten: 0,
-      encrypted: 4,
+      encrypted: 5,
       current: 0,
       undecryptable: 0,
     });
@@ -152,12 +152,14 @@ describe('reencryptStoredValues()', () => {
     expect(decryptUnderOnly(KEY_B, settings.apiKey)).toBe('sk-legacy-plaintext');
     const userSettings = await testPrisma.userAiSettings.findUniqueOrThrow({ where: { userId: user.id } });
     expect(userSettings.apiKey).toBe('');
+    const { calendarFeedToken } = await testPrisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    expect(decryptUnderOnly(KEY_B, calendarFeedToken!)).toBe('feed-plain');
     expect(JSON.stringify(quietLog.warn.mock.calls)).not.toContain('plain');
 
     await expect(reencryptStoredValues(testPrisma, { qschema: 'public', env: onlyCurrent, log: quietLog })).resolves.toEqual({
       rewritten: 0,
       encrypted: 0,
-      current: 4,
+      current: 5,
       undecryptable: 0,
     });
   });
