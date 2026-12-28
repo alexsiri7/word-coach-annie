@@ -102,21 +102,18 @@ export async function readSceneContent(nodeId: string) {
     };
 }
 
-/** Runs a scene write, dropping the scene cache on conflict before reporting StaleWriteError, and dropping scene caches on success. */
+/** Runs a scene write, always dropping the scene cache, turning ConflictError into StaleWriteError, and dropping structure caches on success. */
 async function writeScene<T>(nodeId: string, write: () => Promise<T>): Promise<T> {
-    let result: T;
     try {
-        result = await write();
+        const result = await write();
+        invalidateStructureCaches();
+        return result;
     } catch (e) {
-        if (e instanceof ConflictError) {
-            mcpCache.delete(`sceneContent:${nodeId}`);
-            throw new StaleWriteError("read_scene_content");
-        }
+        if (e instanceof ConflictError) throw new StaleWriteError("read_scene_content");
         throw e;
+    } finally {
+        mcpCache.delete(`sceneContent:${nodeId}`);
     }
-    mcpCache.delete(`sceneContent:${nodeId}`);
-    invalidateStructureCaches();
-    return result;
 }
 
 function paragraphGuard(index: number, paragraphContentHash?: string) {
