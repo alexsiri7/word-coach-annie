@@ -45,15 +45,21 @@ export async function POST(request: NextRequest) {
     const sessionCookie = request.cookies.get(SESSION_COOKIE_NAME)?.value;
     const refreshCookie = request.cookies.get(REFRESH_COOKIE_NAME)?.value;
 
-    // Path 1: existing session still valid — re-issue it to reset the 1h clock.
+    // Path 1: existing session still valid — re-issue it to reset the 1h clock. A session cookie
+    // alone can do this for REFRESH_MAX_AGE past authTime; after that the refresh token is needed.
     // Every path re-issues from the User row, so deleted or de-invited users are cut off.
     if (sessionCookie) {
         const session = await verifySessionTokenNode(sessionCookie);
-        if (session) {
+        const tooOld = session?.authTime !== undefined && Date.now() / 1000 - session.authTime > REFRESH_MAX_AGE;
+        if (session && !tooOld) {
             try {
                 const user = await getActiveUser(session.userId);
                 if (!user) return unauthorized();
-                const freshJwt = await createSessionToken({ ...user, familyId: session.familyId });
+                const freshJwt = await createSessionToken({
+                    ...user,
+                    familyId: session.familyId,
+                    authTime: session.authTime,
+                });
                 const response = NextResponse.json({ ok: true });
                 setSessionCookie(response, freshJwt);
                 return response;

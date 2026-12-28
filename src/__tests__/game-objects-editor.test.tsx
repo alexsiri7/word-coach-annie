@@ -215,6 +215,10 @@ describe("GameObjectsEditor", () => {
             typeInto(labelled("Minimum band"), "0");
             typeInto(labelled("A member leaves"), "{character} walked out.\n{character} is gone.");
             typeInto(labelled("Nothing happened"), "");
+            // The game fills {band} into every line of news, the quiet week's too.
+            expect(container.textContent).toContain("{band} is filled in.");
+            expect(container.textContent).toContain("{character}, {instrument} and {band} are filled in.");
+            expect(container.textContent).not.toContain("No names are filled in.");
             expect(await lastSaved()).toEqual({
                 ...weeks,
                 from: { flag: "band-formed" },

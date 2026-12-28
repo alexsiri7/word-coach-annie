@@ -1,6 +1,9 @@
 // Shared types used across the app
 import type { z } from "zod";
+import type { PlotlineIndicator } from "@/lib/coaching/plot-threads";
 import type { ProjectType as ProjectTypeSchema } from "@/schemas/projects";
+
+export type { PlotlineIndicator };
 
 export type ProjectType = z.infer<typeof ProjectTypeSchema>;
 
@@ -93,13 +96,6 @@ export interface StructureNode {
   wordCount?: number;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface PlotlineIndicator {
-  id: string;
-  name: string;
-  status: "advancing" | "mentioned" | "dormant";
-  lastSeenTitle?: string;
 }
 
 export interface OutlineNode extends StructureNode {

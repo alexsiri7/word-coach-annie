@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "named", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "ran", "any", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "closeChat", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "pullBack", "expression", "announce", "converse", "ask", "learn", "fade", "smoke", "showRanking", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "startDay", "endDay", "sleep", "caption", "snap", "enterWorld", "connect", "prompt",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "closeChat", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "pullBack", "expression", "announce", "converse", "ask", "learn", "fade", "smoke", "showRanking", "showArticle", "arrangeComplaints", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "recruitCard", "startDay", "endDay", "sleep", "caption", "snap", "enterWorld", "connect", "prompt",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go", "sit", "write"] as const;
 
@@ -382,6 +382,15 @@ export type Effect =
   | { closeWeek: true }
   /** Opens the band-name prompt; effects after it wait until the player saves a valid band name or cancels (schema 1.50). */
   | { nameBand: true }
+  /**
+   * Opens the musician's card: what they play, what they want before they join, and a Recruit
+   * button once their join deal can be met (Punland schema 1.110).
+   */
+  | { recruitCard: string }
+  /** Opens Billy Gruff's chewed magazine clipping checklist; effects after it wait until it closes. */
+  | { showArticle: true }
+  /** Opens the Gutter Lane complaints corkboard lyric-arranger; effects after it wait until it closes or is solved. */
+  | { arrangeComplaints: true }
   /** Begins day 1 after the current reaction or conversation finishes (while weeks are active and day is 0), playing `weeks.day` without counting toward the week (schema 1.51). */
   | { startDay: true }
   /** Ends the current day after the current reaction or conversation finishes (while weeks are active), incrementing `day` and playing `weeks.day` (schema 1.51). */
@@ -781,6 +790,9 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     propState: z.strictObject({ propState: PropState, at: PlaceId }),
     closeWeek: z.strictObject({ closeWeek: z.literal(true) }),
     nameBand: z.strictObject({ nameBand: z.literal(true, { error: () => "must be true" }) }),
+    recruitCard: z.strictObject({ recruitCard: Id }),
+    showArticle: z.strictObject({ showArticle: z.literal(true, { error: () => "must be true" }) }),
+    arrangeComplaints: z.strictObject({ arrangeComplaints: z.literal(true, { error: () => "must be true" }) }),
     startDay: z.strictObject({ startDay: z.literal(true, { error: () => "must be true" }) }),
     endDay: z.strictObject({ endDay: z.literal(true, { error: () => "must be true" }) }),
     sleep: z.strictObject({ sleep: z.literal(true, { error: () => "must be true" }) }),
@@ -1373,7 +1385,7 @@ export const isEntityTarget = (value: unknown) => {
 /**
  * A hotspot on a character or an object (an entity hotspot) is called by that entity's name unless
  * it has a name of its own, which overrides it (four map pins, one entity, four places). A save
- * keeps an entity hotspot's name only when it differs from its entity's (controllers/game-objects.ts),
+ * keeps an entity hotspot's name only when it differs from its entity's (lib/game/save-rules.ts),
  * so renaming the entity renames the hotspots that use its name. A hotspot on a part of the scene
  * (a node hotspot) needs its name.
  */
@@ -1489,9 +1501,33 @@ export type HintStep = z.infer<typeof HintStep>;
  * An objective. A parent is reached once all its children are, or by a reachGoal aimed at it. A
  * hidden goal does not show until an effect adds or reaches it, and still counts toward its act's end.
  */
+/** Visual icon categories for objectives in the goals panel (Punland #1224). */
+export const GOAL_ICONS = [
+  "flag",
+  "star",
+  "music",
+  "guitar",
+  "stage",
+  "band",
+  "map",
+  "chat",
+  "ask",
+  "gear",
+  "key",
+  "clue",
+  "online",
+  "ticket",
+  "heart",
+] as const;
+export type GoalIcon = (typeof GOAL_ICONS)[number];
+
 export interface Goal {
   id: string;
   name: string;
+  /** Optional short handwritten-style sub-note from Paws shown underneath the goal title in the objectives panel. */
+  note?: string;
+  /** Optional visual icon category shown beside the goal in the objectives panel. */
+  icon?: GoalIcon;
   /**
    * What the goal is about, in a sentence or two (Punland schema 1.88): shown when the player points
    * at it in the goals panel, or clicks or taps it. Never the solution: that is for its hints.
@@ -1519,6 +1555,10 @@ const GoalSchema: z.ZodType<Goal> = z.lazy(() =>
   z.strictObject({
     id: Id,
     name: Name,
+    /** Optional short handwritten-style sub-note from Paws shown underneath the goal title in the objectives panel. */
+    note: z.string().min(1, "a note can't be empty: leave it out").optional(),
+    /** Optional visual icon category shown beside the goal in the objectives panel. */
+    icon: z.enum(GOAL_ICONS).optional(),
     /** What the goal is about, shown in the goals panel on hover or a click (Punland schema 1.88). */
     description: z.string().min(1, "a description can't be empty: leave it out").optional(),
     hidden: z.boolean().optional(),
@@ -2293,6 +2333,27 @@ const RoomCall = z.strictObject({
   when: Conditions.optional(),
 });
 
+/**
+ * What characters of the room say to each other, for the player to overhear as they come by (Punland
+ * schema 1.104): written lines, each by one of `between`; `once` for one heard a single time, and
+ * `everyMs` from its end to its next start.
+ */
+const RoomChatter = z
+  .strictObject({
+    id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "must be letters, digits, - or _ (at most 64)"),
+    between: z.array(Id).min(2, "A chatter is between two characters or more"),
+    when: Conditions.optional(),
+    lines: z.array(z.strictObject({ by: Id, say: z.string().trim().min(1, "A line is required") })).min(1, "A chatter needs a line"),
+    once: z.boolean().optional(),
+    everyMs: z.number().min(1000, "must be at least 1000 ms").optional(),
+  })
+  .superRefine((chatter, ctx) => {
+    if (new Set(chatter.between).size !== chatter.between.length) ctx.addIssue({ code: "custom", path: ["between"], message: "lists a character twice" });
+    chatter.lines.forEach((line, i) => {
+      if (!chatter.between.includes(line.by)) ctx.addIssue({ code: "custom", path: ["lines", i, "by"], message: `"${line.by}" is not in the chatter's between` });
+    });
+  });
+
 /** While the player talks with the character of `upOn`, the character of `by` creeps up behind it, over and over (Punland schema 1.108). */
 const RoomCreep = z.strictObject({
   by: Id,
@@ -2326,6 +2387,11 @@ const Room = z
     onStart: z.array(Reaction).optional(),
     /** Voices calling now and then from a hotspot of the room, by a character not placed there, while `when` holds (Punland schema 1.102). */
     calls: z.array(RoomCall).optional(),
+    /** What characters of the room say to each other, for the player to overhear (Punland schema 1.104). */
+    chatter: z
+      .array(RoomChatter)
+      .refine((list) => new Set(list.map((c) => c.id)).size === list.length, "Each chatter of a room needs its own id")
+      .optional(),
     /** Characters of the room creeping up behind the one the player talks to, both named by hotspot (Punland schema 1.108). */
     creeps: z.array(RoomCreep).optional(),
     /** A room bigger than one view (metres only): the camera follows the player within `bounds`, in metres. */

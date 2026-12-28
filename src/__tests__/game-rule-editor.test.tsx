@@ -315,6 +315,15 @@ describe("rule editor", () => {
         expect([...c.querySelector<HTMLSelectElement>('select[aria-label="Effect 1: as"]')!.options].map((o) => o.value)).toEqual(["drums"]);
         pick(c, "Effect 1: kind", "leave");
         expect(value).toEqual([{ leave: "bartender" }]);
+        act(() => root!.render(<EffectList value={value} refs={refs} onChange={onChange} />));
+        pick(c, "Effect 1: kind", "recruitCard");
+        expect(value).toEqual([{ recruitCard: "bartender" }]);
+        act(() => root!.render(<EffectList value={value} refs={refs} onChange={onChange} />));
+        pick(c, "Effect 1: kind", "showArticle");
+        expect(value).toEqual([{ showArticle: true }]);
+        act(() => root!.render(<EffectList value={value} refs={refs} onChange={onChange} />));
+        pick(c, "Effect 1: kind", "arrangeComplaints");
+        expect(value).toEqual([{ arrangeComplaints: true }]);
     });
 
     it("reads the instruments, and what each character plays", () => {

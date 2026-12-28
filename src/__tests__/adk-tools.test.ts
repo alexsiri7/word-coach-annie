@@ -355,6 +355,93 @@ describe("ADK tools", () => {
     });
   });
 
+  describe("owner-only project administration", () => {
+    const adminCalls = [
+      ["update_project", { projectId: "P", title: "New", contentHash: "h" }],
+      ["link_project_to_universe", { projectId: "P", universeId: "U" }],
+      ["unlink_project_from_universe", { projectId: "P" }],
+      ["transfer_story_object_to_universe", { storyObjectId: "so-1", universeId: "U" }],
+    ] as const;
+
+    async function adminMocks() {
+      const projects = await import("@/mcp/tools/projects");
+      const universes = await import("@/mcp/tools/universes");
+      return [
+        projects.updateProject,
+        universes.linkProjectToUniverse,
+        universes.unlinkProjectFromUniverse,
+        universes.transferStoryObjectToUniverse,
+      ];
+    }
+
+    it.each(adminCalls)("refuses %s to an EDITOR", async (name, args) => {
+      const tool = getAdkToolByName({ ...ctx, role: "EDITOR" }, name)!;
+      await expect(callTool(tool, { ...args })).rejects.toThrow(/only the project owner/);
+      for (const mock of await adminMocks()) expect(mock).not.toHaveBeenCalled();
+    });
+
+    it.each(adminCalls)("allows %s to the OWNER", async (name, args) => {
+      const tool = getAdkToolByName(ctx, name)!;
+      await expect(callTool(tool, { ...args })).resolves.toBeDefined();
+    });
+
+    it("passes the caller to update_project so its own owner check runs", async () => {
+      const { updateProject } = await import("@/mcp/tools/projects");
+      await callTool(getAdkToolByName(ctx, "update_project")!, { projectId: "P", title: "New", contentHash: "h" });
+      expect(updateProject).toHaveBeenCalledWith("user-A", "P", { title: "New" }, "h");
+    });
+  });
+
+  describe("linked universe of a shared project", () => {
+    const editorCtx: ToolContext = { ...ctx, role: "EDITOR" };
+
+    beforeEach(async () => {
+      vi.stubEnv("MCP_ALLOW_DESTRUCTIVE", "true");
+      const ownership = await import("@/lib/ownership");
+      vi.mocked(ownership.linkedUniverseId).mockResolvedValue("U");
+      vi.mocked(ownership.assertUniverseOwner).mockRejectedValue(new Error("Universe not found or access denied"));
+    });
+    afterEach(async () => {
+      vi.unstubAllEnvs();
+      const ownership = await import("@/lib/ownership");
+      vi.mocked(ownership.linkedUniverseId).mockResolvedValue(null);
+      vi.mocked(ownership.assertUniverseOwner).mockResolvedValue(undefined);
+    });
+
+    it.each([
+      ["update_universe", "updateUniverse", { universeId: "U", title: "t", contentHash: "h" }],
+      ["delete_universe", "deleteUniverse", { universeId: "U" }],
+      ["create_world_object", "createWorldObject", { universeId: "U", type: "CHARACTER", name: "n" }],
+      ["update_world_object", "updateWorldObject", { objectId: "wo-1", name: "n", contentHash: "h" }],
+      ["delete_world_object", "deleteWorldObject", { objectId: "wo-1" }],
+      ["add_timeline_entry", "addTimelineEntry", { worldObjectId: "wo-1", label: "l", content: "c" }],
+      ["update_timeline_entry", "updateTimelineEntry", { entryId: "te-1", label: "l", contentHash: "h" }],
+      ["delete_timeline_entry", "deleteTimelineEntry", { entryId: "te-1" }],
+      ["reorder_timeline_entries", "reorderTimelineEntries", { worldObjectId: "wo-1", orderedIds: ["te-1"] }],
+    ] as const)("refuses %s to an EDITOR who does not own the universe", async (name, handler, args) => {
+      const universes = await import("@/mcp/tools/universes");
+      const tool = getAdkToolByName(editorCtx, name)!;
+      await expect(callTool(tool, { ...args })).rejects.toThrow(/Universe not found or access denied/);
+      expect(universes[handler]).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["get_universe", "getUniverse", { universeId: "U" }],
+      ["list_world_objects", "listWorldObjects", { universeId: "U" }],
+      ["get_world_object", "getWorldObject", { objectId: "wo-1" }],
+    ] as const)("lets an EDITOR use %s on the linked universe only", async (name, handler, args) => {
+      const universes = await import("@/mcp/tools/universes");
+      const tool = getAdkToolByName(editorCtx, name)!;
+      await expect(callTool(tool, { ...args })).resolves.toBeDefined();
+      expect(universes[handler]).toHaveBeenCalledTimes(1);
+
+      const ownership = await import("@/lib/ownership");
+      vi.mocked(ownership.linkedUniverseId).mockResolvedValue("another-universe");
+      await expect(callTool(tool, { ...args })).rejects.toThrow(/Universe not found or access denied/);
+      expect(universes[handler]).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("chat destructive gating (WCA-032 parity)", () => {
     let saved: string | undefined;
     beforeEach(() => {
@@ -434,7 +521,7 @@ describe("ADK tools", () => {
       const { updateProject } = await import("@/mcp/tools/projects");
       const tool = getAdkToolByName(ctx, "update_project")!;
       await callTool(tool, { projectId: "P", title: "t", contentHash: "h" });
-      expect(updateProject).toHaveBeenCalledWith(null, "P", { title: "t" }, "h");
+      expect(updateProject).toHaveBeenCalledWith("user-A", "P", { title: "t" }, "h");
     });
 
     it("passes contentHash to update_story_object separately from the update data", async () => {

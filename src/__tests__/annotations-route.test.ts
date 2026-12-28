@@ -98,6 +98,7 @@ describe("POST /api/nodes/[id]/annotations", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(sanitizeInput).mockImplementation((s: string) => s);
+    vi.mocked(prisma.structureNode.findUnique).mockResolvedValue({ type: "SCENE", status: "DRAFT" } as never);
     vi.mocked(verifyProjectReadAccessByNode).mockResolvedValue({ authorized: true, projectId: "proj-1", role: "READER" });
   });
 
@@ -137,11 +138,30 @@ describe("POST /api/nodes/[id]/annotations", () => {
     expect(body.error).toBe("Internal server error");
   });
 
-  it("allows a READER-role user to POST an annotation successfully (regression guard)", async () => {
+  it("allows a READER-role user to annotate a drafted scene (regression guard)", async () => {
     vi.mocked(verifyProjectReadAccessByNode).mockResolvedValue({ authorized: true, projectId: "proj-1", role: "READER" });
     vi.mocked(StructureController.addAnnotation).mockResolvedValue({ id: "ann-1", content: "Good point" } as never);
     const { POST } = await import("@/app/api/nodes/[id]/annotations/route");
     const res = await POST(makePostRequest({ content: "Good point" }), mockParams("node-1"));
+
+    expect(res.status).toBe(201);
+  });
+
+  it("refuses a READER's annotation on an OUTLINE scene without saving it", async () => {
+    vi.mocked(prisma.structureNode.findUnique).mockResolvedValue({ type: "SCENE", status: "OUTLINE" } as never);
+    const { POST } = await import("@/app/api/nodes/[id]/annotations/route");
+    const res = await POST(makePostRequest({ content: "note" }), mockParams("node-1"));
+
+    expect(res.status).toBe(403);
+    expect(StructureController.addAnnotation).not.toHaveBeenCalled();
+  });
+
+  it.each(["OWNER", "EDITOR"] as const)("lets the %s annotate an OUTLINE scene", async (role) => {
+    vi.mocked(verifyProjectReadAccessByNode).mockResolvedValue({ authorized: true, projectId: "proj-1", role });
+    vi.mocked(prisma.structureNode.findUnique).mockResolvedValue({ type: "SCENE", status: "OUTLINE" } as never);
+    vi.mocked(StructureController.addAnnotation).mockResolvedValue({ id: "ann-1", content: "note" } as never);
+    const { POST } = await import("@/app/api/nodes/[id]/annotations/route");
+    const res = await POST(makePostRequest({ content: "note" }), mockParams("node-1"));
 
     expect(res.status).toBe(201);
   });

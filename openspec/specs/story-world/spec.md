@@ -42,6 +42,20 @@ Uploads SHALL be re-encoded to WebP at most 2048 px on the longest side with a 4
 - WHEN they request a location image or its file
 - THEN the request is refused and no signed URL is issued
 
+### Requirement: Images fetched by URL are refused from internal addresses
+
+When an agent adds a location image by URL, Annie SHALL fetch it only over HTTPS, refusing an address that is, or resolves to, an unspecified, private, carrier-grade NAT, loopback, link-local or multicast one, or one in 240.0.0.0/4. The same checks SHALL apply to every redirect. It SHALL follow at most three redirects, stop after 15 seconds in all, and refuse a file over 20 MB. When it refuses, nothing SHALL be stored.
+
+#### Scenario: Internal address
+- GIVEN a hostname that resolves to a private address
+- WHEN an agent adds a location image from it
+- THEN the request is refused as not reachable and nothing is stored
+
+#### Scenario: Redirect to an internal address
+- GIVEN a public HTTPS address that redirects to a loopback address
+- WHEN an agent adds a location image from it
+- THEN the redirect is not followed and nothing is stored
+
 ### Requirement: Locations carry a map
 
 The project owner SHALL be able to sketch a top-down map of a location in metres, optionally over one of its images, and place, move, resize, rotate, describe and delete objects, characters, exits, areas and notes on it, with a mouse or by touch and through MCP. Maps SHALL be validated on every write.

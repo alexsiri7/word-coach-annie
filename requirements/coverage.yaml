@@ -101,10 +101,12 @@ coverage:
   code_paths:
   - src/app/project/[id]/scene/[sceneId]/focus/page.tsx
   - src/app/api/focus/[sceneId]/route.ts
-  - src/lib/controllers/focus.ts
+  - src/lib/controllers/coaching.ts
+  - src/lib/coaching/scene-focus.ts
   test_paths:
   - src/__tests__/focus-route.test.ts
-  - src/__tests__/focus-controller.test.ts
+  - src/__tests__/coaching.test.ts
+  - src/__tests__/coaching-scene-focus.test.ts
   - e2e/visual.spec.ts
   notes: API tested; no test enters focus mode from the project view and the three panels appear only in a screenshot.
 - id: WCA-009

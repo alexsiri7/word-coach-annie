@@ -1688,14 +1688,14 @@ function WeekGateFields({ label, field, value, refs, none, onChange }: { label: 
     );
 }
 
-/** Each pool of news lines, and the names the engine fills in for it (Punland `buildCannedNews`). */
+/** Each pool of news lines, and the names filled in for it (Punland `buildCannedNews`; `{band}` as the results are shown). */
 const NEWS_POOLS: Record<keyof DirectorNewsTemplates, { label: string; hint: string }> = {
-    quiet: { label: "Nothing happened", hint: "No names are filled in." },
-    leave: { label: "A member leaves", hint: "{character} is filled in." },
-    poach: { label: "The rival takes a member", hint: "{character} is filled in." },
-    join: { label: "A musician joins", hint: "{character} and {instrument} are filled in." },
-    swingUp: { label: "A score goes up", hint: "{score} is filled in." },
-    swingDown: { label: "A score goes down", hint: "{score} is filled in." },
+    quiet: { label: "Nothing happened", hint: "{band} is filled in." },
+    leave: { label: "A member leaves", hint: "{character} and {band} are filled in." },
+    poach: { label: "The rival takes a member", hint: "{character} and {band} are filled in." },
+    join: { label: "A musician joins", hint: "{character}, {instrument} and {band} are filled in." },
+    swingUp: { label: "A score goes up", hint: "{score} and {band} are filled in." },
+    swingDown: { label: "A score goes down", hint: "{score} and {band} are filled in." },
 };
 const NEWS_KINDS = Object.keys(NEWS_POOLS) as (keyof DirectorNewsTemplates)[];
 
@@ -1711,7 +1711,7 @@ function DirectorFields({ value, onChange }: { value: WeekDirectorConfig; onChan
                 <NumberField label="Minimum band" field="director.minBand" value={value.minBand} onChange={(n) => onChange(optional(value, "minBand", n))} />
             </div>
             <Group label="News without the AI" field="director.news">
-                <p className="text-[11px] text-text-muted">One line of news per line, in words and never as numbers.</p>
+                <p className="text-[11px] text-text-muted">One line of news per line, in words and never as numbers. {"{band}"} is the band’s name, or “the band” while it has none.</p>
                 {NEWS_KINDS.map((kind) => (
                     <LinesField
                         key={kind}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CONSISTENCY_BUDGET, CROSS_REFERENCE_BUDGET } from "@/lib/coaching/context";
 import { defineTool } from "./types";
 
 export const getPlotThreadStatusSpec = defineTool({
@@ -38,7 +39,7 @@ export const getConsistencyContextSpec = defineTool({
     category: "core",
     parameters: z.object({
         projectId: z.string().describe("The project ID"),
-        sceneId: z.string().optional().describe("Focus on a specific scene (if omitted, checks up to 20 scenes)"),
+        sceneId: z.string().optional().describe(`Focus on a specific scene (if omitted, checks up to ${CONSISTENCY_BUDGET.scenes} scenes)`),
     }),
 });
 
@@ -48,7 +49,7 @@ export const crossReferenceStoryBibleSpec = defineTool({
     destructive: false,
     parameters: z.object({
         projectId: z.string().describe("The project ID"),
-        sceneId: z.string().optional().describe("Focus on a specific scene (if omitted, checks up to 15 scenes)"),
+        sceneId: z.string().optional().describe(`Focus on a specific scene (if omitted, checks up to ${CROSS_REFERENCE_BUDGET.scenes} scenes)`),
     }),
 });
 

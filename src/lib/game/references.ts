@@ -117,6 +117,7 @@ function effectRefs(effect: Effect, path: Path, allowChoice = false): Reference[
         ];
     }
     if ("leave" in effect) return ref("character", effect.leave, "leave");
+    if ("recruitCard" in effect) return ref("character", effect.recruitCard, "recruitCard");
     if ("hold" in effect) return [...ref("object", effect.hold, "hold"), ...(effect.by === undefined ? [] : ref("character", effect.by, "by"))];
     if ("putAway" in effect) return effect.by === undefined ? [] : ref("character", effect.by, "by");
     if ("sing" in effect)
@@ -438,6 +439,11 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                 ...(object.calls ?? []).flatMap((call, i) => [
                     { kind: "character" as const, id: call.by, path: ["calls", i, "by"] },
                     ...conditionsRefs(call.when, ["calls", i, "when"]),
+                ]),
+                ...(object.chatter ?? []).flatMap((chatter, i) => [
+                    ...chatter.between.map((id, b) => ({ kind: "character" as const, id, path: ["chatter", i, "between", b] })),
+                    ...chatter.lines.map((line, l) => ({ kind: "character" as const, id: line.by, path: ["chatter", i, "lines", l, "by"] })),
+                    ...conditionsRefs(chatter.when, ["chatter", i, "when"]),
                 ]),
                 ...(object.creeps ?? []).flatMap((creep, i) => conditionsRefs(creep.when, ["creeps", i, "when"])),
             ];

@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import { bundleFilesOf, conversationFiles } from "@/lib/game/bundle";
 import { exportGame, sheetOf } from "@/lib/game/export";
 import { lintGame } from "@/lib/game/lint";
+import { referencesOf } from "@/lib/game/references";
+import { renameInGame } from "@/lib/game/rename";
 import { EffectSchema, GameObjectEntrySchema, type Character, type GameObjectEntry } from "@/schemas/game-objects";
 import { improvNode } from "./game-fixtures";
 
@@ -706,6 +708,31 @@ describe("exportGame", () => {
         const read = (path: string) => JSON.parse(String(files?.find((f) => f.path === path)?.content));
         expect(read("manifest.json").schemaVersion).toBe("1.26");
         expect(read("content/rooms/street.json").hotspots[0]).toMatchObject({ board: "charts", size: 5, interactions: [{ effects: [{ showRanking: "charts" }] }] });
+    });
+
+    // #1876: the "dog seen chatting" warning has no personality field in the engine; it is an ordinary
+    // line at a spot, shown while the member is in the band and unhappy and the dog tops the chart.
+    it("exports a line the dog says about an unhappy band member while the dog tops the chart, which the engine accepts", () => {
+        const when = [{ inBand: "drummer" }, { rank: "charts", entry: "dog", atMost: 1 }, { not: { stat: "looks", atLeast: 120 } }];
+        const effects = [{ say: "Your drummer was seen chatting with me.", by: "dog" }];
+        const spot = { id: "corner", name: "Corner", verb: "Listen at", target: { node: "corner" }, walkTo: { x: 0, z: -0.5 }, interactions: [{ verb: "look", when, effects }] };
+        const entries = [
+            settings,
+            e("world", { id: "street", name: "Street", start: "street" }),
+            e("stat", { id: "looks", name: "Looks", start: 0 }),
+            e("character", { id: "dog", name: "Dog", model: "character/c" }),
+            e("character", { id: "drummer", name: "Drummer", model: "character/c", personality: { caresAbout: ["looking good"], happyWhen: [{ stat: "looks", atLeast: 120 }] } }),
+            e("ranking", { id: "charts", name: "Charts", entries: [{ id: "dog", name: "Dog", character: "dog", score: [{ value: 2 }] }, { id: "paws", name: "Paws", player: true, score: [{ value: 1 }] }] }),
+            e("room", {
+                id: "street", world: "street", model: "scene/s", label: "Street", place: { verb: "In", name: "the street" }, hint: "",
+                start: { x: 0, z: -0.5 }, walkable: [{ x: -3, z: -1.5 }, { x: 3, z: -1.5 }, { x: 3, z: 0 }, { x: -3, z: 0 }], hotspots: [spot],
+            }),
+            e("act", { id: "a", name: "A", goals: [{ id: "g", name: "G" }] }),
+        ];
+        const result = exportGame(entries, clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const room = result.bundle.files.find((f) => f.path === "content/rooms/street.json");
+        expect(JSON.parse(String(room?.content)).hotspots[0].interactions[0]).toEqual({ verb: "look", when, effects });
     });
 
     it("names schema 1.25 and writes the watches to their own file and a band member's terms with the character", () => {
@@ -2531,6 +2558,171 @@ describe("a cloud of smoke over hotspots (Punland schema 1.107)", () => {
     it("lints a hotspot the room does not have", () => {
         expect(JSON.stringify(lintGame(smoking(["nowhere"])).errors)).toContain('puts smoke over \\"nowhere\\"');
         expect(JSON.stringify(lintGame(smoking(["wall"])).errors)).not.toContain("puts smoke");
+    });
+});
+
+describe("characters talking to each other in a room (Punland schema 1.104)", () => {
+    const found = playable([]).find((entry) => entry.kind === "room")!.object as { id: string };
+    const chatter = { id: "bench", between: ["elvis", "frank"], when: [{ not: { visited: found.id } }], everyMs: 32000, lines: [{ by: "elvis", say: "Cold, Frank?" }, { by: "frank", say: "Always." }] };
+    const cast = [e("character", { id: "elvis", name: "Elvis", model: "character/c" }), e("character", { id: "frank", name: "Frank", model: "character/c" })];
+
+    it("exports the chatter as authored and names schema 1.104", () => {
+        const result = exportGame([...playable(cast).filter((entry) => entry.kind !== "room"), e("room", { ...found, chatter: [chatter] } as never)], clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.104");
+        expect(file(`content/rooms/${found.id}.json`).chatter).toEqual([chatter]);
+    });
+
+    it("refuses one the engine would, and lints a character the game does not have", () => {
+        const parsed = (list: object[]) => GameObjectEntrySchema.safeParse({ kind: "room", object: { ...found, chatter: list } }).success;
+        expect(parsed([chatter])).toBe(true);
+        expect(parsed([chatter, chatter])).toBe(false);
+        expect(parsed([{ ...chatter, between: ["elvis"] }])).toBe(false);
+        expect(parsed([{ ...chatter, between: ["elvis", "elvis", "frank"] }])).toBe(false);
+        expect(parsed([{ ...chatter, lines: [] }])).toBe(false);
+        expect(parsed([{ ...chatter, lines: [{ by: "bob", say: "Hi." }] }])).toBe(false);
+        expect(parsed([{ ...chatter, everyMs: 10 }])).toBe(false);
+        const lint = (characters: typeof cast) => JSON.stringify(lintGame([...playable(characters).filter((entry) => entry.kind !== "room"), e("room", { ...found, chatter: [chatter] } as never)]).errors);
+        expect(lint(cast)).not.toContain("chatter");
+        expect(lint(cast.slice(1))).toContain("chatter");
+    });
+
+    const withChatter = (extra: object) => [...playable(cast).filter((entry) => entry.kind !== "room"), e("room", { ...found, chatter: [{ ...chatter, ...extra }] } as never)];
+
+    it("lints a condition on something the game does not have", () => {
+        const game = withChatter({ when: [{ visited: "nowhere" }] });
+        expect(lintGame(game).errors.map((f) => f.field)).toContain("chatter[0].when[0].visited");
+        // Saving, used-by and renaming go by the reference list, not the engine's validator.
+        expect(game.flatMap(referencesOf)).toContainEqual({ kind: "room", id: "nowhere", path: ["chatter", 0, "when", 0, "visited"] });
+    });
+
+    it("counts its conditions as reading a flag", () => {
+        const flag = e("flag", { id: "cold" });
+        const setter = e("watch", { id: "w", when: [{ visited: found.id }], effects: [{ set: "cold", to: true }] });
+        const unread = (extra: object) => lintGame([...withChatter(extra), flag, setter]).warnings.filter((w) => w.message.includes("nothing reads it"));
+        expect(unread({})).toHaveLength(1);
+        expect(unread({ when: [{ flag: "cold" }] })).toEqual([]);
+    });
+
+    it("renames a character everywhere it takes part", () => {
+        const room = renameInGame(withChatter({}), "character", "elvis", "presley").changed.find((c) => c.after.kind === "room")!.after;
+        expect(room.object).toMatchObject({ chatter: [{ between: ["presley", "frank"], lines: [{ by: "presley" }, { by: "frank" }] }] });
+        expect(GameObjectEntrySchema.safeParse(room).success).toBe(true);
+    });
+});
+
+describe("a musician's card (Punland schema 1.110)", () => {
+    const opening = (character: string) => playable([]).map((entry) => {
+        if (entry.kind !== "room") return entry;
+        const wall = { id: "wall", name: "Wall", verb: "Look at", target: { node: "wall" }, walkTo: entry.object.start, interactions: [{ verb: "look", effects: [{ recruitCard: character }] }] };
+        return e("room", { ...entry.object, hotspots: [...entry.object.hotspots, wall] });
+    });
+    const elvis = e("character", { id: "elvis", name: "Elvis", model: "character/elvis" });
+
+    it("exports the effect as authored and names schema 1.110", () => {
+        const result = exportGame([...opening("elvis"), elvis], clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const manifest = JSON.parse(String(result.bundle.files.find((f) => f.path === "manifest.json")?.content));
+        expect(manifest.schemaVersion).toBe("1.110");
+        expect(result.bundle.files.some((f) => f.path.startsWith("content/rooms/") && /"recruitCard":\s*"elvis"/.test(String(f.content)))).toBe(true);
+    });
+
+    it("lints a card of a character the game does not have", () => {
+        expect(JSON.stringify(lintGame(opening("nobody")).errors)).toContain("recruitCard");
+        expect(JSON.stringify(lintGame([...opening("elvis"), elvis]).errors)).not.toContain("recruitCard");
+    });
+});
+
+describe("showArticle effect and Goal.icon", () => {
+    it("accepts and exports showArticle and Goal.icon", () => {
+        const entries = playable([]).map((entry) => {
+            if (entry.kind === "room") {
+                const wall = {
+                    id: "wall",
+                    name: "Wall",
+                    verb: "Look at",
+                    target: { node: "wall" },
+                    walkTo: entry.object.start,
+                    interactions: [{ verb: "look", effects: [{ showArticle: true }] }],
+                };
+                return e("room", { ...entry.object, hotspots: [...entry.object.hotspots, wall] });
+            }
+            if (entry.kind === "act") {
+                return e("act", {
+                    ...entry.object,
+                    goals: entry.object.goals.map((g, i) => (i === 0 ? { ...g, icon: "star" as const } : g)),
+                });
+            }
+            return entry;
+        });
+        const result = exportGame(entries, clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        expect(result.bundle.files.some((f) => f.path.startsWith("content/rooms/") && /"showArticle":\s*true/.test(String(f.content)))).toBe(true);
+        const acts = JSON.parse(String(result.bundle.files.find((f) => f.path === "content/acts.json")?.content));
+        expect(acts.acts[0].goals[0].icon).toBe("star");
+    });
+
+    it("rejects invalid showArticle value and unknown Goal.icon", () => {
+        const room = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
+        const badRoom = {
+            ...room,
+            hotspots: [
+                ...room.hotspots,
+                { id: "wall", name: "Wall", verb: "Look at", target: { node: "wall" }, walkTo: room.start, interactions: [{ verb: "look", effects: [{ showArticle: false }] }] },
+            ],
+        };
+        expect(GameObjectEntrySchema.safeParse({ kind: "room", object: badRoom }).success).toBe(false);
+
+        const act = playable([]).find((entry) => entry.kind === "act")!.object as { id: string; name: string; goals: { id: string; name: string }[] };
+        const badAct = { ...act, goals: [{ ...act.goals[0], icon: "not-an-icon" }] };
+        expect(GameObjectEntrySchema.safeParse({ kind: "act", object: badAct }).success).toBe(false);
+    });
+});
+
+describe("arrangeComplaints effect and Goal.note", () => {
+    it("accepts and exports arrangeComplaints and Goal.note", () => {
+        const entries = playable([]).map((entry) => {
+            if (entry.kind === "room") {
+                const board = {
+                    id: "board",
+                    name: "Board",
+                    verb: "Look at",
+                    target: { node: "board" },
+                    walkTo: entry.object.start,
+                    interactions: [{ verb: "look", effects: [{ arrangeComplaints: true }] }],
+                };
+                return e("room", { ...entry.object, hotspots: [...entry.object.hotspots, board] });
+            }
+            if (entry.kind === "act") {
+                return e("act", {
+                    ...entry.object,
+                    goals: entry.object.goals.map((g, i) => (i === 0 ? { ...g, note: "get someone into the band?" } : g)),
+                });
+            }
+            return entry;
+        });
+        const result = exportGame(entries, clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        expect(result.bundle.files.some((f) => f.path.startsWith("content/rooms/") && /"arrangeComplaints":\s*true/.test(String(f.content)))).toBe(true);
+        const acts = JSON.parse(String(result.bundle.files.find((f) => f.path === "content/acts.json")?.content));
+        expect(acts.acts[0].goals[0].note).toBe("get someone into the band?");
+    });
+
+    it("rejects invalid arrangeComplaints value and empty Goal.note", () => {
+        const room = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
+        const badRoom = {
+            ...room,
+            hotspots: [
+                ...room.hotspots,
+                { id: "board", name: "Board", verb: "Look at", target: { node: "board" }, walkTo: room.start, interactions: [{ verb: "look", effects: [{ arrangeComplaints: false }] }] },
+            ],
+        };
+        expect(GameObjectEntrySchema.safeParse({ kind: "room", object: badRoom }).success).toBe(false);
+
+        const act = playable([]).find((entry) => entry.kind === "act")!.object as { id: string; name: string; goals: { id: string; name: string }[] };
+        const badAct = { ...act, goals: [{ ...act.goals[0], note: "" }] };
+        expect(GameObjectEntrySchema.safeParse({ kind: "act", object: badAct }).success).toBe(false);
     });
 });
 

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
     SESSION_COOKIE_NAME,
-    verifySessionToken,
     verifyLegacySessionCookie,
     isGoogleAuthMode,
 } from "@/lib/auth";
+import { verifySessionTokenNode } from "@/lib/auth-server";
 import { env } from "@/lib/env";
 
 /**
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Try JWT session first (Google OAuth)
-    const session = await verifySessionToken(cookie);
+    const session = await verifySessionTokenNode(cookie);
     if (session) {
         return NextResponse.json({
             authenticated: true,

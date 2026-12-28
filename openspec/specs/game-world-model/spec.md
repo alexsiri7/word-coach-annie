@@ -86,11 +86,40 @@ Annie SHALL let the author give a character a personality, act-aware situation l
 - WHEN a knowledge item answers an id that is neither a question nor a goal of the game
 - THEN the linter reports it as an error
 
+### Requirement: Facts the player finds out
+A knowledge item that answers no question or goal, and is not a memory, SHALL be a fact the player finds out through a learn effect; it needs no line. The export SHALL keep a fact off every character's sheet and tell every character that the player has found it out, in a game-wide says line that holds only once it is known. An item that answers something MAY have a found text, told the same way. An item MAY list the words that give it away (`mentions`), which the linter checks.
+
+#### Scenario: A clue becomes known (schema 1.68)
+- WHEN a game has a fact and an effect that learns it
+- THEN the bundle's content/says.json holds a line with that fact under a known condition, after the game's own says lines, and the manifest names schema 1.68
+
+#### Scenario: An answer that is also found
+- WHEN a knowledge item answers a question and has a found text
+- THEN content/says.json tells every character that text once the item is known, and content/knowledge.json does not hold the found text
+
+### Requirement: Strangers and pronouns
+A character MAY have pronouns (he, she or they), which other characters' chats are told, and a stranger description, which the player sees in place of the name until they hear it. Without a description the player knows the name from the start. Annie SHALL refuse any other pronouns and a blank description, and SHALL export both with the character.
+
+#### Scenario: A badger nobody has introduced (schema 1.65)
+- WHEN the author gives a character the stranger description "Badger in a flat cap"
+- THEN the bundle's content/characters.json holds it, and the manifest names schema 1.65
+
+#### Scenario: Pronouns (schema 1.87)
+- WHEN the author gives a character the pronouns she
+- THEN content/characters.json holds them, and the manifest names schema 1.87
+
+### Requirement: Playing on without the AI
+A character's trigger MAY have an ask, the prompt the player is shown to set it off when the AI is unavailable. Annie SHALL export it with the trigger, and the linter SHALL report a blank one as an error.
+
+#### Scenario: A favour asked offline (schema 1.90)
+- WHEN the author gives a trigger the ask "Will you let me pass?"
+- THEN content/characters.json holds it on the trigger, and the manifest names schema 1.90
+
 ### Requirement: Effects
 A rule's effects SHALL come only from the engine's vocabulary, the effects listed below. Annie MUST refuse an effect outside it, or one naming an object that does not exist.
 
 #### Scenario: The vocabulary
-- WHEN a rule names one of say, goTo, goBack, enter, exit, wait, pickUp, give, take, wear, takeOff, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold (with optional state), putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, snap, showRanking, sound, music, join, leave, face, gesture, perform, sit, stand, propState, closeWeek, nameBand, startDay or endDay
+- WHEN a rule names one of say, goTo, goBack, enter, exit, wait, pickUp, give, take, wear, takeOff, gather, set, talk, changeStat, reachGoal, addGoal, move, hide, show, zoom, zoomOut, chat, hold (with optional state), putAway, compose, sing, dollyZoom, expression, announce, converse (a conversation, from a node and in a play mode), ask, learn, fade, snap, showRanking, sound, music, join, leave, face, gesture, perform, sit, stand, propState, closeWeek, nameBand, recruitCard, startDay or endDay
 - THEN Annie accepts it with the fields the engine gives it
 
 #### Scenario: Deals, memories and songs, and weeks (schemas 1.47 to 1.49)
@@ -110,8 +139,13 @@ A rule's effects SHALL come only from the engine's vocabulary, the effects liste
 - WHEN the author opens Weeks
 - THEN the form edits the act or flag weeks run from and stop at, the director's `maxSwing`, `maxLeaves` and `minBand`, and its news lines, and keeps the director's other fields
 - AND it offers an act or flag gate only when the game has an act or a flag
+- AND each pool of news lines says which names the game fills in for it, `{band}` among them
 - WHEN the author sets what a character cares about, dislikes or grumbles in the character's form
 - THEN the character's improv voice and `happyWhen` are kept, and the voice is kept too when those are cleared again
+
+#### Scenario: A warning that the rival is courting a band member
+- WHEN the author writes a line at a spot, such as the dog saying a member was seen chatting with him, shown while the member is in the band, the dog tops the chart and the member's `happyWhen` does not hold
+- THEN Annie saves and exports it as an ordinary interaction with those conditions; a personality has no field for such lines
 
 #### Scenario: Trigger gate awareness (schema 1.46)
 - WHEN the author gives a character trigger notYet entries with optional conditions and text describing what is needed in words
@@ -265,6 +299,13 @@ An act MAY say what plays when it begins, as a list of effects written once on t
 - WHEN an act's onStart has a talk effect
 - THEN the linter reports that the effect goes only in a hotspot's interactions, and the export is refused
 
+### Requirement: An act's look
+An act MAY have a filter, a look over the whole view while it plays: glitter or sepia. Annie SHALL refuse any other and export it as authored. It is not the act picker that filters the game's lists.
+
+#### Scenario: A flashback act (schema 1.64)
+- WHEN an act has the filter sepia
+- THEN the bundle's acts file holds it, and the manifest names schema 1.64
+
 ### Requirement: Starting conditions of an act
 An act MAY have starting conditions: what a game started in that act begins with, as if the earlier acts were played. They SHALL be conditions of the game's vocabulary limited to has, pickedUp, gathered, flag, stat, highest, visited and known, each possibly under not, and Annie MUST refuse any other. The engine makes them hold when a game starts in the act, and ignores them when the act is reached in play.
 
@@ -295,6 +336,25 @@ An item MAY name the object model the bag shows it by. Annie SHALL refuse a save
 - WHEN the author saves an item whose model is a character model
 - THEN Annie refuses it, saying the model is a character model, not an object model
 
+### Requirement: An item that is a photo
+An item MAY be an instant photo of a picture, named by a path of the form pictures/<folder>/<name>.webp in lowercase letters, digits and hyphens: the player is shown the print as it goes into the bag, and the bag shows the picture. Annie SHALL refuse a path of any other form and export it as authored.
+
+#### Scenario: A photographed clue (schema 1.98)
+- WHEN an item has the photo pictures/detectives-office/paw-print.webp
+- THEN the bundle's items file holds it, and the manifest names schema 1.98
+
+### Requirement: Stats that count what is carried or draw notice
+A stat MAY say what each of the game's items adds to it while the player carries it; a stat that is the sum of others MUST NOT. A stat MAY say how the townsfolk notice the player by it: no one below one level, everyone from a higher one, and no one while its conditions fail. Annie SHALL refuse an upper level that is not above the lower, and the linter SHALL report an error on every stat with a notice level after the first.
+
+#### Scenario: Weight on a scale (schema 1.93)
+- WHEN a stat says the pumpkin adds 4 while carried
+- THEN the bundle's stats file holds it, and the manifest names schema 1.93
+
+#### Scenario: Two kinds of fame (schema 1.85)
+- WHEN two stats have a notice level
+- THEN the linter reports an error on the second, naming the first
+- AND a game with one names schema 1.85
+
 ### Requirement: Objectives tree
 An act's goals SHALL form a tree of objectives, as the engine plays them (punland issue 188): a goal MAY hold child goals, to any depth, and is reached once all of them are; a goal MAY be hidden, so it does not show until an addGoal effect, or a reachGoal, names it or a goal below it. The shown condition holds once a goal shows. A goal id MUST be unique across the whole game, nested goals included.
 
@@ -305,6 +365,17 @@ An act's goals SHALL form a tree of objectives, as the engine plays them (punlan
 #### Scenario: A goal id used twice
 - WHEN a goal nested in one act has the id of a goal in another act
 - THEN Annie refuses the act, naming the nested goal's field
+
+### Requirement: What a goal shows the player
+A goal MAY have a description of what it is about, a short note shown under its name, and an icon from the engine's set (such as key, clue or guitar). Annie SHALL refuse an empty description or note and an icon the engine does not have, and SHALL export each as authored.
+
+#### Scenario: A goal explained (schema 1.88)
+- WHEN the author gives a goal a description
+- THEN the bundle's acts file holds it, and the manifest names schema 1.88
+
+#### Scenario: A note and an icon
+- WHEN a goal has a note and the icon clue
+- THEN the bundle's acts file holds both, and neither raises the schema version the manifest names
 
 ### Requirement: What reaching a goal does
 A goal MAY say what reaching it does, as reactions written once on the goal (the engine's goal `onReach`, punland schema 1.13): the engine runs the first whose conditions hold however the goal is reached. Its effects MAY go to another room. The linter SHALL count them as effects of the game, and a bundle that has one SHALL name schema 1.13.
@@ -319,6 +390,13 @@ A world SHALL have a start room and MAY be locked until all of its unlock condit
 #### Scenario: A locked world
 - WHEN the author locks a world and gives it an unlock condition
 - THEN the world stays locked until the condition holds
+
+### Requirement: Pressing a world
+A world MAY have reactions to its button being pressed: the first whose conditions hold runs instead of the player going in, and with none holding the player goes in. The linter SHALL check them as it checks any rule.
+
+#### Scenario: Not yet (schema 1.63)
+- WHEN a world has a press reaction that says a line and sets a flag, while that flag is not set
+- THEN the bundle's worlds file holds it, and the manifest names schema 1.63
 
 ### Requirement: Agent access
 Everything above SHALL be readable and writable through Annie's MCP tools, with the same validation as in the app.
