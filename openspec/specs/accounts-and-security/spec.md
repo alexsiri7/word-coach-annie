@@ -162,6 +162,11 @@ The system SHALL limit each user per endpoint class — chat, reads, writes, pro
 - WHEN they send another message
 - THEN it is refused with a retry-after time
 
+#### Scenario: Shared counter unreachable
+- GIVEN the counter the server processes share cannot be reached
+- WHEN a user exceeds a limit on one server process
+- THEN that process refuses the excess requests with a retry-after time
+
 ### Requirement: Public paths and bad tokens are rate-limited per IP address
 
 Annie SHALL limit requests per IP address (per /64 network for IPv6) on the public paths, which have no user to count against, except the offline page. Token sign-in, session checks, session refresh and the collaborator check SHALL share a strict limit, the OAuth token endpoint SHALL have its own, and the other public paths SHALL share a looser one. API requests with a bearer token that fails verification SHALL be limited too. Excess requests SHALL be answered with 429 and retry timing.
@@ -178,7 +183,7 @@ Annie SHALL limit requests per IP address (per /64 network for IPv6) on the publ
 #### Scenario: Shared counter unreachable
 - GIVEN the counter the server processes share cannot be reached
 - WHEN requests arrive
-- THEN the strict limit is still enforced by each process on its own, and the other limits let requests through
+- THEN every one of these limits is still enforced, by each server process on its own
 
 #### Scenario: Separate limits
 - GIVEN an IP address that used up its limit for session checks

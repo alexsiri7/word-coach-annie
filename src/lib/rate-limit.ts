@@ -1,7 +1,7 @@
 /**
  * Sliding window rate limiter.
- * Uses Redis (sorted-set) when REDIS_URL is set; falls back to an in-memory
- * Map for single-instance deployments.
+ * Uses Redis (sorted-set) when REDIS_URL is set. An in-memory Map, counted per
+ * process, is used when it is unset and whenever a Redis check fails.
  */
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
@@ -172,17 +172,8 @@ async function checkRedis(key: string, config: RateLimitConfig): Promise<RateLim
             resetMs: now + config.windowMs,
         };
     } catch (err) {
-        if (config.failOverToMemory) {
-            logger.error("[rate-limit] Redis check failed, using the in-memory limiter:", err);
-            return checkInMemory(key, config);
-        }
-        // Fail open — allow the request but log the error so ops can investigate
-        logger.error("[rate-limit] Redis check failed, allowing request:", err);
-        return {
-            allowed: true,
-            remaining: config.limit - 1,
-            resetMs: now + config.windowMs,
-        };
+        logger.error("[rate-limit] Redis check failed, using the in-memory limiter:", err);
+        return checkInMemory(key, config);
     }
 }
 
