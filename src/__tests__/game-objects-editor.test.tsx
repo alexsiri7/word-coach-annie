@@ -322,6 +322,67 @@ describe("GameObjectsEditor", () => {
         expect(puts.map(({ body }) => body.name).sort()).toEqual(["Bass", "My map"]);
     });
 
+    it("opens no game while an edit has failed to save", async () => {
+        OBJECTS.game = [{ id: "game", name: "G", start: { room: "pub", items: [] }, protagonist: { name: "P", model: "character/crow" } }];
+        const tab = { ...fakeTab(), close: vi.fn() };
+        vi.stubGlobal("open", vi.fn(() => tab));
+        try {
+            await mount();
+            act(() => button("Acts").click());
+            act(() => button("Act 1").click());
+            refuse = "A name is required";
+            typeInto(labelled("Name"), "The second act");
+            await act(async () => { button("Play from this act").click(); });
+            await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+            expect(puts).toHaveLength(1);
+            expect(container.textContent).toContain("the game is not saved yet");
+            expect(tab.close).toHaveBeenCalled();
+            expect(tab.location.href).toBe("");
+        } finally {
+            delete OBJECTS.game;
+            window.localStorage.clear();
+        }
+    });
+
+    it("renames nothing while an edit has failed to save", async () => {
+        await mount();
+        act(() => button("Guitar").click());
+        refuse = "A name is required";
+        typeInto(labelled("Name"), "Bass guitar");
+        act(() => button("Rename id").click());
+        typeInto(container.querySelector<HTMLInputElement>('input[aria-label="New id for item guitar"]')!, "bass");
+        await act(async () => { button("Rename").click(); });
+        expect(puts).toHaveLength(1);
+        expect(renames).toEqual([]);
+        expect(container.textContent).toContain("Save the edits first: they are not saved yet");
+    });
+
+    it("never sends a deleted object's failed edit again", async () => {
+        await mount();
+        act(() => button("Map").click());
+        refuse = "A name is required";
+        typeInto(labelled("Name"), "My map");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        refuse = null;
+        await act(async () => { button("Delete").click(); });
+        expect(deletes).toHaveLength(1);
+        puts = [];
+        act(() => button("Guitar").click());
+        typeInto(labelled("Name"), "Bass");
+        await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+        expect(puts.map(({ body }) => body.id)).toEqual(["guitar"]);
+    });
+
+    it("saves an edit still waiting for a pause when the editor closes, so that it outlives the page", async () => {
+        await mount();
+        act(() => button("Map").click());
+        typeInto(labelled("Name"), "My map");
+        expect(puts).toHaveLength(0);
+        await act(async () => root.unmount());
+        expect(puts.map(({ body }) => body.name)).toEqual(["My map"]);
+        expect(vi.mocked(fetch).mock.calls.at(-1)![1]).toMatchObject({ method: "PUT", keepalive: true });
+    });
+
     it("edits a character's improv: the player's objective, instructions by situation and triggers", async () => {
         // Punland dialogue spec, "Objectives and triggers".
         OBJECTS.character = [{ id: "sheryl", name: "Sheryl Caw", model: "character/crow" }];

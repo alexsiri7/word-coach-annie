@@ -161,6 +161,46 @@ describe("RoomEditor", () => {
         expect(container.querySelector('[data-testid="room-save-state"]')?.textContent).toBe("Saved");
     });
 
+    const playButton = () => [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Play this room in the game"))!;
+
+    it("says the room is not saved, and opens no game, when Play's save fails", async () => {
+        const tab = { ...fakeTab(), close: vi.fn() };
+        vi.stubGlobal("open", vi.fn(() => tab));
+        await open();
+        answerSaves(json({ error: "temporarily unavailable" }, 503));
+        await drag("corner:1", 1200, 520);
+        await act(async () => { playButton().click(); });
+        await act(async () => { await vi.waitFor(() => expect(tab.close).toHaveBeenCalled()); });
+        expect(container.textContent).toContain("the room is not saved: temporarily unavailable");
+        expect(tab.location.href).toBe("");
+    });
+
+    it("plays the room when the autosave queued ahead of Play fails and Play's own save succeeds", async () => {
+        const tab = fakeTab();
+        vi.stubGlobal("open", vi.fn(() => tab));
+        await open();
+        let release!: () => void;
+        const slow = new Promise<void>((done) => void (release = done));
+        const ok = vi.mocked(fetch).getMockImplementation()!;
+        let sent = 0;
+        vi.mocked(fetch).mockImplementation(async (url, init) => {
+            const answer = await ok(url, init);
+            if (init?.method !== "PUT") return answer;
+            sent++;
+            if (sent === 1) await slow;
+            return sent === 2 ? (json({ error: "temporarily unavailable" }, 503) as unknown as Response) : answer;
+        });
+        await drag("corner:1", 1200, 520);
+        await act(async () => { await vi.advanceTimersByTimeAsync(850); });
+        await drag("corner:1", 1190, 525);
+        await act(async () => { await vi.advanceTimersByTimeAsync(850); });
+        await act(async () => { playButton().click(); });
+        await act(async () => { release(); });
+        await act(async () => { await vi.waitFor(() => expect(tab.location.href).not.toBe("")); });
+        expect(puts).toHaveLength(3);
+        expect(puts[2]).toEqual(puts[1]);
+    });
+
     it("shows an entity hotspot's name read-only, linked to its character, and keeps a node hotspot's editable", async () => {
         rooms = [{
             ...pub,

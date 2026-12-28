@@ -140,6 +140,82 @@ describe("createSaveQueue", () => {
         await pass(AUTOSAVE_MS);
         expect(puts).toHaveLength(1);
     });
+
+    /** A play's flush of an edit whose own autosave is queued behind the save of an older one. */
+    async function playBehindAutosave() {
+        const harness = setup(ROOM);
+        const { queue, puts, pass } = harness;
+        queue.edit("room", pub("older"));
+        await pass(AUTOSAVE_MS);
+        const mine = pub("mine");
+        queue.edit("room", mine);
+        await pass(AUTOSAVE_MS);
+        const done = queue.flush({ kind: "room", object: mine });
+        await settle();
+        await puts[0].answer({ status: "saved" });
+        return { ...harness, done };
+    }
+
+    it.each([
+        { outcome: "failed", answer: { status: "failed", reason: "unavailable" } satisfies PutResult },
+        { outcome: "saved", answer: { status: "saved" } satisfies PutResult },
+    ])("sends the edit a flush is given again after its queued autosave $outcome", async ({ answer }) => {
+        const { puts, done } = await playBehindAutosave();
+        await puts[1].answer(answer);
+        expect(puts.map((p) => p.name)).toEqual(["older", "mine", "mine"]);
+        await puts[2].answer({ status: "saved" });
+        expect(await done).toEqual({ saved: true, pending: 0, error: null });
+    });
+
+    it("does not send the edit a flush is given once it was dropped as stale", async () => {
+        const { puts, done } = await playBehindAutosave();
+        await puts[1].answer({ status: "stale", reason: "Changed", object: pub("theirs") });
+        expect(await done).toMatchObject({ saved: false, error: expect.stringContaining("Changed") });
+        expect(puts).toHaveLength(2);
+    });
+
+    it.each([
+        { since: "edited", change: (queue: ReturnType<typeof setup>["queue"]) => queue.edit("room", pub("newer")) },
+        { since: "held", change: (queue: ReturnType<typeof setup>["queue"]) => queue.hold() },
+    ])("does not send the edit a flush is given once the object was $since", async ({ change }) => {
+        const { queue, puts, pass } = setup(ROOM);
+        queue.edit("room", pub("older"));
+        await pass(AUTOSAVE_MS);
+        void queue.flush({ kind: "room", object: pub("mine") });
+        await settle();
+        change(queue);
+        await puts[0].answer({ status: "saved" });
+        expect(puts).toHaveLength(1);
+    });
+
+    it("drops the kept failed edit of a forgotten object", async () => {
+        const { queue, puts, pass } = setup({ ...POLICY, keepFailed: true });
+        queue.edit("room", pub("deleted later"));
+        await pass(AUTOSAVE_MS);
+        await puts[0].answer({ status: "failed", reason: "no" });
+        queue.forget("room", "pub");
+        expect(await queue.flush()).toMatchObject({ pending: 0 });
+        expect(puts).toHaveLength(1);
+    });
+
+    it("says more is unsaved when an edit is held during a save", async () => {
+        const { queue, puts, events, pass } = setup(ROOM);
+        queue.edit("room", pub("first"));
+        await pass(AUTOSAVE_MS);
+        queue.hold();
+        await puts[0].answer({ status: "saved" });
+        expect(events.at(-1)).toEqual({ type: "saved", more: true });
+    });
+
+    it("does not send a rate-limited save again once an edit is held", async () => {
+        const { queue, puts, pass } = setup(ROOM);
+        queue.edit("room", pub("first"));
+        await pass(AUTOSAVE_MS);
+        await puts[0].answer(LIMITED);
+        queue.hold();
+        await pass(LIMITED.retryAfterMs);
+        expect(puts).toHaveLength(1);
+    });
 });
 
 describe("putObject", () => {

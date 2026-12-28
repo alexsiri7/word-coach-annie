@@ -22,7 +22,7 @@ export interface SavePolicy {
     rateLimitRetries: number;
     /** A new edit replaces whatever is pending, even an edit of another object. */
     newestOnly?: boolean;
-    /** A save overtaken by a newer edit while it waited its turn is skipped: that edit's own save sends it. */
+    /** A save overtaken while it waited its turn is skipped. A newer edit is sent by its own save. */
     skipOvertaken?: boolean;
     /** Saves do not wait for the one in progress. */
     overlapping?: boolean;
@@ -63,6 +63,8 @@ export function createSaveQueue<Timer>({ policy, put, timer, onEvent, onStale }:
     const pending = new Map<string, Edit>();
     /** The version of each object as last loaded or saved. */
     const bases = new Map<string, string>();
+    /** The stored object last shown in place of a refused edit: edits made before it was shown are dropped. */
+    const adopted = new Map<string, GameObjectDoc>();
     let debounce: { id: Timer } | null = null;
     /** The newest edit is one that is not to be sent. */
     let held = false;
@@ -96,6 +98,7 @@ export function createSaveQueue<Timer>({ policy, put, timer, onEvent, onStale }:
     const adoptStored = (kind: string, answer: Extract<PutResult, { status: "stale" }>) => {
         if (answer.object) {
             setBase(kind, answer.object);
+            adopted.set(keyOf(kind, answer.object.id), answer.object);
             pending.delete(keyOf(kind, answer.object.id));
             held = false;
             onStale(kind, answer.object);
@@ -105,10 +108,21 @@ export function createSaveQueue<Timer>({ policy, put, timer, onEvent, onStale }:
         onEvent({ type: "stale", reason: lastError });
     };
 
+    /**
+     * Makes sure the edit a flush was given goes out with it, even if an earlier save has sent it
+     * already. False when it is no longer the newest: edited or held since, or dropped as stale.
+     */
+    const requeue = (also: Edit, adoptedThen: GameObjectDoc | undefined): boolean => {
+        const key = keyOf(also.kind, also.object.id);
+        const newer = (pending.get(key)?.object ?? also.object) !== also.object;
+        if (held || newer || adopted.get(key) !== adoptedThen) return false;
+        pending.set(key, also);
+        return true;
+    };
+
     /** Saves what is pending, stopping at the first failure: the rest of the batch is not sent, and leaves the queue. */
-    const saveBatch = async (asked: Edit[]): Promise<FlushResult> => {
-        const overtaken = asked.some(({ kind, object }) => pending.get(keyOf(kind, object.id))?.object !== object);
-        if (policy.skipOvertaken && overtaken) return result(false);
+    const saveBatch = async (stillWanted: () => boolean): Promise<FlushResult> => {
+        if (!stillWanted()) return result(false);
         const batch = [...pending.values()];
         pending.clear();
         if (batch.length === 0) return result(true);
@@ -137,12 +151,17 @@ export function createSaveQueue<Timer>({ policy, put, timer, onEvent, onStale }:
         return result(true);
     };
 
-    /** Saves every pending edit now, after any save in progress; `also` is sent even if it has not changed. */
+    /**
+     * Saves every pending edit now, after any save in progress. `also` is the newest state of its
+     * object, sent even if it has not changed.
+     */
     const flush = (also?: Edit): Promise<FlushResult> => {
         stopDebounce();
-        if (also) pending.set(keyOf(also.kind, also.object.id), also);
         const asked = [...pending.values()];
-        const run = () => saveBatch(asked);
+        const adoptedThen = also && adopted.get(keyOf(also.kind, also.object.id));
+        const unchanged = () => asked.every(({ kind, object }) => pending.get(keyOf(kind, object.id))?.object === object);
+        const stillWanted = also ? () => requeue(also, adoptedThen) : () => !policy.skipOvertaken || unchanged();
+        const run = () => saveBatch(stillWanted);
         const mine = policy.overlapping ? run() : turn.then(run, run);
         turn = mine;
         return mine;

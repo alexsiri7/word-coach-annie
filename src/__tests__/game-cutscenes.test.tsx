@@ -209,6 +209,40 @@ describe("CutsceneEditor", () => {
         expect(startOf(tab.location.href)).toEqual({ room: "pub", cutscene: "1" });
     });
 
+    function editLine(value: string) {
+        const line = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Effect 1: line"]')!;
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(line, value);
+            line.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+    }
+
+    it("opens no game when the edit made just before Play fails to save", async () => {
+        const tab = { location: { href: "" }, opener: {}, close: vi.fn() };
+        vi.stubGlobal("open", vi.fn(() => tab));
+        act(() => root.render(<CutsceneEditor projectId="p1" />));
+        await settle();
+        conflict = { error: "It changed since you loaded it", object: defaultRoom };
+        editLine("Mine.");
+        const play = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Play scene 1 in the game"))!;
+        vi.useRealTimers();
+        await act(async () => { play.click(); });
+        await act(async () => { await vi.waitFor(() => expect(tab.close).toHaveBeenCalled()); });
+        expect(container.textContent).toContain("the latest edit is not saved yet");
+        expect(tab.location.href).toBe("");
+    });
+
+    it("saves an edit still waiting for a pause when the editor closes", async () => {
+        act(() => root.render(<CutsceneEditor projectId="p1" />));
+        await settle();
+        editLine("Just in time.");
+        expect(puts).toHaveLength(0);
+        act(() => root.unmount());
+        await settle();
+        expect(puts.map((p) => p.url)).toEqual(["/api/projects/p1/game/objects/room/pub"]);
+        expect(JSON.stringify(puts[0].body)).toContain("Just in time.");
+    });
+
     it("says why a scene can't be played, and opens no game, when the export is refused", async () => {
         objects.room = [{ ...(objects.room[0] as object), onStart: [{ effects: [{ wait: 1 }] }] }];
         exportAnswer = { ok: false, status: 400, json: async () => ({ error: "The game cannot be exported:\nrooms/pub: no floor" }) };
