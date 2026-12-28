@@ -29,6 +29,9 @@ import { getCurrentUserId } from "@/lib/api-auth";
 import { isGoogleAuthMode } from "@/lib/auth";
 import { exportProjectJson } from "@/lib/export-json";
 import { logger } from "@/lib/logger";
+import { createPersonalToken } from "@/lib/personal-tokens";
+import { createMcpGrant } from "@/lib/mcp-grants";
+import { registerClient } from "@/lib/oauth-store";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -289,6 +292,31 @@ describe("GET /api/auth/export-data", () => {
     await testPrisma.opportunityCandidate.create({
       data: { projectId: project.id, opportunityId: opportunity.id },
     });
+    const reportWithShot = await testPrisma.gameReport.create({
+      data: {
+        projectId: project.id,
+        text: "Door won't open",
+        context: { room: "hall", act: "act-1" },
+        storagePath: `${project.id}/reports/shot.webp`,
+        width: 800,
+        height: 600,
+        status: "done",
+        note: "Fixed trigger",
+      },
+    });
+    const reportNoShot = await testPrisma.gameReport.create({
+      data: {
+        projectId: project.id,
+        text: "Typo in sign",
+        context: { room: "town" },
+      },
+    });
+    const siblingProject = await testPrisma.project.create({
+      data: { title: "Side Story", userId: user.id },
+    });
+    await testPrisma.gameReport.create({
+      data: { projectId: siblingProject.id, text: "Other project report" },
+    });
 
     const zip = await exportZip(user.id);
     const data = await readJson(zip, `projects/Novel-${project.id}.json`);
@@ -300,6 +328,34 @@ describe("GET /api/auth/export-data", () => {
     expect(data.contestSubmissions).toHaveLength(1);
     expect(data.publicationSubmissions).toHaveLength(1);
     expect(data.opportunityCandidates).toHaveLength(1);
+    expect(data.gameReports).toEqual([
+      {
+        id: reportWithShot.id,
+        text: "Door won't open",
+        context: { room: "hall", act: "act-1" },
+        width: 800,
+        height: 600,
+        status: "done",
+        note: "Fixed trigger",
+        hasScreenshot: true,
+        createdAt: reportWithShot.createdAt.toISOString(),
+        updatedAt: reportWithShot.updatedAt.toISOString(),
+      },
+      {
+        id: reportNoShot.id,
+        text: "Typo in sign",
+        context: { room: "town" },
+        width: null,
+        height: null,
+        status: "open",
+        note: "",
+        hasScreenshot: false,
+        createdAt: reportNoShot.createdAt.toISOString(),
+        updatedAt: reportNoShot.updatedAt.toISOString(),
+      },
+    ]);
+    expect(JSON.stringify(data.gameReports)).not.toContain("storagePath");
+    expect(JSON.stringify(data.gameReports)).not.toContain("shot.webp");
   });
 
   it("exports user-scoped data once at the top level, scoped to the user", async () => {
@@ -377,5 +433,126 @@ describe("GET /api/auth/export-data", () => {
     expect(opportunities.map((o: { title: string }) => o.title)).toEqual(["A Opp"]);
     const tasks = await readJson(zip, "writing-tasks.json");
     expect(tasks.map((t: { name: string }) => t.name)).toEqual(["Practice"]);
+  });
+
+  it("exports API token metadata and MCP grants scoped to the user, omitting secrets", async () => {
+    const userA = await testPrisma.user.create({
+      data: { id: "u-sec-a", email: "seca@test.com", googleId: "g-sec-a" },
+    });
+    const userB = await testPrisma.user.create({
+      data: { id: "u-sec-b", email: "secb@test.com", googleId: "g-sec-b" },
+    });
+
+    const { token: tokenA, apiToken: metaA } = await createPersonalToken(userA.id, "Punland dev", "game-dev");
+    const { token: tokenB } = await createPersonalToken(userB.id, "Other user token", "read");
+    const rowA = await testPrisma.apiToken.findUniqueOrThrow({ where: { id: metaA.id } });
+
+    await registerClient({
+      client_id: "client-claude",
+      client_name: "Claude Desktop",
+      redirect_uris: ["http://localhost:4000/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      registered_at: Date.now(),
+    });
+    await createMcpGrant("grant-a-1", userA.id, "client-claude");
+    await createMcpGrant("grant-b-1", userB.id, "client-claude");
+
+    const projectA = await testPrisma.project.create({ data: { title: "A Game", userId: userA.id } });
+    await testPrisma.gameReport.create({
+      data: { projectId: projectA.id, text: "A game report" },
+    });
+    const projectB = await testPrisma.project.create({ data: { title: "B Game", userId: userB.id } });
+    await testPrisma.gameReport.create({
+      data: { projectId: projectB.id, text: "B private report", storagePath: `${projectB.id}/reports/b.webp` },
+    });
+
+    const zip = await exportZip(userA.id);
+
+    const apiTokens = await readJson(zip, "api-tokens.json");
+    expect(apiTokens).toEqual([
+      {
+        id: metaA.id,
+        name: "Punland dev",
+        scope: "game-dev",
+        hint: tokenA.slice(-4),
+        createdAt: metaA.createdAt.toISOString(),
+        lastUsedAt: null,
+      },
+    ]);
+    expect(apiTokens[0]).not.toHaveProperty("tokenHash");
+    expect(apiTokens[0]).not.toHaveProperty("userId");
+
+    const rawApiTokens = await zip.file("api-tokens.json")!.async("string");
+    expect(rawApiTokens).not.toContain(tokenA);
+    expect(rawApiTokens).not.toContain(tokenB);
+    expect(rawApiTokens).not.toContain(rowA.tokenHash);
+    expect(rawApiTokens).not.toContain("Other user token");
+
+    const mcpGrants = await readJson(zip, "mcp-grants.json");
+    expect(mcpGrants).toEqual([
+      {
+        id: "grant-a-1",
+        clientId: "client-claude",
+        clientName: "Claude Desktop",
+        createdAt: expect.any(String),
+        lastUsedAt: expect.any(String),
+      },
+    ]);
+    expect(mcpGrants[0]).not.toHaveProperty("userId");
+    expect(JSON.stringify(mcpGrants)).not.toContain("grant-b-1");
+    expect(zip.file(`projects/B_Game-${projectB.id}.json`)).toBeNull();
+
+    const projectAData = await readJson(zip, `projects/A_Game-${projectA.id}.json`);
+    expect(projectAData.gameReports).toHaveLength(1);
+    expect(projectAData.gameReports[0]).toMatchObject({ text: "A game report" });
+    expect(JSON.stringify(projectAData.gameReports)).not.toContain("B private report");
+  });
+
+  it("includes API tokens, MCP grants, and game reports in API_TOKEN single-user mode", async () => {
+    vi.mocked(getCurrentUserId).mockReturnValue(null);
+    vi.mocked(isGoogleAuthMode).mockReturnValue(false);
+
+    const user = await testPrisma.user.create({
+      data: { id: "single-user", email: "single@test.com", googleId: "g-single" },
+    });
+    const project = await testPrisma.project.create({
+      data: { title: "Single Game", userId: user.id },
+    });
+    await testPrisma.gameReport.create({
+      data: { projectId: project.id, text: "Single mode report", storagePath: `${project.id}/reports/s.webp` },
+    });
+    const { token, apiToken } = await createPersonalToken(user.id, "Local script", "write");
+    const tokenRow = await testPrisma.apiToken.findUniqueOrThrow({ where: { id: apiToken.id } });
+    await createMcpGrant("grant-single", user.id, "unknown-client");
+
+    const { GET } = await import("@/app/api/auth/export-data/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const zip = await JSZip.loadAsync(Buffer.from(await res.arrayBuffer()));
+
+    expect(zip.file("profile.json")).toBeNull();
+    expect(zip.file("ai-settings.json")).toBeNull();
+
+    const tokens = await readJson(zip, "api-tokens.json");
+    expect(tokens).toHaveLength(1);
+    expect(tokens[0]).toMatchObject({ id: apiToken.id, name: "Local script", scope: "write", hint: token.slice(-4) });
+    expect(JSON.stringify(tokens)).not.toContain(token);
+    expect(JSON.stringify(tokens)).not.toContain(tokenRow.tokenHash);
+
+    const grants = await readJson(zip, "mcp-grants.json");
+    expect(grants).toEqual([
+      {
+        id: "grant-single",
+        clientId: "unknown-client",
+        clientName: "",
+        createdAt: expect.any(String),
+        lastUsedAt: expect.any(String),
+      },
+    ]);
+
+    const projectData = await readJson(zip, `projects/Single_Game-${project.id}.json`);
+    expect(projectData.gameReports).toHaveLength(1);
+    expect(projectData.gameReports[0]).toMatchObject({ text: "Single mode report", hasScreenshot: true });
+    expect(projectData.gameReports[0]).not.toHaveProperty("storagePath");
   });
 });

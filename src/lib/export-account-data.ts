@@ -1,6 +1,9 @@
 import type { Opportunity, Provider, WritingTask } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { serializeGoogleDocExport, serializeRelationship } from "@/lib/export-json";
+import { GAME_REPORT_SELECT, toPublicGameReport } from "@/lib/game-report-projection";
+import { queryMcpGrants } from "@/lib/mcp-grants";
+import { PERSONAL_TOKEN_SUMMARY_SELECT } from "@/lib/personal-tokens";
 
 // Account data for the GDPR export only. Kept out of exportProjectJson, whose
 // output also feeds the single-project download, export-all and import — share
@@ -10,7 +13,7 @@ export async function exportProjectAccountData(project: { id: string; universeId
   const projectId = project.id;
   const [
     shares, peerReviews, writingTasks,
-    contestSubmissions, publicationSubmissions, opportunityCandidates,
+    contestSubmissions, publicationSubmissions, opportunityCandidates, gameReports,
   ] = await Promise.all([
     prisma.projectShare.findMany({ where: { projectId }, orderBy: { createdAt: "asc" } }),
     prisma.peerReview.findMany({ where: { projectId }, orderBy: { createdAt: "asc" } }),
@@ -18,6 +21,11 @@ export async function exportProjectAccountData(project: { id: string; universeId
     prisma.contestSubmission.findMany({ where: { projectId }, orderBy: { submissionDate: "asc" } }),
     prisma.publicationSubmission.findMany({ where: { projectId }, orderBy: { submissionDate: "asc" } }),
     prisma.opportunityCandidate.findMany({ where: { projectId }, orderBy: { createdAt: "asc" } }),
+    prisma.gameReport.findMany({
+      where: { projectId },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: GAME_REPORT_SELECT,
+    }),
   ]);
 
   return {
@@ -67,6 +75,7 @@ export async function exportProjectAccountData(project: { id: string; universeId
       createdAt: c.createdAt.toISOString(),
       updatedAt: c.updatedAt.toISOString(),
     })),
+    gameReports: gameReports.map(toPublicGameReport),
   };
 }
 
@@ -172,4 +181,18 @@ export function serializeWritingTask(t: WritingTask) {
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
   };
+}
+
+/** Personal API token metadata for GDPR export; never selects or emits tokenHash. */
+export function exportApiTokens(userId: string | null) {
+  return prisma.apiToken.findMany({
+    where: userId ? { userId } : {},
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: PERSONAL_TOKEN_SUMMARY_SELECT,
+  });
+}
+
+/** Approved MCP client grants for GDPR export, scoped to the exporting user when authenticated. */
+export function exportMcpGrants(userId: string | null) {
+  return queryMcpGrants(userId ? { userId } : {}, [{ createdAt: "asc" }, { id: "asc" }]);
 }

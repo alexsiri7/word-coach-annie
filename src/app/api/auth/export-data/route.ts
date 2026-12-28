@@ -6,6 +6,8 @@ import archiver from "archiver";
 import { PassThrough } from "stream";
 import { exportProjectJson } from "@/lib/export-json";
 import {
+  exportApiTokens,
+  exportMcpGrants,
   exportProjectAccountData,
   exportUniverseJson,
   serializeOpportunity,
@@ -33,7 +35,17 @@ export async function GET(request: NextRequest) {
     }
 
     const ownedBy = userId ? { userId } : {};
-    const [projects, universes, providers, opportunities, practiceTasks, aiSettings, consents] = await Promise.all([
+    const [
+      projects,
+      universes,
+      providers,
+      opportunities,
+      practiceTasks,
+      aiSettings,
+      consents,
+      apiTokens,
+      mcpGrants,
+    ] = await Promise.all([
       prisma.project.findMany({
         where: ownedBy,
         select: { id: true, title: true, universeId: true },
@@ -56,6 +68,8 @@ export async function GET(request: NextRequest) {
       userId
         ? prisma.userConsent.findMany({ where: { userId } })
         : Promise.resolve([]),
+      exportApiTokens(userId),
+      exportMcpGrants(userId),
     ]);
 
     const timestamp = new Date().toISOString().slice(0, 10);
@@ -133,6 +147,12 @@ export async function GET(request: NextRequest) {
       });
       archive.append(JSON.stringify(practiceTasks.map(serializeWritingTask), null, 2), {
         name: "writing-tasks.json",
+      });
+      archive.append(JSON.stringify(apiTokens, null, 2), {
+        name: "api-tokens.json",
+      });
+      archive.append(JSON.stringify(mcpGrants, null, 2), {
+        name: "mcp-grants.json",
       });
 
       // The id suffix keeps titles that sanitize alike from overwriting each other.
