@@ -7,6 +7,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
 import { AiSettingsDialog } from "@/components/ai-settings-dialog";
+import { SCENE_CONTEXT_MAX_LENGTH } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { sanitizeMessageContent } from "@/lib/sanitize";
 import { useNetworkStatus } from "@/lib/offline/use-network-status";
@@ -178,7 +179,12 @@ export function AIChatPanel({ projectId, sceneContext, initialMessage, onPromptC
       const res = await offlineFetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId, message: text, sceneContext, reviewSceneId }),
+        body: JSON.stringify({
+          conversationId,
+          message: text,
+          sceneContext: sceneContext?.slice(0, SCENE_CONTEXT_MAX_LENGTH),
+          reviewSceneId,
+        }),
       });
 
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

@@ -7,9 +7,9 @@ import { sanitizeInput } from "@/lib/sanitize-server";
 import { summarizeToolResult } from "@/lib/ai/chat-context";
 import { ChatController } from "@/lib/controllers/chat";
 import { validationErrorResponse } from "@/lib/request-validation";
+import { SCENE_CONTEXT_MAX_LENGTH } from "@/lib/constants";
 
 const MAX_MESSAGE_LENGTH = 10_000;
-const MAX_SCENE_CONTEXT_LENGTH = 10_000;
 const MAX_ID_LENGTH = 100;
 const CHAT_POST_REQUIRED = "conversationId and message are required";
 
@@ -24,7 +24,7 @@ const ChatPostSchema = z.object({
     .max(MAX_MESSAGE_LENGTH, `Message exceeds maximum length of ${MAX_MESSAGE_LENGTH} characters`),
   sceneContext: z
     .string()
-    .max(MAX_SCENE_CONTEXT_LENGTH, `Scene context exceeds maximum length of ${MAX_SCENE_CONTEXT_LENGTH} characters`)
+    .max(SCENE_CONTEXT_MAX_LENGTH, `Scene context exceeds maximum length of ${SCENE_CONTEXT_MAX_LENGTH} characters`)
     .optional(),
   reviewSceneId: z.string().optional(),
 });
