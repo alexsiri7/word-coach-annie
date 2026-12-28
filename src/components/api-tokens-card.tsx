@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { PERSONAL_TOKEN_SCOPES, type PersonalTokenScope } from "@/lib/personal-token-scopes";
+import { apiPath } from "@/lib/api-path";
 
 interface ApiTokenSummary {
   id: string;
@@ -114,7 +115,7 @@ export function ApiTokensCard() {
     if (!revokeTarget) return;
     setRevoking(true);
     try {
-      const res = await fetch(`/api/account/api-tokens/${encodeURIComponent(revokeTarget.id)}`, {
+      const res = await fetch(apiPath`/api/account/api-tokens/${revokeTarget.id}`, {
         method: "DELETE",
         headers: { "X-CSRF-Protection": "1" },
       });

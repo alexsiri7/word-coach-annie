@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { offlineFetch } from "@/lib/offline/sync-queue";
 import { linkableProjects } from "@/lib/universe-projects";
 import type { Universe } from "@/lib/types";
+import { apiPath } from "@/lib/api-path";
 
 type WorldObjectType = "CHARACTER" | "LOCATION" | "WORLD_ELEMENT";
 
@@ -57,7 +58,7 @@ export default function UniversePage({ params }: { params: Promise<{ id: string 
     const [editDescription, setEditDescription] = useState("");
 
     const fetchUniverse = async () => {
-        const res = await fetch(`/api/universes/${universeId}`);
+        const res = await fetch(apiPath`/api/universes/${universeId}`);
         if (res.ok) {
             setUniverse(await res.json());
         }
@@ -85,7 +86,7 @@ export default function UniversePage({ params }: { params: Promise<{ id: string 
 
     const handleEdit = async () => {
         if (!editTitle.trim()) return;
-        const res = await offlineFetch(`/api/universes/${universeId}`, {
+        const res = await offlineFetch(apiPath`/api/universes/${universeId}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ title: editTitle, description: editDescription }),
@@ -98,7 +99,7 @@ export default function UniversePage({ params }: { params: Promise<{ id: string 
 
     const handleAddObject = async () => {
         if (!newObjectName.trim()) return;
-        const res = await offlineFetch(`/api/universes/${universeId}/world-objects`, {
+        const res = await offlineFetch(apiPath`/api/universes/${universeId}/world-objects`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name: newObjectName, type: activeTab }),
@@ -111,7 +112,7 @@ export default function UniversePage({ params }: { params: Promise<{ id: string 
     };
 
     const handleLinkProject = async (projectId: string) => {
-        const res = await offlineFetch(`/api/universes/${universeId}/projects`, {
+        const res = await offlineFetch(apiPath`/api/universes/${universeId}/projects`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ projectId }),
@@ -123,7 +124,7 @@ export default function UniversePage({ params }: { params: Promise<{ id: string 
     };
 
     const handleUnlinkProject = async (projectId: string) => {
-        const res = await offlineFetch(`/api/universes/${universeId}/projects/${projectId}`, {
+        const res = await offlineFetch(apiPath`/api/universes/${universeId}/projects/${projectId}`, {
             method: "DELETE",
         });
         if (res.ok) {

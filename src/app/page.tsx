@@ -63,6 +63,7 @@ import { playLink } from "@/lib/game/play";
 import { countNeedsAttention, type Story } from "@/lib/story-placement";
 import type { Opportunity } from "@/lib/opportunity-state";
 import type { ProjectListItem as Project, ProjectType } from "@/lib/types";
+import { apiPath } from "@/lib/api-path";
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
@@ -239,7 +240,7 @@ export default function Dashboard() {
   };
 
   const handleArchive = async (project: Project) => {
-    await offlineFetch(`/api/projects/${project.id}/archive`, { method: "POST" });
+    await offlineFetch(apiPath`/api/projects/${project.id}/archive`, { method: "POST" });
     fetchProjects();
   };
 
@@ -251,7 +252,7 @@ export default function Dashboard() {
   const handleExportAndDelete = async () => {
     if (!deleteTarget) return;
     // Trigger JSON export download
-    const res = await fetch(`/api/projects/${deleteTarget.id}/export?type=json`);
+    const res = await fetch(apiPath`/api/projects/${deleteTarget.id}/export?type=json`);
     if (res.ok) {
       const blob = await res.blob();
       downloadBlob(blob, `${deleteTarget.title.replace(/[^a-z0-9]/gi, "_")}_backup.json`);
@@ -264,7 +265,7 @@ export default function Dashboard() {
   const handleDelete = async () => {
     if (!deleteTarget || !deleteExported || deleteCooldown > 0) return;
     if (deleteConfirmTitle !== deleteTarget.title) return;
-    await offlineFetch(`/api/projects/${deleteTarget.id}`, {
+    await offlineFetch(apiPath`/api/projects/${deleteTarget.id}`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ confirmTitle: deleteConfirmTitle }),

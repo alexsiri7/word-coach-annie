@@ -11,6 +11,7 @@ import { SCENE_CONTEXT_MAX_LENGTH } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { sanitizeMessageContent } from "@/lib/sanitize";
 import { useNetworkStatus } from "@/lib/offline/use-network-status";
+import { apiPath } from "@/lib/api-path";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -125,14 +126,14 @@ export function AIChatPanel({ projectId, sceneContext, initialMessage, onPromptC
 
   // Load thread list and default conversation
   useEffect(() => {
-    fetch(`/api/conversations?projectId=${projectId}`)
+    fetch(apiPath`/api/conversations?projectId=${projectId}`)
       .then((r) => r.json())
       .then((d) => { if (d.conversations) setConversations(d.conversations); })
       .catch(console.error);
 
     const fetchUrl = initialConversationId
-      ? `/api/chat?conversationId=${initialConversationId}`
-      : `/api/chat?projectId=${projectId}`;
+      ? apiPath`/api/chat?conversationId=${initialConversationId}`
+      : apiPath`/api/chat?projectId=${projectId}`;
 
     fetch(fetchUrl)
       .then((res) => res.json())
@@ -281,7 +282,7 @@ export function AIChatPanel({ projectId, sceneContext, initialMessage, onPromptC
     setConversationId(id);
     setThreadsOpen(false);
     try {
-      const res = await fetch(`/api/chat?conversationId=${id}`);
+      const res = await fetch(apiPath`/api/chat?conversationId=${id}`);
       if (!res.ok) {
         console.error("switchThread failed", res.status);
         return;
@@ -325,7 +326,7 @@ export function AIChatPanel({ projectId, sceneContext, initialMessage, onPromptC
     const title = renameValue.trim();
     if (!title) { setRenamingId(null); return; }
     try {
-      const res = await fetch(`/api/conversations/${id}`, {
+      const res = await fetch(apiPath`/api/conversations/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title }),
@@ -347,7 +348,7 @@ export function AIChatPanel({ projectId, sceneContext, initialMessage, onPromptC
     if (!deleteTarget) return;
     const { id } = deleteTarget;
     try {
-      const res = await fetch(`/api/conversations/${id}`, { method: "DELETE" });
+      const res = await fetch(apiPath`/api/conversations/${id}`, { method: "DELETE" });
       if (!res.ok) {
         console.error("handleDelete failed", res.status);
         setDeleteTarget(null);
@@ -382,7 +383,7 @@ export function AIChatPanel({ projectId, sceneContext, initialMessage, onPromptC
 
     titleRefreshFiredRef.current = conversationId;
     const timer = setTimeout(() => {
-      fetch(`/api/conversations?projectId=${projectId}`)
+      fetch(apiPath`/api/conversations?projectId=${projectId}`)
         .then((r) => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.json();

@@ -77,7 +77,7 @@ export default function OpportunitiesPage() {
         if (filters.projectId) query.set("projectId", filters.projectId);
 
         const [opportunitiesRes, providersRes, projectsRes] = await Promise.all([
-          fetch(`/api/opportunities?${query}`),
+          fetch("/api/opportunities?" + query),
           fetch("/api/providers"),
           fetch("/api/projects"),
         ]);

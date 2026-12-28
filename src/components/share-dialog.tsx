@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { apiPath } from "@/lib/api-path";
 
 const ROLES = [
   { value: "READER", label: "Reader", description: "Can view content" },
@@ -57,7 +58,7 @@ export function ShareDialog({
   const fetchShares = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/projects/${projectId}/share`);
+      const res = await fetch(apiPath`/api/projects/${projectId}/share`);
       if (res.ok) {
         const data = await res.json();
         setShares(data.shares || data);
@@ -90,7 +91,7 @@ export function ShareDialog({
     setError("");
     setAdding(true);
     try {
-      const res = await fetch(`/api/projects/${projectId}/share`, {
+      const res = await fetch(apiPath`/api/projects/${projectId}/share`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: trimmed, role }),
@@ -115,7 +116,7 @@ export function ShareDialog({
   const handleRoleChange = async (shareEmail: string, shareId: string, newRole: string) => {
     setUpdatingId(shareId);
     try {
-      await fetch(`/api/projects/${projectId}/share`, {
+      await fetch(apiPath`/api/projects/${projectId}/share`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: shareEmail, role: newRole }),
@@ -129,7 +130,7 @@ export function ShareDialog({
   const handleRemove = async (shareEmail: string, shareId: string) => {
     setRemovingId(shareId);
     try {
-      await fetch(`/api/projects/${projectId}/share`, {
+      await fetch(apiPath`/api/projects/${projectId}/share`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: shareEmail }),

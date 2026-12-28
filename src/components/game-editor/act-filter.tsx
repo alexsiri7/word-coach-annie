@@ -8,6 +8,7 @@ import { ACT_FILTER_KEY_PREFIX } from "@/lib/constants";
 import { showsUnder, tagKey } from "@/lib/game/act-tags";
 import { errorMessage } from "@/lib/response-error";
 import { cn } from "@/lib/utils";
+import { apiPath } from "@/lib/api-path";
 
 /**
  * The act filter of a game's lists (openspec/specs/game-act-filter): one act picked for the
@@ -63,7 +64,7 @@ export function useActFilter(projectId: string): ActFilter {
 
     useEffect(() => {
         let cancelled = false;
-        fetch(`/api/projects/${projectId}/game/acts`)
+        fetch(apiPath`/api/projects/${projectId}/game/acts`)
             .then(async (res) => {
                 if (!res.ok) throw new Error(await errorMessage(res, "Could not load the act tags"));
                 return (await res.json()) as ActTags;
@@ -91,7 +92,7 @@ export function useActFilter(projectId: string): ActFilter {
 
     const setTags = useCallback(async (kind: string, id: string, acts: string[]) => {
         setError(null);
-        const res = await fetch(`/api/projects/${projectId}/game/acts/${kind}/${encodeURIComponent(id)}`, {
+        const res = await fetch(apiPath`/api/projects/${projectId}/game/acts/${kind}/${id}`, {
             method: "PUT",
             headers: WRITE_HEADERS,
             body: JSON.stringify({ acts }),
@@ -102,7 +103,7 @@ export function useActFilter(projectId: string): ActFilter {
 
     const fill = useCallback(async () => {
         setError(null);
-        const res = await fetch(`/api/projects/${projectId}/game/acts`, { method: "POST", headers: WRITE_HEADERS }).catch(() => null);
+        const res = await fetch(apiPath`/api/projects/${projectId}/game/acts`, { method: "POST", headers: WRITE_HEADERS }).catch(() => null);
         if (!res?.ok) {
             setError(res ? await errorMessage(res, "Could not tag the objects") : "Could not reach the server");
             return 0;

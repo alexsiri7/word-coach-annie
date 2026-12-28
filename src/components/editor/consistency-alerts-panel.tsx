@@ -4,6 +4,7 @@ import { useState, useCallback } from "react";
 import { AlertTriangle, X, RefreshCw, ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { apiPath } from "@/lib/api-path";
 import { useRouter } from "next/navigation";
 
 export interface ConsistencyAlert {
@@ -51,7 +52,7 @@ export function ConsistencyAlertsPanel({ projectId, sceneId, onClose, onAlertsLo
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/projects/${projectId}/consistency-check`, {
+      const res = await fetch(apiPath`/api/projects/${projectId}/consistency-check`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sceneId }),

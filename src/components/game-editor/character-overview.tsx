@@ -3,6 +3,7 @@
 import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { BookOpen, DoorOpen, MessagesSquare, Megaphone } from "lucide-react";
 import { characterHub, type RuleSite } from "@/lib/game/hub";
+import { apiPath } from "@/lib/api-path";
 import type { Character, GameObjectEntry } from "@/schemas/game-objects";
 import { EditorLinkContext, NameLink } from "./editor-link";
 
@@ -18,7 +19,7 @@ function useFetched(projectId: string | null): Record<(typeof FETCHED)[number], 
         Promise.all(
             FETCHED.map(async (kind) => {
                 try {
-                    const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
+                    const res = await fetch(apiPath`/api/projects/${projectId}/game/objects?kind=${kind}`);
                     if (!res?.ok) return [kind, []] as const;
                     const body = (await res.json()) as { objects?: unknown[] };
                     return [kind, Array.isArray(body?.objects) ? body.objects : []] as const;

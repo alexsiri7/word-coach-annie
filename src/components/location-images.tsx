@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
+import { apiPath } from "@/lib/api-path";
 import {
     Select,
     SelectContent,
@@ -58,7 +59,7 @@ export function LocationImages({ storyObjectId, onChanged }: { storyObjectId: st
     const fileInput = useRef<HTMLInputElement>(null);
 
     const load = useCallback(async () => {
-        const res = await fetch(`/api/story-objects/${storyObjectId}/images`).catch(() => null);
+        const res = await fetch(apiPath`/api/story-objects/${storyObjectId}/images`).catch(() => null);
         if (res?.ok) setImages((await res.json()).data);
         else toastError(res ? await errorMessage(res, "Could not load images") : "Could not load images");
     }, [storyObjectId, toastError]);
@@ -75,7 +76,7 @@ export function LocationImages({ storyObjectId, onChanged }: { storyObjectId: st
         for (const file of accepted) {
             const form = new FormData();
             form.set("file", file);
-            const res = await fetch(`/api/story-objects/${storyObjectId}/images`, {
+            const res = await fetch(apiPath`/api/story-objects/${storyObjectId}/images`, {
                 method: "POST",
                 headers: { "X-CSRF-Protection": "1" },
                 body: form,
@@ -99,7 +100,7 @@ export function LocationImages({ storyObjectId, onChanged }: { storyObjectId: st
     }, [upload]);
 
     const change = async (id: string, body: Partial<Pick<LocationImage, "caption" | "kind" | "orderIndex" | "isCover">>) => {
-        const res = await fetch(`/api/location-images/${id}`, {
+        const res = await fetch(apiPath`/api/location-images/${id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body),
@@ -111,7 +112,7 @@ export function LocationImages({ storyObjectId, onChanged }: { storyObjectId: st
 
     const remove = async (id: string) => {
         setDeleteId(null);
-        const res = await fetch(`/api/location-images/${id}`, { method: "DELETE" });
+        const res = await fetch(apiPath`/api/location-images/${id}`, { method: "DELETE" });
         if (!res.ok) toastError(await errorMessage(res, "Could not delete the image"));
         await load();
         onChanged();

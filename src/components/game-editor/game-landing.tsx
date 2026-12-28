@@ -13,6 +13,7 @@ import { findingHref } from "@/lib/game/editor-href";
 import { playLink } from "@/lib/game/play";
 import type { LintResult } from "@/lib/game/lint";
 import { errorMessage } from "@/lib/response-error";
+import { apiPath } from "@/lib/api-path";
 
 type Counts = Record<"objects" | "conversations" | "cutscenes" | "puzzles" | "rooms", number>;
 
@@ -29,7 +30,7 @@ const NOUNS: Record<keyof Counts, [string, string]> = {
 const OBJECT_KINDS = KINDS.filter((kind) => kind !== "game");
 
 async function listOf(projectId: string, kind: string): Promise<Record<string, unknown>[]> {
-    const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
+    const res = await fetch(apiPath`/api/projects/${projectId}/game/objects?kind=${kind}`);
     if (!res.ok) throw new Error(await errorMessage(res, `Could not load the game's ${kind}s`));
     return ((await res.json()) as { objects: Record<string, unknown>[] }).objects;
 }
@@ -75,7 +76,7 @@ export function GameLanding({ projectId, title }: { projectId: string; title: st
 
     useEffect(() => {
         let live = true;
-        fetch(`/api/projects/${projectId}/game/lint`)
+        fetch(apiPath`/api/projects/${projectId}/game/lint`)
             .then(async (res) => (res.ok ? ((await res.json()) as LintResult) : Promise.reject(new Error(await errorMessage(res, "Could not check the game")))))
             .then((result) => live && setLint(result), (e: Error) => live && setLintError(e.message));
         return () => {

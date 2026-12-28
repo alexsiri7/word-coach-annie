@@ -20,6 +20,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
 import type { TaskDashboardController } from "@/lib/controllers/task-dashboard";
 import { groupTasksByProject } from "@/lib/task-dashboard-groups";
+import { apiPath } from "@/lib/api-path";
 import {
   WritingTaskCapacity,
   WritingTaskImportance,
@@ -278,7 +279,7 @@ export default function TasksDashboardPage() {
     async function loadDashboard() {
       try {
         setError(null);
-        const res = await fetch(`/api/writing-tasks/dashboard?capacity=${capacity}`);
+        const res = await fetch(apiPath`/api/writing-tasks/dashboard?capacity=${capacity}`);
         if (!res.ok) throw new Error("Failed to load tasks");
         setData(await res.json());
       } catch (err) {
@@ -294,7 +295,7 @@ export default function TasksDashboardPage() {
   async function handleComplete(taskId: string) {
     setActionError(null);
     try {
-      const res = await fetch(`/api/writing-tasks/${taskId}/complete`, { method: "POST" });
+      const res = await fetch(apiPath`/api/writing-tasks/${taskId}/complete`, { method: "POST" });
       if (!res.ok) throw new Error(`Server responded ${res.status}`);
       reload();
     } catch (err) {

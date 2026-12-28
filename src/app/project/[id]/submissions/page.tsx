@@ -22,6 +22,7 @@ import {
 import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
 } from "@/components/ui/select";
+import { apiPath } from "@/lib/api-path";
 import { daysUntilClose, formatCloseDate, closeCountdown, type Opportunity } from "@/lib/opportunity-state";
 import { CandidateStateBadge } from "@/components/opportunity-state-badge";
 import { ProvidersSection, type Provider } from "@/components/providers-section";
@@ -126,11 +127,11 @@ export default function SubmissionsPage({ params }: { params: Promise<{ id: stri
         setLoading(true);
         setError(null);
         const [contestsRes, pubsRes, projectRes, providersRes, opportunitiesRes] = await Promise.all([
-          fetch(`/api/projects/${projectId}/submissions/contests`),
-          fetch(`/api/projects/${projectId}/submissions/publications`),
-          fetch(`/api/projects/${projectId}`),
+          fetch(apiPath`/api/projects/${projectId}/submissions/contests`),
+          fetch(apiPath`/api/projects/${projectId}/submissions/publications`),
+          fetch(apiPath`/api/projects/${projectId}`),
           fetch(`/api/providers`),
-          fetch(`/api/opportunities?projectId=${projectId}`),
+          fetch(apiPath`/api/opportunities?projectId=${projectId}`),
         ]);
         if (!contestsRes.ok || !pubsRes.ok || !providersRes.ok || !opportunitiesRes.ok) {
           throw new Error("Failed to load submissions");
@@ -203,8 +204,8 @@ export default function SubmissionsPage({ params }: { params: Promise<{ id: stri
       };
       const url =
         pubDialogMode === "create"
-          ? `/api/projects/${projectId}/submissions/publications`
-          : `/api/projects/${projectId}/submissions/publications/${editingPubId}`;
+          ? apiPath`/api/projects/${projectId}/submissions/publications`
+          : apiPath`/api/projects/${projectId}/submissions/publications/${editingPubId!}`;
       const method = pubDialogMode === "create" ? "POST" : "PATCH";
       const res = await fetch(url, {
         method,
@@ -299,8 +300,8 @@ export default function SubmissionsPage({ params }: { params: Promise<{ id: stri
       if (contestForm.submissionUrl.trim()) body.submissionUrl = contestForm.submissionUrl.trim();
       const url =
         contestDialogMode === "create"
-          ? `/api/projects/${projectId}/submissions/contests`
-          : `/api/projects/${projectId}/submissions/contests/${editingContestId}`;
+          ? apiPath`/api/projects/${projectId}/submissions/contests`
+          : apiPath`/api/projects/${projectId}/submissions/contests/${editingContestId!}`;
       const method = contestDialogMode === "create" ? "POST" : "PATCH";
       const res = await fetch(url, {
         method,
@@ -352,8 +353,8 @@ export default function SubmissionsPage({ params }: { params: Promise<{ id: stri
     try {
       const url =
         deleteTarget.type === "publication"
-          ? `/api/projects/${projectId}/submissions/publications/${deleteTarget.id}`
-          : `/api/projects/${projectId}/submissions/contests/${deleteTarget.id}`;
+          ? apiPath`/api/projects/${projectId}/submissions/publications/${deleteTarget.id}`
+          : apiPath`/api/projects/${projectId}/submissions/contests/${deleteTarget.id}`;
       const res = await fetch(url, { method: "DELETE" });
       if (!res.ok) throw new Error(`Server responded ${res.status}`);
       if (deleteTarget.type === "publication") {

@@ -2,6 +2,7 @@ import { randomBytes } from "crypto";
 import { prisma } from "@/lib/db";
 import { buildCalendar, type CalendarEvent } from "@/lib/ics";
 import { NotFoundError } from "@/lib/controllers/errors";
+import { apiPath } from "@/lib/api-path";
 
 export const CALENDAR_NAME = "Annie — submission deadlines";
 
@@ -11,7 +12,7 @@ function newToken(): string {
 }
 
 export function feedPath(token: string): string {
-    return `/api/calendar/opportunities/${token}.ics`;
+    return apiPath`/api/calendar/opportunities/${token}.ics`;
 }
 
 type FeedOpportunity = {

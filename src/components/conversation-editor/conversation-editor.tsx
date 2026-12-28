@@ -14,6 +14,7 @@ import { NodePanel } from "./node-panel";
 import { PlayInGameButton, type PreparePlay } from "@/components/game-editor/play-in-game";
 import { useGameRefs } from "@/components/game-editor/use-game-refs";
 import { editorHref } from "@/lib/game/editor-href";
+import { apiPath } from "@/lib/api-path";
 import { NameLink } from "@/components/game-editor/editor-link";
 import { PreviewPanel } from "./preview-panel";
 import { PlaySelect } from "@/components/game-editor/rule-editor";
@@ -64,7 +65,7 @@ interface ConversationEditorProps {
 }
 
 async function listOf<T>(projectId: string, kind: string): Promise<T[]> {
-    const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
+    const res = await fetch(apiPath`/api/projects/${projectId}/game/objects?kind=${kind}`);
     if (!res.ok) throw new Error(await errorMessage(res, `Could not load the game's ${kind}s`));
     return ((await res.json()) as { objects: T[] }).objects;
 }
@@ -132,7 +133,7 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
 
     const put = useCallback((doc: Conversation, keepalive: boolean) => {
         const body = JSON.stringify(doc);
-        return fetch(`/api/projects/${projectId}/game/objects/conversation/${encodeURIComponent(doc.id)}`, {
+        return fetch(apiPath`/api/projects/${projectId}/game/objects/conversation/${doc.id}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body,
@@ -189,7 +190,7 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
             if (saved.current !== doc) return { problem: "the conversation is not saved yet" };
         }
         const read = async <T,>(kind: string): Promise<T[]> => {
-            const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
+            const res = await fetch(apiPath`/api/projects/${projectId}/game/objects?kind=${kind}`);
             if (!res.ok) throw new Error(await errorMessage(res, `could not load the game's ${kind}s`));
             return ((await res.json()) as { objects: T[] }).objects;
         };

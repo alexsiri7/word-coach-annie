@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
+import { apiPath } from "@/lib/api-path";
 
 interface ContestSubmission {
   id: string;
@@ -28,8 +29,8 @@ export function SubmissionActivitySummary({ projectId }: { projectId: string }) 
     async function load() {
       try {
         const [contestsRes, pubsRes] = await Promise.all([
-          fetch(`/api/projects/${projectId}/submissions/contests`),
-          fetch(`/api/projects/${projectId}/submissions/publications`),
+          fetch(apiPath`/api/projects/${projectId}/submissions/contests`),
+          fetch(apiPath`/api/projects/${projectId}/submissions/publications`),
         ]);
         if (!contestsRes.ok || !pubsRes.ok) return;
         const [contestsData, pubsData] = await Promise.all([

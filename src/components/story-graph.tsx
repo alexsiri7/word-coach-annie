@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import type { ForceGraphMethods } from "react-force-graph-2d";
 import { Loader2, ZoomIn, ZoomOut, Maximize } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { apiPath } from "@/lib/api-path";
 
 const ForceGraph2D = dynamic(() => import("react-force-graph-2d"), {
   ssr: false,
@@ -93,7 +94,7 @@ export function StoryGraph({ projectId }: StoryGraphProps) {
   useEffect(() => {
     async function fetchGraph() {
       try {
-        const res = await fetch(`/api/projects/${projectId}/graph`);
+        const res = await fetch(apiPath`/api/projects/${projectId}/graph`);
         if (!res.ok) throw new Error("Failed to load graph data");
         const data: ApiGraphData = await res.json();
         setApiData(data);

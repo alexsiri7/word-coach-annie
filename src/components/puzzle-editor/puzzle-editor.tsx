@@ -16,6 +16,7 @@ import { moverNames, type NamedRoom } from "@/lib/game/hotspot-names";
 import { objectUrl } from "@/lib/game/object-client";
 import { freshPuzzleId, layoutPuzzleChart, type ChartGoal } from "@/lib/game/puzzle-chart";
 import type { SaveEvent, SavePolicy } from "@/lib/game/save-queue";
+import { apiPath } from "@/lib/api-path";
 import { idProblem, type Act, type Puzzle } from "@/schemas/game-objects";
 import { PuzzleCanvas } from "./puzzle-canvas";
 
@@ -57,7 +58,7 @@ function savable(p: Puzzle & { dependsOn?: unknown; unlocks?: unknown }): Puzzle
 }
 
 async function listOf<T>(projectId: string, kind: string): Promise<T[]> {
-    const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
+    const res = await fetch(apiPath`/api/projects/${projectId}/game/objects?kind=${kind}`);
     if (!res.ok) throw new Error(await errorMessage(res, `Could not load the game's ${kind}s`));
     return ((await res.json()) as { objects: T[] }).objects;
 }

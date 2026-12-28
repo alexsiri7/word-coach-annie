@@ -25,6 +25,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import type { WorldObject, WorldObjectTimelineEntry, Relationship } from "@/lib/types";
+import { apiPath } from "@/lib/api-path";
 
 const RELATIONSHIP_TYPE_LABELS: Record<string, string> = {
     APPEARS_IN: "Appears in",
@@ -107,7 +108,7 @@ export function WorldObjectPanel({ objectId, onClose, onDeleted, onUpdated }: Wo
     const [relationships, setRelationships] = useState<NormalizedRelationship[]>([]);
 
     const fetchWo = async () => {
-        const res = await fetch(`/api/world-objects/${objectId}`);
+        const res = await fetch(apiPath`/api/world-objects/${objectId}`);
         if (res.ok) {
             const data = await res.json();
             setWo(data);
@@ -128,7 +129,7 @@ export function WorldObjectPanel({ objectId, onClose, onDeleted, onUpdated }: Wo
     const handleSave = async () => {
         setSaving(true);
         setSaved(false);
-        const res = await offlineFetch(`/api/world-objects/${objectId}`, {
+        const res = await offlineFetch(apiPath`/api/world-objects/${objectId}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name, description, notes, type, tags }),
@@ -142,14 +143,14 @@ export function WorldObjectPanel({ objectId, onClose, onDeleted, onUpdated }: Wo
     };
 
     const handleDelete = async () => {
-        await offlineFetch(`/api/world-objects/${objectId}`, { method: "DELETE" });
+        await offlineFetch(apiPath`/api/world-objects/${objectId}`, { method: "DELETE" });
         setDeleteOpen(false);
         onDeleted();
     };
 
     const handleAddTimelineEntry = async () => {
         if (!newEntryLabel.trim()) return;
-        const res = await offlineFetch(`/api/world-objects/${objectId}/timeline`, {
+        const res = await offlineFetch(apiPath`/api/world-objects/${objectId}/timeline`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ label: newEntryLabel, description: newEntryDesc }),
@@ -163,7 +164,7 @@ export function WorldObjectPanel({ objectId, onClose, onDeleted, onUpdated }: Wo
     };
 
     const handleDeleteTimelineEntry = async (entryId: string) => {
-        const res = await offlineFetch(`/api/world-objects/${objectId}/timeline/${entryId}`, {
+        const res = await offlineFetch(apiPath`/api/world-objects/${objectId}/timeline/${entryId}`, {
             method: "DELETE",
         });
         if (res.ok) fetchWo();
@@ -171,7 +172,7 @@ export function WorldObjectPanel({ objectId, onClose, onDeleted, onUpdated }: Wo
 
     const handleOpenCopy = async () => {
         if (!wo) return;
-        const res = await fetch(`/api/universes/${wo.universeId}`);
+        const res = await fetch(apiPath`/api/universes/${wo.universeId}`);
         if (res.ok) {
             const data = await res.json();
             setLinkedProjects(data.projects || []);
@@ -182,7 +183,7 @@ export function WorldObjectPanel({ objectId, onClose, onDeleted, onUpdated }: Wo
     const handleCopyToProject = async (projectId: string) => {
         setCopying(true);
         try {
-            const res = await offlineFetch(`/api/projects/${projectId}/copy-world-object`, {
+            const res = await offlineFetch(apiPath`/api/projects/${projectId}/copy-world-object`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ worldObjectId: objectId }),
@@ -206,7 +207,7 @@ export function WorldObjectPanel({ objectId, onClose, onDeleted, onUpdated }: Wo
 
         setTimeline(newTimeline); // Optimistic update
 
-        await offlineFetch(`/api/world-objects/${objectId}/timeline/reorder`, {
+        await offlineFetch(apiPath`/api/world-objects/${objectId}/timeline/reorder`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ orderedIds: newTimeline.map(t => t.id) }),

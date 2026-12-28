@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
 import { WritingHeatmap } from "@/components/writing-heatmap";
 import type { ProjectProgress } from "@/lib/controllers/progress";
+import { apiPath } from "@/lib/api-path";
 
 function formatWords(n: number) {
   if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
@@ -42,8 +43,8 @@ export default function ProgressPage({ params }: { params: Promise<{ id: string 
 
   useEffect(() => {
     Promise.all([
-      fetch(`/api/projects/${projectId}/progress`).then((r) => r.json()),
-      fetch(`/api/projects/${projectId}`).then((r) => r.json()),
+      fetch(apiPath`/api/projects/${projectId}/progress`).then((r) => r.json()),
+      fetch(apiPath`/api/projects/${projectId}`).then((r) => r.json()),
     ]).then(([prog, proj]) => {
       setProgress(prog);
       setProjectTitle(proj.title ?? "");

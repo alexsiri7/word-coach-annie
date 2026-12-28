@@ -21,6 +21,7 @@ import {
 } from "@/lib/opportunity-state";
 import { OpportunityStateBadge } from "@/components/opportunity-state-badge";
 import { safeHref } from "@/lib/http-url";
+import { apiPath } from "@/lib/api-path";
 import { CandidateState, OpportunityStatus } from "@/schemas/opportunities";
 import type { CandidateStateValue, OpportunityStatusValue } from "@/schemas/opportunities";
 
@@ -100,7 +101,7 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
   const [notesDraft, setNotesDraft] = useState("");
 
   const loadOpportunity = useCallback(async () => {
-    const res = await fetch(`/api/opportunities/${opportunityId}`);
+    const res = await fetch(apiPath`/api/opportunities/${opportunityId}`);
     if (!res.ok) throw new Error("Failed to load contest");
     const data: Opportunity = await res.json();
     setOpportunity(data);
@@ -134,7 +135,7 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
     setActionError(null);
     setSaving(true);
     try {
-      const res = await fetch(`/api/opportunities/${opportunityId}`, {
+      const res = await fetch(apiPath`/api/opportunities/${opportunityId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -178,7 +179,7 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
     const projectId = attachProjectId;
     setAttachProjectId("");
     return candidateAction(
-      fetch(`/api/opportunities/${opportunityId}/candidates`, {
+      fetch(apiPath`/api/opportunities/${opportunityId}/candidates`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ projectId }),
@@ -189,7 +190,7 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
 
   function setCandidateState(candidate: OpportunityCandidate, state: CandidateStateValue) {
     return candidateAction(
-      fetch(`/api/opportunities/${opportunityId}/candidates/${candidate.id}`, {
+      fetch(apiPath`/api/opportunities/${opportunityId}/candidates/${candidate.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ state }),
@@ -204,7 +205,7 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
     const notes = notesDraft.trim() || null;
     setNotesTarget(null);
     await candidateAction(
-      fetch(`/api/opportunities/${opportunityId}/candidates/${candidate.id}`, {
+      fetch(apiPath`/api/opportunities/${opportunityId}/candidates/${candidate.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ notes }),
@@ -215,7 +216,7 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
 
   function promoteCandidate(candidate: OpportunityCandidate) {
     return candidateAction(
-      fetch(`/api/opportunities/${opportunityId}/candidates/${candidate.id}/promote`, { method: "POST" }),
+      fetch(apiPath`/api/opportunities/${opportunityId}/candidates/${candidate.id}/promote`, { method: "POST" }),
       "Could not promote that candidate"
     );
   }

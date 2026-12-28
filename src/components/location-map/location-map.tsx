@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
+import { apiPath } from "@/lib/api-path";
 import {
     Select,
     SelectContent,
@@ -132,7 +133,7 @@ interface LocationMapProps {
 /** The Map tab of a location: a top-down sketch in metres, saved shortly after each change. */
 export function LocationMap({ storyObjectId, projectId, onOpenLocation }: LocationMapProps) {
     const { error: toastError } = useToast();
-    const url = `/api/story-objects/${storyObjectId}/map`;
+    const url = apiPath`/api/story-objects/${storyObjectId}/map`;
 
     const [loaded, setLoaded] = useState(false);
     const [loadFailed, setLoadFailed] = useState(false);
@@ -193,7 +194,7 @@ export function LocationMap({ storyObjectId, projectId, onOpenLocation }: Locati
         let cancelled = false;
         for (const type of Object.values(LOCATION_MAP_LINK_TYPES)) {
             if (!type) continue;
-            fetch(`/api/projects/${projectId}/story-objects?type=${type}&limit=200`)
+            fetch(apiPath`/api/projects/${projectId}/story-objects?type=${type}&limit=200`)
                 .then((res) => (res.ok ? res.json() : null))
                 .then((body: { data: Array<{ id: string; name: string; source?: string }> } | null) => {
                     if (cancelled || !body) return;
@@ -204,7 +205,7 @@ export function LocationMap({ storyObjectId, projectId, onOpenLocation }: Locati
                 })
                 .catch(() => {});
         }
-        fetch(`/api/story-objects/${storyObjectId}/images`)
+        fetch(apiPath`/api/story-objects/${storyObjectId}/images`)
             .then((res) => (res.ok ? res.json() : null))
             .then((body) => {
                 if (!cancelled && body) setImages(body.data);
@@ -545,7 +546,7 @@ export function LocationMap({ storyObjectId, projectId, onOpenLocation }: Locati
                         selectedId={selectedId}
                         onSelect={select}
                         labelOf={labelOf}
-                        backgroundUrl={present.backgroundImageId ? `/api/location-images/${present.backgroundImageId}/file?variant=full` : null}
+                        backgroundUrl={present.backgroundImageId ? apiPath`/api/location-images/${present.backgroundImageId}/file?variant=full` : null}
                         snap={snap}
                         areaPoints={areaPoints}
                         onAreaPoint={(p) => setAreaPoints((points) => (points ? [...points, p] : points))}

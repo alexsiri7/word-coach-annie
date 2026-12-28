@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { X, Save, Trash2, Globe, Plus, Link, Unlink } from "lucide-react";
+import { apiPath } from "@/lib/api-path";
 import { offlineFetch } from "@/lib/offline/sync-queue";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -127,7 +128,9 @@ export function StoryObjectPanel({
     const [deleteRelId, setDeleteRelId] = useState<string | null>(null);
 
     const isUniverse = source === "universe";
-    const apiBase = isUniverse ? "/api/world-objects" : "/api/story-objects";
+    const objectUrl = isUniverse
+        ? apiPath`/api/world-objects/${objectId}`
+        : apiPath`/api/story-objects/${objectId}`;
 
     const normalizeRelationships = (data: Record<string, unknown>): NormalizedRelationship[] => {
         const rels: NormalizedRelationship[] = [];
@@ -170,7 +173,7 @@ export function StoryObjectPanel({
     };
 
     useEffect(() => {
-        fetch(`${apiBase}/${objectId}`)
+        fetch(objectUrl)
             .then((res) => res.json())
             .then((data) => {
                 setObj(data);
@@ -182,12 +185,12 @@ export function StoryObjectPanel({
                 setRelationships(normalizeRelationships(data));
 
                 if (!isUniverse && data.projectId) {
-                    fetch(`/api/projects/${data.projectId}`)
+                    fetch(apiPath`/api/projects/${data.projectId}`)
                         .then(res => res.json())
                         .then(p => setProject(p));
                 }
             });
-    }, [objectId, apiBase, isUniverse]);
+    }, [objectUrl, isUniverse]);
 
     const handleSave = async () => {
         setSaving(true);
@@ -195,7 +198,7 @@ export function StoryObjectPanel({
         const body = isUniverse
             ? { name, description, notes, tags }
             : { name, description, notes, role: role || null, tags };
-        await offlineFetch(`${apiBase}/${objectId}`, {
+        await offlineFetch(objectUrl, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body),
@@ -207,7 +210,7 @@ export function StoryObjectPanel({
     };
 
     const handleDelete = async () => {
-        await offlineFetch(`${apiBase}/${objectId}`, { method: "DELETE" });
+        await offlineFetch(objectUrl, { method: "DELETE" });
         setDeleteOpen(false);
         onDeleted();
     };
@@ -243,7 +246,7 @@ export function StoryObjectPanel({
     const fetchAvailableTargets = async () => {
         if (!obj?.projectId) return;
         try {
-            const res = await fetch(`/api/projects/${obj.projectId}/story-objects`);
+            const res = await fetch(apiPath`/api/projects/${obj.projectId}/story-objects`);
             const data = await res.json();
             const objects = (data.objects || data || []) as Array<{ id: string; name: string; type: string; source?: string }>;
             setAvailableTargets(objects.filter((o: { id: string }) => o.id !== objectId));
@@ -264,7 +267,7 @@ export function StoryObjectPanel({
         if (!obj?.projectId || !relType || !relTargetId) return;
         setAddingRel(true);
         try {
-            const res = await offlineFetch(`/api/projects/${obj.projectId}/relationships`, {
+            const res = await offlineFetch(apiPath`/api/projects/${obj.projectId}/relationships`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -277,7 +280,7 @@ export function StoryObjectPanel({
             if (res.ok) {
                 setAddRelOpen(false);
                 // Re-fetch the object to get updated relationships
-                const objRes = await fetch(`${apiBase}/${objectId}`);
+                const objRes = await fetch(objectUrl);
                 const data = await objRes.json();
                 setRelationships(normalizeRelationships(data));
                 onUpdated();
@@ -294,7 +297,7 @@ export function StoryObjectPanel({
 
     const handleDeleteRelationship = async (relationshipId: string) => {
         try {
-            await offlineFetch(`/api/relationships/${relationshipId}`, { method: "DELETE" });
+            await offlineFetch(apiPath`/api/relationships/${relationshipId}`, { method: "DELETE" });
             setRelationships(prev => prev.filter(r => r.relationshipId !== relationshipId));
             setDeleteRelId(null);
             onUpdated();

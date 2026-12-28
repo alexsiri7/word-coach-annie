@@ -14,6 +14,7 @@ import {
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
+import { apiPath } from "@/lib/api-path";
 import type { WritingTask } from "@/lib/types";
 
 const ENERGY_OPTIONS = ["Introspective", "Dramatic", "Technical"] as const;
@@ -116,8 +117,8 @@ export default function TasksPage({ params }: { params: Promise<{ id: string }> 
         if (filters.completed !== undefined) queryParams.set("completed", String(filters.completed));
 
         const [tasksRes, projectRes] = await Promise.all([
-          fetch(`/api/writing-tasks?${queryParams}`),
-          fetch(`/api/projects/${projectId}`),
+          fetch("/api/writing-tasks?" + queryParams),
+          fetch(apiPath`/api/projects/${projectId}`),
         ]);
         if (!tasksRes.ok) throw new Error("Failed to load tasks");
         if (!projectRes.ok) throw new Error("Failed to load project");
@@ -137,7 +138,7 @@ export default function TasksPage({ params }: { params: Promise<{ id: string }> 
   async function handleComplete(taskId: string): Promise<boolean> {
     setActionError(null);
     try {
-      const res = await fetch(`/api/writing-tasks/${taskId}/complete`, { method: "POST" });
+      const res = await fetch(apiPath`/api/writing-tasks/${taskId}/complete`, { method: "POST" });
       if (!res.ok) throw new Error(`Server responded ${res.status}`);
       setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, completed: true } : t)));
       return true;

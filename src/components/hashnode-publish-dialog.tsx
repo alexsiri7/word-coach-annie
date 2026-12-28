@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { apiPath } from "@/lib/api-path";
 
 interface HashnodePublishDialogProps {
   projectId: string;
@@ -62,7 +63,7 @@ export function HashnodePublishDialog({
     setResult(null);
 
     // Check for existing exports
-    fetch(`/api/projects/${projectId}/publish-to-hashnode`)
+    fetch(apiPath`/api/projects/${projectId}/publish-to-hashnode`)
       .then((r) => r.json())
       .then((data) => {
         const exports: HashnodeExport[] = data.exports || [];
@@ -88,7 +89,7 @@ export function HashnodePublishDialog({
     setPublishing(true);
     setError("");
     try {
-      const res = await fetch(`/api/projects/${projectId}/publish-to-hashnode`, {
+      const res = await fetch(apiPath`/api/projects/${projectId}/publish-to-hashnode`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

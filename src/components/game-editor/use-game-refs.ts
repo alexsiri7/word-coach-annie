@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { EMPTY_REFS, REF_KINDS, refsFrom, type GameRefs, type RefSource } from "./rule-editor";
+import { apiPath } from "@/lib/api-path";
 
 /**
  * The ids a game's rules can name, and what each named one is called (issue 1820), loaded from the
@@ -16,7 +17,7 @@ export function useGameRefs(projectId: string): { refs: GameRefs; reload: () => 
         Promise.all(
             REF_KINDS.map(async (kind) => {
                 try {
-                    const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
+                    const res = await fetch(apiPath`/api/projects/${projectId}/game/objects?kind=${kind}`);
                     if (!res?.ok) return [kind, []] as const;
                     const body = (await res.json()) as { objects?: RefSource[] };
                     return [kind, Array.isArray(body?.objects) ? body.objects : []] as const;

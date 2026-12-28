@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { apiPath } from "@/lib/api-path";
 import { cn } from "@/lib/utils";
 
 /** A report as the list sends it (GameReportsController.list). */
@@ -32,7 +33,7 @@ export function GameReports({ projectId }: { projectId: string }) {
     useEffect(() => {
         let live = true;
         const query = filter === "all" ? "" : `?status=${filter}`;
-        fetch(`/api/projects/${projectId}/game/reports${query}`)
+        fetch(apiPath`/api/projects/${projectId}/game/reports` + query)
             .then(async (res) => {
                 const body = (await res.json().catch(() => null)) as { reports?: ReportSummary[]; error?: string } | null;
                 if (!res.ok || !Array.isArray(body?.reports)) throw new Error(body?.error ?? `Annie answered ${res.status}`);
@@ -94,7 +95,7 @@ function ReportCard({ report, onChange }: { report: ReportSummary; onChange: (r:
         setSaving(true);
         setError(null);
         try {
-            const res = await fetch(`/api/game-reports/${report.id}`, { method: "PATCH", headers: WRITE_HEADERS, body: JSON.stringify({ status, note }) });
+            const res = await fetch(apiPath`/api/game-reports/${report.id}`, { method: "PATCH", headers: WRITE_HEADERS, body: JSON.stringify({ status, note }) });
             const body = (await res.json().catch(() => null)) as { report?: ReportSummary; error?: string } | null;
             if (!res.ok || !body?.report) throw new Error(body?.error ?? `Annie answered ${res.status}`);
             onChange({ ...report, status: body.report.status, note: body.report.note });
@@ -107,7 +108,7 @@ function ReportCard({ report, onChange }: { report: ReportSummary; onChange: (r:
 
     const showDetails = async () => {
         if (details !== null) return setDetails(null);
-        const res = await fetch(`/api/game-reports/${report.id}`).catch(() => null);
+        const res = await fetch(apiPath`/api/game-reports/${report.id}`).catch(() => null);
         const body = (await res?.json().catch(() => null)) as { report?: { context?: unknown } } | null;
         setDetails(JSON.stringify(body?.report?.context ?? "Could not load the details", null, 2));
     };
@@ -117,8 +118,8 @@ function ReportCard({ report, onChange }: { report: ReportSummary; onChange: (r:
         <li className={cn("rounded-xl border border-border bg-surface-raised p-4", report.status === "done" && "opacity-70")} data-testid="game-report">
             <div className="flex flex-col gap-4 md:flex-row">
                 {report.hasScreenshot && (
-                    <a href={`/api/game-reports/${report.id}/file`} target="_blank" rel="noreferrer" className="md:w-1/2 flex-shrink-0">
-                        <img src={`/api/game-reports/${report.id}/file`} alt="The game when it was reported" className="w-full rounded-md border border-border" loading="lazy" />
+                    <a href={apiPath`/api/game-reports/${report.id}/file`} target="_blank" rel="noreferrer" className="md:w-1/2 flex-shrink-0">
+                        <img src={apiPath`/api/game-reports/${report.id}/file`} alt="The game when it was reported" className="w-full rounded-md border border-border" loading="lazy" />
                     </a>
                 )}
                 <div className="min-w-0 flex-1 space-y-2">

@@ -13,6 +13,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { apiPath } from "@/lib/api-path";
 
 interface McpGrantSummary {
   id: string;
@@ -59,7 +60,7 @@ export function ConnectedAppsCard() {
     setRevoking(true);
     setRevokeError("");
     try {
-      const res = await fetch(`/api/account/mcp-grants/${encodeURIComponent(revokeTarget.id)}`, {
+      const res = await fetch(apiPath`/api/account/mcp-grants/${revokeTarget.id}`, {
         method: "DELETE",
         headers: { "X-CSRF-Protection": "1" },
       });

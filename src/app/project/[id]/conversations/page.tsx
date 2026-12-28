@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ActPicker, ActTagsEditor, useActFilter } from "@/components/game-editor/act-filter";
 import { editorHref } from "@/lib/game/editor-href";
 import { errorMessage } from "@/lib/response-error";
+import { apiPath } from "@/lib/api-path";
 import { idProblem, type Character, type Conversation } from "@/schemas/game-objects";
 
 type Loaded = { conversations: Conversation[]; characters: Character[] };
@@ -27,7 +28,7 @@ export default function ConversationsPage({ params }: { params: Promise<{ id: st
   useEffect(() => {
     let cancelled = false;
     const list = async <T,>(kind: string): Promise<T[]> => {
-      const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
+      const res = await fetch(apiPath`/api/projects/${projectId}/game/objects?kind=${kind}`);
       if (!res.ok) throw new Error(await errorMessage(res, "Could not load the conversations"));
       return ((await res.json()) as { objects: T[] }).objects;
     };
@@ -147,7 +148,7 @@ function NewConversationDialog({
       entry: "start",
       nodes: [{ id: "start", type: "line", speaker: character, text: "", next: null }],
     };
-    const res = await fetch(`/api/projects/${projectId}/game/objects/conversation/${encodeURIComponent(id)}`, {
+    const res = await fetch(apiPath`/api/projects/${projectId}/game/objects/conversation/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(conversation),

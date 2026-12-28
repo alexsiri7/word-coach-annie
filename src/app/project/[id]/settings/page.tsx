@@ -3,6 +3,7 @@
 import { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Download, Save, Check, PenLine, FileText, BookOpen, Braces, Archive, ArchiveRestore, Trash2, AlertTriangle, RefreshCw, Copy, ExternalLink } from "lucide-react";
+import { apiPath } from "@/lib/api-path";
 import { offlineFetch } from "@/lib/offline/sync-queue";
 import { unarchiveProject } from "@/lib/unarchive-project";
 import { useToast } from "@/components/ui/toast";
@@ -82,7 +83,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
 
   useEffect(() => {
     if (!projectId) return;
-    fetch(`/api/integrations/google-docs?projectId=${projectId}`)
+    fetch(apiPath`/api/integrations/google-docs?projectId=${projectId}`)
       .then((r) => r.json())
       .then((d) => {
         setGoogleDocExports(d.exports ?? []);
@@ -92,7 +93,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
   }, [projectId]);
 
   useEffect(() => {
-    fetch(`/api/projects/${projectId}`)
+    fetch(apiPath`/api/projects/${projectId}`)
       .then((res) => res.json())
       .then((data) => {
         setProject(data);
@@ -106,7 +107,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
   const handleSave = async () => {
     setSaving(true);
     setSaved(false);
-    await offlineFetch(`/api/projects/${projectId}`, {
+    await offlineFetch(apiPath`/api/projects/${projectId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title, author, synopsis, genre }),
@@ -129,7 +130,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
     try {
       const exportParams = buildExportParams();
       const sep = exportParams ? "&" : "";
-      const res = await fetch(`/api/projects/${projectId}/export?type=${type}${sep}${exportParams}`);
+      const res = await fetch(apiPath`/api/projects/${projectId}/export?type=${type}` + sep + exportParams);
       if (res.ok) {
         const blob = await res.blob();
         const url = URL.createObjectURL(blob);
@@ -147,7 +148,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
   const handleJsonExport = async () => {
     setExporting("json");
     try {
-      const res = await fetch(`/api/projects/${projectId}/export?type=json`);
+      const res = await fetch(apiPath`/api/projects/${projectId}/export?type=json`);
       if (res.ok) {
         const blob = await res.blob();
         const url = URL.createObjectURL(blob);
@@ -185,7 +186,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
     try {
       const exportParams = buildExportParams();
       const sep = exportParams ? "&" : "";
-      const res = await fetch(`/api/projects/${projectId}/export?type=chapters${sep}${exportParams}`);
+      const res = await fetch(apiPath`/api/projects/${projectId}/export?type=chapters` + sep + exportParams);
       if (res.ok) {
         const data = await res.json();
         const chapters = data.chapters as { filename: string; content: string }[];
@@ -225,7 +226,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
       if (!res.ok) throw new Error(data.error || "Sync failed");
       setSyncResult({ imported: data.imported, skipped: data.skipped, unresolvable: data.unresolvable });
       // Refresh export info
-      const infoRes = await fetch(`/api/integrations/google-docs?projectId=${projectId}`);
+      const infoRes = await fetch(apiPath`/api/integrations/google-docs?projectId=${projectId}`);
       const infoData = await infoRes.json();
       setGoogleDocExports(infoData.exports ?? []);
     } catch (err) {
@@ -247,7 +248,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Export failed");
       // Refresh export list
-      const infoRes = await fetch(`/api/integrations/google-docs?projectId=${projectId}`);
+      const infoRes = await fetch(apiPath`/api/integrations/google-docs?projectId=${projectId}`);
       const infoData = await infoRes.json();
       setGoogleDocExports(infoData.exports ?? []);
       setGoogleDocsConnected(infoData.connected ?? false);
@@ -267,8 +268,8 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
 
   const handleArchive = async () => {
     setArchiving(true);
-    await offlineFetch(`/api/projects/${projectId}/archive`, { method: "POST" });
-    const res = await fetch(`/api/projects/${projectId}`);
+    await offlineFetch(apiPath`/api/projects/${projectId}/archive`, { method: "POST" });
+    const res = await fetch(apiPath`/api/projects/${projectId}`);
     const data = await res.json();
     setProject(data);
     setArchiving(false);
@@ -277,7 +278,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
   const handleUnarchive = async () => {
     setArchiving(true);
     await unarchiveProject(projectId, toastError);
-    const res = await fetch(`/api/projects/${projectId}`);
+    const res = await fetch(apiPath`/api/projects/${projectId}`);
     const data = await res.json();
     setProject(data);
     setArchiving(false);
@@ -288,7 +289,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
   };
 
   const handleDeleteExport = async () => {
-    const res = await fetch(`/api/projects/${projectId}/export?type=json`);
+    const res = await fetch(apiPath`/api/projects/${projectId}/export?type=json`);
     if (res.ok) {
       const blob = await res.blob();
       downloadBlob(blob, `${title.replace(/[^a-z0-9]/gi, "_")}_backup.json`);
@@ -300,7 +301,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
   const handleDeleteForever = async () => {
     if (!deleteExported || deleteCooldown > 0 || deleteConfirmTitle !== title) return;
     setDeleting(true);
-    await offlineFetch(`/api/projects/${projectId}`, {
+    await offlineFetch(apiPath`/api/projects/${projectId}`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ confirmTitle: deleteConfirmTitle }),

@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { sanitizeDisplayHtml } from "@/lib/sanitize-display";
 import { timeAgo } from "./editor-config";
 import type { ContentVersion } from "@/lib/types";
+import { apiPath } from "@/lib/api-path";
 
 interface VersionHistoryPanelProps {
   nodeId: string;
@@ -55,7 +56,7 @@ export function VersionHistoryPanel({
     setPreviewVersion(version);
 
     try {
-      const res = await fetch(`/api/nodes/${nodeId}/content?versionId=${version.id}`);
+      const res = await fetch(apiPath`/api/nodes/${nodeId}/content?versionId=${version.id}`);
       const data = await res.json();
       setPreviewContent(data.content || "");
     } catch {
@@ -70,7 +71,7 @@ export function VersionHistoryPanel({
     setRestoring(true);
 
     try {
-      const res = await offlineFetch(`/api/nodes/${nodeId}/content`, {
+      const res = await offlineFetch(apiPath`/api/nodes/${nodeId}/content`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ versionId: versionToRestore.id }),
@@ -82,7 +83,7 @@ export function VersionHistoryPanel({
         // content, hash, or history to show yet.
         if (restored.queued) return;
         // Reload version history
-        const histRes = await fetch(`/api/nodes/${nodeId}/content`);
+        const histRes = await fetch(apiPath`/api/nodes/${nodeId}/content`);
         const histData = await histRes.json();
 
         onRestored({

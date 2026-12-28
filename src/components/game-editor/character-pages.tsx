@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Gamepad2, MessagesSquare } from "lucide-react";
 import { editorHref, type EditorTarget } from "@/lib/game/editor-href";
 import { cn } from "@/lib/utils";
+import { apiPath } from "@/lib/api-path";
 import { EditorLinkContext } from "./editor-link";
 
 /** The game's conversations, by the character they belong to; empty while loading or on a failure. */
@@ -13,7 +14,7 @@ export function useConversationsByCharacter(projectId: string | null): Map<strin
     useEffect(() => {
         if (!projectId) return;
         let live = true;
-        fetch(`/api/projects/${projectId}/game/objects?kind=conversation`)
+        fetch(apiPath`/api/projects/${projectId}/game/objects?kind=conversation`)
             .then((res) => (res.ok ? (res.json() as Promise<{ objects?: { id: string; character: string }[] }>) : { objects: [] }))
             .then(
                 ({ objects }) => {

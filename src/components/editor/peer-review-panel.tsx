@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect } from "react";
 import { Users, RefreshCw, MessageSquare, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { apiPath } from "@/lib/api-path";
 
 // Local copies of the API types from peer-review/route.ts — kept in sync manually.
 interface ReviewFeedback {
@@ -106,7 +107,7 @@ export function PeerReviewPanel({ projectId, onStartChat }: PeerReviewPanelProps
   }, []);
 
   const fetchDetail = useCallback(async (id: string): Promise<ReviewDetail | null> => {
-    const res = await fetch(`/api/projects/${projectId}/peer-review/${id}`);
+    const res = await fetch(apiPath`/api/projects/${projectId}/peer-review/${id}`);
     if (!res.ok) return null;
     return (await res.json()) as ReviewDetail;
   }, [projectId]);
@@ -119,7 +120,7 @@ export function PeerReviewPanel({ projectId, onStartChat }: PeerReviewPanelProps
     setLoading(true);
     (async () => {
       try {
-        const listRes = await fetch(`/api/projects/${projectId}/peer-review?limit=1`);
+        const listRes = await fetch(apiPath`/api/projects/${projectId}/peer-review?limit=1`);
         if (!listRes.ok) return;
         const list = await listRes.json();
         const latestId = list?.data?.[0]?.id;
@@ -142,7 +143,7 @@ export function PeerReviewPanel({ projectId, onStartChat }: PeerReviewPanelProps
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/projects/${projectId}/peer-review`, { method: "POST" });
+      const res = await fetch(apiPath`/api/projects/${projectId}/peer-review`, { method: "POST" });
       if (res.ok) {
         const data = await res.json();
         if (data.warning) {
@@ -169,7 +170,7 @@ export function PeerReviewPanel({ projectId, onStartChat }: PeerReviewPanelProps
   const fetchHistory = useCallback(async () => {
     setHistoryLoading(true);
     try {
-      const res = await fetch(`/api/projects/${projectId}/peer-review?limit=20`);
+      const res = await fetch(apiPath`/api/projects/${projectId}/peer-review?limit=20`);
       if (!res.ok) return;
       const data = await res.json();
       setHistory(data.data ?? []);

@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { apiPath } from "@/lib/api-path";
 
 type ReportCategory = "copyright" | "illegal" | "harassment" | "other";
 
@@ -61,7 +62,7 @@ export function ReportContentDialog({
     setResult(null);
 
     try {
-      const res = await fetch(`/api/projects/${projectId}/report`, {
+      const res = await fetch(apiPath`/api/projects/${projectId}/report`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

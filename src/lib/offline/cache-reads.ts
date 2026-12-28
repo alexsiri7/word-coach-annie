@@ -12,6 +12,7 @@ import {
 import type { OutlineNode, SceneStatus, StructureNodeType } from "@/lib/types";
 import { ACCESSIBLE_PROJECT_IDS_MAX } from "@/lib/constants";
 import { logger } from "@/lib/logger";
+import { apiPath } from "@/lib/api-path";
 import { offlineCacheReadable } from "@/hooks/use-auth";
 
 // ─── Cache Writers ─────────────────────────────────────────────────────────
@@ -146,7 +147,7 @@ export async function reconcileCachedProjects(listedIds: string[]): Promise<void
 
 async function evictInaccessible(ids: string[]): Promise<void> {
   const res = await fetch(
-    `/api/projects/accessible?ids=${encodeURIComponent(ids.join(","))}`
+    apiPath`/api/projects/accessible?ids=${ids.join(",")}`
   );
   if (!res.ok) throw new Error(`status ${res.status}`);
   const { accessibleIds } = (await res.json()) as { accessibleIds: string[] };
