@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { orderScenes, plotThreadStatuses } from "@/lib/coaching/plot-threads";
+import { orderOutlineNodes, orderScenes, plotThreadStatuses } from "@/lib/coaching/plot-threads";
 import { sceneObjectLinks } from "@/lib/coaching/scene-links";
 
 describe("plotThreadStatuses", () => {
@@ -27,6 +27,29 @@ describe("plotThreadStatuses", () => {
         const links = ["one", "two"].map((sceneId) => ({ sceneId, objectId: "heist" }));
         const statuses = plotThreadStatuses(scenes, plotlines, links);
         expect(statuses[3].indicators[0].lastSeenTitle).toBe("Scene two");
+    });
+});
+
+describe("orderOutlineNodes", () => {
+    it("visits parts, chapters, and scenes in depth-first outline order", () => {
+        const node = (id: string, type: string, parentId: string | null, orderIndex: number) =>
+            ({ id, type, title: id, parentId, orderIndex });
+
+        const ordered = orderOutlineNodes([
+            node("p2-c1", "CHAPTER", "p2", 0),
+            node("p1-c2-s1", "SCENE", "p1-c2", 0),
+            node("p1-c2", "CHAPTER", "p1", 1),
+            node("p1-c1", "CHAPTER", "p1", 0),
+            node("p2", "PART", null, 1),
+            node("p1", "PART", null, 0),
+            node("p2-c1-s1", "SCENE", "p2-c1", 0),
+            node("p1-c1-s1", "SCENE", "p1-c1", 0),
+        ]);
+
+        expect(ordered.map((n) => n.id)).toEqual([
+            "p1", "p1-c1", "p1-c1-s1", "p1-c2", "p1-c2-s1",
+            "p2", "p2-c1", "p2-c1-s1",
+        ]);
     });
 });
 

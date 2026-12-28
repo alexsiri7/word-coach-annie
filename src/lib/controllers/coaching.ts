@@ -13,19 +13,22 @@ import {
   targetSceneIds,
   type SceneExcerpt,
 } from "@/lib/coaching/context";
-import { orderScenes, plotThreadStatuses, type ScenePlotThreadStatus } from "@/lib/coaching/plot-threads";
+import { orderOutlineNodes, orderScenes, plotThreadStatuses, type ScenePlotThreadStatus } from "@/lib/coaching/plot-threads";
 import { adjacentScenes, relatedElements } from "@/lib/coaching/scene-focus";
 import { objectIdsByScene, sceneIdsByObject, sceneObjectLinks } from "@/lib/coaching/scene-links";
 
-// ─── Plot Thread Status ─────────────────────────────────────────────────────
-
-export async function getPlotThreadStatus(projectId: string): Promise<ScenePlotThreadStatus[]> {
-  const allNodes = await prisma.structureNode.findMany({
+async function loadOrderedScenes(projectId: string) {
+  const nodes = await prisma.structureNode.findMany({
     where: { projectId },
     orderBy: { orderIndex: "asc" },
     select: { id: true, type: true, title: true, parentId: true, orderIndex: true },
   });
+  return orderScenes(nodes);
+}
 
+// ─── Plot Thread Status ─────────────────────────────────────────────────────
+
+export async function getPlotThreadStatus(projectId: string): Promise<ScenePlotThreadStatus[]> {
   const plotlines = await prisma.storyObject.findMany({
     where: { projectId, type: "PLOTLINE" },
     select: { id: true, name: true },
@@ -33,9 +36,11 @@ export async function getPlotThreadStatus(projectId: string): Promise<ScenePlotT
 
   if (plotlines.length === 0) return [];
 
+  const scenes = await loadOrderedScenes(projectId);
+  if (scenes.length === 0) return [];
+
   const plotlineIds = plotlines.map((p) => p.id);
-  const sceneIds = allNodes.filter((n) => n.type === "SCENE").map((n) => n.id);
-  if (sceneIds.length === 0) return [];
+  const sceneIds = scenes.map((s) => s.id);
 
   const relationships = await prisma.relationship.findMany({
     where: {
@@ -52,7 +57,7 @@ export async function getPlotThreadStatus(projectId: string): Promise<ScenePlotT
     },
   });
 
-  return plotThreadStatuses(orderScenes(allNodes), plotlines, sceneObjectLinks(relationships));
+  return plotThreadStatuses(scenes, plotlines, sceneObjectLinks(relationships));
 }
 
 // ─── Scene Focus ─────────────────────────────────────────────────────────────
@@ -68,14 +73,23 @@ export async function getSceneFocus(
   if (!scene) throw new UserFacingError("Scene not found");
   if (excludeOutlineScenes && isHiddenOutlineScene(scene)) throw new ForbiddenError("Forbidden");
 
-  const projectScenes = await prisma.structureNode.findMany({
-    where: { projectId: scene.projectId, type: "SCENE" },
-    orderBy: [{ parent: { orderIndex: "asc" } }, { orderIndex: "asc" }],
-    select: { id: true, type: true, title: true, orderIndex: true, status: true, parent: { select: { title: true } } },
+  const allNodes = await prisma.structureNode.findMany({
+    where: { projectId: scene.projectId },
+    orderBy: { orderIndex: "asc" },
+    select: {
+      id: true,
+      type: true,
+      title: true,
+      parentId: true,
+      orderIndex: true,
+      status: true,
+      parent: { select: { title: true } },
+    },
   });
+  const orderedScenes = orderScenes(allNodes);
   const siblings = excludeOutlineScenes
-    ? projectScenes.filter((s) => !isHiddenOutlineScene(s))
-    : projectScenes;
+    ? orderedScenes.filter((s) => !isHiddenOutlineScene(s))
+    : orderedScenes;
 
   const version = await prisma.contentVersion.findFirst({
     where: { nodeId: sceneId },
@@ -168,8 +182,9 @@ export async function getManuscriptContext(projectId: string) {
 
   if (!project) throw new UserFacingError("Project not found");
 
-  const chapters = nodes.filter((n) => n.type === "CHAPTER");
-  const scenes = nodes.filter((n) => n.type === "SCENE");
+  const orderedNodes = orderOutlineNodes(nodes);
+  const chapters = orderedNodes.filter((n) => n.type === "CHAPTER");
+  const scenes = orderedNodes.filter((n) => n.type === "SCENE");
   const contentByNode = await getLatestContent(scenes.map((s) => s.id));
 
   const outlineWithContent = chapters
@@ -226,11 +241,7 @@ export async function getConsistencyContext(projectId: string, focusSceneId?: st
 
   if (characters.length === 0) return { project, characters: [], scenes: [] };
 
-  const scenes = await prisma.structureNode.findMany({
-    where: { projectId, type: "SCENE" },
-    orderBy: { orderIndex: "asc" },
-    select: { id: true, title: true },
-  });
+  const scenes = await loadOrderedScenes(projectId);
 
   const contentByScene = await getLatestContent(targetSceneIds(scenes, focusSceneId, CONSISTENCY_BUDGET));
 
@@ -279,11 +290,7 @@ export async function getStoryBibleCrossReference(projectId: string, sceneId?: s
 
   if (storyObjects.length === 0) return { project, storyObjects: [], scenes: [], instructions: "" };
 
-  const scenes = await prisma.structureNode.findMany({
-    where: { projectId, type: "SCENE" },
-    orderBy: { orderIndex: "asc" },
-    select: { id: true, title: true },
-  });
+  const scenes = await loadOrderedScenes(projectId);
 
   const targetIds = targetSceneIds(scenes, sceneId, CROSS_REFERENCE_BUDGET);
 
