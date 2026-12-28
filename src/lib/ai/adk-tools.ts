@@ -285,14 +285,20 @@ function buildChatTools(ctx: ToolContext): Record<string, ChatTool> {
       run: async (a) => reorderTimelineEntries(a.worldObjectId as string, a.orderedIds as string[]),
     },
     transfer_story_object_to_universe: {
-      access: (a) => [storyObject(a.storyObjectId), universe(a.universeId)],
+      ownerOnly: true,
+      access: (a) => [storyObject(a.storyObjectId), { kind: "ownedUniverse", id: a.universeId as string }],
       run: async (a) => transferStoryObjectToUniverse(a.storyObjectId as string, a.universeId as string),
     },
     link_project_to_universe: {
+      ownerOnly: true,
       access: (a) => [project(a.projectId), { kind: "ownedUniverse", id: a.universeId as string }],
       run: async (a) => linkProjectToUniverse(pid, a.universeId as string),
     },
-    unlink_project_from_universe: { access: (a) => [project(a.projectId)], run: async () => unlinkProjectFromUniverse(pid) },
+    unlink_project_from_universe: {
+      ownerOnly: true,
+      access: (a) => [project(a.projectId)],
+      run: async () => unlinkProjectFromUniverse(pid),
+    },
 
     // Export
     export_manuscript: { access: (a) => [project(a.projectId)], run: async () => exportManuscript(pid) },
@@ -317,10 +323,11 @@ function buildChatTools(ctx: ToolContext): Record<string, ChatTool> {
     // Admin (project-level only; the Google credential tools have no chat category)
     create_project: { run: async (a) => createProject({ ...(a as Parameters<typeof createProject>[0]), userId: ctx.userId }) },
     update_project: {
+      ownerOnly: true,
       access: (a) => [project(a.projectId)],
       run: async (a) => {
         const { projectId: _projectId, contentHash, ...data } = a;
-        return updateProject(null, pid, data as Parameters<typeof updateProject>[2], contentHash as string | undefined);
+        return updateProject(ctx.userId, pid, data as Parameters<typeof updateProject>[2], contentHash as string | undefined);
       },
     },
   };
