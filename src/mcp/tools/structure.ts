@@ -102,13 +102,16 @@ export async function readSceneContent(nodeId: string) {
     };
 }
 
-/** Runs a scene write, reporting the controller's hash conflict the way MCP clients expect, then drops the scene's caches. */
+/** Runs a scene write, dropping the scene cache on conflict before reporting StaleWriteError, and dropping scene caches on success. */
 async function writeScene<T>(nodeId: string, write: () => Promise<T>): Promise<T> {
     let result: T;
     try {
         result = await write();
     } catch (e) {
-        if (e instanceof ConflictError) throw new StaleWriteError("read_scene_content");
+        if (e instanceof ConflictError) {
+            mcpCache.delete(`sceneContent:${nodeId}`);
+            throw new StaleWriteError("read_scene_content");
+        }
         throw e;
     }
     mcpCache.delete(`sceneContent:${nodeId}`);
