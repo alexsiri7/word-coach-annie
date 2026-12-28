@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { runBatch } from "@/lib/controllers/batch";
 import { UserFacingError } from "@/lib/controllers/errors";
 import { collectLocationFilePaths, purgeImageFiles } from "@/lib/location-images/files";
 
@@ -276,21 +277,18 @@ export class StoryObjectController {
             tags?: string;
         }>
     ) {
-        if (objects.length === 0) throw new UserFacingError("objects array must not be empty");
-        if (objects.length > 50) throw new UserFacingError("Maximum 50 objects per batch");
-
         const project = await prisma.project.findUnique({
             where: { id: projectId },
             select: { id: true },
         });
         if (!project) throw new UserFacingError("Project not found");
 
-        const results = [];
-        const errors = [];
-
-        for (let i = 0; i < objects.length; i++) {
-            const obj = objects[i];
-            try {
+        const { results, errors } = await runBatch(
+            "batchCreateStoryObjects",
+            objects,
+            "objects",
+            "objects",
+            async (obj) => {
                 if (!VALID_TYPES.includes(obj.type as StoryObjectType)) {
                     throw new UserFacingError(`Invalid type "${obj.type}". Must be one of: ${VALID_TYPES.join(", ")}`);
                 }
@@ -310,22 +308,10 @@ export class StoryObjectController {
                     },
                 });
 
-                results.push({
-                    index: i,
-                    success: true,
-                    id: created.id,
-                    type: created.type,
-                    name: created.name,
-                });
-            } catch (e) {
-                errors.push({
-                    index: i,
-                    success: false,
-                    name: obj.name,
-                    error: e instanceof Error ? e.message : String(e),
-                });
-            }
-        }
+                return { id: created.id, type: created.type, name: created.name };
+            },
+            (obj) => ({ name: obj.name })
+        );
 
         return { created: results, errors, totalCreated: results.length, totalErrors: errors.length };
     }
@@ -340,55 +326,33 @@ export class StoryObjectController {
             tags?: string;
         }>
     ) {
-        if (updates.length === 0) throw new UserFacingError("updates array must not be empty");
-        if (updates.length > 50) throw new UserFacingError("Maximum 50 updates per batch");
-
-        const results = [];
-        const errors = [];
-
-        for (let i = 0; i < updates.length; i++) {
-            const { objectId, ...data } = updates[i];
-            try {
+        const { results, errors } = await runBatch(
+            "batchUpdateStoryObjects",
+            updates,
+            "updates",
+            "updates",
+            async ({ objectId, ...data }) => {
                 const result = await StoryObjectController.updateStoryObject(objectId, data);
-                results.push({ index: i, success: true, id: result.id, name: result.name });
-            } catch (e) {
-                errors.push({
-                    index: i,
-                    success: false,
-                    objectId,
-                    error: e instanceof Error ? e.message : String(e),
-                });
-            }
-        }
+                return { id: result.id, name: result.name };
+            },
+            ({ objectId }) => ({ objectId })
+        );
 
         return { updated: results, errors, totalUpdated: results.length, totalErrors: errors.length };
     }
 
     static async batchDeleteStoryObjects(objectIds: string[]) {
-        if (objectIds.length === 0) throw new UserFacingError("objectIds array must not be empty");
-        if (objectIds.length > 50) throw new UserFacingError("Maximum 50 deletions per batch");
-
-        const results = [];
-        const errors = [];
-
-        for (let i = 0; i < objectIds.length; i++) {
-            const objectId = objectIds[i];
-            try {
-                const obj = await prisma.storyObject.findUnique({ where: { id: objectId } });
-                if (!obj) throw new UserFacingError("Story object not found");
-                const filePaths = await collectLocationFilePaths({ id: objectId });
-                await prisma.storyObject.delete({ where: { id: objectId } });
-                await purgeImageFiles(filePaths);
-                results.push({ index: i, success: true, id: objectId, name: obj.name });
-            } catch (e) {
-                errors.push({
-                    index: i,
-                    success: false,
-                    objectId,
-                    error: e instanceof Error ? e.message : String(e),
-                });
-            }
-        }
+        const { results, errors } = await runBatch(
+            "batchDeleteStoryObjects",
+            objectIds,
+            "objectIds",
+            "deletions",
+            async (objectId) => {
+                const { name } = await StoryObjectController.deleteStoryObject(objectId);
+                return { id: objectId, name };
+            },
+            (objectId) => ({ objectId })
+        );
 
         return { deleted: results, errors, totalDeleted: results.length, totalErrors: errors.length };
     }

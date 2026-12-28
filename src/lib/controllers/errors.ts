@@ -1,6 +1,9 @@
 /** An error whose message is written for the user, so API and MCP clients may see it verbatim. */
 export class UserFacingError extends Error {}
 
+/** Generic reason substituted when a non-UserFacingError is caught at a client boundary. */
+export const UNEXPECTED_ERROR_REASON = "an unexpected error occurred";
+
 export class NotFoundError extends UserFacingError {}
 export class ForbiddenError extends UserFacingError {}
 
