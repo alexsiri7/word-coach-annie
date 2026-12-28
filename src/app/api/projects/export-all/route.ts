@@ -7,6 +7,8 @@ import { PassThrough } from "stream";
 import { exportProjectJson } from "@/lib/export-json";
 import { logger } from "@/lib/logger";
 
+const MAX_ZIP_ENTRY_BYTES = 255;
+
 export async function GET(request: NextRequest) {
   try {
     const userId = getCurrentUserId(request);
@@ -47,9 +49,17 @@ export async function GET(request: NextRequest) {
     async function populateArchive() {
       for (const project of projects) {
         const data = await exportProjectJson(project.id);
-        const safeTitle = project.title.replace(/[^a-zA-Z0-9]/g, "_");
+        const suffix = `-${project.id}.json`;
+        const maxTitleBytes = Math.max(
+          0,
+          MAX_ZIP_ENTRY_BYTES - Buffer.byteLength(suffix, "utf8")
+        );
+        const safeTitle = project.title
+          .replace(/[^a-zA-Z0-9]/g, "_")
+          .slice(0, maxTitleBytes);
+        // Keep entry names within filesystem limits while preserving -<id> uniqueness.
         archive.append(JSON.stringify(data, null, 2), {
-          name: `${safeTitle}.json`,
+          name: `${safeTitle}${suffix}`,
         });
       }
       await archive.finalize();
