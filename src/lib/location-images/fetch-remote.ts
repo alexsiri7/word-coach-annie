@@ -10,15 +10,18 @@ const TIMEOUT_MS = 15_000;
 const blocked = new net.BlockList();
 for (const [prefix, bits] of [
     ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16],
-    ["172.16.0.0", 12], ["192.168.0.0", 16], ["224.0.0.0", 4], ["240.0.0.0", 4],
+    ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15],
+    ["224.0.0.0", 4], ["240.0.0.0", 4],
 ] as const) {
     blocked.addSubnet(prefix, bits, "ipv4");
 }
-for (const [prefix, bits] of [["::", 128], ["::1", 128], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]] as const) {
+for (const [prefix, bits] of [
+    ["::", 128], ["::1", 128], ["64:ff9b::", 96], ["2002::", 16], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8],
+] as const) {
     blocked.addSubnet(prefix, bits, "ipv6");
 }
 
-/** True for addresses an MCP caller must not make the server reach: private, loopback, link-local, CGNAT, multicast. */
+/** True for addresses an MCP caller must not make the server reach: unspecified, private, loopback, link-local, CGNAT, multicast, reserved, protocol-assignment, benchmarking, NAT64, or 6to4. */
 export function isBlockedAddress(ip: string): boolean {
     const family = net.isIPv4(ip) ? "ipv4" : net.isIPv6(ip) ? "ipv6" : null;
     if (!family) return true;
