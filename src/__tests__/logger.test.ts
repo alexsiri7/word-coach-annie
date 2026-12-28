@@ -44,7 +44,7 @@ describe("logger", () => {
 
     it("logs an Error's name, code and stack frames but not its message", () => {
         const err = Object.assign(
-            new Error("Hashnode API error (502): duplicate slug 'my-secret-chapter-title'"),
+            new Error("Hashnode API error (502): duplicate slug\n    at my-secret-chapter-title"),
             { code: "UPSTREAM" },
         );
         logger.error("publish failed", err);

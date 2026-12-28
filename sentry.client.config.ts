@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 import { SENTRY_REPLAY_CONSENT_KEY } from "@/lib/constants";
-import { beforeBreadcrumb, beforeSend, dataCollection } from "@/lib/sentry-scrub";
+import { beforeBreadcrumb, beforeSend, beforeSendSpan, dataCollection } from "@/lib/sentry-scrub";
 
 const replayConsented =
   typeof window === "undefined" ||
@@ -12,6 +12,7 @@ Sentry.init({
   // v11: replaces `sendDefaultPii: false`; see sentry-scrub.ts.
   dataCollection,
   beforeSend,
+  beforeSendSpan,
   beforeBreadcrumb,
 
   // Performance: sample 10% of transactions in production
