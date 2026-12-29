@@ -81,7 +81,31 @@ describe("/api/account/api-tokens", () => {
     it("creates a token that may only post location snapshots", async () => {
         const res = await POST(request("POST", { name: "Punland snapshot job", scope: "snapshots" }));
         expect(res.status).toBe(201);
-        expect((await res.json()).apiToken).toMatchObject({ scope: "snapshots" });
+        expect((await res.json()).apiToken).toMatchObject({ scope: "snapshots", projectId: null });
+    });
+
+    it("requires a projectId for game-dev and checks project ownership", async () => {
+        const missing = await POST(request("POST", { name: "Dev site", scope: "game-dev" }));
+        expect(missing.status).toBe(400);
+        expect(await missing.json()).toEqual({ error: "A game-dev token needs a projectId" });
+
+        const unknown = await POST(request("POST", { name: "Dev site", scope: "game-dev", projectId: "no-such-project" }));
+        expect(unknown.status).toBe(404);
+
+        await prisma.user.create({ data: { id: "other-owner", email: "other@test.com", googleId: "google-other" } });
+        const otherProject = await ProjectsController.createProject({ title: "Other game", userId: "other-owner", projectType: "GAME" });
+        const forbidden = await POST(request("POST", { name: "Dev site", scope: "game-dev", projectId: otherProject.id }));
+        expect(forbidden.status).toBe(403);
+        expect(await prisma.apiToken.count({ where: { userId: USER_ID } })).toBe(0);
+
+        const ownProject = await ProjectsController.createProject({ title: "My game", userId: USER_ID, projectType: "GAME" });
+        const created = await POST(request("POST", { name: "Dev site", scope: "game-dev", projectId: ownProject.id }));
+        expect(created.status).toBe(201);
+        expect((await created.json()).apiToken).toMatchObject({ scope: "game-dev", projectId: ownProject.id });
+
+        const nonGameDev = await POST(request("POST", { name: "Reader", scope: "read", projectId: ownProject.id }));
+        expect(nonGameDev.status).toBe(201);
+        expect((await nonGameDev.json()).apiToken).toMatchObject({ scope: "read", projectId: null });
     });
 
     it("requires the CSRF header to create", async () => {

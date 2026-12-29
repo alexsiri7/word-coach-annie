@@ -34,6 +34,7 @@ describe("personal API tokens", () => {
             userId,
             email: "pat@test.com",
             scope: "write",
+            projectId: null,
         });
 
         const row = await prisma.apiToken.findUniqueOrThrow({ where: { id: apiToken.id } });
@@ -78,6 +79,22 @@ describe("personal API tokens", () => {
     it("stops verifying once the account is deleted", async () => {
         const { token } = await createPersonalToken(userId, "Game", "write");
         await prisma.user.delete({ where: { id: userId } });
+        expect(await verifyPersonalToken(token)).toBeNull();
+    });
+
+    it("verifies a bound game-dev token with its project and stops verifying once the project is deleted", async () => {
+        const project = await prisma.project.create({ data: { title: "Game", userId, projectType: "GAME" } });
+        const { token, apiToken } = await createPersonalToken(userId, "Dev site", "game-dev", project.id);
+        expect(apiToken.projectId).toBe(project.id);
+        expect(await verifyPersonalToken(token)).toEqual({
+            tokenId: apiToken.id,
+            userId,
+            email: "pat@test.com",
+            scope: "game-dev",
+            projectId: project.id,
+        });
+
+        await prisma.project.delete({ where: { id: project.id } });
         expect(await verifyPersonalToken(token)).toBeNull();
     });
 
@@ -157,7 +174,22 @@ describe("personal API tokens", () => {
             ["/api/projects/p/snapshot-annotations/sent", "POST", "snapshots", "out-of-scope"],
             ["/api/projects/p/snapshot-annotations/sent", "POST", "write", "out-of-scope"],
         ] as const)("%s %s with %s → %s", (path, method, scope, expected) => {
-            expect(isPersonalTokenRequestAllowed(path, method, scope)).toBe(expected);
+            expect(isPersonalTokenRequestAllowed(path, method, { scope, projectId: scope === "game-dev" ? "p" : null })).toBe(expected);
+        });
+
+        it.each([
+            ["/api/projects/other/game/export", "GET", "game-dev", "p", "other-game"],
+            ["/api/projects/other/game/version", "GET", "game-dev", "p", "other-game"],
+            ["/api/projects/other/game/chats/cop", "POST", "game-dev", "p", "other-game"],
+            ["/api/projects/p2/game/export", "GET", "game-dev", "p", "other-game"],
+            ["/api/projects/p/game/export", "GET", "game-dev", null, "other-game"],
+            ["/api/projects/p/game/version", "GET", "game-dev", null, "other-game"],
+            ["/api/projects/other/game/export", "GET", "game-export", null, "ok"],
+            ["/api/projects/other/locations/keep/snapshots", "POST", "snapshots", null, "ok"],
+            ["/api/nodes/x", "DELETE", "write", null, "no-delete"],
+            ["/api/nodes/x", "DELETE", "read", null, "read-only"],
+        ] as const)("%s %s with %s (project %s) → %s", (path, method, scope, projectId, expected) => {
+            expect(isPersonalTokenRequestAllowed(path, method, { scope, projectId })).toBe(expected);
         });
     });
 });

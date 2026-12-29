@@ -59,6 +59,7 @@ model User {
 model ApiToken {
   id         String    @id @default(cuid())
   userId     String
+  projectId  String?   // game-dev only: the one game the token reaches; null on other scopes, and on game-dev tokens from before #2127, which are refused
   name       String
   scope      String    // "read" | "write" | "snapshots" | "mark-sent" | "game-export" | "game-dev"
   tokenHash  String    @unique // SHA-256 hex of the full token; the token itself is never stored
@@ -66,8 +67,10 @@ model ApiToken {
   createdAt  DateTime  @default(now())
   lastUsedAt DateTime?
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project    Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([projectId])
 }
 
 /// An MCP client the user approved (#1573): one per approval. Its id is the approval's token family
@@ -124,6 +127,7 @@ model Project {
   opportunityCandidates  OpportunityCandidate[]
   gameObjects            GameObject[]
   gameReports            GameReport[]
+  apiTokens              ApiToken[]
 
   @@index([userId])
 }

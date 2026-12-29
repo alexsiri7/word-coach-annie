@@ -603,6 +603,7 @@ describe("proxy", () => {
             userId: "pat-user",
             email: "pat@example.com",
             scope: "write" as const,
+            projectId: null,
         };
 
         beforeEach(() => {
@@ -658,6 +659,13 @@ describe("proxy", () => {
             const res = await proxy(patRequest(path, method));
             expect(res.status).toBe(403);
             expect(await res.json()).toEqual({ error: "Personal API tokens can only access scenes" });
+        });
+
+        it("refuses a write token deleting a node with 403", async () => {
+            vi.mocked(verifyPersonalToken).mockResolvedValue(writeToken);
+            const res = await proxy(patRequest("/api/nodes/n1", "DELETE"));
+            expect(res.status).toBe(403);
+            expect(await res.json()).toEqual({ error: "Personal API tokens can't delete scenes or chapters" });
         });
 
         it("lets a snapshots token post a location snapshot and nothing else", async () => {
@@ -1394,11 +1402,11 @@ describe("proxy", () => {
             const preflight = await proxy(createRequest(CHATS, { method: "OPTIONS", headers: { origin: DEV } }));
             expect(preflight.status).toBe(204);
             expect(preflight.headers.get("access-control-allow-methods")).toBe("GET, POST, PUT");
-            vi.mocked(verifyPersonalToken).mockResolvedValueOnce({ tokenId: "t1", userId: "u1", email: "e", scope: "game-dev" } as never);
+            vi.mocked(verifyPersonalToken).mockResolvedValueOnce({ tokenId: "t1", userId: "u1", email: "e", scope: "game-dev", projectId: "p1" } as never);
             const kept = await proxy(createRequest(CHATS, { method: "POST", headers: { origin: DEV, authorization: "Bearer annie_pat_ok" } }));
             expect(kept.headers.get("x-middleware-next")).toBe("1");
             expect(kept.headers.get("access-control-allow-origin")).toBe(DEV);
-            vi.mocked(verifyPersonalToken).mockResolvedValueOnce({ tokenId: "t1", userId: "u1", email: "e", scope: "game-export" } as never);
+            vi.mocked(verifyPersonalToken).mockResolvedValueOnce({ tokenId: "t1", userId: "u1", email: "e", scope: "game-export", projectId: null } as never);
             const readOnly = await proxy(createRequest(CHATS, { method: "POST", headers: { origin: DEV, authorization: "Bearer annie_pat_ok" } }));
             expect(readOnly.status).toBe(403);
         });
@@ -1407,10 +1415,23 @@ describe("proxy", () => {
             const LINES = "/api/projects/p1/game/lines";
             const preflight = await proxy(createRequest(LINES, { method: "OPTIONS", headers: { origin: DEV } }));
             expect(preflight.status).toBe(204);
-            vi.mocked(verifyPersonalToken).mockResolvedValueOnce({ tokenId: "t1", userId: "u1", email: "e", scope: "game-dev" } as never);
+            vi.mocked(verifyPersonalToken).mockResolvedValueOnce({ tokenId: "t1", userId: "u1", email: "e", scope: "game-dev", projectId: "p1" } as never);
             const kept = await proxy(createRequest(LINES, { method: "POST", headers: { origin: DEV, authorization: "Bearer annie_pat_ok" } }));
             expect(kept.headers.get("x-middleware-next")).toBe("1");
             expect(kept.headers.get("access-control-allow-origin")).toBe(DEV);
+        });
+
+        it("refuses a game-dev token on another game or with no project, with CORS headers", async () => {
+            vi.mocked(verifyPersonalToken).mockResolvedValueOnce({ tokenId: "t1", userId: "u1", email: "e", scope: "game-dev", projectId: "p1" } as never);
+            const other = await proxy(createRequest("/api/projects/p2/game/export", { headers: { origin: DEV, authorization: "Bearer annie_pat_ok" } }));
+            expect(other.status).toBe(403);
+            expect(other.headers.get("access-control-allow-origin")).toBe(DEV);
+            expect(await other.json()).toEqual({ error: "This API token doesn't reach this game. Connect again from this game's Dev site page." });
+
+            vi.mocked(verifyPersonalToken).mockResolvedValueOnce({ tokenId: "t1", userId: "u1", email: "e", scope: "game-dev", projectId: null } as never);
+            const legacy = await proxy(createRequest(EXPORT, { headers: { origin: DEV, authorization: "Bearer annie_pat_ok" } }));
+            expect(legacy.status).toBe(403);
+            expect(legacy.headers.get("access-control-allow-origin")).toBe(DEV);
         });
 
         it("lets the dev site read an auth error, so it can say to connect again", async () => {
@@ -1420,7 +1441,7 @@ describe("proxy", () => {
         });
 
         it("lets a game-export token from the dev site through, readable to it", async () => {
-            vi.mocked(verifyPersonalToken).mockResolvedValueOnce({ tokenId: "t1", userId: "u1", email: "e", scope: "game-export" } as never);
+            vi.mocked(verifyPersonalToken).mockResolvedValueOnce({ tokenId: "t1", userId: "u1", email: "e", scope: "game-export", projectId: null } as never);
             const res = await proxy(createRequest(EXPORT, { headers: { origin: DEV, authorization: "Bearer annie_pat_ok" } }));
             expect(res.headers.get("x-middleware-next")).toBe("1");
             expect(res.headers.get("access-control-allow-origin")).toBe(DEV);
@@ -1457,6 +1478,12 @@ describe("proxy", () => {
 
         it("lets same-origin writes through", async () => {
             const res = await write({ "sec-fetch-site": "same-origin", origin: "https://annie.interstellarai.net" });
+            expect(res.status).toBe(200);
+            expect(res.headers.get("x-middleware-request-x-user-id")).toBe("u1");
+        });
+
+        it("still lets a signed-in session delete a node", async () => {
+            const res = await write({ "sec-fetch-site": "same-origin", origin: "https://annie.interstellarai.net" }, "DELETE", "/api/nodes/n1");
             expect(res.status).toBe(200);
             expect(res.headers.get("x-middleware-request-x-user-id")).toBe("u1");
         });
@@ -1499,7 +1526,7 @@ describe("proxy", () => {
 
         it("does not apply to the dev site's export read", async () => {
             vi.mocked(verifyPersonalToken).mockResolvedValue({
-                tokenId: "t", userId: "u1", email: "u1@example.com", scope: "game-export",
+                tokenId: "t", userId: "u1", email: "u1@example.com", scope: "game-export", projectId: null,
             });
             const res = await proxy(createRequest("/api/projects/p1/game/export", {
                 headers: {

@@ -7,7 +7,13 @@ export const AccountDeleteSchema = z.object({
 
 export type AccountDeleteInput = z.infer<typeof AccountDeleteSchema>;
 
-export const ApiTokenCreateSchema = z.object({
-  name: z.string().trim().min(1, "Name is required").max(100, "Name must be at most 100 characters"),
-  scope: z.enum(PERSONAL_TOKEN_SCOPES),
-});
+export const ApiTokenCreateSchema = z
+  .object({
+    name: z.string().trim().min(1, "Name is required").max(100, "Name must be at most 100 characters"),
+    scope: z.enum(PERSONAL_TOKEN_SCOPES),
+    projectId: z.string().min(1).optional(),
+  })
+  .refine((data) => data.scope !== "game-dev" || Boolean(data.projectId), {
+    message: "A game-dev token needs a projectId",
+    path: ["projectId"],
+  });

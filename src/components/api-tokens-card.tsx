@@ -22,6 +22,7 @@ interface ApiTokenSummary {
   id: string;
   name: string;
   scope: string;
+  projectId: string | null;
   hint: string;
   createdAt: string;
   lastUsedAt: string | null;
@@ -50,6 +51,10 @@ export function ApiTokensCard() {
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState("");
   const [scope, setScope] = useState<PersonalTokenScope>("read");
+  const [games, setGames] = useState<{ id: string; title: string }[] | null>(null);
+  const [gamesLoading, setGamesLoading] = useState(false);
+  const [gamesError, setGamesError] = useState(false);
+  const [projectId, setProjectId] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
   const [newToken, setNewToken] = useState<string | null>(null);
@@ -72,20 +77,44 @@ export function ApiTokensCard() {
       .finally(() => setLoading(false));
   }, []);
 
+  const loadGames = useCallback(() => {
+    setGamesLoading(true);
+    setGamesError(false);
+    fetch("/api/projects?limit=200")
+      .then((res) => {
+        if (!res.ok) throw new Error(`projects fetch failed: ${res.status}`);
+        return res.json();
+      })
+      .then((data: { projects: { id: string; title: string; projectType: string }[] }) => {
+        setGames(data.projects.filter((p) => p.projectType === "GAME").map(({ id, title }) => ({ id, title })));
+      })
+      .catch((err) => {
+        console.error(err);
+        setGamesError(true);
+      })
+      .finally(() => setGamesLoading(false));
+  }, []);
+
   useEffect(() => {
     loadTokens();
   }, [loadTokens]);
 
+  useEffect(() => {
+    if (scope === "game-dev" && games === null && !gamesLoading && !gamesError) {
+      loadGames();
+    }
+  }, [scope, games, gamesLoading, gamesError, loadGames]);
+
   const handleCreate = async () => {
     const trimmed = name.trim();
-    if (!trimmed) return;
+    if (!trimmed || (scope === "game-dev" && !projectId)) return;
     setCreating(true);
     setCreateError("");
     try {
       const res = await fetch("/api/account/api-tokens", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" },
-        body: JSON.stringify({ name: trimmed, scope }),
+        body: JSON.stringify(scope === "game-dev" ? { name: trimmed, scope, projectId } : { name: trimmed, scope }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `api token create failed: ${res.status}`);
@@ -175,6 +204,11 @@ export function ApiTokensCard() {
                         Created {formatDate(token.createdAt)} ·{" "}
                         {token.lastUsedAt ? `Last used ${formatDate(token.lastUsedAt)}` : "Never used"}
                       </p>
+                      {token.scope === "game-dev" && token.projectId === null && (
+                        <p className="text-xs text-warning">
+                          No longer works: connect again from the game&apos;s Dev site page
+                        </p>
+                      )}
                     </div>
                     <Button
                       variant="outline"
@@ -222,8 +256,46 @@ export function ApiTokensCard() {
                   </SelectContent>
                 </Select>
               </div>
+              {scope === "game-dev" && (
+                <div>
+                  <label htmlFor="api-token-game" className="block text-sm font-medium text-text-secondary mb-1.5">
+                    Game
+                  </label>
+                  {gamesLoading ? (
+                    <p className="text-xs text-text-muted">Loading games…</p>
+                  ) : gamesError ? (
+                    <div className="flex items-center gap-2">
+                      <p className="text-xs text-danger">Couldn&apos;t load your games.</p>
+                      <Button type="button" variant="outline" size="sm" onClick={loadGames} className="gap-1.5">
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Try again
+                      </Button>
+                    </div>
+                  ) : games && games.length === 0 ? (
+                    <p className="text-xs text-text-muted">No game projects yet.</p>
+                  ) : (
+                    <Select value={projectId} onValueChange={setProjectId}>
+                      <SelectTrigger id="api-token-game">
+                        <SelectValue placeholder="Choose a game" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(games ?? []).map((g) => (
+                          <SelectItem key={g.id} value={g.id}>
+                            {g.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </div>
+              )}
               {createError && <p className="text-xs text-red-500">{createError}</p>}
-              <Button size="sm" onClick={handleCreate} disabled={creating || !name.trim()} className="gap-1.5">
+              <Button
+                size="sm"
+                onClick={handleCreate}
+                disabled={creating || !name.trim() || (scope === "game-dev" && !projectId)}
+                className="gap-1.5"
+              >
                 {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                 Create token
               </Button>

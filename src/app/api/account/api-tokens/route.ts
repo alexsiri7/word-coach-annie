@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createPersonalToken, listPersonalTokens } from "@/lib/personal-tokens";
-import { getCurrentUserId, validateCsrfHeader } from "@/lib/api-auth";
+import { getCurrentUserId, validateCsrfHeader, verifyProjectAccess } from "@/lib/api-auth";
 import { ApiTokenCreateSchema } from "@/schemas/account";
 import { logger } from "@/lib/logger";
 
@@ -32,7 +32,14 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        const { token, apiToken } = await createPersonalToken(userId, parsed.data.name, parsed.data.scope);
+        let projectId: string | null = null;
+        if (parsed.data.scope === "game-dev") {
+            const access = await verifyProjectAccess(parsed.data.projectId!, userId);
+            if (!access.authorized) return access.response;
+            projectId = access.project.id;
+        }
+
+        const { token, apiToken } = await createPersonalToken(userId, parsed.data.name, parsed.data.scope, projectId);
         logger.info("POST /api/account/api-tokens: token created", { userId, tokenId: apiToken.id });
         return NextResponse.json({ token, apiToken }, { status: 201 });
     } catch (error) {
