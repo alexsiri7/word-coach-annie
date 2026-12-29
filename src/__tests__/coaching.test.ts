@@ -258,12 +258,10 @@ describe("getManuscriptContext", () => {
 
         const ctx = await getManuscriptContext(projectId);
 
-        expect(ctx.outlineWithContent).toContain("Scene: Opening [DRAFT] — Opening hook");
-        expect(ctx.outlineWithContent).toContain("Content preview: Rain drummed on the tin roof.");
-        expect(ctx.outlineWithContent).toContain("Scene: Closing [OUTLINE]");
-        expect(ctx.outlineWithContent.indexOf("Opening")).toBeLessThan(
-            ctx.outlineWithContent.indexOf("Closing"),
-        );
+        expect(ctx.outlineWithContent).toBe([
+            "Scene: Opening [DRAFT] — Opening hook\n  Content preview: Rain drummed on the tin roof....",
+            "Scene: Closing [OUTLINE]",
+        ].join("\n\n"));
     });
 
     it("includes scenes directly under a part alongside chapters in outline order", async () => {
@@ -304,20 +302,11 @@ describe("getManuscriptContext", () => {
 
         const ctx = await getManuscriptContext(projectId);
 
-        expect(ctx.outlineWithContent).toContain("Scene: Prologue [DRAFT] — Before chapter one");
-        expect(ctx.outlineWithContent).toContain("Content preview: Years earlier in the valley.");
-        expect(ctx.outlineWithContent).toContain("Chapter: Chapter 1");
-        expect(ctx.outlineWithContent).toContain("Scene: Chapter Scene [DRAFT]");
-        expect(ctx.outlineWithContent).toContain("Scene: Interlude [REVISED]");
-        expect(ctx.outlineWithContent).toContain("Content preview: Between chapters.");
-
-        const prologueIdx = ctx.outlineWithContent.indexOf("Prologue");
-        const chapterIdx = ctx.outlineWithContent.indexOf("Chapter: Chapter 1");
-        const chapterSceneIdx = ctx.outlineWithContent.indexOf("Chapter Scene");
-        const interludeIdx = ctx.outlineWithContent.indexOf("Interlude");
-        expect(prologueIdx).toBeLessThan(chapterIdx);
-        expect(chapterIdx).toBeLessThan(chapterSceneIdx);
-        expect(chapterSceneIdx).toBeLessThan(interludeIdx);
+        expect(ctx.outlineWithContent).toBe([
+            "Scene: Prologue [DRAFT] — Before chapter one\n  Content preview: Years earlier in the valley....",
+            "Chapter: Chapter 1\n    Scene: Chapter Scene [DRAFT]\n      Content preview: Inside the chapter....",
+            "Scene: Interlude [REVISED]\n  Content preview: Between chapters....",
+        ].join("\n\n"));
     });
 });
 
