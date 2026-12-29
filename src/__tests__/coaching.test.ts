@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { getSceneFocus, getConsistencyContext } from "@/mcp/tools/coaching";
+import {
+    getSceneFocus,
+    getManuscriptContext,
+    getConsistencyContext,
+    getStoryBibleCrossReference,
+} from "@/mcp/tools/coaching";
 import { ProjectsController } from "@/lib/controllers/projects";
 import { StructureController } from "@/lib/controllers/structure";
 import { UniversesController } from "@/lib/controllers/universes";
@@ -24,6 +29,57 @@ function createNodeDirect(data: {
             status: data.status ?? "OUTLINE",
         },
     });
+}
+
+async function createTwoPartBook(
+    projectId: string,
+    scenesPerChapter: number,
+    options: { prose?: boolean; status?: string } = {},
+) {
+    const orderedScenes: Awaited<ReturnType<typeof createNodeDirect>>[] = [];
+    const orderedChapters: Awaited<ReturnType<typeof createNodeDirect>>[] = [];
+
+    for (let partIdx = 0; partIdx < 2; partIdx++) {
+        const part = await createNodeDirect({
+            projectId,
+            type: "PART",
+            title: `Part ${partIdx + 1}`,
+            orderIndex: partIdx,
+        });
+        for (let chIdx = 0; chIdx < 2; chIdx++) {
+            const chapter = await createNodeDirect({
+                projectId,
+                type: "CHAPTER",
+                title: `P${partIdx + 1} Chapter ${chIdx + 1}`,
+                parentId: part.id,
+                orderIndex: chIdx,
+            });
+            orderedChapters.push(chapter);
+            for (let scIdx = 0; scIdx < scenesPerChapter; scIdx++) {
+                const scene = await createNodeDirect({
+                    projectId,
+                    type: "SCENE",
+                    title: `P${partIdx + 1} C${chIdx + 1} S${scIdx + 1}`,
+                    parentId: chapter.id,
+                    orderIndex: scIdx,
+                    status: options.status ?? "DRAFT",
+                });
+                orderedScenes.push(scene);
+            }
+        }
+    }
+
+    if (options.prose) {
+        await testPrisma.contentVersion.createMany({
+            data: orderedScenes.map((s) => ({
+                nodeId: s.id,
+                content: `<p>${s.title}: ${"prose ".repeat(15)}</p>`,
+                wordCount: 16,
+            })),
+        });
+    }
+
+    return { chapters: orderedChapters, scenes: orderedScenes };
 }
 
 describe("getSceneFocus", () => {
@@ -134,6 +190,55 @@ describe("getSceneFocus", () => {
 
         expect(annotations.map((a) => [a.content, a.resolved])).toEqual([["Second note", true], ["First note", false]]);
     });
+
+    it("orders neighbours and timelineScenes in outline order across parts", async () => {
+        const { scenes } = await createTwoPartBook(projectId, 2);
+        // scenes: [P1C1S1, P1C1S2, P1C2S1, P1C2S2, P2C1S1, P2C1S2, P2C2S1, P2C2S2]
+        const lastInPart1 = scenes[3];
+
+        const result = await getSceneFocus(lastInPart1.id);
+
+        expect(result.scene.prevScene).toEqual({ id: scenes[2].id, title: scenes[2].title });
+        expect(result.scene.nextScene).toEqual({ id: scenes[4].id, title: scenes[4].title });
+        expect(result.timelineScenes.map((s) => s.id)).toEqual(scenes.map((s) => s.id));
+    });
+
+    it("keeps hidden outline scenes out of neighbours and timeline across parts when excludeOutlineScenes is set", async () => {
+        const { scenes } = await createTwoPartBook(projectId, 2);
+        const hiddenScene = scenes[4]; // P2 C1 S1
+        await testPrisma.structureNode.update({
+            where: { id: hiddenScene.id },
+            data: { status: "OUTLINE" },
+        });
+
+        const result = await getSceneFocus(scenes[3].id, { excludeOutlineScenes: true });
+
+        expect(result.scene.prevScene).toEqual({ id: scenes[2].id, title: scenes[2].title });
+        expect(result.scene.nextScene).toEqual({ id: scenes[5].id, title: scenes[5].title });
+        expect(result.timelineScenes.map((s) => s.id)).toEqual(
+            scenes.filter((s) => s.id !== hiddenScene.id).map((s) => s.id),
+        );
+    });
+});
+
+describe("getManuscriptContext", () => {
+    let projectId: string;
+
+    beforeEach(async () => {
+        const project = await ProjectsController.createProject({ title: "Test Novel" });
+        projectId = project.id;
+    });
+
+    it("lists chapters and scenes in outline order across two parts of two chapters each", async () => {
+        const { chapters } = await createTwoPartBook(projectId, 2);
+
+        const ctx = await getManuscriptContext(projectId);
+        const headings = ctx.outlineWithContent
+            .split("\n")
+            .filter((line) => line.startsWith("Chapter: "));
+
+        expect(headings).toEqual(chapters.map((ch) => `Chapter: ${ch.title}`));
+    });
 });
 
 describe("getConsistencyContext", () => {
@@ -198,5 +303,34 @@ describe("getConsistencyContext", () => {
         const ctx = await getConsistencyContext(projectId);
         expect(ctx.characters).toHaveLength(0);
         expect(ctx.scenes).toHaveLength(0);
+    });
+
+    it("lists scenes in outline order across parts and keeps the earliest 20", async () => {
+        const { scenes } = await createTwoPartBook(projectId, 6, { prose: true });
+        await testPrisma.storyObject.create({
+            data: { projectId, type: "CHARACTER", name: "Alice" },
+        });
+
+        const ctx = await getConsistencyContext(projectId);
+        expect(ctx.scenes.map((s) => s.id)).toEqual(scenes.slice(0, 20).map((s) => s.id));
+    });
+});
+
+describe("getStoryBibleCrossReference", () => {
+    let projectId: string;
+
+    beforeEach(async () => {
+        const project = await ProjectsController.createProject({ title: "Test Novel" });
+        projectId = project.id;
+    });
+
+    it("lists scenes in outline order across parts and keeps the earliest 15", async () => {
+        const { scenes } = await createTwoPartBook(projectId, 5, { prose: true });
+        await testPrisma.storyObject.create({
+            data: { projectId, type: "CHARACTER", name: "Alice" },
+        });
+
+        const ctx = await getStoryBibleCrossReference(projectId);
+        expect(ctx.scenes.map((s) => s.id)).toEqual(scenes.slice(0, 15).map((s) => s.id));
     });
 });

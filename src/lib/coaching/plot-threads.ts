@@ -15,34 +15,38 @@ export interface ScenePlotThreadStatus {
   indicators: PlotlineIndicator[];
 }
 
-export interface OutlineNodeInfo {
+export interface OrderableOutlineNode {
   id: string;
-  type: string;
-  title: string;
   parentId: string | null;
   orderIndex: number;
 }
 
-/** Scenes in reading order: depth-first through the outline, siblings by orderIndex. */
-export function orderScenes(nodes: OutlineNodeInfo[]): OutlineNodeInfo[] {
-  const childrenMap = new Map<string | null, OutlineNodeInfo[]>();
+/** Nodes in outline order: depth-first pre-order traversal, siblings by orderIndex. */
+export function orderOutlineNodes<T extends OrderableOutlineNode>(nodes: T[]): T[] {
+  const childrenMap = new Map<string | null, T[]>();
   for (const node of nodes) {
-    if (!childrenMap.has(node.parentId)) childrenMap.set(node.parentId, []);
-    childrenMap.get(node.parentId)!.push(node);
+    const children = childrenMap.get(node.parentId);
+    if (children) children.push(node);
+    else childrenMap.set(node.parentId, [node]);
   }
   for (const children of childrenMap.values()) {
     children.sort((a, b) => a.orderIndex - b.orderIndex);
   }
 
-  const scenes: OutlineNodeInfo[] = [];
+  const ordered: T[] = [];
   function traverse(parentId: string | null) {
     for (const child of childrenMap.get(parentId) ?? []) {
-      if (child.type === "SCENE") scenes.push(child);
-      else traverse(child.id);
+      ordered.push(child);
+      traverse(child.id);
     }
   }
   traverse(null);
-  return scenes;
+  return ordered;
+}
+
+/** Scenes in reading order: depth-first through the outline, siblings by orderIndex. */
+export function orderScenes<T extends OrderableOutlineNode & { type: string }>(nodes: T[]): T[] {
+  return orderOutlineNodes(nodes).filter((node) => node.type === "SCENE");
 }
 
 /**
