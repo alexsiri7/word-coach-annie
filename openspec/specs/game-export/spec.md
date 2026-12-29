@@ -257,11 +257,16 @@ Annie SHALL answer a request for a game project's version with a fingerprint of 
 
 ### Requirement: Playtest logs and puzzle reports
 
-An agent acting for the owner of a game project SHALL be able to list Punland's recent dev-site playtest sessions, read one session's log (the latest unless it names one), and read the puzzle-quality report, with friction per goal, for the dev or production site over up to 180 days. Annie SHALL only read from Punland. Sessions are the dev site's, whichever game they played, unless the agent names a game. When the connection to Punland is not configured, Annie SHALL say so and send nothing.
+An agent for a game project's owner SHALL be able to list Punland's dev-site playtest sessions, read one log (latest unless named), and read the dev or production puzzle-quality report (friction per goal, up to 180 days), read-only. By design (owner's decision, 2026-12-29), invited users with a game project MAY read each other's test-play records and play reports without project narrowing. When unconfigured, Annie SHALL say so and send nothing.
 
 #### Scenario: Reading the latest session
 - WHEN an agent asks for a playtest log without naming a session
 - THEN it receives the latest session's log as Markdown, or as JSON if it asked for that
+
+#### Scenario: Reading across invited users
+- GIVEN Annie is configured for Punland's playtest logs and an invited user owns a game project
+- WHEN an agent acting for that user lists dev-site sessions, reads a session log, or requests a dev or production puzzle-quality report with their own game project
+- THEN Annie returns Punland's shared test-play records (whichever game they played unless the agent names one; records can include text testers typed) or the play report without narrowing them to the caller or their project
 
 #### Scenario: Not configured
 - GIVEN Annie has no token for Punland's playtest logs

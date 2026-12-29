@@ -748,9 +748,11 @@ Refused, listing every reason, while the linter reports errors or the game uses 
 #### `list_playtest_sessions`
 List recent dev playtest sessions recorded by the Punland backend (`GET ${PUNLAND_API_URL}/dev/sessions`). Read-only; requires `PUNLAND_DEV_LOG_TOKEN` to be configured on Annie.
 
+`projectId` verifies that the caller owns a `GAME` project (another user's project or a non-game project is refused), but does not narrow the returned sessions. By design (owner's decision, 2026-12-29), people invited to Annie who own a `GAME` project may list and read each other's dev-site test-play records (whichever game they played, unless `game` is supplied).
+
 | Param | Type | Description |
 |-------|------|-------------|
-| `projectId` | string | The GAME project ID |
+| `projectId` | string | The caller's `GAME` project ID (checks ownership and project type; does not filter sessions) |
 | `limit` | number? | Maximum number of sessions to return (`1`–`100`, default `20`) |
 | `game` | string? | Optional game id to filter sessions by |
 
@@ -759,9 +761,11 @@ List recent dev playtest sessions recorded by the Punland backend (`GET ${PUNLAN
 #### `get_playtest_log`
 Fetch the event log for a Punland dev playtest session (`GET ${PUNLAND_API_URL}/dev/sessions/{session}`), defaulting to `"latest"`. Read-only; requires `PUNLAND_DEV_LOG_TOKEN` to be configured on Annie.
 
+`projectId` verifies that the caller owns a `GAME` project (another user's project or a non-game project is refused), but does not restrict which session can be read. By design (owner's decision, 2026-12-29), people invited to Annie who own a `GAME` project may read each other's dev-site test-play records, which can include text testers typed.
+
 | Param | Type | Description |
 |-------|------|-------------|
-| `projectId` | string | The GAME project ID |
+| `projectId` | string | The caller's `GAME` project ID (checks ownership and project type; does not filter sessions) |
 | `session` | string? | Playtest session id matching `/^[A-Za-z0-9_.-]{1,64}$/` (not `.` or `..`), or `"latest"` (default `"latest"`) |
 | `format` | enum? | `"markdown"` (default) or `"json"` |
 | `game` | string? | Optional game id filter when resolving `"latest"` |
@@ -769,11 +773,13 @@ Fetch the event log for a Punland dev playtest session (`GET ${PUNLAND_API_URL}/
 ---
 
 #### `get_puzzle_report`
-Fetch the Punland puzzle-quality report with per-goal friction scores across recent playtest sessions (`GET ${PUNLAND_API_URL}/dev/report`). Read-only; requires `PUNLAND_DEV_LOG_TOKEN` to be configured on Annie.
+Fetch the Punland puzzle-quality report with per-goal friction scores across recent playtest sessions on the dev or production site (`GET ${PUNLAND_API_URL}/dev/report`). Read-only; requires `PUNLAND_DEV_LOG_TOKEN` to be configured on Annie.
+
+`projectId` verifies that the caller owns a `GAME` project (another user's project or a non-game project is refused), but does not narrow the report. By design (owner's decision, 2026-12-29), people invited to Annie who own a `GAME` project may read the dev and production reports about play.
 
 | Param | Type | Description |
 |-------|------|-------------|
-| `projectId` | string | The GAME project ID |
+| `projectId` | string | The caller's `GAME` project ID (checks ownership and project type; does not filter the report) |
 | `site` | enum? | `"dev"` (default) or `"prod"` |
 | `days` | number? | Lookback window in days (`1`–`180`, default `30`) |
 | `format` | enum? | `"markdown"` (default) or `"json"` |
