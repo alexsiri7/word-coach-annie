@@ -41,7 +41,18 @@ export const ENCRYPTED_COLUMNS = /** @type {const} */ ([
   { table: 'HashnodeCredential', columns: ['accessToken'] },
   { table: 'UserAiSettings', columns: ['apiKey'] },
   { table: 'AiSettings', columns: ['apiKey'] },
+  { table: 'User', columns: ['calendarFeedToken'] },
 ]);
+
+/**
+ * The lookup value stored beside a calendar feed token (User.calendarFeedTokenHash).
+ *
+ * @param {string} token
+ * @returns {string} SHA-256, hex
+ */
+export function feedTokenHash(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
 
 /**
  * Report a production configuration that opts out of encryption (#1323).

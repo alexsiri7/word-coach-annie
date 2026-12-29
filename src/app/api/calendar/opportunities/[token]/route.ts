@@ -14,8 +14,8 @@ function notFound(): NextResponse {
  * GET /api/calendar/opportunities/{token}.ics
  *
  * Public: calendar clients cannot perform an interactive login, so the unguessable
- * token in the path is the credential. An unknown token is indistinguishable from a
- * malformed one — both are a bare 404.
+ * token in the path is the credential. An unknown token, a malformed one and one whose
+ * owner is no longer in ALLOWED_EMAILS are indistinguishable — all are a bare 404.
  */
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ token: string }> }) {
     try {

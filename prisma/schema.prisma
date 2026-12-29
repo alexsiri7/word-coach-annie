@@ -33,24 +33,26 @@ model ContentVersion {
 }
 
 model User {
-  id                String          @id @default(cuid())
-  email             String          @unique
-  googleId          String          @unique
-  name              String          @default("")
-  picture           String?
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
-  // Only credential a calendar client can present when fetching the deadline feed.
-  calendarFeedToken String?         @unique
-  projects          Project[]
-  universes         Universe[]
-  aiSettings        UserAiSettings?
-  consents          UserConsent[]
-  providers         Provider[]
-  opportunities     Opportunity[]
-  writingTasks      WritingTask[]
-  apiTokens         ApiToken[]
-  mcpGrants         McpGrant[]
+  id                    String          @id @default(cuid())
+  email                 String          @unique
+  googleId              String          @unique
+  name                  String          @default("")
+  picture               String?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  // The deadline feed's token, encrypted (src/lib/crypto.ts): kept only so Settings can show its URL.
+  calendarFeedToken     String?
+  // SHA-256 of that token, which the feed is looked up by.
+  calendarFeedTokenHash String?         @unique
+  projects              Project[]
+  universes             Universe[]
+  aiSettings            UserAiSettings?
+  consents              UserConsent[]
+  providers             Provider[]
+  opportunities         Opportunity[]
+  writingTasks          WritingTask[]
+  apiTokens             ApiToken[]
+  mcpGrants             McpGrant[]
 }
 
 // Personal API token: lets another app act as the user on scene routes and MCP.

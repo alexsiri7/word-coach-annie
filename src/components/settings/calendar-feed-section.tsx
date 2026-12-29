@@ -91,15 +91,20 @@ export function CalendarFeedSection({ feed }: { feed: CalendarFeed }) {
               Couldn&apos;t load your subscription URL. Any calendar already subscribed keeps
               working — this only affects showing the address here.
             </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={feed.reload}
-              className="gap-1.5"
-            >
-              <RefreshCw className="h-4 w-4" />
-              Try again
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={feed.reload}
+                className="gap-1.5"
+              >
+                <RefreshCw className="h-4 w-4" />
+                Try again
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => feed.setRegenerateOpen(true)}>
+                Regenerate
+              </Button>
+            </div>
           </div>
         )}
       </div>

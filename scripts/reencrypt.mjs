@@ -9,6 +9,11 @@
  * the current key, in either format, are left alone. Values no configured key can decrypt are
  * counted and left in place, never deleted.
  *
+ * A plaintext calendar feed token gets its lookup hash rewritten as it is
+ * encrypted: a release that stores tokens in plaintext does not maintain
+ * User.calendarFeedTokenHash, and one can write after the migration's backfill
+ * (during a deploy, or after a rollback).
+ *
  * See "Rotating ENCRYPTION_KEY" in docs/SETUP.md.
  */
 
@@ -19,6 +24,7 @@ import {
   decryptWithKeys,
   deriveKey,
   encryptWithKey,
+  feedTokenHash,
   keySources,
 } from './encryption-keyring.mjs';
 import { quotedDatabaseSchema } from './database-schema.mjs';
@@ -48,6 +54,16 @@ export async function reencryptStoredValues(prisma, { qschema, env, log = consol
       value,
     );
 
+  // One statement, so the token and its lookup hash cannot be left unpaired.
+  const encryptFeedToken = (id, token) =>
+    prisma.$executeRawUnsafe(
+      `UPDATE ${qschema}."User" SET "calendarFeedToken" = $1, "calendarFeedTokenHash" = $2 WHERE "id" = $3 AND "calendarFeedToken" = $4`,
+      encryptWithKey(keys[0], token),
+      feedTokenHash(token),
+      id,
+      token,
+    );
+
   for (const { table, columns } of ENCRYPTED_COLUMNS) {
     const select = columns.map((column) => `"${column}"`).join(', ');
     const rows = await prisma.$queryRawUnsafe(`SELECT "id", ${select} FROM ${qschema}."${table}"`);
@@ -56,7 +72,10 @@ export async function reencryptStoredValues(prisma, { qschema, env, log = consol
         const value = row[column];
         if (!value) continue;
         if (!value.startsWith(ENCRYPTED_PREFIX)) {
-          if ((await replace(table, column, row.id, value, value)) === 1) counts.encrypted++;
+          const updated = column === 'calendarFeedToken'
+            ? await encryptFeedToken(row.id, value)
+            : await replace(table, column, row.id, value, value);
+          if (updated === 1) counts.encrypted++;
           continue;
         }
         const result = decryptWithKeys(value, keys);

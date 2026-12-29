@@ -73,7 +73,7 @@ To allow any Google account to sign in (not just test users), the OAuth consent 
 
 | Variable | Description |
 |----------|-------------|
-| `ENCRYPTION_KEY` | Key for encrypting AI API keys at rest. Generate: `openssl rand -hex 32`. **Required** when storing AI API keys; set `ALLOW_PLAINTEXT_STORAGE=true` in local dev to opt out. Production ignores that opt-out and refuses to start while it is set. Values stored as plaintext under the opt-out are encrypted by `scripts/reencrypt.mjs` on the next container start once `ENCRYPTION_KEY` is set. |
+| `ENCRYPTION_KEY` | Key for encrypting stored secrets at rest: AI API keys, Google and Hashnode tokens, and calendar feed URLs. Generate: `openssl rand -hex 32`. **Required** when storing any of them; set `ALLOW_PLAINTEXT_STORAGE=true` in local dev to opt out. Production ignores that opt-out and refuses to start while it is set. Values stored as plaintext under the opt-out are encrypted by `scripts/reencrypt.mjs` on the next container start once `ENCRYPTION_KEY` is set. |
 | `ENCRYPTION_KEY_PREVIOUS` | Optional. Comma-separated older encryption keys, used only to decrypt values written before a rotation. See [Rotating ENCRYPTION_KEY](#rotating-encryption_key). |
 | `JWT_SECRET` | JWT signing key for Google OAuth sessions. Generate: `openssl rand -hex 32`. **Required** when auth is enabled and must be at least 32 characters; there is no fallback. Production refuses to start if `JWT_SECRET`, `API_TOKEN` or `ENCRYPTION_KEY` is set but shorter than 32 characters. |
 | `ALLOWED_EMAILS` | Comma-separated list of Google emails allowed to sign in. With Google sign-in on, an unset or empty list lets no one in. |
@@ -83,7 +83,7 @@ To allow any Google account to sign in (not just test users), the OAuth consent 
 
 #### Rotating ENCRYPTION_KEY
 
-`ENCRYPTION_KEY` protects stored Google OAuth tokens, Hashnode tokens and AI API keys. To change it without unlinking those accounts:
+`ENCRYPTION_KEY` protects stored Google OAuth tokens, Hashnode tokens, AI API keys and calendar feed URLs. To change it without unlinking those accounts:
 
 1. Generate a new key: `openssl rand -hex 32`.
 2. Set the new key as `ENCRYPTION_KEY` and move the old one into `ENCRYPTION_KEY_PREVIOUS` (comma-separate several old keys if needed).
@@ -91,7 +91,7 @@ To allow any Google account to sign in (not just test users), the OAuth consent 
 4. Check the `reencrypt:` summary in the logs. After a successful run every value that could be decrypted is under the new key. `undecryptable` counts values no configured key can decrypt.
 5. Remove `ENCRYPTION_KEY_PREVIOUS` and redeploy.
 
-A stored value that no configured key can decrypt is treated as disconnected: the user is asked to re-link that account or re-enter that API key. The value is never deleted, so restoring the missing key in `ENCRYPTION_KEY_PREVIOUS` recovers it. Do not switch `ENCRYPTION_KEY` back to the old key after values have been rewritten; roll forward instead.
+A stored value that no configured key can decrypt is treated as disconnected: the user is asked to re-link that account or re-enter that API key. A calendar feed URL is the exception: calendars already subscribed keep working, but Settings cannot show the URL until the key is restored or the URL is regenerated. The value is never deleted, so restoring the missing key in `ENCRYPTION_KEY_PREVIOUS` recovers it. Do not switch `ENCRYPTION_KEY` back to the old key after values have been rewritten; roll forward instead.
 
 ### Optional
 

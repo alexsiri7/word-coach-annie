@@ -17,6 +17,38 @@ function makeEvent(overrides: Partial<ErrorEvent> = {}): ErrorEvent {
   } as ErrorEvent;
 }
 
+describe("sentry-scrub calendar feed token", () => {
+  const feedUrl = "https://annie.example/api/calendar/opportunities/SECRET-tok_1.ics";
+
+  it("masks the token in an error event's request URL", () => {
+    const result = beforeSend(makeEvent({ request: { url: `${feedUrl}?x=1` } }))!;
+    expect(result.request!.url).toBe("https://annie.example/api/calendar/opportunities/[REDACTED]?x=1");
+  });
+
+  it("leaves other request URLs alone", () => {
+    const url = "https://annie.example/api/opportunities/opp-1";
+    expect(beforeSend(makeEvent({ request: { url } }))!.request!.url).toBe(url);
+  });
+
+  it("masks the token in span attributes and leaves the others alone", () => {
+    const span = {
+      name: "GET /api/calendar/opportunities/[token]",
+      attributes: {
+        "http.target": "/api/calendar/opportunities/SECRET-tok_1.ics/extra",
+        "url.full": feedUrl,
+        "http.route": "/api/projects/p1",
+        "http.status_code": 200,
+      },
+    } as unknown as Parameters<typeof beforeSendSpan>[0];
+    expect(beforeSendSpan(span).attributes).toEqual({
+      "http.target": "/api/calendar/opportunities/[REDACTED]/extra",
+      "url.full": "https://annie.example/api/calendar/opportunities/[REDACTED]",
+      "http.route": "/api/projects/p1",
+      "http.status_code": 200,
+    });
+  });
+});
+
 describe("sentry-scrub beforeSend", () => {
   it("redacts password fields in extra", () => {
     const event = makeEvent({ extra: { password: "hunter2", safe: "ok" } });
@@ -278,6 +310,19 @@ describe("sentry-scrub on what the SDK sends", () => {
     const payload = await flushed();
     expect(payload).toContain("tool.save");
     expect(payload).not.toContain(manuscript);
+  });
+
+  it("sends no calendar feed token from a request error Next reports", async () => {
+    const token = ["SECRET", "feed-token"].join("-");
+    const path = `/api/calendar/opportunities/${token}.ics`;
+    Sentry.captureRequestError(
+      new Error("boom"),
+      { path, method: "GET", headers: {} },
+      { routerKind: "App Router", routePath: "/api/calendar/opportunities/[token]", routeType: "route" },
+    );
+    const payload = await flushed();
+    expect(payload).toContain('"request_path":"/api/calendar/opportunities/[REDACTED]"');
+    expect(payload).not.toContain(token);
   });
 
   it("scrubs spans in every Sentry.init config", async () => {

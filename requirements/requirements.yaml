@@ -567,6 +567,7 @@ requirements:
     acceptance:
       - "GET on settings endpoints never returns a full stored API key"
       - "Sentry event payloads contain no scene content or user email after scrubbing (sentry-scrub tests)"
+      - "The calendar feed token is stored only as a SHA-256 hash and encrypted under ENCRYPTION_KEY, is refused with 404 once its owner leaves ALLOWED_EMAILS, and is masked in Sentry events and spans"
 
   - id: WCA-047
     title: Data portability, deletion, and consent

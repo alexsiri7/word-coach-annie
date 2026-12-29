@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import type { CalendarFeedResponse } from "@/lib/controllers/calendar-feed";
 
 export function useCalendarFeed() {
   const [feedPath, setFeedPath] = useState<string | null>(null);
@@ -14,7 +15,7 @@ export function useCalendarFeed() {
         if (!res.ok) throw new Error(`calendar feed fetch failed: ${res.status}`);
         return res.json();
       })
-      .then((data: { feedPath: string }) => setFeedPath(data.feedPath))
+      .then((data: CalendarFeedResponse) => setFeedPath(data.feedPath))
       .catch(console.error)
       .finally(() => setLoading(false));
   }, []);
@@ -44,7 +45,7 @@ export function useCalendarFeed() {
         headers: { "X-CSRF-Protection": "1" },
       });
       if (!res.ok) throw new Error(`calendar feed regenerate failed: ${res.status}`);
-      const data: { feedPath: string } = await res.json();
+      const data: CalendarFeedResponse = await res.json();
       setFeedPath(data.feedPath);
       setRegenerateOpen(false);
     } catch (err) {
