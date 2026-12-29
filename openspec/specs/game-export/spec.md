@@ -263,6 +263,11 @@ An agent acting for the owner of a game project SHALL be able to list Punland's 
 - WHEN an agent asks for a playtest log without naming a session
 - THEN it receives the latest session's log as Markdown, or as JSON if it asked for that
 
+#### Scenario: Reading across invited users
+- GIVEN Annie is configured for Punland's playtest logs and an invited user owns a game project
+- WHEN an agent acting for that user lists dev-site sessions, reads a session log, or requests a dev or production puzzle-quality report with their own game project
+- THEN by design (owner's decision, 2026-12-29), invited users may read each other's test-play records (whichever game they played unless the agent names one; records can include text testers typed) and the reports about play, so Annie returns Punland's records or report without narrowing them to the caller or their project
+
 #### Scenario: Not configured
 - GIVEN Annie has no token for Punland's playtest logs
 - WHEN an agent asks for them
