@@ -1,6 +1,6 @@
 /**
- * Minimal client for the private bucket that holds location images and snapshots:
- * a Cloudflare R2 bucket reached through its S3 API, signed with SigV4 (aws4fetch).
+ * Minimal client for the private bucket that holds location images, snapshots and game-report
+ * screenshots: a Cloudflare R2 bucket reached through its S3 API, signed with SigV4 (aws4fetch).
  * The credentials are an R2 API token scoped to this bucket only, so they reach
  * nothing else. Browsers only ever get short-lived presigned URLs minted here.
  */
@@ -38,6 +38,10 @@ export function storageOrigin(accountId: string | undefined = env.R2_ACCOUNT_ID)
     return accountId && /^[0-9a-f]{32}$/.test(accountId) ? `https://${accountId}.r2.cloudflarestorage.com` : null;
 }
 
+export function storageBucket(): string {
+    return env.R2_BUCKET || "annie-location-images";
+}
+
 let cached: { key: string; client: AwsClient } | null = null;
 
 function config() {
@@ -49,7 +53,7 @@ function config() {
     if (cached?.key !== key) {
         cached = { key, client: new AwsClient({ accessKeyId, secretAccessKey, service: "s3", region: "auto" }) };
     }
-    return { client: cached.client, base: `${origin}/${env.R2_BUCKET || "annie-location-images"}` };
+    return { client: cached.client, base: `${origin}/${storageBucket()}` };
 }
 
 function encodePath(path: string): string {
@@ -140,4 +144,26 @@ export async function removeObjects(paths: string[]): Promise<void> {
     if (paths.length === 0) return;
     const { client, base } = config();
     await Promise.all(paths.map((path) => request(client, `${base}/${encodePath(path)}`, { method: "DELETE" })));
+}
+
+/**
+ * Every object's path in the bucket. Paths are returned as the XML spells them: the ids
+ * and UUIDs Annie builds paths from contain nothing XML escapes.
+ */
+export async function listObjectPaths(): Promise<string[]> {
+    const { client, base } = config();
+    const paths: string[] = [];
+    let token: string | undefined;
+    do {
+        const url = new URL(base);
+        url.searchParams.set("list-type", "2");
+        if (token) url.searchParams.set("continuation-token", token);
+        const xml = await (await request(client, url.toString(), { method: "GET" })).text();
+        for (const [, key] of xml.matchAll(/<Key>([^<]*)<\/Key>/g)) paths.push(key);
+        token = xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/)?.[1];
+        const truncated = xml.includes("<IsTruncated>true</IsTruncated>");
+        if (truncated && !token) throw new Error("Object storage list is truncated but names no next page");
+        if (!truncated) token = undefined;
+    } while (token);
+    return paths;
 }

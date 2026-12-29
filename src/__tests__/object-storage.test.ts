@@ -9,6 +9,7 @@ import {
     createSignedUrl,
     createSignedUrls,
     isStorageConfigured,
+    listObjectPaths,
     removeObjects,
     storageOrigin,
     uploadObject,
@@ -124,5 +125,26 @@ describe("object storage (R2)", () => {
         fetchMock.mockClear();
         await removeObjects([]);
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    const page = (keys: string[], more = "") =>
+        new Response(`<ListBucketResult>${more}${keys.map((k) => `<Contents><Key>${k}</Key><Size>1</Size></Contents>`).join("")}</ListBucketResult>`);
+
+    it("lists every page of the bucket", async () => {
+        fetchMock
+            .mockResolvedValueOnce(page(["p1/a.webp", "p1/b.webp"], "<IsTruncated>true</IsTruncated><NextContinuationToken>a+b/c=</NextContinuationToken>"))
+            .mockResolvedValueOnce(page(["p2/c.webp"], "<IsTruncated>false</IsTruncated>"));
+        expect(await listObjectPaths()).toEqual(["p1/a.webp", "p1/b.webp", "p2/c.webp"]);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        const [first, second] = [new URL(sent(0).url), new URL(sent(1).url)];
+        expect(first.pathname).toBe("/annie-location-images");
+        expect(first.searchParams.get("list-type")).toBe("2");
+        expect(first.searchParams.has("continuation-token")).toBe(false);
+        expect(second.searchParams.get("continuation-token")).toBe("a+b/c=");
+    });
+
+    it("refuses a partial list rather than passing it for the whole bucket", async () => {
+        fetchMock.mockResolvedValueOnce(page(["p1/a.webp"], "<IsTruncated>true</IsTruncated>"));
+        await expect(listObjectPaths()).rejects.toThrow(/truncated/);
     });
 });

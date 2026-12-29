@@ -222,6 +222,11 @@ A user SHALL be able to download all their data, delete their account with every
 - WHEN they delete their account
 - THEN both projects are gone and their sessions no longer work
 
+#### Scenario: Stored files go with the project
+- GIVEN a project with location images, snapshots and game reports with screenshots
+- WHEN the project or its owner's account is deleted
+- THEN those files are deleted from storage too
+
 ### Requirement: Safe to operate
 
 The app SHALL expose an unauthenticated health check, report errors from browser and server, run within its memory budget on a small container, and apply schema migrations automatically at start-up while refusing any migration that would destroy populated data. Features whose configuration is absent SHALL be disabled with a clear message rather than crash the app.

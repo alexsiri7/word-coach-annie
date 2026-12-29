@@ -22,6 +22,9 @@ import sharp from "sharp";
 import { NextRequest } from "next/server";
 import { GET as list, POST } from "@/app/api/projects/[id]/game/reports/route";
 import { GET as getOne, PATCH } from "@/app/api/game-reports/[id]/route";
+import { DELETE as deleteProject } from "@/app/api/projects/[id]/route";
+import { removeObjects } from "@/lib/storage/object-storage";
+import { testPrisma } from "./setup";
 import { connectGame, seededGame } from "./game-acceptance";
 import { fireReportTask, reportTaskText } from "@/lib/report-task";
 
@@ -86,6 +89,17 @@ describe("POST /api/projects/[id]/game/reports", () => {
         expect((await send(projectId, { text: "   " })).status).toBe(400);
         expect((await send(projectId, { text: "x", context: "[1]" })).status).toBe(400);
         expect((await send(projectId, { text: "x", context: "{nope" })).status).toBe(400);
+    });
+
+    it("deletes the screenshot from storage with its project", async () => {
+        const { projectId } = await seededGame();
+        const { id } = (await send(projectId, { text: "Look", file: await png() })).body.report;
+        const { storagePath } = await testPrisma.gameReport.findUniqueOrThrow({ where: { id } });
+        const { title } = await testPrisma.project.update({ where: { id: projectId }, data: { archivedAt: new Date() } });
+
+        const req = new NextRequest(`http://localhost/api/projects/${projectId}`, { method: "DELETE", body: JSON.stringify({ confirmTitle: title }) });
+        expect((await deleteProject(req, { params: Promise.resolve({ id: projectId }) })).status).toBe(200);
+        expect(vi.mocked(removeObjects).mock.calls.flatMap(([paths]) => paths)).toContain(storagePath);
     });
 
     it("asks a browser session for the CSRF header; the dev site's token needs none", async () => {

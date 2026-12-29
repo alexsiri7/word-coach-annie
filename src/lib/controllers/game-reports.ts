@@ -1,11 +1,10 @@
-import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { GAME_REPORT_SELECT, toPublicGameReport } from "@/lib/game-report-projection";
 import { NotFoundError, UserFacingError } from "@/lib/controllers/errors";
 import { SIGNED_URL_TTL_SECONDS } from "@/lib/controllers/location-images";
 import { processLocationImage } from "@/lib/location-images/process";
-import { purgeImageFiles } from "@/lib/location-images/files";
+import { newReportPath, purgeImageFiles } from "@/lib/location-images/files";
 import { createSignedUrl, downloadObject, uploadObject } from "@/lib/storage/object-storage";
 import type { GameReportStatus, GameReportUpdate } from "@/schemas/game-reports";
 
@@ -52,7 +51,7 @@ export class GameReportsController {
         let size: { width: number; height: number } | null = null;
         if (input.screenshot) {
             const image = await processLocationImage(input.screenshot);
-            storagePath = `${projectId}/reports/${randomUUID()}.webp`;
+            storagePath = newReportPath(projectId);
             await uploadObject(storagePath, image.full, "image/webp");
             size = { width: image.width, height: image.height };
         }

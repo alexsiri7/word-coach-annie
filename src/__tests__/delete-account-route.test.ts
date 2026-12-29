@@ -138,7 +138,7 @@ describe("DELETE /api/auth/delete-account", () => {
     expect(deleted).toBeNull();
   });
 
-  it("removes the files of the user's location images and snapshots, and no one else's", async () => {
+  it("removes the files of the user's location images, snapshots and game reports, and no one else's", async () => {
     const user = await testPrisma.user.create({
       data: { id: "del-img", email: "del-img@test.com", googleId: "g-del-img" },
     });
@@ -160,6 +160,12 @@ describe("DELETE /api/auth/delete-account", () => {
           sha256: prefix, width: 1, height: 1, things: [],
         },
       });
+      await testPrisma.gameReport.createMany({
+        data: [
+          { projectId: project.id, text: "With a screenshot", storagePath: `${prefix}/report.webp` },
+          { projectId: project.id, text: "Words only" },
+        ],
+      });
     };
     await addImage(user.id, "mine");
     await addImage(other.id, "theirs");
@@ -170,9 +176,10 @@ describe("DELETE /api/auth/delete-account", () => {
     expect(res.status).toBe(200);
 
     expect(removeObjects).toHaveBeenCalledTimes(1);
-    expect(removeObjects).toHaveBeenCalledWith(["mine/full.webp", "mine/thumb.webp", "mine/snap.webp"]);
+    expect(removeObjects).toHaveBeenCalledWith(["mine/full.webp", "mine/thumb.webp", "mine/snap.webp", "mine/report.webp"]);
     expect(await testPrisma.locationImage.count()).toBe(1);
     expect(await testPrisma.locationSnapshot.count()).toBe(1);
+    expect(await testPrisma.gameReport.count({ where: { storagePath: "theirs/report.webp" } })).toBe(1);
   });
 
   it("clears session and refresh cookies in response", async () => {
