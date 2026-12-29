@@ -1,9 +1,11 @@
 /**
- * Lists the game-report screenshots left in storage by projects deleted before #2115 and, with
- * --delete, removes them for good. The owner runs it, with one environment's database and R2
- * settings; docs/SETUP.md, "Removing orphaned game-report screenshots", has the procedure.
+ * Lists orphaned game-report screenshots left in storage by deleted projects (pre-#2115 deletions,
+ * a failed best-effort purge, or a report saved during a deletion) and, with --delete, removes them
+ * for good. The owner runs it from the repo root with NODE_ENV=production (for database TLS
+ * certificate verification) and one environment's database and R2 settings; docs/SETUP.md,
+ * "Removing orphaned game-report screenshots", has the procedure.
  *
- *   npx tsx scripts/sweep_orphaned_report_files.ts [--delete]
+ *   NODE_ENV=production npx tsx scripts/sweep_orphaned_report_files.ts [--delete]
  */
 import { parseArgs } from "node:util";
 import { databaseSchema, prisma } from "../src/lib/db";
