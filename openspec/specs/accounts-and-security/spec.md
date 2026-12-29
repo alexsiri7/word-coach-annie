@@ -225,7 +225,7 @@ A user SHALL be able to download all their data, delete their account with every
 #### Scenario: Stored files go with the project
 - GIVEN a project with location images, snapshots and game reports with screenshots
 - WHEN the project or its owner's account is deleted
-- THEN those files are deleted from storage too
+- THEN those files are purged from storage on a best-effort basis after the rows are deleted; any game-report screenshot left behind by a failed purge or saved during the deletion is removed when the owner reruns the orphan sweep
 
 ### Requirement: Safe to operate
 
