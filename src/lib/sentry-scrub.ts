@@ -37,6 +37,13 @@ function maskFeedToken(text: string): string {
     return text.replace(CALENDAR_FEED_TOKEN, "$1[REDACTED]");
 }
 
+function maskFeedTokenIn(node: unknown): unknown {
+    if (typeof node === "string") return maskFeedToken(node);
+    if (Array.isArray(node)) return node.map(maskFeedTokenIn);
+    if (typeof node !== "object" || node === null) return node;
+    return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, maskFeedTokenIn(v)]));
+}
+
 /**
  * The MCP SDK answers a client whose `Mcp-Protocol-Version` it doesn't support
  * with a 400 carrying this message. That is spec-defined version negotiation
@@ -96,7 +103,8 @@ export function beforeSend(event: ErrorEvent): ErrorEvent | null {
         if (ex.value) ex.value = "[REDACTED]";
     }
     if (event.extra) event.extra = redact(event.extra);
-    if (event.contexts) event.contexts = redact(event.contexts) as ErrorEvent["contexts"];
+    // `captureRequestError` puts the raw request path in `contexts.nextjs.request_path`.
+    if (event.contexts) event.contexts = maskFeedTokenIn(redact(event.contexts)) as ErrorEvent["contexts"];
     return event;
 }
 

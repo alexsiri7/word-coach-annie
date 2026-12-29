@@ -312,6 +312,19 @@ describe("sentry-scrub on what the SDK sends", () => {
     expect(payload).not.toContain(manuscript);
   });
 
+  it("sends no calendar feed token from a request error Next reports", async () => {
+    const token = ["SECRET", "feed-token"].join("-");
+    const path = `/api/calendar/opportunities/${token}.ics`;
+    Sentry.captureRequestError(
+      new Error("boom"),
+      { path, method: "GET", headers: {} },
+      { routerKind: "App Router", routePath: "/api/calendar/opportunities/[token]", routeType: "route" },
+    );
+    const payload = await flushed();
+    expect(payload).toContain('"request_path":"/api/calendar/opportunities/[REDACTED]"');
+    expect(payload).not.toContain(token);
+  });
+
   it("scrubs spans in every Sentry.init config", async () => {
     const { readFileSync } = await import("node:fs");
     for (const f of ["sentry.server.config.ts", "sentry.edge.config.ts", "sentry.client.config.ts"]) {

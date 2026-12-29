@@ -138,6 +138,57 @@ describe("Calendar feed", () => {
             expect((await fetchFeed(subscribed)).status).toBe(200);
         });
 
+        it("returns the usable token, not the ciphertext, to the request that lost the mint", async () => {
+            vi.stubEnv("ENCRYPTION_KEY", "feed-key");
+            const { CalendarFeedController } = await import("@/lib/controllers/calendar-feed");
+            const winner = await CalendarFeedController.getOrCreateToken(userId);
+
+            const staleRead = vi
+                .spyOn(prisma.user, "findUnique")
+                .mockResolvedValueOnce({ calendarFeedToken: null } as never);
+            let issued: string | null;
+            try {
+                issued = await CalendarFeedController.getOrCreateToken(userId);
+            } finally {
+                staleRead.mockRestore();
+            }
+
+            expect(issued).toBe(winner);
+            expect((await fetchFeed(`${issued}.ics`)).status).toBe(200);
+        });
+
+        // A release that stores tokens in plaintext writes only calendarFeedToken.
+        function writeAsPlaintextRelease(calendarFeedToken: string) {
+            return prisma.user.update({ where: { id: userId }, data: { calendarFeedToken } });
+        }
+
+        it("stops serving a URL the previous release replaced, and serves the new one once shown", async () => {
+            vi.stubEnv("ENCRYPTION_KEY", "feed-key");
+            const replaced = await readToken();
+            await writeAsPlaintextRelease("written-by-the-previous-release");
+
+            expect((await fetchFeed(replaced)).status).toBe(404);
+
+            const shown = await readToken();
+            expect(shown).toBe("written-by-the-previous-release.ics");
+            expect((await fetchFeed(shown)).status).toBe(200);
+            expect((await fetchFeed(replaced)).status).toBe(404);
+            const stored = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+            expect(stored.calendarFeedToken).toMatch(/^enc:/);
+        });
+
+        it.each([
+            ["with a key", "feed-key"],
+            ["without a key", ""],
+        ])("serves a first URL the previous release minted once shown, %s", async (_, key) => {
+            vi.stubEnv("ENCRYPTION_KEY", key);
+            await writeAsPlaintextRelease("minted-by-the-previous-release");
+
+            const shown = await readToken();
+
+            expect((await fetchFeed(shown)).status).toBe(200);
+        });
+
         it("returns 401 when unauthenticated", async () => {
             vi.mocked(getCurrentUserId).mockReturnValue(null);
             const { GET } = await import("@/app/api/account/calendar-feed/route");

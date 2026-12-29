@@ -1,10 +1,12 @@
-import { createHash, randomBytes } from "crypto";
+import { randomBytes } from "crypto";
 import { isEmailAllowed } from "@/lib/auth";
-import { encrypt, readEncrypted } from "@/lib/crypto";
+import { encrypt, isEncrypted, readEncrypted } from "@/lib/crypto";
 import { prisma } from "@/lib/db";
+import { env } from "@/lib/env";
 import { buildCalendar, type CalendarEvent } from "@/lib/ics";
 import { NotFoundError } from "@/lib/controllers/errors";
 import { apiPath } from "@/lib/api-path";
+import { feedTokenHash } from "../../../scripts/encryption-keyring.mjs";
 
 export const CALENDAR_NAME = "Annie — submission deadlines";
 
@@ -13,13 +15,9 @@ function newToken(): string {
     return randomBytes(32).toString("base64url");
 }
 
-function hashFeedToken(token: string): string {
-    return createHash("sha256").update(token).digest("hex");
-}
-
 /** Both stored forms of a token; every write goes through here so they cannot diverge. */
 function storedToken(token: string) {
-    return { calendarFeedToken: encrypt(token), calendarFeedTokenHash: hashFeedToken(token) };
+    return { calendarFeedToken: encrypt(token), calendarFeedTokenHash: feedTokenHash(token) };
 }
 
 /**
@@ -36,6 +34,26 @@ export function readFeedToken(user: { id: string; calendarFeedToken: string }): 
         }),
     });
 }
+
+/**
+ * The token to show in Settings, made to match what the feed looks up. A release
+ * that stores tokens in plaintext (during a deploy, or after a rollback) leaves
+ * the hash missing or pointing at the token it replaced.
+ */
+async function showStoredToken(userId: string, stored: string): Promise<string | null> {
+    const token = await readFeedToken({ id: userId, calendarFeedToken: stored });
+    if (token !== null && !isEncrypted(stored)) {
+        await prisma.user.updateMany({
+            where: { id: userId, calendarFeedToken: stored },
+            // With no key to encrypt under, the token stays as it is and only the hash is set.
+            data: env.ENCRYPTION_KEY ? storedToken(token) : { calendarFeedTokenHash: feedTokenHash(token) },
+        });
+    }
+    return token;
+}
+
+/** The body of GET and POST /api/account/calendar-feed. */
+export type CalendarFeedResponse = { feedPath: string | null };
 
 export function feedPath(token: string): string {
     return apiPath`/api/calendar/opportunities/${token}.ics`;
@@ -92,7 +110,7 @@ export class CalendarFeedController {
         });
         if (!user) throw new NotFoundError("User not found");
         if (user.calendarFeedToken) {
-            return readFeedToken({ id: userId, calendarFeedToken: user.calendarFeedToken });
+            return showStoredToken(userId, user.calendarFeedToken);
         }
 
         // Conditional on the column still being null, so a concurrent mint wins outright
@@ -109,7 +127,7 @@ export class CalendarFeedController {
             select: { calendarFeedToken: true },
         });
         if (!committed?.calendarFeedToken) throw new NotFoundError("User not found");
-        return readFeedToken({ id: userId, calendarFeedToken: committed.calendarFeedToken });
+        return showStoredToken(userId, committed.calendarFeedToken);
     }
 
     /** Regenerating invalidates the previous URL — subscriptions using it stop resolving. */
@@ -122,14 +140,19 @@ export class CalendarFeedController {
     /**
      * Renders the current state of every opportunity that is not closed. Nothing is
      * stored, so a closed or deleted opportunity simply stops appearing on the next refresh.
-     * Returns null when no account owns the token, or its owner is no longer in ALLOWED_EMAILS.
+     * Returns null when no account owns the token, the token has been replaced, or its owner
+     * is no longer in ALLOWED_EMAILS.
      */
     static async renderOpportunityFeed(token: string, origin: string): Promise<string | null> {
         const user = await prisma.user.findUnique({
-            where: { calendarFeedTokenHash: hashFeedToken(token) },
-            select: { id: true, email: true },
+            where: { calendarFeedTokenHash: feedTokenHash(token) },
+            select: { id: true, email: true, calendarFeedToken: true },
         });
         if (!user || !isEmailAllowed(user.email)) return null;
+        // A different plaintext token means this one was replaced by a release that does not
+        // maintain the hash.
+        const stored = user.calendarFeedToken;
+        if (stored && !isEncrypted(stored) && stored !== token) return null;
 
         const opportunities = await prisma.opportunity.findMany({
             where: { userId: user.id, status: { not: "closed" } },

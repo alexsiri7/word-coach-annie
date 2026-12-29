@@ -1,5 +1,5 @@
 import { spawnSync } from 'child_process';
-import { createCipheriv, randomBytes } from 'crypto';
+import { createCipheriv, createHash, randomBytes } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { testPrisma } from '../../src/__tests__/setup';
@@ -187,6 +187,24 @@ describe('reencrypt.mjs as a script', () => {
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('reencrypt failed');
+  });
+
+  it('pairs a plaintext feed token with its hash, replacing a stale or missing one', async () => {
+    const hash = (token: string) => createHash('sha256').update(token).digest('hex');
+    await testPrisma.user.create({
+      data: { id: 'stale', email: 's@example.com', googleId: 'g-s', calendarFeedToken: 'new-token', calendarFeedTokenHash: hash('replaced-token') },
+    });
+    await testPrisma.user.create({
+      data: { id: 'missing', email: 'm@example.com', googleId: 'g-m', calendarFeedToken: 'first-token' },
+    });
+
+    await reencryptStoredValues(testPrisma, { qschema: 'public', env, log: quietLog });
+
+    for (const [id, token] of [['stale', 'new-token'], ['missing', 'first-token']]) {
+      const user = await testPrisma.user.findUniqueOrThrow({ where: { id } });
+      expect(user.calendarFeedTokenHash).toBe(hash(token));
+      expect(decryptUnderOnly(KEY_B, user.calendarFeedToken!)).toBe(token);
+    }
   });
 
   it('is shipped in the image with its local imports', () => {

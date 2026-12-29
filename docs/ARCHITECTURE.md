@@ -232,7 +232,8 @@ Settings shows each user a subscription URL, `/api/calendar/opportunities/{token
 
 - **Storage**: the feed is looked up by `User.calendarFeedTokenHash` (SHA-256). `User.calendarFeedToken` holds the token encrypted with `ENCRYPTION_KEY`, only so Settings can show the URL again. If no configured key decrypts it, `GET /api/account/calendar-feed` returns `feedPath: null` and existing subscriptions keep working.
 - **Revocation**: regenerating replaces both values. The token's owner must also pass `ALLOWED_EMAILS` on every fetch; otherwise the feed answers the same 404 as an unknown token.
-- **Sentry**: `beforeSend` and `beforeSendSpan` (`src/lib/sentry-scrub.ts`) mask the token in request URLs and span attributes.
+- **Plaintext writes**: a release that stores the token in plaintext (during a deploy, or after a rollback) does not maintain the hash. The feed refuses a hash match whose stored plaintext token differs; opening Settings, or the start-up `reencrypt` sweep, sets the hash for the new token.
+- **Sentry**: `beforeSend` and `beforeSendSpan` (`src/lib/sentry-scrub.ts`) mask the token in request URLs, event contexts and span attributes.
 
 **Module split**: Edge-safe functions (JWT create/verify without DB) live in `src/lib/auth.ts`. Node.js-only functions (blocklist-aware verification, refresh token operations) live in `src/lib/auth-server.ts`. `src/proxy.ts` runs on the Node.js runtime and reaches the database to verify session cookies (`auth-server.ts`), personal API tokens (`personal-tokens.ts`) and MCP grants (`mcp-grants.ts`). No Edge-compatible module may import `auth-server.ts` or `token-blocklist.ts`.
 
