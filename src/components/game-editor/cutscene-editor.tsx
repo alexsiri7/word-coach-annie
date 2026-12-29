@@ -13,6 +13,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 import { duplicateAt } from "@/lib/game/duplicate";
 import { moverNames, type NamedRoom } from "@/lib/game/hotspot-names";
 import type { SaveEvent, SavePolicy } from "@/lib/game/save-queue";
+import { apiPath } from "@/lib/api-path";
 import type { Act, Character, GameSettings, Item, Stat } from "@/schemas/game-objects";
 import { useConversationsByCharacter } from "./character-pages";
 import { EditorLinkContext, NameLink } from "./editor-link";
@@ -53,7 +54,7 @@ function withReactions(owner: Owner, reactions: CutsceneReaction[]): Owner {
 }
 
 async function listOf<T>(projectId: string, kind: string): Promise<T[]> {
-    const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
+    const res = await fetch(apiPath`/api/projects/${projectId}/game/objects?kind=${kind}`);
     if (!res.ok) throw new Error(await errorMessage(res, `Could not load the game's ${kind}s`));
     return ((await res.json()) as { objects: T[] }).objects;
 }

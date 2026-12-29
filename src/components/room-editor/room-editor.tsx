@@ -14,6 +14,7 @@ import { floorProblem, isOnFloor, pointLabel, roomUnits } from "@/lib/game/floor
 import { entityRefs, hotspotName } from "@/lib/game/hotspot-names";
 import type { SaveEvent, SavePolicy } from "@/lib/game/save-queue";
 import { locationSlugs } from "@/lib/location-snapshots/slug";
+import { apiPath } from "@/lib/api-path";
 import { isEntityHotspot, parseGameObject, type Character, type FloorPoint, type Hotspot, type Model, type Prop, type Room } from "@/schemas/game-objects";
 import { RoomOverview } from "./room-overview";
 import { RoomCanvas, type Background, type Handle } from "./room-canvas";
@@ -70,7 +71,7 @@ function writeStored(key: string, value: string) {
 
 /** A game's objects of one kind, or an error naming them as the editor does (`what`). */
 async function listObjects<T>(projectId: string, kind: string, what: string): Promise<T[]> {
-    const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
+    const res = await fetch(apiPath`/api/projects/${projectId}/game/objects?kind=${kind}`);
     if (!res.ok) throw new Error(await errorMessage(res, `Could not load the game's ${what}`));
     return ((await res.json()) as { objects: T[] }).objects;
 }
@@ -191,7 +192,7 @@ export function RoomEditor({ projectId, roomId, field = null, onFailedSaveChange
         }
         let cancelled = false;
         (async () => {
-            const res = await fetch(`/api/projects/${projectId}/story-objects?type=LOCATION&limit=200`).catch(() => null);
+            const res = await fetch(apiPath`/api/projects/${projectId}/story-objects?type=LOCATION&limit=200`).catch(() => null);
             if (!res?.ok || cancelled) return;
             const body = (await res.json()) as { data?: Location[] };
             const all = Array.isArray(body?.data) ? body.data : [];
@@ -213,17 +214,17 @@ export function RoomEditor({ projectId, roomId, field = null, onFailedSaveChange
         if (!locationId) return;
         let cancelled = false;
         (async () => {
-            const res = await fetch(`/api/story-objects/${locationId}/snapshots`).catch(() => null);
+            const res = await fetch(apiPath`/api/story-objects/${locationId}/snapshots`).catch(() => null);
             if (!res?.ok || cancelled) return;
             const body = (await res.json()) as { data?: { id: string; width: number; height: number }[] };
             const newest = body?.data?.[0];
             if (!newest || cancelled) return;
             // The outlines are in the snapshot itself; without them the picture still shows.
-            const detail = await fetch(`/api/location-snapshots/${newest.id}`).catch(() => null);
+            const detail = await fetch(apiPath`/api/location-snapshots/${newest.id}`).catch(() => null);
             const read = detail?.ok ? ((await detail.json().catch(() => null)) as { things?: Background["things"] } | null) : null;
             if (cancelled) return;
             const things = Array.isArray(read?.things) ? read.things : [];
-            setBackground({ url: `/api/location-snapshots/${newest.id}/file`, width: newest.width, height: newest.height, things });
+            setBackground({ url: apiPath`/api/location-snapshots/${newest.id}/file`, width: newest.width, height: newest.height, things });
         })();
         return () => {
             cancelled = true;

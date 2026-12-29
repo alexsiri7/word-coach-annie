@@ -5,6 +5,7 @@ import { Mic, X, RefreshCw, Users, ChevronDown, ChevronRight } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { StoryObject } from "@/lib/types";
+import { apiPath } from "@/lib/api-path";
 
 interface VoiceProfile {
   characterId: string;
@@ -49,7 +50,7 @@ export function VoiceMonitorPanel({
   const runVoiceCheck = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/projects/${projectId}/voice-check`, {
+      const res = await fetch(apiPath`/api/projects/${projectId}/voice-check`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

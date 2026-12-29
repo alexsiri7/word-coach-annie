@@ -4,6 +4,7 @@ import { Suspense, useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { apiPath } from "@/lib/api-path";
 import { isAllowedRedirect } from "@/lib/auth";
 
 function postLoginRedirect(from: string | null): string {
@@ -61,6 +62,7 @@ function LoginForm() {
     };
 
     const authError = searchParams.get("error");
+    const from = searchParams.get("from");
 
     return (
         <div className="space-y-4">
@@ -75,7 +77,7 @@ function LoginForm() {
                 className="w-full"
                 asChild
             >
-                <a href={`/api/auth/google${searchParams.get("from") ? `?from=${encodeURIComponent(searchParams.get("from")!)}` : ""}`}>
+                <a href={from ? apiPath`/api/auth/google?from=${from}` : "/api/auth/google"}>
                     Sign in with Google
                 </a>
             </Button>

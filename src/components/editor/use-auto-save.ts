@@ -3,6 +3,7 @@ import { beatsToComments } from "./editor-config";
 import { offlineFetch } from "@/lib/offline/sync-queue";
 import { computeOfflineContentHash } from "@/lib/offline/content-hash";
 import { sendWithSessionRetry, streakRefresher, type StreakRefresher } from "@/lib/offline/replay-shared";
+import { apiPath } from "@/lib/api-path";
 
 interface UseAutoSaveOptions {
   nodeId: string;
@@ -37,7 +38,7 @@ export function useAutoSave({
         const refresher = (refresherRef.current = streakRefresher(refresherRef.current, Date.now()));
         const res = await sendWithSessionRetry(
           () =>
-            offlineFetch(`/api/nodes/${nodeId}/content`, {
+            offlineFetch(apiPath`/api/nodes/${nodeId}/content`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body,

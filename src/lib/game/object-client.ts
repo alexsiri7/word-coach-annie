@@ -1,5 +1,6 @@
 /** Saves one game object over HTTP, and says what became of it. */
 import { errorMessage } from "@/lib/response-error";
+import { apiPath } from "@/lib/api-path";
 import { savedObject } from "./object-version";
 
 export type GameObjectDoc = { id: string };
@@ -21,7 +22,7 @@ export interface PutOptions {
 const KEEPALIVE_LIMIT = 60_000;
 
 export const objectUrl = (projectId: string, kind: string, id: string) =>
-    `/api/projects/${projectId}/game/objects/${kind}/${encodeURIComponent(id)}`;
+    apiPath`/api/projects/${projectId}/game/objects/${kind}/${id}`;
 
 /** The header that has the server refuse a change made from an older copy than the stored one. */
 export const ifMatch = (base?: string): Record<string, string> => (base ? { "If-Match": `"${base}"` } : {});

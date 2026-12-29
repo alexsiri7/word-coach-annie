@@ -16,6 +16,7 @@ import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { ErrorBoundary } from "@/components/error-boundary";
 import type { StructureNode, Annotation, OutlineNode, StoryObject } from "@/lib/types";
 import { buildTimelineScenes } from "@/lib/timeline";
+import { apiPath } from "@/lib/api-path";
 
 interface SceneContext extends StructureNode {
     chapterTitle?: string | null;
@@ -57,10 +58,10 @@ export default function FocusModePage() {
             try {
                 setLoading(true);
                 const [focusRes, projectRes, nodesRes, charactersRes] = await Promise.all([
-                    fetch(`/api/focus/${sceneId}`),
-                    fetch(`/api/projects/${projectId}`),
-                    fetch(`/api/projects/${projectId}/nodes`),
-                    fetch(`/api/projects/${projectId}/story-objects?type=CHARACTER`),
+                    fetch(apiPath`/api/focus/${sceneId}`),
+                    fetch(apiPath`/api/projects/${projectId}`),
+                    fetch(apiPath`/api/projects/${projectId}/nodes`),
+                    fetch(apiPath`/api/projects/${projectId}/story-objects?type=CHARACTER`),
                 ]);
                 const projectData = projectRes.ok ? await projectRes.json() : null;
                 // A game's scene leads back to its story view rather than to the game's landing.

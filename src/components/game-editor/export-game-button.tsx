@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Download, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/response-error";
+import { apiPath } from "@/lib/api-path";
 
 /** Downloads the game's bundle for the engine; a refused export shows why, as the linter and the export give it. */
 export function ExportGameButton({ projectId }: { projectId: string }) {
@@ -14,7 +15,7 @@ export function ExportGameButton({ projectId }: { projectId: string }) {
         setExporting(true);
         setRefusal(null);
         try {
-            const res = await fetch(`/api/projects/${projectId}/game/export?format=zip`).catch(() => null);
+            const res = await fetch(apiPath`/api/projects/${projectId}/game/export?format=zip`).catch(() => null);
             if (!res?.ok) return setRefusal(res ? await errorMessage(res, "Could not export the game") : "Could not reach the server");
             const url = URL.createObjectURL(await res.blob());
             const a = document.createElement("a");

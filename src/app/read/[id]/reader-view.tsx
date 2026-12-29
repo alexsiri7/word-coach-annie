@@ -30,6 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 import { sanitizeDisplayHtml } from "@/lib/sanitize-display";
 import { downloadBlob } from "@/lib/download-blob";
+import { apiPath } from "@/lib/api-path";
 import { countSceneWords, stripBeats } from "@/lib/scene-text";
 import type { Annotation, TextQuoteRange, WritingTask } from "@/lib/types";
 import { resolveAnnotationRanges } from "@/lib/annotation-anchoring";
@@ -344,7 +345,7 @@ function SelectionPopover({
     const text = commentRef.current?.value.trim();
     if (!text || !sel) return;
     try {
-      const res = await fetch(`/api/nodes/${sel.sceneId}/annotations`, {
+      const res = await fetch(apiPath`/api/nodes/${sel.sceneId}/annotations`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -690,7 +691,7 @@ export function ReaderView({ project, outline, isOwner }: ReaderViewProps) {
       const results = await Promise.all(
         scenes.map(async (scene) => {
           try {
-            const res = await fetch(`/api/nodes/${scene.id}/annotations`);
+            const res = await fetch(apiPath`/api/nodes/${scene.id}/annotations`);
             if (!res.ok) return { sceneId: scene.id, annotations: [] as Annotation[] };
             const data: Annotation[] = await res.json();
             return { sceneId: scene.id, annotations: data };
@@ -728,7 +729,7 @@ export function ReaderView({ project, outline, isOwner }: ReaderViewProps) {
     setTasksOpen(true);
     setTasksLoading(true);
     try {
-      const res = await fetch(`/api/writing-tasks?projectId=${project.id}`);
+      const res = await fetch(apiPath`/api/writing-tasks?projectId=${project.id}`);
       if (res.ok) {
         const data: { tasks: WritingTask[] } = await res.json();
         setTasks(data.tasks);
@@ -754,7 +755,7 @@ export function ReaderView({ project, outline, isOwner }: ReaderViewProps) {
       prev.map((t) => (t.id === taskId ? { ...t, completed: true } : t))
     );
     try {
-      const res = await fetch(`/api/writing-tasks/${taskId}/complete`, { method: "POST" });
+      const res = await fetch(apiPath`/api/writing-tasks/${taskId}/complete`, { method: "POST" });
       if (!res.ok) throw new Error(`complete failed: ${res.status}`);
     } catch {
       // Revert on failure
@@ -776,7 +777,7 @@ export function ReaderView({ project, outline, isOwner }: ReaderViewProps) {
 
   async function downloadAs(format: "pdf" | "epub" | "docx") {
     const query = includeOutlineScenes ? "?includeOutlineScenes=true" : "";
-    const res = await fetch(`/api/projects/${project.id}/export/${format}${query}`);
+    const res = await fetch(apiPath`/api/projects/${project.id}/export/${format}` + query);
     if (!res.ok) return;
     const blob = await res.blob();
     downloadBlob(blob, `${project.title}.${format}`);

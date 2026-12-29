@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { validateCsrfHeader } from "@/lib/api-auth";
 import { LocationImageController } from "@/lib/controllers/location-images";
 import { MAX_IMAGE_BYTES } from "@/lib/location-images/process";
+import { apiPath } from "@/lib/api-path";
 import { LocationImageCaptionSchema, LocationImageKindSchema } from "@/schemas/location-images";
 import { locationImageErrorResponse, verifyStoryObjectAccess } from "@/app/api/location-images/access";
 
@@ -17,8 +18,8 @@ export async function GET(request: NextRequest, { params }: Params) {
     return NextResponse.json({
       data: images.map((image) => ({
         ...image,
-        thumbUrl: `/api/location-images/${image.id}/file?variant=thumb`,
-        fullUrl: `/api/location-images/${image.id}/file?variant=full`,
+        thumbUrl: apiPath`/api/location-images/${image.id}/file?variant=thumb`,
+        fullUrl: apiPath`/api/location-images/${image.id}/file?variant=full`,
       })),
     });
   } catch (error) {

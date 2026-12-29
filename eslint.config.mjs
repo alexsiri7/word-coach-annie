@@ -20,12 +20,22 @@ export default [
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
       ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            ":not(TaggedTemplateExpression[tag.name='apiPath']) > TemplateLiteral[expressions.length>0][quasis.0.value.raw=/^\\x2Fapi\\x2F/]",
+          message:
+            "Tag /api/ URLs that interpolate values with apiPath (src/lib/api-path.ts), so each value is encoded.",
+        },
+      ],
     },
   },
   {
     files: ["src/__tests__/**/*.ts", "src/__tests__/**/*.tsx"],
     rules: {
       "@typescript-eslint/no-explicit-any": "warn",
+      "no-restricted-syntax": "off",
     },
   },
   {

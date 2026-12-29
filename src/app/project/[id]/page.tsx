@@ -81,6 +81,7 @@ import { PROJECT_TYPE_LABELS } from "@/lib/constants";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import type { Project, OutlineNode, PlotlineIndicator, StoryObject, StoryObjectType, SceneStatus } from "@/lib/types";
 import { buildReviewPrompt, buildPlanBeatsPrompt, buildCanonCheckPrompt } from "@/lib/review-prompts";
+import { apiPath } from "@/lib/api-path";
 
 type SidebarTab = "outline" | "characters" | "locations" | "plotlines" | "world" | "notes" | "ai-chat" | "peer-review";
 
@@ -157,7 +158,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   // Data fetching
   const fetchProject = useCallback(async () => {
     try {
-      const res = await fetch(`/api/projects/${projectId}`);
+      const res = await fetch(apiPath`/api/projects/${projectId}`);
       if (res.ok) {
         const data = await res.json();
         setProject(data);
@@ -179,8 +180,8 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const fetchOutline = useCallback(async () => {
     try {
       const [nodesRes, plotRes] = await Promise.all([
-        fetch(`/api/projects/${projectId}/nodes`),
-        fetch(`/api/projects/${projectId}/plot-thread-status`),
+        fetch(apiPath`/api/projects/${projectId}/nodes`),
+        fetch(apiPath`/api/projects/${projectId}/plot-thread-status`),
       ]);
       if (!nodesRes.ok) return;
       const data = await nodesRes.json();
@@ -205,7 +206,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
 
   const fetchStoryObjects = useCallback(async () => {
     try {
-      const res = await fetch(`/api/projects/${projectId}/story-objects`);
+      const res = await fetch(apiPath`/api/projects/${projectId}/story-objects`);
       if (res.ok) {
         const data = await res.json();
         setStoryObjects(data.data || []);
@@ -239,7 +240,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   // Handlers
   const handleAddNode = async () => {
     if (!addNodeTitle.trim()) return;
-    const res = await offlineFetch(`/api/projects/${projectId}/nodes`, {
+    const res = await offlineFetch(apiPath`/api/projects/${projectId}/nodes`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -260,7 +261,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
 
   const handleRenameNode = async () => {
     if (!renameNodeId || !renameTitle.trim()) return;
-    await offlineFetch(`/api/nodes/${renameNodeId}`, {
+    await offlineFetch(apiPath`/api/nodes/${renameNodeId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: renameTitle }),
@@ -272,7 +273,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
 
   const handleDeleteNode = async () => {
     if (!deleteNodeId) return;
-    await offlineFetch(`/api/nodes/${deleteNodeId}`, { method: "DELETE" });
+    await offlineFetch(apiPath`/api/nodes/${deleteNodeId}`, { method: "DELETE" });
     setDeleteDialogOpen(false);
     if (selectedNodeId === deleteNodeId) setSelectedNodeId(null);
     fetchOutline();
@@ -280,7 +281,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
 
   const handleAddStoryObject = async () => {
     if (!addObjectName.trim()) return;
-    await offlineFetch(`/api/projects/${projectId}/story-objects`, {
+    await offlineFetch(apiPath`/api/projects/${projectId}/story-objects`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ type: addObjectType, name: addObjectName }),
@@ -794,7 +795,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                         <span className="flex items-center gap-1.5">
                           {obj.coverImageId && (
                             <img
-                              src={`/api/location-images/${obj.coverImageId}/file?variant=thumb`}
+                              src={apiPath`/api/location-images/${obj.coverImageId}/file?variant=thumb`}
                               alt=""
                               loading="lazy"
                               className="h-5 w-5 rounded-sm object-cover flex-shrink-0"

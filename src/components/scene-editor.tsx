@@ -21,6 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { StructureNode, SceneStatus, ContentVersion, Annotation, StoryObject } from "@/lib/types";
 import { getEditorExtensions, commentsToBeats } from "@/components/editor/editor-config";
 import { resolveAnnotationRanges } from "@/lib/annotation-anchoring";
+import { apiPath } from "@/lib/api-path";
 import { useAutoSave } from "@/components/editor/use-auto-save";
 import { EditorToolbar } from "@/components/editor/editor-toolbar";
 import { VersionHistoryPanel } from "@/components/editor/version-history-panel";
@@ -135,7 +136,7 @@ export function SceneEditor({
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch(`/api/nodes/${node.id}/content`);
+        const res = await fetch(apiPath`/api/nodes/${node.id}/content`);
         const data = await res.json();
         setInitialContent(commentsToBeats(data.latest?.content || ""));
         setBaseHash(data.latest?.contentHash ?? await computeOfflineContentHash(data.latest?.content ?? ""));
@@ -162,7 +163,7 @@ export function SceneEditor({
       }
     })();
 
-    fetch(`/api/nodes/${node.id}/annotations`)
+    fetch(apiPath`/api/nodes/${node.id}/annotations`)
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) setAnnotations(data);
@@ -193,7 +194,7 @@ export function SceneEditor({
     if (!latestVersionId) return;
     const interval = setInterval(async () => {
       try {
-        const res = await fetch(`/api/nodes/${node.id}/content`);
+        const res = await fetch(apiPath`/api/nodes/${node.id}/content`);
         const data = await res.json();
         if (data.latest && data.latest.id !== latestVersionId) {
           setExternalChangeDetected(true);
@@ -361,7 +362,7 @@ export function SceneEditor({
     const selectedText = editor.state.doc.textBetween(from, to);
 
     try {
-      const res = await offlineFetch(`/api/nodes/${node.id}/annotations`, {
+      const res = await offlineFetch(apiPath`/api/nodes/${node.id}/annotations`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content: text, range: JSON.stringify({ from, to }), selectedText }),
@@ -380,7 +381,7 @@ export function SceneEditor({
 
   const deleteAnnotation = useCallback(async (id: string) => {
     try {
-      await offlineFetch(`/api/annotations/${id}`, { method: "DELETE" });
+      await offlineFetch(apiPath`/api/annotations/${id}`, { method: "DELETE" });
       setAnnotations((prev) => prev.filter((a) => a.id !== id));
       if (editor) {
         const tr = editor.state.tr;
@@ -402,7 +403,7 @@ export function SceneEditor({
 
   const resolveAnnotation = useCallback(async (id: string, resolved: boolean) => {
     try {
-      const res = await offlineFetch(`/api/annotations/${id}`, {
+      const res = await offlineFetch(apiPath`/api/annotations/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resolved }),
@@ -417,7 +418,7 @@ export function SceneEditor({
 
   const handleExternalChange = useCallback(async () => {
     cleanup();
-    const res = await fetch(`/api/nodes/${node.id}/content`);
+    const res = await fetch(apiPath`/api/nodes/${node.id}/content`);
     const data = await res.json();
     if (data.latest) {
       const converted = commentsToBeats(data.latest.content);
@@ -443,7 +444,7 @@ export function SceneEditor({
   const handleStatusChange = async (newStatus: string) => {
     setStatus(newStatus as SceneStatus);
     setNextScenePrompt(null);
-    await offlineFetch(`/api/nodes/${node.id}`, {
+    await offlineFetch(apiPath`/api/nodes/${node.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: newStatus }),
@@ -452,7 +453,7 @@ export function SceneEditor({
     // Show next-scene prompt when marking a scene as done
     if (["DRAFT", "REVISED", "FINAL"].includes(newStatus)) {
       try {
-        const res = await fetch(`/api/projects/${projectId}/progress`);
+        const res = await fetch(apiPath`/api/projects/${projectId}/progress`);
         if (res.ok) {
           const data = await res.json();
           if (data.nextScene && data.nextScene.id !== node.id) {
@@ -471,7 +472,7 @@ export function SceneEditor({
   };
 
   const loadVersionHistory = async () => {
-    const res = await fetch(`/api/nodes/${node.id}/content`);
+    const res = await fetch(apiPath`/api/nodes/${node.id}/content`);
     const data = await res.json();
     setVersionHistory(data.history || []);
     setShowVersions(!showVersions);

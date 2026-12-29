@@ -9,6 +9,7 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { apiPath } from "@/lib/api-path";
 
 interface SceneCharacter {
   id: string;
@@ -52,7 +53,7 @@ export function SceneContextSidebar({
 
   const fetchRelated = useCallback(async () => {
     try {
-      const res = await fetch(`/api/focus/${sceneId}`);
+      const res = await fetch(apiPath`/api/focus/${sceneId}`);
       if (!res.ok) return;
       const data = await res.json();
 

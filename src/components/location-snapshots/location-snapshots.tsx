@@ -25,6 +25,7 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { errorMessage } from "@/lib/response-error";
+import { apiPath } from "@/lib/api-path";
 import { SnapshotCanvas, type CanvasNote, type CanvasTool } from "@/components/location-snapshots/snapshot-canvas";
 import type {
     SnapshotAnnotationKind,
@@ -95,7 +96,7 @@ export function LocationSnapshots({ storyObjectId, projectId }: { storyObjectId:
     const [deleteId, setDeleteId] = useState<string | null>(null);
 
     const load = useCallback(async () => {
-        const res = await fetch(`/api/story-objects/${storyObjectId}/snapshots`).catch(() => null);
+        const res = await fetch(apiPath`/api/story-objects/${storyObjectId}/snapshots`).catch(() => null);
         if (!res?.ok) {
             toastError(res ? await errorMessage(res, "Could not load snapshots") : "Could not load snapshots");
             return;
@@ -112,7 +113,7 @@ export function LocationSnapshots({ storyObjectId, projectId }: { storyObjectId:
 
     useEffect(() => {
         (async () => {
-            const res = await fetch(`/api/projects/${projectId}/story-objects?limit=200`).catch(() => null);
+            const res = await fetch(apiPath`/api/projects/${projectId}/story-objects?limit=200`).catch(() => null);
             if (!res?.ok) {
                 const failure = "Could not load story objects to link notes to";
                 toastError(res ? await errorMessage(res, failure) : failure);
@@ -127,7 +128,7 @@ export function LocationSnapshots({ storyObjectId, projectId }: { storyObjectId:
     useEffect(() => {
         if (!summaryId) return;
         let current = true;
-        fetch(`/api/location-snapshots/${summaryId}`)
+        fetch(apiPath`/api/location-snapshots/${summaryId}`)
             .then(async (res) => {
                 if (!res.ok) throw new Error(await errorMessage(res, "Could not load the snapshot"));
                 return res.json();
@@ -185,7 +186,7 @@ export function LocationSnapshots({ storyObjectId, projectId }: { storyObjectId:
     };
 
     const post = async (body: Record<string, unknown>): Promise<boolean> => {
-        const res = await fetch(`/api/location-snapshots/${snapshot!.id}/annotations`, {
+        const res = await fetch(apiPath`/api/location-snapshots/${snapshot!.id}/annotations`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" },
             body: JSON.stringify(body),
@@ -227,7 +228,7 @@ export function LocationSnapshots({ storyObjectId, projectId }: { storyObjectId:
     };
 
     const resolve = async (id: string) => {
-        const res = await fetch(`/api/snapshot-annotations/${id}`, {
+        const res = await fetch(apiPath`/api/snapshot-annotations/${id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ status: "done" }),
@@ -238,7 +239,7 @@ export function LocationSnapshots({ storyObjectId, projectId }: { storyObjectId:
 
     const remove = async (id: string) => {
         setDeleteId(null);
-        const res = await fetch(`/api/snapshot-annotations/${id}`, { method: "DELETE" }).catch(() => null);
+        const res = await fetch(apiPath`/api/snapshot-annotations/${id}`, { method: "DELETE" }).catch(() => null);
         if (!res?.ok) toastError(res ? await errorMessage(res, "Could not delete") : "Could not delete");
         await load();
     };

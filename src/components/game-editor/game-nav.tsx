@@ -10,6 +10,7 @@ import { editorHref } from "@/lib/game/editor-href";
 import { jumpEntries, searchJump, type JumpEntry } from "@/lib/game/jump";
 import type { PlayStart } from "@/lib/game/play";
 import { cn } from "@/lib/utils";
+import { apiPath } from "@/lib/api-path";
 import { GAME_OBJECT_KINDS, type GameObjectKind } from "@/schemas/game-objects";
 import { GAME_SCREENS, screenHref, type GameScreenKey } from "./game-screens";
 import { PlayOutcome, usePlayInGame } from "./play-in-game";
@@ -67,7 +68,7 @@ async function loadEntries(projectId: string): Promise<JumpEntry[] | null> {
     const lists = await Promise.all(
         GAME_OBJECT_KINDS.map(async (kind) => {
             try {
-                const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
+                const res = await fetch(apiPath`/api/projects/${projectId}/game/objects?kind=${kind}`);
                 if (!res?.ok) throw new Error();
                 const body = (await res.json()) as { objects?: unknown };
                 return [kind, Array.isArray(body?.objects) ? body.objects : []] as const;

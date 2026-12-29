@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
 import { playLink, type PlayStart } from "@/lib/game/play";
+import { apiPath } from "@/lib/api-path";
 
 export type PlayState = { state: "idle" } | { state: "opening" } | { state: "blocked"; url: string } | { state: "failed"; reason: string };
 
@@ -30,7 +31,7 @@ export function usePlayInGame(projectId: string): { play: (prepare: PreparePlay)
             };
             const prepared = await prepare().catch((e: Error) => ({ problem: e.message }));
             if ("problem" in prepared) return fail(prepared.problem);
-            const res = await fetch(`/api/projects/${projectId}/game/export`).catch(() => null);
+            const res = await fetch(apiPath`/api/projects/${projectId}/game/export`).catch(() => null);
             if (!res) return fail("could not reach the server");
             if (!res.ok) return fail(await errorMessage(res, `the export failed (${res.status})`));
             const url = playLink(projectId, prepared.start);

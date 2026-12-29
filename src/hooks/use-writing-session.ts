@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import { apiPath } from "@/lib/api-path";
 
 const INACTIVITY_MS = 5 * 60 * 1000; // 5 minutes
 const TICK_INTERVAL_MS = 1000; // Update display every second
@@ -73,7 +74,7 @@ export function useWritingSession({
     if (durationSeconds < 5 || wordsWritten === 0) return; // skip trivially short sessions
 
     try {
-      await fetch(`/api/projects/${projectId}/sessions`, {
+      await fetch(apiPath`/api/projects/${projectId}/sessions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

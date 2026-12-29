@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { LocationSnapshotController } from "@/lib/controllers/location-snapshots";
 import { MAX_IMAGE_BYTES } from "@/lib/location-images/process";
+import { apiPath } from "@/lib/api-path";
 import { SnapshotIngestFieldsSchema, SnapshotThingsSchema, type SnapshotThing } from "@/schemas/location-snapshots";
 
 const MAX_THINGS_JSON_BYTES = 1024 * 1024;
@@ -50,7 +51,7 @@ export async function ingestSnapshot(request: NextRequest, storyObjectId: string
       { ...fields.data, things: things.things },
     );
     return NextResponse.json(
-      { created, snapshot: { ...snapshot, imageUrl: `/api/location-snapshots/${snapshot.id}/file` } },
+      { created, snapshot: { ...snapshot, imageUrl: apiPath`/api/location-snapshots/${snapshot.id}/file` } },
       { status: created ? 201 : 200 },
     );
 }

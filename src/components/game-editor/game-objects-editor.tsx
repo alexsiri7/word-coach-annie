@@ -32,6 +32,7 @@ import { CharacterPages } from "./character-pages";
 import { DealsTable } from "./deals-table";
 import { fieldProps, useFieldFocus } from "./field-focus";
 import { duplicateObject } from "@/lib/game/duplicate";
+import { apiPath } from "@/lib/api-path";
 import { UsedBy, gameEntriesOf } from "./used-by";
 import { ConditionList, EffectList, PointInputs, ReactionList, RefSelect, SkillSelect, namesOf, refsFrom, type GameRefs } from "./rule-editor";
 import { PlayInGameButton, type PreparePlay } from "./play-in-game";
@@ -1915,7 +1916,7 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
         let live = true;
         Promise.all(
             [...KINDS, ...READ_ONLY_KINDS].map(async (k) => {
-                const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${k}`);
+                const res = await fetch(apiPath`/api/projects/${projectId}/game/objects?kind=${k}`);
                 if (!res.ok) throw new Error(await errorMessage(res, "Could not load the game's objects"));
                 const list = ((await res.json()) as { objects: AnyObject[] }).objects;
                 if (k === "model") {

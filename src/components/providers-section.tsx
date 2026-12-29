@@ -17,6 +17,7 @@ import {
   DropdownMenuItem, DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { errorMessage } from "@/lib/response-error";
+import { apiPath } from "@/lib/api-path";
 
 export interface Provider {
   id: string;
@@ -84,7 +85,7 @@ export function ProvidersSection({
     try {
       const website = form.website.trim();
       const res = editingId
-        ? await fetch(`/api/providers/${editingId}`, {
+        ? await fetch(apiPath`/api/providers/${editingId}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name: form.name.trim(), website: website || null, notes: form.notes.trim() }),
@@ -110,7 +111,7 @@ export function ProvidersSection({
     setDeleting(true);
     setDeleteError(null);
     try {
-      const res = await fetch(`/api/providers/${deleteTarget.id}`, { method: "DELETE" });
+      const res = await fetch(apiPath`/api/providers/${deleteTarget.id}`, { method: "DELETE" });
       if (!res.ok) throw new Error(await errorMessage(res, "Failed to delete. Please try again."));
       onDeleted(deleteTarget.id);
       setDeleteTarget(null);

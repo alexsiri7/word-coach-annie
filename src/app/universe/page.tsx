@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Globe, MoreVertical, Pencil, Trash2, Sparkles, Link, ArrowLeft } from "lucide-react";
 import { offlineFetch } from "@/lib/offline/sync-queue";
+import { apiPath } from "@/lib/api-path";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -92,7 +93,7 @@ export default function UniversesPage() {
 
     const handleEdit = async () => {
         if (!editTarget || !editTitle.trim()) return;
-        const res = await offlineFetch(`/api/universes/${editTarget.id}`, {
+        const res = await offlineFetch(apiPath`/api/universes/${editTarget.id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -108,7 +109,7 @@ export default function UniversesPage() {
 
     const handleDelete = async () => {
         if (!deleteTarget) return;
-        await offlineFetch(`/api/universes/${deleteTarget.id}`, { method: "DELETE" });
+        await offlineFetch(apiPath`/api/universes/${deleteTarget.id}`, { method: "DELETE" });
         setDeleteTarget(null);
         fetchUniverses();
     };

@@ -12,6 +12,7 @@ import { defaultFloor, exitsOf } from "@/components/room-editor/geometry";
 import { ActPicker, ActTagsEditor, useActFilter } from "@/components/game-editor/act-filter";
 import { editorHref } from "@/lib/game/editor-href";
 import { errorMessage } from "@/lib/response-error";
+import { apiPath } from "@/lib/api-path";
 import { idProblem, type Model, type Room, type World } from "@/schemas/game-objects";
 
 type Loaded = { rooms: Room[]; worlds: World[]; models: Model[] };
@@ -29,7 +30,7 @@ export default function RoomsPage({ params }: { params: Promise<{ id: string }> 
   useEffect(() => {
     let cancelled = false;
     const list = async <T,>(kind: string): Promise<T[]> => {
-      const res = await fetch(`/api/projects/${projectId}/game/objects?kind=${kind}`);
+      const res = await fetch(apiPath`/api/projects/${projectId}/game/objects?kind=${kind}`);
       if (!res.ok) throw new Error(await errorMessage(res, "Could not load the rooms"));
       return ((await res.json()) as { objects: T[] }).objects;
     };
@@ -152,7 +153,7 @@ function NewRoomDialog({ open, onOpenChange, projectId, taken, worlds, sceneMode
     if (problem) return setError(problem);
     setBusy(true);
     const room: Room = { id, world, model, label: id.toUpperCase(), place: { verb: "In", name: id }, hint: "", ...defaultFloor(), hotspots: [] };
-    const res = await fetch(`/api/projects/${projectId}/game/objects/room/${encodeURIComponent(id)}`, {
+    const res = await fetch(apiPath`/api/projects/${projectId}/game/objects/room/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(room),

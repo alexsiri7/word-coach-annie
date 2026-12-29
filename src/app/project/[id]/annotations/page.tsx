@@ -8,6 +8,7 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
 import { timeAgo } from "@/components/editor/editor-config";
+import { apiPath } from "@/lib/api-path";
 
 interface AnnotationItem {
   id: string;
@@ -34,8 +35,8 @@ export default function AnnotationsPage({ params }: { params: Promise<{ id: stri
         setLoading(true);
         setError(null);
         const [annotsRes, projectRes] = await Promise.all([
-          fetch(`/api/annotations?projectId=${projectId}`),
-          fetch(`/api/projects/${projectId}`),
+          fetch(apiPath`/api/annotations?projectId=${projectId}`),
+          fetch(apiPath`/api/projects/${projectId}`),
         ]);
         if (!annotsRes.ok) throw new Error("Failed to load annotations");
         const [annots, proj] = await Promise.all([annotsRes.json(), projectRes.json()]);

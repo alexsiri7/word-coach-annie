@@ -163,7 +163,7 @@ Errors block CI. Fix them before committing.
 docker compose -f docker-compose.dev.yml exec app npm run lint
 ```
 
-The project uses ESLint with Next.js defaults. Auto-fix: `npm run lint -- --fix`.
+The project uses ESLint with Next.js defaults. Auto-fix: `npm run lint -- --fix`. API URLs with interpolated values use `apiPath` (`src/lib/api-path.ts`), and lint enforces it. Pass single values only; concatenate a ready-made query string after the tagged template.
 
 ---
 

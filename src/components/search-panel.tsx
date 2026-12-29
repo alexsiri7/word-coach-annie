@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import React from "react";
 import { Search, FileText, Users, MapPin, GitBranch, Globe, StickyNote, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { apiPath } from "@/lib/api-path";
 
 interface SceneResult {
     type: "scene";
@@ -99,7 +100,7 @@ export function SearchPanel({ projectId, onSelectScene, onSelectObject, onClose 
 
         setLoading(true);
         try {
-            const res = await fetch(`/api/projects/${projectId}/search?q=${encodeURIComponent(q.trim())}`);
+            const res = await fetch(apiPath`/api/projects/${projectId}/search?q=${q.trim()}`);
             if (res.ok) {
                 const data: SearchResults = await res.json();
                 setResults(withScenes ? data : { ...data, scenes: [], totalResults: data.storyObjects.length });
