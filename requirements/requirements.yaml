@@ -636,6 +636,7 @@ requirements:
     source: README, src/lib/env.ts, Dockerfile, scripts/migrate.mjs, docs/SETUP.md, docs/TECH_STACK.md
     acceptance:
       - "The production container (NODE_ENV=production) starts the app once an auth method (API_TOKEN or GOOGLE_CLIENT_ID) is set; scripts/migrate.mjs refuses startup if DATABASE_URL lacks an always-encrypting sslmode, REDIS_URL is not rediss://, JWT_SECRET/API_TOKEN/ENCRYPTION_KEY is set but shorter than 32 characters, or ALLOW_PLAINTEXT_STORAGE=true"
+      - "In production, the app, migration, and re-encryption database connections with an accepted sslmode verify the server certificate chain and hostname (verify-full), defaulting sslrootcert to certs/supabase-prod-ca-2021.crt for Supabase hosts when omitted"
       - "A missing DATABASE_URL does not block startup: migrate.mjs warns and skips migrations, and DB-dependent routes fail"
       - "Missing GEMINI_API_KEY/GOOGLE_* disables the dependent feature with a clear message instead of a crash"
 

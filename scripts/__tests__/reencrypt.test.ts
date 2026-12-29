@@ -190,7 +190,7 @@ describe('reencrypt.mjs as a script', () => {
   it('is shipped in the image with its local imports', () => {
     const dockerfile = readFileSync(join(__dirname, '../../Dockerfile'), 'utf-8');
     const imports = [...readFileSync(REENCRYPT_SCRIPT, 'utf-8').matchAll(/from '\.\/([\w-]+\.mjs)'/g)].map((m) => m[1]);
-    expect(imports).toEqual(['encryption-keyring.mjs', 'database-schema.mjs']);
+    expect(imports).toEqual(['encryption-keyring.mjs', 'database-schema.mjs', 'transport-security.mjs']);
     for (const file of ['reencrypt.mjs', ...imports]) {
       expect(dockerfile).toContain(`COPY --from=builder /app/scripts/${file}`);
     }

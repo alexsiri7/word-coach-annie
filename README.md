@@ -72,7 +72,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `DATABASE_URL` | For data access | PostgreSQL connection string (Supabase or local PG); production requires an encrypting `sslmode`; use `sslmode=verify-full&sslrootcert=certs/supabase-prod-ca-2021.crt` (verifies Supabase's certificate; see `.env.example`). Startup does not refuse a missing value: migrations are skipped with a warning and every database-backed route fails |
+| `DATABASE_URL` | For data access | PostgreSQL connection string (Supabase or local PG); production requires an encrypting `sslmode` and always verifies the server certificate (`verify-full`, defaulting `sslrootcert` to `certs/supabase-prod-ca-2021.crt` for Supabase; a non-Supabase server with a private CA needs `sslrootcert`); use `sslmode=verify-full&sslrootcert=certs/supabase-prod-ca-2021.crt` (see `.env.example`). Startup does not refuse a missing value: migrations are skipped with a warning and every database-backed route fails |
 | `GEMINI_API_KEY` | For AI chat | Google AI API key (can also configure in Settings UI) |
 | `AI_MODEL` | No | Gemini model name (default: `gemini-2.0-flash-001`) |
 | `GOOGLE_CLIENT_ID` | For Google Docs | Google OAuth client ID; also satisfies the production auth requirement (see `API_TOKEN`) |

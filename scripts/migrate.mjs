@@ -12,7 +12,7 @@ import { readFileSync, readdirSync, existsSync } from 'fs';
 import { createHash, randomUUID } from 'crypto';
 import { join } from 'path';
 import { splitSqlStatements } from './sql-tokenizer.mjs';
-import { transportSecurityProblems } from './transport-security.mjs';
+import { transportSecurityProblems, databaseConnectionString } from './transport-security.mjs';
 import { authConfigurationProblems } from './auth-configuration.mjs';
 import { secretStrengthProblems } from './secret-strength.mjs';
 import { configuredDatabaseSchema, quotedDatabaseSchema } from './database-schema.mjs';
@@ -42,7 +42,7 @@ if (process.env.NODE_ENV === 'production') {
 // Guard: PrismaPg accepts undefined without throwing, which would cause
 // migrations to silently no-op on Railway when the env var is missing.
 // Check before importing DB packages so the guard works even without node_modules.
-const connectionString = process.env.DATABASE_URL;
+const connectionString = databaseConnectionString(process.env);
 if (!connectionString) {
   console.warn('Warning: DATABASE_URL is not set — skipping migrations. Server will start but DB-dependent routes will fail.');
   process.exit(0);
