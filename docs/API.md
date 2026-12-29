@@ -92,7 +92,7 @@ Export all personal data for the authenticated user as a ZIP archive (GDPR Artic
   - `providers.json` — contest/publication providers
   - `opportunities.json` — tracked opportunities
   - `writing-tasks.json` — practice tasks not tied to a project
-  - `api-tokens.json` — personal API token metadata (`id`, `name`, `scope`, `hint`, `createdAt`, `lastUsedAt`; token hashes **omitted** for security)
+  - `api-tokens.json` — personal API token metadata (`id`, `name`, `scope`, `projectId`, `hint`, `createdAt`, `lastUsedAt`; token hashes **omitted** for security)
   - `mcp-grants.json` — approved MCP client grants (`id`, `clientId`, `clientName`, `createdAt`, `lastUsedAt`)
   - `projects/<title>-<id>.json` — full project JSON for each project (the id keeps titles that sanitize alike from colliding), including:
     - structure nodes, story objects, chat messages, annotations, relationships
@@ -187,13 +187,14 @@ A personal API token (`annie_pat_…`) lets another app act as the user who crea
 - A `read` or `write` token reaches only `/api/nodes/**` and `/api/mcp`. Any other path returns `403 { "error": "Personal API tokens can only access scenes" }`, including these token endpoints.
 - A `snapshots` token reaches only [`POST /api/projects/:id/locations/:slug/snapshots`](#post-apiprojectsidlocationsslugsnapshots), for a game's build job. Any other path, `/api/mcp` included, returns `403 { "error": "This API token can only post location snapshots" }`.
 - A `mark-sent` token reaches only [`POST /api/projects/:id/snapshot-annotations/sent`](#post-apiprojectsidsnapshot-annotationssent), for the story sync. Any other path, `/api/mcp` included, returns `403 { "error": "This API token can only mark snapshot annotations sent" }`.
-- A `read` token may only `GET`/`HEAD` the node routes; a write returns `403 { "error": "This API token is read-only" }`. A `write` token may read and write scenes. Over `/api/mcp`, a token sees only its scope's scene tools (see [MCP.md](MCP.md#personal-api-tokens)).
+- A `game-dev` token is bound to one game (`projectId`) and reaches only that game's dev-site routes (`GET`/`HEAD` `/api/projects/:id/game/export` and `game/version`, and `POST` to `game/chats/:character`, `game/lines`, `game/rules`, and `game/reports`). Any other game, or an older `game-dev` token with `projectId: null`, returns `403 { "error": "This API token doesn't reach this game. Connect again from this game's Dev site page." }`; any other path returns `403 { "error": "This API token can only read a game's export, keep its fixed chats and lines, and send reports" }`.
+- A `read` token may only `GET`/`HEAD` the node routes; a write returns `403 { "error": "This API token is read-only" }`. A `write` token may read and write scenes, except `DELETE` under `/api/nodes/**`, which returns `403 { "error": "Personal API tokens can't delete scenes or chapters" }` (use a signed-in session in the app to delete nodes). Over `/api/mcp`, a token sees only its scope's scene tools (see [MCP.md](MCP.md#personal-api-tokens)).
 - An unknown or revoked token returns `401`. Each token has its own rate limits (120 reads and 60 writes per minute).
 
 ### `GET /api/account/api-tokens`
 Lists the current user's tokens, newest first. The token itself is never returned again.
 
-**Response**: `{ "tokens": [{ "id", "name", "scope": "read" | "write" | "snapshots" | "mark-sent", "hint", "createdAt", "lastUsedAt" }] }` — `hint` is the token's last four characters; `lastUsedAt` is `null` until first use and updates at most once a minute.
+**Response**: `{ "tokens": [{ "id", "name", "scope": "read" | "write" | "snapshots" | "mark-sent" | "game-export" | "game-dev", "projectId": "string | null", "hint", "createdAt", "lastUsedAt" }] }` — `projectId` is the bound project for `game-dev` tokens (`null` on other scopes and pre-existing `game-dev` tokens); `hint` is the token's last four characters; `lastUsedAt` is `null` until first use and updates at most once a minute.
 
 **Errors**: `401` if not signed in.
 
@@ -202,11 +203,11 @@ Lists the current user's tokens, newest first. The token itself is never returne
 ### `POST /api/account/api-tokens`
 Creates a token. Requires the `X-CSRF-Protection: 1` header.
 
-**Body**: `{ "name": "Punland editor", "scope": "read" | "write" | "snapshots" | "mark-sent" }` — `name` is 1–100 characters.
+**Body**: `{ "name": "Punland editor", "scope": "read" | "write" | "snapshots" | "mark-sent" | "game-export" | "game-dev", "projectId"?: "string" }` — `name` is 1–100 characters; `projectId` is required when `scope` is `"game-dev"` and ignored (`projectId: null`) for other scopes.
 
-**Response**: `201 { "token": "annie_pat_…", "apiToken": { "id", "name", "scope", "hint", "createdAt", "lastUsedAt" } }`. This is the only time the token is shown.
+**Response**: `201 { "token": "annie_pat_…", "apiToken": { "id", "name", "scope", "projectId", "hint", "createdAt", "lastUsedAt" } }`. This is the only time the token is shown.
 
-**Errors**: `400` invalid body; `401` not signed in; `403` missing CSRF header.
+**Errors**: `400` invalid body (including `game-dev` without `projectId`); `401` not signed in; `403` missing CSRF header or `projectId` belongs to another user; `404` unknown `projectId`.
 
 ---
 
