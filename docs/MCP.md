@@ -752,7 +752,7 @@ List recent dev playtest sessions recorded by the Punland backend (`GET ${PUNLAN
 
 | Param | Type | Description |
 |-------|------|-------------|
-| `projectId` | string | The caller's `GAME` project ID (checks ownership and project type; does not filter sessions) |
+| `projectId` | string | The GAME project ID |
 | `limit` | number? | Maximum number of sessions to return (`1`–`100`, default `20`) |
 | `game` | string? | Optional game id to filter sessions by |
 
@@ -765,7 +765,7 @@ Fetch the event log for a Punland dev playtest session (`GET ${PUNLAND_API_URL}/
 
 | Param | Type | Description |
 |-------|------|-------------|
-| `projectId` | string | The caller's `GAME` project ID (checks ownership and project type; does not filter sessions) |
+| `projectId` | string | The GAME project ID |
 | `session` | string? | Playtest session id matching `/^[A-Za-z0-9_.-]{1,64}$/` (not `.` or `..`), or `"latest"` (default `"latest"`) |
 | `format` | enum? | `"markdown"` (default) or `"json"` |
 | `game` | string? | Optional game id filter when resolving `"latest"` |
@@ -779,7 +779,7 @@ Fetch the Punland puzzle-quality report with per-goal friction scores across rec
 
 | Param | Type | Description |
 |-------|------|-------------|
-| `projectId` | string | The caller's `GAME` project ID (checks ownership and project type; does not filter the report) |
+| `projectId` | string | The GAME project ID |
 | `site` | enum? | `"dev"` (default) or `"prod"` |
 | `days` | number? | Lookback window in days (`1`–`180`, default `30`) |
 | `format` | enum? | `"markdown"` (default) or `"json"` |
