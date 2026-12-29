@@ -239,6 +239,75 @@ describe("getManuscriptContext", () => {
 
         expect(headings).toEqual(chapters.map((ch) => `Chapter: ${ch.title}`));
     });
+
+    it("includes top-level scenes with status, synopsis, and content previews when there are no chapters", async () => {
+        const opening = await StructureController.createNode({
+            projectId,
+            type: "SCENE",
+            title: "Opening",
+            synopsis: "Opening hook",
+            status: "DRAFT",
+        });
+        await StructureController.writeSceneContent(opening.id, "<p>Rain drummed on the tin roof.</p>");
+        await StructureController.createNode({
+            projectId,
+            type: "SCENE",
+            title: "Closing",
+            status: "OUTLINE",
+        });
+
+        const ctx = await getManuscriptContext(projectId);
+
+        expect(ctx.outlineWithContent).toBe([
+            "Scene: Opening [DRAFT] — Opening hook\n  Content preview: Rain drummed on the tin roof....",
+            "Scene: Closing [OUTLINE]",
+        ].join("\n\n"));
+    });
+
+    it("includes scenes directly under a part alongside chapters in outline order", async () => {
+        const part = await StructureController.createNode({ projectId, type: "PART", title: "Part 1" });
+        const prologue = await StructureController.createNode({
+            projectId,
+            type: "SCENE",
+            title: "Prologue",
+            parentId: part.id,
+            synopsis: "Before chapter one",
+            status: "DRAFT",
+        });
+        await StructureController.writeSceneContent(prologue.id, "<p>Years earlier in the valley.</p>");
+
+        const ch = await StructureController.createNode({
+            projectId,
+            type: "CHAPTER",
+            title: "Chapter 1",
+            parentId: part.id,
+        });
+        const chScene = await StructureController.createNode({
+            projectId,
+            type: "SCENE",
+            title: "Chapter Scene",
+            parentId: ch.id,
+            status: "DRAFT",
+        });
+        await StructureController.writeSceneContent(chScene.id, "<p>Inside the chapter.</p>");
+
+        const interlude = await StructureController.createNode({
+            projectId,
+            type: "SCENE",
+            title: "Interlude",
+            parentId: part.id,
+            status: "REVISED",
+        });
+        await StructureController.writeSceneContent(interlude.id, "<p>Between chapters.</p>");
+
+        const ctx = await getManuscriptContext(projectId);
+
+        expect(ctx.outlineWithContent).toBe([
+            "Scene: Prologue [DRAFT] — Before chapter one\n  Content preview: Years earlier in the valley....",
+            "Chapter: Chapter 1\n    Scene: Chapter Scene [DRAFT]\n      Content preview: Inside the chapter....",
+            "Scene: Interlude [REVISED]\n  Content preview: Between chapters....",
+        ].join("\n\n"));
+    });
 });
 
 describe("getConsistencyContext", () => {

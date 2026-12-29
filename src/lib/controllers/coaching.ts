@@ -178,21 +178,29 @@ export async function getManuscriptContext(projectId: string) {
   if (!project) throw new UserFacingError("Project not found");
 
   const orderedNodes = orderOutlineNodes(nodes);
-  const chapters = orderedNodes.filter((n) => n.type === "CHAPTER");
+  const chapterIds = new Set(orderedNodes.filter((n) => n.type === "CHAPTER").map((n) => n.id));
   const scenes = orderedNodes.filter((n) => n.type === "SCENE");
   const contentByNode = await getLatestContent(scenes.map((s) => s.id));
 
-  const outlineWithContent = chapters
-    .map((ch) => {
-      const chScenes = scenes
-        .filter((s) => s.parentId === ch.id)
-        .map((s) => {
-          const content = contentByNode.get(s.id) || "";
-          const preview = htmlToText(content, MANUSCRIPT_BUDGET.previewChars);
-          return `    Scene: ${s.title} [${s.status}]${s.synopsis ? ` — ${s.synopsis}` : ""}${preview ? `\n      Content preview: ${preview}...` : ""}`;
-        })
-        .join("\n");
-      return `Chapter: ${ch.title}${ch.synopsis ? ` — ${ch.synopsis}` : ""}\n${chScenes}`;
+  const formatScene = (s: (typeof scenes)[number], indent: string) => {
+    const content = contentByNode.get(s.id) || "";
+    const preview = htmlToText(content, MANUSCRIPT_BUDGET.previewChars);
+    return `${indent}Scene: ${s.title} [${s.status}]${s.synopsis ? ` — ${s.synopsis}` : ""}${preview ? `\n${indent}  Content preview: ${preview}...` : ""}`;
+  };
+
+  const outlineWithContent = orderedNodes
+    .flatMap((node) => {
+      if (node.type === "CHAPTER") {
+        const chScenes = scenes
+          .filter((s) => s.parentId === node.id)
+          .map((s) => formatScene(s, "    "))
+          .join("\n");
+        return [`Chapter: ${node.title}${node.synopsis ? ` — ${node.synopsis}` : ""}\n${chScenes}`];
+      }
+      if (node.type === "SCENE" && (!node.parentId || !chapterIds.has(node.parentId))) {
+        return [formatScene(node, "")];
+      }
+      return [];
     })
     .join("\n\n");
 
