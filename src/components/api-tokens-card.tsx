@@ -16,17 +16,17 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { PERSONAL_TOKEN_SCOPES, type PersonalTokenScope } from "@/lib/personal-token-scopes";
+import type { PersonalTokenSummary } from "@/lib/personal-tokens";
+import type { ProjectListItem } from "@/lib/types";
 import { apiPath } from "@/lib/api-path";
 
-interface ApiTokenSummary {
-  id: string;
-  name: string;
-  scope: string;
-  projectId: string | null;
-  hint: string;
-  createdAt: string;
-  lastUsedAt: string | null;
-}
+type ApiTokenSummary = {
+  [K in keyof PersonalTokenSummary]: PersonalTokenSummary[K] extends Date
+    ? string
+    : PersonalTokenSummary[K] extends Date | null
+      ? string | null
+      : PersonalTokenSummary[K];
+};
 
 const SCOPE_LABELS: Record<string, string> = {
   read: "Read only",
@@ -51,7 +51,7 @@ export function ApiTokensCard() {
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState("");
   const [scope, setScope] = useState<PersonalTokenScope>("read");
-  const [games, setGames] = useState<{ id: string; title: string }[] | null>(null);
+  const [games, setGames] = useState<Pick<ProjectListItem, "id" | "title">[] | null>(null);
   const [gamesLoading, setGamesLoading] = useState(false);
   const [gamesError, setGamesError] = useState(false);
   const [projectId, setProjectId] = useState("");
@@ -85,7 +85,7 @@ export function ApiTokensCard() {
         if (!res.ok) throw new Error(`projects fetch failed: ${res.status}`);
         return res.json();
       })
-      .then((data: { projects: { id: string; title: string; projectType: string }[] }) => {
+      .then((data: { projects: ProjectListItem[] }) => {
         setGames(data.projects.filter((p) => p.projectType === "GAME").map(({ id, title }) => ({ id, title })));
       })
       .catch((err) => {

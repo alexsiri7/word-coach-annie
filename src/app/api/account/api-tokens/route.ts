@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
 
         let projectId: string | null = null;
         if (parsed.data.scope === "game-dev") {
-            const access = await verifyProjectAccess(parsed.data.projectId!, userId);
+            const access = await verifyProjectAccess(parsed.data.projectId, userId);
             if (!access.authorized) return access.response;
             projectId = access.project.id;
         }

@@ -153,13 +153,14 @@ export const GAME_REPORTS_PATH = /^\/api\/projects\/[^/]+\/game\/reports$/;
 
 export const ANNOTATIONS_SENT_PATH = /^\/api\/projects\/[^/]+\/snapshot-annotations\/sent$/;
 
-const GAME_DEV_PATHS = [
-    GAME_VERSION_PATH,
-    GAME_EXPORT_PATH,
-    GAME_CHATS_PATH,
-    GAME_LINES_PATH,
-    GAME_RULES_PATH,
-    GAME_REPORTS_PATH,
+const GAME_DEV_ROUTES: ReadonlyArray<{ pattern: RegExp; methods: readonly string[] }> = [
+    { pattern: GAME_VERSION_PATH, methods: ["GET", "HEAD"] },
+    { pattern: GAME_EXPORT_PATH, methods: ["GET", "HEAD"] },
+    { pattern: GAME_CHATS_PATH, methods: ["POST"] },
+    { pattern: GAME_CONVERSATION_PATH, methods: ["PUT"] },
+    { pattern: GAME_LINES_PATH, methods: ["POST"] },
+    { pattern: GAME_RULES_PATH, methods: ["POST"] },
+    { pattern: GAME_REPORTS_PATH, methods: ["POST"] },
 ];
 
 /**
@@ -175,12 +176,15 @@ export function isPersonalTokenRequestAllowed(
     token: Pick<VerifiedPersonalToken, "scope" | "projectId">
 ): "ok" | "read-only" | "other-game" | "no-delete" | "out-of-scope" {
     const { scope, projectId } = token;
-    if (
-        scope === "game-dev" &&
-        GAME_DEV_PATHS.some((p) => p.test(pathname)) &&
-        (projectId === null || !isUnder(pathname, apiPath`/api/projects/${projectId}`))
-    ) {
-        return "other-game";
+    // The dev site's token: reads the game's export/version, keeps chats, conversation trees, lines
+    // and rules fixed in dev mode, and sends reports — confined to the single game in projectId.
+    if (scope === "game-dev") {
+        const route = GAME_DEV_ROUTES.find((r) => r.pattern.test(pathname));
+        if (!route) return "out-of-scope";
+        if (projectId === null || !isUnder(pathname, apiPath`/api/projects/${projectId}`)) {
+            return "other-game";
+        }
+        return route.methods.includes(method) ? "ok" : "out-of-scope";
     }
     if ((method === "GET" || method === "HEAD") && GAME_VERSION_PATH.test(pathname)) return "ok";
     if (scope === "snapshots") {
@@ -188,13 +192,6 @@ export function isPersonalTokenRequestAllowed(
     }
     if (scope === "game-export") {
         return (method === "GET" || method === "HEAD") && GAME_EXPORT_PATH.test(pathname) ? "ok" : "out-of-scope";
-    }
-    // The dev site's token: what a game-export token reads, keeping a chat or line fixed in dev mode,
-    // and sending a report — confined to the single game in projectId.
-    if (scope === "game-dev") {
-        if ((method === "GET" || method === "HEAD") && GAME_EXPORT_PATH.test(pathname)) return "ok";
-        if (method === "PUT" && GAME_CONVERSATION_PATH.test(pathname)) return "ok";
-        return method === "POST" && (GAME_CHATS_PATH.test(pathname) || GAME_LINES_PATH.test(pathname) || GAME_RULES_PATH.test(pathname) || GAME_REPORTS_PATH.test(pathname)) ? "ok" : "out-of-scope";
     }
     if (scope === "mark-sent") {
         return method === "POST" && ANNOTATIONS_SENT_PATH.test(pathname) ? "ok" : "out-of-scope";

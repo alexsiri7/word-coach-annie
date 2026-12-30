@@ -85,9 +85,11 @@ describe("/api/account/api-tokens", () => {
     });
 
     it("requires a projectId for game-dev and checks project ownership", async () => {
-        const missing = await POST(request("POST", { name: "Dev site", scope: "game-dev" }));
-        expect(missing.status).toBe(400);
-        expect(await missing.json()).toEqual({ error: "A game-dev token needs a projectId" });
+        for (const projectId of [undefined, "", null]) {
+            const missing = await POST(request("POST", { name: "Dev site", scope: "game-dev", ...(projectId === undefined ? {} : { projectId }) }));
+            expect(missing.status).toBe(400);
+            expect(await missing.json()).toEqual({ error: "A game-dev token needs a projectId" });
+        }
 
         const unknown = await POST(request("POST", { name: "Dev site", scope: "game-dev", projectId: "no-such-project" }));
         expect(unknown.status).toBe(404);
@@ -103,9 +105,11 @@ describe("/api/account/api-tokens", () => {
         expect(created.status).toBe(201);
         expect((await created.json()).apiToken).toMatchObject({ scope: "game-dev", projectId: ownProject.id });
 
-        const nonGameDev = await POST(request("POST", { name: "Reader", scope: "read", projectId: ownProject.id }));
-        expect(nonGameDev.status).toBe(201);
-        expect((await nonGameDev.json()).apiToken).toMatchObject({ scope: "read", projectId: null });
+        for (const ignoredProjectId of [ownProject.id, null, "", 5]) {
+            const nonGameDev = await POST(request("POST", { name: "Reader", scope: "read", projectId: ignoredProjectId }));
+            expect(nonGameDev.status).toBe(201);
+            expect((await nonGameDev.json()).apiToken).toMatchObject({ scope: "read", projectId: null });
+        }
     });
 
     it("requires the CSRF header to create", async () => {
