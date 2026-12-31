@@ -11,7 +11,7 @@ import { canonical, objectVersion } from "@/lib/game/object-version";
 import { lintGame, type LintResult } from "@/lib/game/lint";
 import { fetchModelIndex } from "@/lib/game/model-index";
 import { puzzleDependencies } from "@/lib/game/references";
-import { RenameProblem, renameInGame, type Renamed } from "@/lib/game/rename";
+import { RenameProblem, renameInGame, renameNodesInGame, type NodeRenames, type Renamed } from "@/lib/game/rename";
 import { ruleEditSchema, withRuleEdited } from "@/lib/game/rule-edit";
 import { acceptedEntry, isSame } from "@/lib/game/save-rules";
 import { usesOf } from "@/lib/game/used-by";
@@ -70,6 +70,27 @@ type Viewed<K extends GameObjectKind> = K extends "room" ? NamedRoom : ObjectOf<
 export type GameObjectView =
     | GameObject
     | { [K in keyof Derived]: Viewed<K> & { [F in keyof Derived[K]]: Derived[K][F] extends Derive<never> ? ReturnType<Derived[K][F]> : never } }[keyof Derived];
+
+/** The rename `make` works out of the game, its refusal turned into the error a caller is told. */
+function refusingRename(entries: readonly GameObjectEntry[], make: (entries: readonly GameObjectEntry[]) => Renamed): Renamed {
+    try {
+        return make(entries);
+    } catch (error) {
+        if (!(error instanceof RenameProblem)) throw error;
+        throw error.missing ? new NotFoundError(error.message) : new UserFacingError(error.message);
+    }
+}
+
+/** Stores the objects a rename changed, each in its own row. */
+async function storeRenamed(tx: DbClient, projectId: string, renamed: Renamed): Promise<void> {
+    for (const { before, after } of renamed.changed) {
+        const { id: key, ...data } = after.object;
+        await tx.gameObject.update({
+            where: { projectId_kind_key: { projectId, kind: before.kind, key: before.object.id } },
+            data: { key, data: data as Prisma.InputJsonObject },
+        });
+    }
+}
 
 /** What a rename answers: the renamed object (for a goal, its act) and every object it changed. */
 export interface RenameResult {
@@ -440,13 +461,7 @@ export class GameObjectsController {
         return runSerializable("game object rename conflict", CONFLICT, { projectId, kind, id, newId }, async (tx) => {
             await checkGameProject(tx, projectId);
             const entries = await projectEntries(tx, projectId);
-            let renamed: Renamed;
-            try {
-                renamed = renameInGame(entries, kind, id, newId);
-            } catch (error) {
-                if (!(error instanceof RenameProblem)) throw error;
-                throw error.missing ? new NotFoundError(error.message) : new UserFacingError(error.message);
-            }
+            const renamed = refusingRename(entries, (game) => renameInGame(game, kind, id, newId));
             const owner = renamed.act !== undefined ? { kind: "act" as const, id: renamed.act } : { kind: kind as GameObjectKind, id };
             const stored = entries.find((e) => isSame(e, owner.kind, owner.id));
             if (base !== undefined && stored && objectVersion(owner.kind, stored.object as Record<string, unknown>) !== base) {
@@ -457,13 +472,7 @@ export class GameObjectsController {
                 );
             }
 
-            for (const { before, after } of renamed.changed) {
-                const { id: key, ...data } = after.object;
-                await tx.gameObject.update({
-                    where: { projectId_kind_key: { projectId, kind: before.kind, key: before.object.id } },
-                    data: { key, data: data as Prisma.InputJsonObject },
-                });
-            }
+            await storeRenamed(tx, projectId, renamed);
             if (kind === "act") {
                 const tagged = await tx.gameObject.findMany({ where: { projectId, acts: { has: id } }, select: { id: true, acts: true } });
                 for (const row of tagged) {
@@ -486,6 +495,20 @@ export class GameObjectsController {
                 object: view(entry, await viewContext(tx, projectId, [...puzzles, entry])),
                 changed: renamed.changed.map((c) => ({ kind: c.after.kind, id: c.after.object.id })),
             };
+        });
+    }
+
+    /**
+     * Renames nodes of one or more conversations, with the links between them and every `converse`
+     * effect that starts at one, in one transaction. Each changed object is stored as a save stores it.
+     */
+    static async renameNodes(projectId: string, conversations: readonly NodeRenames[]): Promise<Pick<RenameResult, "changed">> {
+        const ids = conversations.map((c) => c.id);
+        return runSerializable("conversation node rename conflict", CONFLICT, { projectId, conversations: ids.join(", ") }, async (tx) => {
+            await checkGameProject(tx, projectId);
+            const renamed = refusingRename(await projectEntries(tx, projectId), (entries) => renameNodesInGame(entries, conversations));
+            await storeRenamed(tx, projectId, renamed);
+            return { changed: renamed.changed.map((c) => ({ kind: c.after.kind, id: c.after.object.id })) };
         });
     }
 
