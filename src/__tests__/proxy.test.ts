@@ -1393,7 +1393,7 @@ describe("proxy", () => {
             const CHATS = "/api/projects/p1/game/chats/cop";
             const preflight = await proxy(createRequest(CHATS, { method: "OPTIONS", headers: { origin: DEV } }));
             expect(preflight.status).toBe(204);
-            expect(preflight.headers.get("access-control-allow-methods")).toBe("GET, POST");
+            expect(preflight.headers.get("access-control-allow-methods")).toBe("GET, POST, PUT");
             vi.mocked(verifyPersonalToken).mockResolvedValueOnce({ tokenId: "t1", userId: "u1", email: "e", scope: "game-dev" } as never);
             const kept = await proxy(createRequest(CHATS, { method: "POST", headers: { origin: DEV, authorization: "Bearer annie_pat_ok" } }));
             expect(kept.headers.get("x-middleware-next")).toBe("1");
