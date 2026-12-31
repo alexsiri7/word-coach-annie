@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test, expect, Page } from '@playwright/test'
 import sharp from 'sharp'
 
@@ -1841,6 +1843,65 @@ test.describe('Visual regression – Annie', () => {
     await page.getByRole('region', { name: 'Trigger 1', exact: true }).waitFor({ state: 'visible', timeout: 20_000 })
 
     await expect(page).toHaveScreenshot('game-objects-character-improv.png', {
+      animations: 'disabled',
+      fullPage: true,
+      maxDiffPixelRatio: 0.01,
+    })
+  })
+
+  test("game objects page with third crow's prompt preview in ready state", async ({ page }) => {
+    const bundle = JSON.parse(
+      readFileSync(join(process.cwd(), 'e2e', 'fixtures', 'prompt-preview-bundle.json'), 'utf8'),
+    ) as { files: { path: string; content: string }[]; warnings: unknown[] }
+    const byPath = Object.fromEntries(bundle.files.map((f) => [f.path, JSON.parse(f.content)]))
+    const acts = (byPath['content/acts.json'] as { acts: { id: string; name: string }[] }).acts
+    const items = Object.entries(
+      (byPath['content/items.json'] as { items: Record<string, Record<string, unknown>> }).items,
+    ).map(([id, item]) => ({ id, ...item }))
+    const characters = (byPath['content/characters.json'] as { characters: Record<string, unknown>[] }).characters.map(
+      (c) => ({ ...c, personality: 'Suspicious of outsiders, sharp-eyed and proud of his neighbourhood.' }),
+    )
+    const models = Object.entries(
+      byPath['assets/models.json'] as Record<string, { file: string }>,
+    ).map(([id, model]) => ({ id, kind: id.startsWith('character/') ? 'character' : 'scene', file: model.file }))
+    const objects: Record<string, unknown[]> = {
+      act: acts,
+      item: items,
+      character: characters,
+      model: models,
+      room: [{ id: 'pub', ...(byPath['content/rooms/pub.json'] as object) }],
+      world: (byPath['content/worlds.json'] as { worlds: unknown[] }).worlds,
+      conversation: [{ id: 'third-crow', character: 'third-crow', entry: 'improv', nodes: [{ id: 'improv', type: 'improv' }] }],
+      game: [{ id: 'game', name: 'Tune Story Preview', start: { room: 'pub', items: [] }, protagonist: { name: 'Paws Anka', model: 'character/protagonist' } }],
+    }
+    await mockActTags(page, acts)
+    await page.route('**/api/projects/proj-1/game/objects?*', (route) => {
+      const kind = new URL(route.request().url()).searchParams.get('kind') ?? ''
+      return route.fulfill({ json: { objects: objects[kind] ?? [] }, status: 200 })
+    })
+    await page.route('**/api/projects/proj-1/game/export', (route) =>
+      route.fulfill({ json: bundle, status: 200 }),
+    )
+
+    await page.goto('/project/proj-1/game?kind=character&id=third-crow')
+    const preview = page.getByTestId('prompt-preview')
+    await preview.waitFor({ state: 'visible', timeout: 20_000 })
+    await disableAnimations(page)
+
+    await preview.getByLabel('vouch: Asked').check()
+    await preview.getByRole('button', { name: 'Add state condition' }).click()
+    await preview.getByLabel('State condition 1: kind').selectOption('has')
+    await preview.getByLabel('State condition 1: has').selectOption('mayors-approval')
+    await preview.getByRole('button', { name: 'Add state condition' }).click()
+    await preview.getByLabel('State condition 2: kind').selectOption('goal')
+    await preview.getByLabel('State condition 2: goal').selectOption('hired')
+    await preview.getByRole('button', { name: "Show what they're told" }).click()
+
+    await page.getByTestId('prompt-preview-system').getByText('Deal (ready, vouch)').waitFor({ state: 'visible', timeout: 60_000 })
+    await expect(page.getByRole('table', { name: 'Deal states in this preview' })).toContainText('Deal (ready, vouch)')
+    await expect(page.getByTestId('prompt-preview-offered')).toContainText('give:vouch')
+
+    await expect(page).toHaveScreenshot('game-objects-character-prompt-preview.png', {
       animations: 'disabled',
       fullPage: true,
       maxDiffPixelRatio: 0.01,

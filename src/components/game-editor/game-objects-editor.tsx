@@ -36,6 +36,7 @@ import { apiPath } from "@/lib/api-path";
 import { UsedBy, gameEntriesOf } from "./used-by";
 import { ConditionList, EffectList, PointInputs, ReactionList, RefSelect, SkillSelect, namesOf, refsFrom, type GameRefs } from "./rule-editor";
 import { PlayInGameButton, type PreparePlay } from "./play-in-game";
+import { PromptPreview } from "./prompt-preview";
 import { RenameId } from "./rename-id";
 import { useObjectAutosave } from "./use-object-autosave";
 
@@ -1948,6 +1949,11 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
         return { start: { act } };
     };
 
+    const preparePromptPreview = async (): Promise<{ ok: true } | { problem: string }> => {
+        if ((await flush()).pending) return { problem: "Save the edits first: they are not saved yet" };
+        return { ok: true };
+    };
+
     const edit = (k: EditableKind, object: AnyObject) => {
         setObjects((all) => (all ? { ...all, [k]: all[k].map((o) => (o.id === object.id ? object : o)) } : all));
         queueSave(k, object);
@@ -2168,7 +2174,19 @@ export function GameObjectsEditor({ projectId, initialKind = "item", initialId =
                                         deleteError={deleteError}
                                         usedBy={usedByTarget && <UsedBy target={usedByTarget} game={game} />}
                                         top={kind === "act" ? <ActPlay key={selected.id} projectId={projectId} act={selected as Act} prepare={playFromAct} /> : undefined}
-                                        extra={kind === "model" ? <ModelRenders projectId={projectId} storyObjectId={modelObjects.get(selected.id) ?? null} /> : undefined}
+                                        extra={
+                                            kind === "model" ? (
+                                                <ModelRenders projectId={projectId} storyObjectId={modelObjects.get(selected.id) ?? null} />
+                                            ) : kind === "character" ? (
+                                                <PromptPreview
+                                                    key={selected.id}
+                                                    projectId={projectId}
+                                                    character={selected as unknown as Character}
+                                                    refs={refs}
+                                                    prepare={preparePromptPreview}
+                                                />
+                                            ) : undefined
+                                        }
                                     />
                                     </>
                                 ) : (
