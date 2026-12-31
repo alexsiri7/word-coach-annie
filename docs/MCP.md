@@ -734,6 +734,18 @@ Returns `{ kind, id, object, changed: [{ kind, id }] }`: the renamed object (for
 
 ---
 
+#### `rename_conversation_nodes`
+Rename nodes of one or more conversations in one transaction, without resending them: the nodes' ids, the conversation's entry, every link between nodes, and every `converse` effect of the game that starts at a renamed node (its `at`). Nodes left out keep their ids, and two nodes may swap theirs. Refused, changing nothing, for a conversation or node the game lacks, a conversation given twice, an invalid id, or one that two nodes of a conversation would have.
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `projectId` | string | The GAME project ID |
+| `conversations` | array | `{ id, nodes }`: the conversation, and its new node ids by current ones, e.g. `{ "line-1": "greeting" }` |
+
+Returns `{ changed: [{ kind, id }] }`: every object changed.
+
+---
+
 #### `preview_conversation`
 Play a conversation from its entry node without the AI, as the editor's preview does. Each step picks at the next choice or improv node it reaches: `{ choose: <option index> }`, or `{ outcome: <outcome id> }` (`fallback` takes the node's fallback). Returns `{ transcript: [{ speaker, text }], awaiting, effects, ended }`: the lines said (with the protagonist's name for `{protagonist}`), the node the steps ran out at with what it offers (`{ nodeId, kind: "choice", options: [{ index, text }] }` or `{ nodeId, kind: "improv", outcomes }`, else `null`), the effects applied in order, and whether the conversation ended. An option whose conditions do not hold is not offered: a `has` condition holds for the items in `state`, and conditions on other game state do not. Refused when a step is not one the node offers, steps are left when the conversation ends, a node leads to one the conversation does not have, or lines, actions and branches loop without waiting for the player.
 

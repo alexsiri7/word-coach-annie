@@ -83,6 +83,22 @@ export const renameGameObjectSpec = defineTool({
     }),
 });
 
+export const renameConversationNodesSpec = defineTool({
+    name: "rename_conversation_nodes",
+    description: "Rename nodes of one or more conversations of a GAME project, in one change, without resending them: the nodes' ids, the conversation's entry, every link between nodes, and every converse effect of the game that starts at a renamed node (its at). Nodes left out keep their ids, and two nodes may swap theirs. Refused, changing nothing, for a conversation or node the game lacks, a conversation given twice, an invalid id, or one that two nodes of a conversation would have. Returns { changed: [{ kind, id }] }: every object changed.",
+    destructive: false,
+    parameters: z.object({
+        projectId: z.string().describe("The GAME project ID"),
+        conversations: z
+            .array(z.strictObject({
+                id: z.string().describe("The conversation's id"),
+                nodes: z.record(z.string(), z.string()).describe('New node ids by current ones, e.g. { "line-1": "greeting" }'),
+            }))
+            .min(1)
+            .describe("The conversations and their nodes to rename"),
+    }),
+});
+
 export const previewConversationSpec = defineTool({
     name: "preview_conversation",
     description: `Play a GAME project's conversation from its entry node without the AI, as the editor's preview does. Each step picks at the next choice or improv node: { choose: <option index> } or { outcome: <outcome id> } ("${FALLBACK}" takes the node's fallback). Returns { transcript: [{ speaker, text }] (lines, with the protagonist's name for {protagonist}), awaiting (null, or the node the steps ran out at with the options or outcomes it offers), effects (those applied, in order), ended }. An option whose conditions do not hold is not offered; a has condition holds for the items in state, and conditions on other game state do not.`,

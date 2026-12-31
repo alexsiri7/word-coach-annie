@@ -1,6 +1,6 @@
 import { goalTree } from "@/lib/game/goal-tree";
 import { linksOf, referencesOf, type Reference } from "@/lib/game/references";
-import { idProblem, isGameObjectKind, unknownKindMessage, type GameObjectEntry, type Path } from "@/schemas/game-objects";
+import { idProblem, isGameObjectKind, unknownKindMessage, type Conversation, type DialogueNode, type GameObjectEntry, type Path } from "@/schemas/game-objects";
 
 /**
  * Renaming an id (#1821): an object's, or a goal's (goals live in acts, their ids unique across
@@ -130,4 +130,90 @@ export function renameInGame(entries: readonly GameObjectEntry[], kind: string, 
         return after === before ? [] : [{ before, after }];
     });
     return { changed, ...(act !== undefined && { act }) };
+}
+
+/** New ids for some of a conversation's nodes, by their current ids. */
+export interface NodeRenames {
+    id: string;
+    nodes: Record<string, string>;
+}
+
+const newNodeId = (nodes: Record<string, string>, id: string): string => (Object.hasOwn(nodes, id) ? nodes[id] : id);
+
+/** A conversation with its nodes renamed: their ids, its entry, and every link between them. */
+function withNodesRenamed(conversation: Conversation, nodes: Record<string, string>): Conversation {
+    const link = (next: string | null) => (next === null ? null : newNodeId(nodes, next));
+    return {
+        ...conversation,
+        entry: newNodeId(nodes, conversation.entry),
+        nodes: conversation.nodes.map((node): DialogueNode => {
+            const id = newNodeId(nodes, node.id);
+            switch (node.type) {
+                case "line":
+                case "action":
+                    return { ...node, id, next: link(node.next) };
+                case "choice":
+                    return { ...node, id, options: node.options.map((o) => ({ ...o, next: link(o.next) })) };
+                case "branch":
+                    return { ...node, id, then: link(node.then), else: link(node.else) };
+                case "improv":
+                    return {
+                        ...node,
+                        id,
+                        outcomes: node.outcomes.map((o) => ({ ...o, next: link(o.next) })),
+                        ...(node.fallback && { fallback: { ...node.fallback, next: link(node.fallback.next) } }),
+                    };
+            }
+        }),
+    };
+}
+
+/** A copy of `value` in which every `converse` effect that starts at a renamed node names its new id; `value` itself when none does. */
+function withConverseAt<T>(value: T, renames: ReadonlyMap<string, Record<string, string>>): T {
+    if (typeof value !== "object" || value === null) return value;
+    if (Array.isArray(value)) {
+        const members = value.map((member) => withConverseAt(member, renames));
+        return members.some((member, i) => member !== value[i]) ? (members as T) : value;
+    }
+    const record = value as Record<string, unknown>;
+    const nodes = typeof record.converse === "string" ? renames.get(record.converse) : undefined;
+    const entries = Object.entries(record).map(([key, member]): [string, unknown] => [
+        key,
+        nodes && key === "at" && typeof member === "string" ? newNodeId(nodes, member) : withConverseAt(member, renames),
+    ]);
+    return entries.some(([key, member]) => member !== record[key]) ? (Object.fromEntries(entries) as T) : value;
+}
+
+/**
+ * The game with nodes of some conversations renamed: the nodes, the links between them, and every
+ * `converse` effect of the game that starts at one. Two nodes may swap ids. Refused with a
+ * RenameProblem, changing nothing, for a conversation or node the game lacks, a conversation given
+ * twice, an invalid id, or one that two nodes of a conversation would have.
+ */
+export function renameNodesInGame(entries: readonly GameObjectEntry[], conversations: readonly NodeRenames[]): Renamed {
+    const renames = new Map<string, Record<string, string>>();
+    for (const { id, nodes } of conversations) {
+        const entry = entries.find((e) => e.kind === "conversation" && e.object.id === id);
+        if (entry?.kind !== "conversation") throw new RenameProblem(`There is no conversation "${id}" in this game`, true);
+        if (renames.has(id)) throw new RenameProblem(`conversation "${id}" is given twice`);
+        const ids = entry.object.nodes.map((n) => n.id);
+        for (const [from, to] of Object.entries(nodes)) {
+            if (!ids.includes(from)) throw new RenameProblem(`conversation "${id}" has no node "${from}"`, true);
+            const problem = idProblem(to);
+            if (problem) throw new RenameProblem(`conversation "${id}", node "${from}": ${problem}`);
+        }
+        const taken = new Set<string>();
+        for (const nodeId of ids.map((n) => newNodeId(nodes, n))) {
+            if (taken.has(nodeId)) throw new RenameProblem(`conversation "${id}" would have two nodes "${nodeId}"`);
+            taken.add(nodeId);
+        }
+        renames.set(id, nodes);
+    }
+    const changed = entries.flatMap((before) => {
+        const nodes = before.kind === "conversation" ? renames.get(before.object.id) : undefined;
+        const renamed = before.kind === "conversation" && nodes ? withNodesRenamed(before.object, nodes) : before.object;
+        const object = withConverseAt(renamed, renames);
+        return object === before.object ? [] : [{ before, after: { ...before, object } as GameObjectEntry }];
+    });
+    return { changed };
 }
