@@ -11,15 +11,15 @@
 # Stale entries: scripts/audit-filter.mjs fails the gate on any entry that
 # `npm audit` no longer reports. Delete such entries rather than keeping them.
 #
-# Last reviewed: 2026-12-05
+# Last reviewed: 2026-12-31
 #
 # Source: glob (via @sentry/bundler-plugins, archiver-utils, workbox-build transitive chains)
 # Justification: AbortSignal cancellation bypass requires calling glob() with an
 # AbortSignal-based timeout against attacker-influenced filesystem paths. This app's
-# only runtime use of archiver (src/app/api/auth/export-data, src/app/api/projects/export-all)
-# calls archive.append() with in-memory JSON strings, never archiver's glob-based directory
-# add. The other consumers (Sentry source-map upload, workbox service-worker build) run
-# build-time only, over the app's own source tree.
+# only runtime use of archiver (src/app/api/auth/export-data, src/app/api/projects/export-all,
+# src/app/api/projects/[id]/game/export) calls archive.append() with in-memory content, never
+# archiver's glob-based directory add. The other consumers (Sentry source-map upload, workbox
+# service-worker build) run build-time only, over the app's own source tree.
 # Upgrade path: no fix available without --force; resolves only via a major downgrade of
 # @sentry/nextjs (11.x -> 10.x) or a major bump of archiver (7.x -> 8.x).
 # App risk: LOW — no runtime glob-pattern filesystem traversal in this app's code paths.
@@ -45,4 +45,14 @@ GHSA-g3hv-75wg-m249
 # App risk: LOW — app code never calls minimatch.escape(), so the mis-escaping bug is
 # unreachable through any path this app triggers.
 GHSA-c859-jr93-m5j4
-
+#
+# Source: glob (14.x via @sentry/bundler-plugins, 10.x via archiver-utils)
+# Justification: a directory name containing glob magic corrupts the ignore pattern glob
+# builds for `includeChildMatches: false`. Neither @sentry/bundler-plugins nor archiver-utils
+# passes that option. The archiver routes listed above only call archive.append(), and Sentry
+# globs only the app's own build output at build time.
+# Upgrade path: fixed in glob 15.0.5, with no fix on 14.x or 10.x. Needs both a
+# @sentry/nextjs release that supports glob 15 (overriding it breaks Sentry's upload filter
+# on current 15.x) and archiver 7.x -> 8.x.
+# App risk: LOW — the affected option is never used.
+GHSA-ph72-6qx5-m2gq
