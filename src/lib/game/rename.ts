@@ -1,3 +1,4 @@
+import { nextSlots, setSlot } from "@/lib/game/dialogue";
 import { goalTree } from "@/lib/game/goal-tree";
 import { linksOf, referencesOf, type Reference } from "@/lib/game/references";
 import { idProblem, isGameObjectKind, unknownKindMessage, type Conversation, type DialogueNode, type GameObjectEntry, type Path } from "@/schemas/game-objects";
@@ -5,7 +6,8 @@ import { idProblem, isGameObjectKind, unknownKindMessage, type Conversation, typ
 /**
  * Renaming an id (#1821): an object's, or a goal's (goals live in acts, their ids unique across
  * the game), with every place the game names it. The places are the ones references.ts lists, so
- * a reference it learns is renamed too; nothing here is written per field.
+ * a reference it learns is renamed too; nothing here is written per field. Renaming a
+ * conversation's nodes goes by dialogue.ts's link slots in the same way.
  */
 
 /** A hotspot's entity may name a character or an object: a character wins (hotspot-names.ts). */
@@ -140,31 +142,15 @@ export interface NodeRenames {
 
 const newNodeId = (nodes: Record<string, string>, id: string): string => (Object.hasOwn(nodes, id) ? nodes[id] : id);
 
-/** A conversation with its nodes renamed: their ids, its entry, and every link between them. */
+/** A conversation with its nodes renamed: their ids, its entry, and every link between them; `conversation` itself when no id changes. */
 function withNodesRenamed(conversation: Conversation, nodes: Record<string, string>): Conversation {
-    const link = (next: string | null) => (next === null ? null : newNodeId(nodes, next));
+    if (Object.entries(nodes).every(([from, to]) => from === to)) return conversation;
+    const withLinks = (node: DialogueNode) =>
+        nextSlots(node).reduce((n, { key, next }) => (next === null ? n : setSlot(n, key, newNodeId(nodes, next))), node);
     return {
         ...conversation,
         entry: newNodeId(nodes, conversation.entry),
-        nodes: conversation.nodes.map((node): DialogueNode => {
-            const id = newNodeId(nodes, node.id);
-            switch (node.type) {
-                case "line":
-                case "action":
-                    return { ...node, id, next: link(node.next) };
-                case "choice":
-                    return { ...node, id, options: node.options.map((o) => ({ ...o, next: link(o.next) })) };
-                case "branch":
-                    return { ...node, id, then: link(node.then), else: link(node.else) };
-                case "improv":
-                    return {
-                        ...node,
-                        id,
-                        outcomes: node.outcomes.map((o) => ({ ...o, next: link(o.next) })),
-                        ...(node.fallback && { fallback: { ...node.fallback, next: link(node.fallback.next) } }),
-                    };
-            }
-        }),
+        nodes: conversation.nodes.map((node) => withLinks({ ...node, id: newNodeId(nodes, node.id) })),
     };
 }
 
