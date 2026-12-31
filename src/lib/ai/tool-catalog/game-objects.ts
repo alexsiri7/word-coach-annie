@@ -39,6 +39,26 @@ export const saveGameObjectSpec = defineTool({
     }),
 });
 
+export const patchGameObjectSpec = defineTool({
+    name: "patch_game_object",
+    description: "Partially update an existing GAME object (especially large rooms, characters, or conversations) without resending the whole JSON. Applies top-level `patch` fields (`null` deletes an optional key), `upsert` for id-keyed arrays (e.g. `hotspots`, `nodes`, `triggers`, `deals`, `chats`, `goals` — merging specified keys into matching items by `id` while preserving untouched fields like `interactions`, or appending new items; `null` deletes a key on the item), and `remove` for deleting items by `id` from id-keyed arrays. Validates and saves identically to save_game_object.",
+    destructive: false,
+    parameters: z.object({
+        projectId: z.string().describe("The GAME project ID"),
+        kind: GAME_OBJECT_KIND,
+        id: z.string().describe("The existing object's id"),
+        patch: z.record(z.string(), z.unknown()).optional().describe("Top-level fields to set (`null` deletes an optional field)"),
+        upsert: z
+            .record(z.string(), z.array(z.record(z.string(), z.unknown())))
+            .optional()
+            .describe("Map of array field name (e.g. 'hotspots', 'nodes') to items with `id` to merge or append"),
+        remove: z
+            .record(z.string(), z.array(z.string()))
+            .optional()
+            .describe("Map of array field name to list of item ids to remove"),
+    }),
+});
+
 export const deleteGameObjectSpec = defineTool({
     name: "delete_game_object",
     description: "Delete an object of a GAME project. If other objects name it (in a rule, or as a world's start room, a room's model, a conversation's character…), nothing is deleted: the result is { deleted: false, usedBy: [{ kind, id, field }] }; show the author where it is used and call again with confirm: true once they agree. Cannot be undone.",

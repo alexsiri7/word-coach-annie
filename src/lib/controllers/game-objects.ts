@@ -203,6 +203,80 @@ function usedByOf(target: GameObjectEntry, others: GameObjectEntry[]): UsedBy[] 
     return usesOf(target, others).map(({ kind, id, field }) => ({ kind, id, field }));
 }
 
+export interface GameObjectPatch {
+    patch?: Record<string, unknown>;
+    upsert?: Record<string, Record<string, unknown>[]>;
+    remove?: Record<string, string[]>;
+}
+
+function applyGameObjectPatch(stored: Record<string, unknown>, changes: GameObjectPatch): Record<string, unknown> {
+    const merged: Record<string, unknown> = structuredClone(stored);
+
+    if (changes.patch) {
+        for (const [key, value] of Object.entries(changes.patch)) {
+            if (key === "id" && value !== stored.id) {
+                throw new UserFacingError("patch.id: use rename_game_object to change an object's id");
+            }
+            if (value === null) {
+                delete merged[key];
+            } else {
+                merged[key] = structuredClone(value);
+            }
+        }
+    }
+
+    if (changes.upsert) {
+        for (const [field, items] of Object.entries(changes.upsert)) {
+            if (merged[field] !== undefined && !Array.isArray(merged[field])) {
+                throw new UserFacingError(`upsert.${field}: field is not an array`);
+            }
+            const list: unknown[] = Array.isArray(merged[field]) ? [...(merged[field] as unknown[])] : [];
+            for (const [i, incoming] of items.entries()) {
+                const itemId = incoming.id;
+                if (typeof itemId !== "string" || itemId.length === 0) {
+                    throw new UserFacingError(`upsert.${field}[${i}].id: each upserted item must have a non-empty string id`);
+                }
+                const idx = list.findIndex(
+                    (el) => typeof el === "object" && el !== null && (el as Record<string, unknown>).id === itemId,
+                );
+                if (idx >= 0) {
+                    const next: Record<string, unknown> = structuredClone(list[idx] as Record<string, unknown>);
+                    for (const [k, v] of Object.entries(incoming)) {
+                        if (v === null) {
+                            delete next[k];
+                        } else {
+                            next[k] = structuredClone(v);
+                        }
+                    }
+                    list[idx] = next;
+                } else {
+                    const next: Record<string, unknown> = {};
+                    for (const [k, v] of Object.entries(incoming)) {
+                        if (v !== null) next[k] = structuredClone(v);
+                    }
+                    list.push(next);
+                }
+            }
+            merged[field] = list;
+        }
+    }
+
+    if (changes.remove) {
+        for (const [field, ids] of Object.entries(changes.remove)) {
+            if (merged[field] === undefined) continue;
+            if (!Array.isArray(merged[field])) {
+                throw new UserFacingError(`remove.${field}: field is not an array`);
+            }
+            const toRemove = new Set(ids);
+            merged[field] = (merged[field] as unknown[]).filter(
+                (el) => !(typeof el === "object" && el !== null && typeof (el as Record<string, unknown>).id === "string" && toRemove.has((el as Record<string, unknown>).id as string)),
+            );
+        }
+    }
+
+    return merged;
+}
+
 async function checkGameProject(tx: DbClient, projectId: string) {
     const project = await tx.project.findUnique({ where: { id: projectId }, select: { projectType: true } });
     if (!project) throw new NotFoundError("Project not found");
@@ -333,6 +407,24 @@ export class GameObjectsController {
             }
             return write(tx, projectId, entry);
         });
+    }
+
+    /**
+     * Partially updates an existing object by applying top-level `patch`, id-keyed array `upsert`,
+     * and id-keyed array `remove`, then validating and saving identically to `save`.
+     */
+    static async patch(projectId: string, kind: string, id: string, changes: GameObjectPatch, base?: string): Promise<GameObjectView> {
+        const checked = checkedKind(kind);
+        await checkGameProject(prisma, projectId);
+        const row = await prisma.gameObject.findUnique({
+            where: { projectId_kind_key: { projectId, kind: checked, key: id } },
+            select: { kind: true, key: true, data: true },
+        });
+        if (!row) throw new NotFoundError(`${checked} "${id}" not found`);
+        const stored = entryOf(row).object as Record<string, unknown>;
+        const version = base ?? objectVersion(checked, stored);
+        const merged = applyGameObjectPatch(stored, changes);
+        return GameObjectsController.save(projectId, checked, merged, version);
     }
 
     /**

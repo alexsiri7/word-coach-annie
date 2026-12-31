@@ -1543,3 +1543,76 @@ describe("Punland Act 2 objects and rules (schemas 1.47 to 1.49)", () => {
         ).toMatch(/lists seat "bench-1" twice/);
     });
 });
+
+describe("patch_game_object", () => {
+    it("patches top-level fields, upserts hotspots by id preserving interactions, appends new hotspots, and removes by id", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "room", room("street", [
+            FLYER,
+            DOOR,
+            sign({ verb: "look", effects: [{ say: "Mind the paint." }] }),
+        ]));
+
+        const updated = await game.call<GameObjectOutput>("patch_game_object", {
+            projectId,
+            kind: "room",
+            id: "street",
+            patch: { description: "A freshly patched street." },
+            upsert: {
+                hotspots: [
+                    { id: "sign", walkTo: { x: 700, y: 550 } },
+                    { id: "lamp", name: "Lamp", verb: "Look at", target: { node: "lamp" }, walkTo: { x: 300, y: 500 }, interactions: [] },
+                ],
+            },
+            remove: { hotspots: ["flyer"] },
+        });
+
+        expect(updated).toMatchObject({ id: "street", description: "A freshly patched street." });
+        const hotspots = (updated as unknown as { hotspots: Hotspot[] }).hotspots;
+        expect(hotspots.map((h) => h.id)).toEqual(["door", "sign", "lamp"]);
+        expect(hotspots.find((h) => h.id === "sign")).toMatchObject({
+            id: "sign",
+            name: "Sign",
+            walkTo: { x: 700, y: 550 },
+            interactions: [{ verb: "look", effects: [{ say: "Mind the paint." }] }],
+        });
+    });
+
+    it("deletes optional top-level and upserted item keys when set to null", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "stat", { id: "looks", name: "Looks", start: 0, hidden: true });
+
+        const updated = await game.call<GameObjectOutput>("patch_game_object", {
+            projectId,
+            kind: "stat",
+            id: "looks",
+            patch: { hidden: null },
+        });
+        expect(updated).toEqual({ id: "looks", name: "Looks", start: 0 });
+    });
+
+    it("refuses missing objects, id changes, non-array upsert/remove, and schema-invalid merged results", async () => {
+        const { game, projectId } = await seededGame();
+        await game.save(projectId, "stat", { id: "looks", name: "Looks", start: 0 });
+
+        expect(
+            await game.refusal("patch_game_object", { projectId, kind: "stat", id: "missing", patch: { start: 1 } }),
+        ).toMatch(/not found/i);
+
+        expect(
+            await game.refusal("patch_game_object", { projectId, kind: "stat", id: "looks", patch: { id: "other" } }),
+        ).toMatch(/rename_game_object/);
+
+        expect(
+            await game.refusal("patch_game_object", { projectId, kind: "stat", id: "looks", upsert: { name: [{ id: "x" }] } }),
+        ).toMatch(/not an array/);
+
+        expect(
+            await game.refusal("patch_game_object", { projectId, kind: "stat", id: "looks", remove: { name: ["x"] } }),
+        ).toMatch(/not an array/);
+
+        expect(
+            await game.refusal("patch_game_object", { projectId, kind: "stat", id: "looks", patch: { hidden: "yes" } }),
+        ).toMatch(/^hidden: /);
+    });
+});
