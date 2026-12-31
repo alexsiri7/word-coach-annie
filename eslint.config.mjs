@@ -39,7 +39,7 @@ export default [
     },
   },
   {
-    // src/lib/game/punland is Punland's validator, fetched from Punland main by scripts/punland-validator.mjs.
-    ignores: [".next/", "node_modules/", "scripts/", "src/lib/game/punland/"],
+    // src/lib/game/punland and punland-prompt are fetched from Punland by scripts/punland-validator.mjs.
+    ignores: [".next/", "node_modules/", "scripts/", "src/lib/game/punland/", "src/lib/game/punland-prompt/"],
   },
 ];

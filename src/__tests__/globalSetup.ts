@@ -8,7 +8,7 @@ import { execFileSync, execSync } from "child_process";
 export function setup() {
   // Punland's content validator is not in git: fetch it at the pinned commit before any test
   // imports it (scripts/punland-validator.mjs; fails when GitHub can't be reached and no copy is there).
-  execFileSync(process.execPath, ["scripts/punland-validator.mjs"], { stdio: "inherit" });
+  execFileSync(process.execPath, ["scripts/punland-validator.mjs", "--with-prompt"], { stdio: "inherit" });
 
   // Fetch Punland's test fixture separately for the export round-trip test (#1868).
   // Kept non-fatal here so if Punland moves or renames its test fixture, the rest of the test

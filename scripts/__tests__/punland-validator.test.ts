@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from 'child_process';
+import { createHash } from 'crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -11,7 +12,19 @@ const COMMIT = 'a'.repeat(40);
 /** The fetch, into `out` (and `fixturesOut` when --with-fixtures is used), with the environment given. */
 const fetchInto = (out: string, env: Record<string, string>, args: string[] = [], fixturesOut = `${out}-fixtures`) => {
   const base = { ...process.env, PUNLAND_OUT: out, PUNLAND_FIXTURES_OUT: fixturesOut };
-  for (const name of ['PUNLAND_SRC', 'PUNLAND_RAW_BASE', 'PUNLAND_API_BASE', 'PUNLAND_LOCK', 'CI', 'GITHUB_TOKEN']) delete base[name];
+  for (const name of [
+    'PUNLAND_SRC',
+    'PUNLAND_RAW_BASE',
+    'PUNLAND_API_BASE',
+    'PUNLAND_LOCK',
+    'PUNLAND_PROMPT_OUT',
+    'PUNLAND_PROMPT_PUBLIC_OUT',
+    'PUNLAND_PYODIDE_DIR',
+    'PUNLAND_PYODIDE_CDN',
+    'PUNLAND_PROMPT_SCRIPTS_DIR',
+    'CI',
+    'GITHUB_TOKEN',
+  ]) delete base[name];
   return spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...base, ...env }, encoding: 'utf8' });
 };
 
@@ -296,5 +309,152 @@ describe('punland-validator.mjs', () => {
       expect(result.status).toBe(1);
       expect(result.stderr).toContain('punland:bump');
     });
+  });
+
+  describe('--with-prompt', () => {
+    const PY_MODULES = ['config', 'limits', 'facts', 'eligibility', 'characters', 'model', 'conversation', 'bundles', 'annie'];
+    const WHEEL_NAME = 'pydantic-1.0.0-py3-none-any.whl';
+    const WHEEL_BYTES = Buffer.from('fake-wheel-bytes');
+    const WHEEL_SHA = createHash('sha256').update(WHEEL_BYTES).digest('hex');
+
+    let repoRoot: string;
+    let promptOut: string;
+    let promptPublicOut: string;
+    let pyodideDir: string;
+    let lockPath: string;
+    let server: ChildProcess;
+    let baseUrl: string;
+    let promptEnv: Record<string, string>;
+
+    beforeEach(async () => {
+      repoRoot = mkdtempSync(join(tmpdir(), 'punland-prompt-repo-'));
+      promptOut = join(repoRoot, 'prompt-out');
+      promptPublicOut = join(repoRoot, 'prompt-public-out');
+      pyodideDir = join(repoRoot, 'pyodide');
+      lockPath = join(repoRoot, 'test.lock');
+
+      const feSrc = join(repoRoot, 'frontend', 'src');
+      const beSrc = join(repoRoot, 'backend', 'src', 'punland_api');
+      mkdirSync(join(feSrc, 'content'), { recursive: true });
+      mkdirSync(join(feSrc, 'domain'), { recursive: true });
+      mkdirSync(join(feSrc, 'rules'), { recursive: true });
+      mkdirSync(beSrc, { recursive: true });
+      mkdirSync(pyodideDir, { recursive: true });
+
+      writeFileSync(join(feSrc, 'content', 'manifest.ts'), "import type { ContentIssue } from './validate';\n");
+      writeFileSync(join(feSrc, 'content', 'validate.ts'), "import { VERBS } from '../domain';\n");
+      writeFileSync(join(feSrc, 'domain', 'index.ts'), "export * from './verbs';\n");
+      writeFileSync(join(feSrc, 'domain', 'verbs.ts'), 'export const VERBS = [];\n');
+      writeFileSync(join(feSrc, 'domain', 'prompt.ts'), "import { VERBS } from './verbs';\nexport const plan = () => VERBS;\n");
+      writeFileSync(join(feSrc, 'domain', 'save.ts'), 'export const isSaveGame = () => false;\n');
+      writeFileSync(join(feSrc, 'rules', 'index.ts'), "export * from './meeting';\n");
+      writeFileSync(join(feSrc, 'rules', 'meeting.ts'), "import { VERBS } from '../domain';\nexport const meeting = () => VERBS;\n");
+      for (const mod of PY_MODULES) {
+        writeFileSync(join(beSrc, `${mod}.py`), `# ${mod}\n`);
+      }
+
+      writeFileSync(join(pyodideDir, 'package.json'), JSON.stringify({ version: '314.0.8' }));
+      writeFileSync(
+        join(pyodideDir, 'pyodide-lock.json'),
+        JSON.stringify({
+          packages: {
+            pydantic: { file_name: WHEEL_NAME, sha256: WHEEL_SHA, depends: [] },
+          },
+        }),
+      );
+      for (const asset of ['pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip']) {
+        writeFileSync(join(pyodideDir, asset), asset);
+      }
+
+      const serverCode = `
+        const http = require('http'), fs = require('fs'), path = require('path');
+        const repoRoot = ${JSON.stringify(repoRoot)}, commit = ${JSON.stringify(COMMIT)};
+        const wheelName = ${JSON.stringify(WHEEL_NAME)}, wheelBytes = Buffer.from(${JSON.stringify(WHEEL_BYTES.toString('base64'))}, 'base64');
+        const raw = '/alexsiri7/punland/' + commit + '/';
+        http.createServer((req, res) => {
+          if (req.url === '/repos/alexsiri7/punland/commits/main') return res.end(commit);
+          if (req.url === '/v314.0.8/full/' + wheelName) return res.end(wheelBytes);
+          if (req.url.startsWith(raw)) {
+            const file = path.join(repoRoot, req.url.slice(raw.length));
+            if (fs.existsSync(file)) return res.end(fs.readFileSync(file));
+          }
+          res.statusCode = 404;
+          res.end();
+        }).listen(0, '127.0.0.1', function () { console.log(this.address().port); });
+      `;
+      server = spawn(process.execPath, ['-e', serverCode]);
+      baseUrl = await new Promise((resolve) => {
+        server.stdout!.once('data', (port) => resolve(`http://127.0.0.1:${String(port).trim()}`));
+      });
+      promptEnv = {
+        PUNLAND_RAW_BASE: baseUrl,
+        PUNLAND_API_BASE: baseUrl,
+        PUNLAND_LOCK: lockPath,
+        PUNLAND_PROMPT_OUT: promptOut,
+        PUNLAND_PROMPT_PUBLIC_OUT: promptPublicOut,
+        PUNLAND_PYODIDE_DIR: pyodideDir,
+        PUNLAND_PYODIDE_CDN: baseUrl,
+      };
+    });
+
+    afterEach(() => {
+      server.kill();
+      rmSync(repoRoot, { recursive: true, force: true });
+    });
+
+    it('writes the prompt TS closure, Python bundle, Pyodide assets, and wheel with --with-prompt, while plain fetch is unchanged', () => {
+      const plainBump = fetchInto(out, promptEnv, ['--bump'], fixturesOut);
+      expect(plainBump.status).toBe(0);
+      expect(JSON.parse(readFileSync(lockPath, 'utf8')).promptSha256).toBeUndefined();
+      expect(existsSync(promptOut)).toBe(false);
+      expect(existsSync(promptPublicOut)).toBe(false);
+
+      // Plain fetch ignores prompt and succeeds without promptSha256.
+      rmSync(out, { recursive: true });
+      expect(fetchInto(out, { ...promptEnv, CI: 'true' }, [], fixturesOut).status).toBe(0);
+      expect(existsSync(promptOut)).toBe(false);
+
+      // --bump --with-prompt pins promptSha256 without changing validator sha256.
+      const validatorSha = JSON.parse(readFileSync(lockPath, 'utf8')).sha256;
+      const bumped = fetchInto(out, promptEnv, ['--bump', '--with-prompt'], fixturesOut);
+      expect(bumped.stderr).toBe('');
+      expect(bumped.status).toBe(0);
+      const pinned = JSON.parse(readFileSync(lockPath, 'utf8'));
+      expect(pinned.sha256).toBe(validatorSha);
+      expect(pinned.promptSha256).toMatch(/^[0-9a-f]{64}$/);
+
+      // Fresh CI fetch with --with-prompt writes all expected outputs.
+      rmSync(promptOut, { recursive: true });
+      rmSync(promptPublicOut, { recursive: true });
+      const fetched = fetchInto(out, { ...promptEnv, CI: 'true' }, ['--with-prompt'], fixturesOut);
+      expect(fetched.stderr).toBe('');
+      expect(fetched.status).toBe(0);
+      expect(readFileSync(join(promptOut, 'rules', 'meeting.ts'), 'utf8')).toContain('meeting');
+      const backend = JSON.parse(readFileSync(join(promptPublicOut, 'backend.json'), 'utf8'));
+      expect(Object.keys(backend)).toHaveLength(PY_MODULES.length);
+      expect(readFileSync(join(promptPublicOut, WHEEL_NAME))).toEqual(WHEEL_BYTES);
+      expect(existsSync(join(promptPublicOut, 'worker.mjs'))).toBe(true);
+    }, 20_000);
+
+    it('fails when --with-prompt is passed with no promptSha256 and names punland:bump', () => {
+      expect(fetchInto(out, promptEnv, ['--bump'], fixturesOut).status).toBe(0);
+      const result = fetchInto(out, { ...promptEnv, CI: 'true' }, ['--with-prompt'], fixturesOut);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('punland:bump');
+      expect(existsSync(promptOut)).toBe(false);
+    }, 20_000);
+
+    it('refuses prompt files that do not match promptSha256 and writes nothing', () => {
+      expect(fetchInto(out, promptEnv, ['--bump', '--with-prompt'], fixturesOut).status).toBe(0);
+      rmSync(promptOut, { recursive: true });
+      rmSync(promptPublicOut, { recursive: true });
+      writeFileSync(join(repoRoot, 'backend', 'src', 'punland_api', 'conversation.py'), '# tampered\n');
+
+      const result = fetchInto(out, { ...promptEnv, CI: 'true' }, ['--with-prompt'], fixturesOut);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('prompt preview files do not match');
+      expect(existsSync(promptOut)).toBe(false);
+      expect(existsSync(promptPublicOut)).toBe(false);
+    }, 20_000);
   });
 });
