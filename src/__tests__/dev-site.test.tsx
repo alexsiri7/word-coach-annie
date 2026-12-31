@@ -56,4 +56,17 @@ describe("connecting the dev site", () => {
         expect(assign).toHaveBeenCalledWith("https://punland-dev.pages.dev/#annie=p1&token=annie_pat_new&room=pub&talk=bartender");
         act(() => root.unmount());
     });
+
+    it("shows the reason when connecting fails", async () => {
+        const fetch = vi.fn(async () => ({ ok: false, status: 403, json: async () => ({ error: "Forbidden" }) }));
+        vi.stubGlobal("fetch", fetch);
+        const { default: DevSitePage } = await import("@/app/project/[id]/dev-site/page");
+        const container = document.createElement("div");
+        const root = createRoot(container);
+        await act(async () => root.render(<Suspense><DevSitePage params={Promise.resolve({ id: "p1" })} /></Suspense>));
+        const button = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Connect"))!;
+        await act(async () => button.click());
+        await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toBe("Could not connect: Forbidden"));
+        act(() => root.unmount());
+    });
 });
