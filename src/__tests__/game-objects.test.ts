@@ -1557,7 +1557,7 @@ describe("patch_game_object", () => {
             projectId,
             kind: "room",
             id: "street",
-            patch: { description: "A freshly patched street." },
+            patch: { hint: "A freshly patched street." },
             upsert: {
                 hotspots: [
                     { id: "sign", walkTo: { x: 700, y: 550 } },
@@ -1567,7 +1567,7 @@ describe("patch_game_object", () => {
             remove: { hotspots: ["flyer"] },
         });
 
-        expect(updated).toMatchObject({ id: "street", description: "A freshly patched street." });
+        expect(updated).toMatchObject({ id: "street", hint: "A freshly patched street." });
         const hotspots = (updated as unknown as { hotspots: Hotspot[] }).hotspots;
         expect(hotspots.map((h) => h.id)).toEqual(["door", "sign", "lamp"]);
         expect(hotspots.find((h) => h.id === "sign")).toMatchObject({
