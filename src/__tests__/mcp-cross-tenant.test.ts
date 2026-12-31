@@ -470,6 +470,7 @@ describe("MCP cross-tenant access (SEC-02)", () => {
                 ["list_game_objects", { projectId: project.id, kind: "flag" }],
                 ["get_game_object", { projectId: project.id, kind: "flag", id: "door-open" }],
                 ["save_game_object", { projectId: project.id, kind: "flag", object: { id: "hijacked" } }],
+                ["patch_game_object", { projectId: project.id, kind: "flag", id: "door-open", patch: { description: "hijacked" } }],
                 ["delete_game_object", { projectId: project.id, kind: "flag", id: "door-open", confirm: true }],
                 ["rename_game_object", { projectId: project.id, kind: "flag", id: "door-open", newId: "hijacked" }],
                 ["preview_conversation", { projectId: project.id, conversationId: "talk", steps: [] }],

@@ -692,6 +692,20 @@ Create an object, or replace the one with the same kind and id whole. Returns th
 
 ---
 
+#### `patch_game_object`
+Partially update an existing object without resending its full JSON. Applies top-level `patch` fields (`null` deletes an optional key), `upsert` for id-keyed arrays (merging specified keys into matching items by `id` while preserving untouched fields like `interactions`, or appending new items; `null` deletes a key on the item), and `remove` for deleting items by `id` from id-keyed arrays. Validates and saves identically to `save_game_object`. Returns the saved object.
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `projectId` | string | The GAME project ID |
+| `kind` | string | The object's kind |
+| `id` | string | The existing object's id |
+| `patch` | object? | Top-level fields to set (`null` deletes an optional field) |
+| `upsert` | object? | Map of array field name (e.g. `hotspots`, `nodes`) to items with `id` to merge or append |
+| `remove` | object? | Map of array field name to list of item ids to remove |
+
+---
+
 #### `delete_game_object`
 Delete an object. When other objects name it (in a rule, or as a world's start room, a room's model, a conversation's character…), nothing is deleted unless `confirm` is true; the result lists where it is used, as `{ deleted, usedBy: [{ kind, id, field }] }` (e.g. `field: "hotspots[door].interactions[0].when[0].flag"`). Requires `MCP_ALLOW_DESTRUCTIVE=true`.
 

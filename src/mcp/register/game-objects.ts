@@ -7,6 +7,7 @@ import {
     listGameObjectsSpec,
     getGameObjectSpec,
     saveGameObjectSpec,
+    patchGameObjectSpec,
     deleteGameObjectSpec,
     renameGameObjectSpec,
     previewConversationSpec,
@@ -55,6 +56,12 @@ export function registerGameObjectTools(ctx: RegisterContext): void {
         mcpRun("save_game_object", "Error saving game object", async () => {
             await verifyProjectOwnership(projectId, userId);
             return GameObjectsController.save(projectId, kind, object);
+        }));
+
+    registerTool(ctx, patchGameObjectSpec, async ({ projectId, kind, id, patch, upsert, remove }) =>
+        mcpRun("patch_game_object", "Error patching game object", async () => {
+            await verifyProjectOwnership(projectId, userId);
+            return GameObjectsController.patch(projectId, kind, id, { patch, upsert, remove });
         }));
 
     registerTool(ctx, deleteGameObjectSpec, async ({ projectId, kind, id, confirm }) =>
