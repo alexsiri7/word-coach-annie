@@ -88,6 +88,41 @@ describe("rename_conversation_nodes", () => {
         expect(nodes[3]).toMatchObject({ next: "n-3" });
     });
 
+    it("renames several conversations, each start following its own conversation's names", async () => {
+        const { game, projectId } = await talking();
+        await game.save(projectId, "conversation", {
+            id: "other", character: "bartender", entry: "n-1",
+            nodes: [
+                { id: "n-1", type: "line", speaker: "bartender", text: "Else.", next: "n-2" },
+                { id: "n-2", type: "action", effects: [{ converse: "talk", at: "n-1" }], next: null },
+            ],
+        });
+        await game.save(projectId, "room", room("shop", [COUNTER], {
+            onStart: [{ effects: [{ converse: "talk", at: "n-1" }, { converse: "other", at: "n-1" }, { converse: "other", at: "n-2" }] }],
+        }));
+
+        await game.call("rename_conversation_nodes", {
+            projectId,
+            conversations: [{ id: "talk", nodes: { "n-1": "says-open" } }, { id: "other", nodes: { "n-1": "says-else" } }],
+        });
+
+        expect((await game.get(projectId, "room", "shop")).onStart).toEqual([
+            { effects: [{ converse: "talk", at: "says-open" }, { converse: "other", at: "says-else" }, { converse: "other", at: "n-2" }] },
+        ]);
+        expect(await game.get(projectId, "conversation", "other")).toMatchObject({
+            entry: "says-else",
+            nodes: [{ id: "says-else", next: "n-2" }, { id: "n-2", effects: [{ converse: "talk", at: "says-open" }] }],
+        });
+        expect((await game.get(projectId, "conversation", "talk")).nodes.map((n) => n.id)).toEqual(["start", "says-open", "n-2", "n-3"]);
+    });
+
+    it.each([{}, { "n-2": "n-2" }])("changes nothing when no id changes: %j", async (nodes) => {
+        const { game, projectId } = await talking();
+        const before = await rows(projectId);
+        expect(await game.call("rename_conversation_nodes", { projectId, conversations: [{ id: "talk", nodes }] })).toMatchObject({ changed: [] });
+        expect(await rows(projectId)).toEqual(before);
+    });
+
     it.each([
         ["a taken id", [{ id: "talk", nodes: { "n-1": "n-2" } }], /would have two nodes "n-2"/],
         ["one id for two nodes", [{ id: "talk", nodes: { "n-1": "x", "n-3": "x" } }], /would have two nodes "x"/],

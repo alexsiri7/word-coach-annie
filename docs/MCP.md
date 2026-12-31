@@ -735,7 +735,7 @@ Returns `{ kind, id, object, changed: [{ kind, id }] }`: the renamed object (for
 ---
 
 #### `rename_conversation_nodes`
-Rename nodes of one or more conversations in one transaction, without resending them: the nodes' ids, the conversation's entry, every link between nodes, and every `converse` effect of the game that starts at a renamed node (its `at`). Nodes left out keep their ids, and two nodes may swap theirs. Refused, changing nothing, for a conversation or node the game lacks, a conversation given twice, an invalid id, or one that two nodes of a conversation would have.
+Rename nodes of one or more conversations in one transaction, without resending them: the nodes' ids, the conversation's entry, every link between nodes, and every `converse` effect of the game that starts at a renamed node (its `at`). Nodes left out keep their ids, and two nodes may swap theirs. Links go by id, so a link that named no node joins one renamed to that id. Refused, changing nothing, for a conversation or node the game lacks, a conversation given twice, an invalid id, or one that two nodes of a conversation would have.
 
 | Param | Type | Description |
 |-------|------|-------------|
