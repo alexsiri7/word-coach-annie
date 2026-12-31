@@ -2612,6 +2612,36 @@ describe("characters talking to each other in a room (Punland schema 1.104)", ()
     });
 });
 
+describe("what a conversation is called (Punland schema 1.111)", () => {
+    const nodes = [{ id: "hello", type: "line", speaker: "bartender", text: "Hello.", next: null }];
+    const scene = (title: string) => e("conversation", { id: "scene", character: "bartender", title, entry: "hello", nodes });
+
+    it("exports the title as authored and names schema 1.111", () => {
+        const opening = e("act", { id: "1", name: "One", goals: [{ id: "start", name: "Start", onReach: [{ effects: [{ converse: "scene" }] }] }] });
+        const result = exportGame(playable([bartender, scene("The House Band"), opening]), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const read = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(read("manifest.json").schemaVersion).toBe("1.111");
+        expect(read("content/conversations/scene.json").title).toBe("The House Band");
+    });
+
+    it("keeps the version when only a conversation nothing plays has a title", () => {
+        const opening = e("act", { id: "1", name: "One", goals: [{ id: "start", name: "Start", onReach: [{ effects: [{ converse: "scene" }] }] }] });
+        const played = e("conversation", { id: "scene", character: "bartender", entry: "hello", nodes });
+        const unplayed = e("conversation", { id: "unplayed", character: "bartender", title: "Never written", entry: "hello", nodes: [] });
+        const version = (entries: GameObjectEntry[]) => {
+            const result = exportGame(playable(entries), clean);
+            if ("refused" in result) throw new Error(result.refused.join("\n"));
+            return JSON.parse(String(result.bundle.files.find((f) => f.path === "manifest.json")?.content)).schemaVersion;
+        };
+        expect(version([bartender, played, opening, unplayed])).toBe(version([bartender, played, opening]));
+    });
+
+    it("refuses a blank title", () => {
+        expect(() => scene(" ")).toThrow();
+    });
+});
+
 describe("a musician's card (Punland schema 1.110)", () => {
     const opening = (character: string) => playable([]).map((entry) => {
         if (entry.kind !== "room") return entry;

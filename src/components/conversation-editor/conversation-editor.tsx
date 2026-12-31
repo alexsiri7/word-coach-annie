@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
@@ -368,6 +369,22 @@ export function ConversationEditor({ projectId, conversationId, onFailedSaveChan
                                 return play === undefined || play === "chat" ? rest : { ...rest, play };
                             }, true)
                         }
+                    />
+                </label>
+                <label className="inline-flex items-center gap-1 text-xs text-text-muted" title="Heads the panel instead of the speakers' names, when several characters talk in it">
+                    Called
+                    <Input
+                        className="h-7 w-40 text-xs"
+                        maxLength={80}
+                        placeholder="the speakers' names"
+                        value={conversation.title ?? ""}
+                        onChange={(e) => {
+                            const title = e.target.value;
+                            edit((doc) => {
+                                const { title: _old, ...rest } = doc;
+                                return title.trim() ? { ...rest, title } : rest;
+                            }, false);
+                        }}
                     />
                 </label>
                 <span className={cn("ml-auto text-xs", saveError ? "text-danger" : "text-text-muted")} role="status" aria-live="polite">

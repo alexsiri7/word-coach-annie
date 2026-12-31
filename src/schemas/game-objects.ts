@@ -2565,7 +2565,8 @@ const DialogueNode = z.preprocess(
   ]),
 );
 
-const Conversation = z.strictObject({ id: Id, character: Id, entry: Id, play: Play, nodes: z.array(DialogueNode) });
+/** `title` (schema 1.111) heads the conversation's panel instead of its speakers' names, when several characters talk in it: "The Three Crows". */
+const Conversation = z.strictObject({ id: Id, character: Id, title: z.string().trim().min(1, "must say something, or be left out").optional(), entry: Id, play: Play, nodes: z.array(DialogueNode) });
 
 /** Why a node cannot have `id` beside nodes with the ids `others`, or null when it can. */
 export function nodeIdClash(id: string, others: readonly string[]): string | null {

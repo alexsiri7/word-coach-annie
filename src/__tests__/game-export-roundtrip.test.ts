@@ -298,7 +298,9 @@ function roundTrip(files: ContentFiles) {
     expect(output.issues, `Punland refused exported bundle:\n${output.issues.map(describeIssue).join("\n")}`).toEqual([]);
     expect(output.content).not.toBeNull();
 
-    expect(output.content).toEqual(input.content);
+    // The export always carries the character sheets, whose parts Punland now reads too; a fixture without them has none to compare.
+    const { sheets, ...rest } = output.content!;
+    expect(input.content!.sheets ? { ...rest, sheets } : rest).toEqual(input.content);
     return { entries, exported: exported.bundle, input: input.content!, output: output.content! };
 }
 

@@ -242,6 +242,19 @@ describe("ConversationEditor", () => {
         expect(preview.textContent).not.toContain("Off you go.");
     });
 
+    it("saves what a talk with several characters is called, and drops the title once it is cleared", async () => {
+        await open(talk([line("start", "Hi", null)]));
+        const called = () => [...container.querySelectorAll("label")].find((l) => l.textContent === "Called")!.querySelector("input")!;
+        await type(called(), "The House Band");
+        await settle(() => expect(puts.at(-1)?.title).toBe("The House Band"));
+        await type(called(), "   ");
+        await settle(() => expect(puts.at(-1)).not.toHaveProperty("title"));
+        await type(called(), "The House Band");
+        await settle(() => expect(puts.at(-1)?.title).toBe("The House Band"));
+        await type(called(), "");
+        await settle(() => expect(puts.at(-1)).not.toHaveProperty("title"));
+    });
+
     it("sends one save at a time, in order", async () => {
         await open(talk([line("start", "Hello.", null)]));
         held = [];
