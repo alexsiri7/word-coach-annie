@@ -2523,7 +2523,7 @@ const DialogueNode = z.preprocess(
     z.strictObject({
       id: Id,
       type: z.literal("choice"),
-      options: z.array(z.strictObject({ text: z.string(), when: Conditions.optional(), next: Next })),
+      options: z.array(z.strictObject({ text: z.string(), when: Conditions.optional(), once: z.boolean().optional(), next: Next })),
       play: Play,
     }),
     z.strictObject({ id: Id, type: z.literal("action"), effects: Effects, next: Next, play: Play }),

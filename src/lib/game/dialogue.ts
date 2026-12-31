@@ -50,6 +50,7 @@ export function previewConversation(conversation: Conversation, steps: PreviewSt
     };
 
     let node: DialogueNode = nodeAt(conversation.entry, "the entry");
+    const pickedOnce = new Set<string>();
     // Lines, actions and branches take no step, so a cycle of them alone would never end.
     let unattended = 0;
     for (;;) {
@@ -68,7 +69,9 @@ export function previewConversation(conversation: Conversation, steps: PreviewSt
                 break;
             case "choice": {
                 const offered = node.options.flatMap((option, index) =>
-                    allHold(option.when, items) ? [{ index, text: withBandName(protagonistIn(option.text, state.protagonist), state.bandName), next: option.next }] : [],
+                    allHold(option.when, items) && !(option.once && pickedOnce.has(`${node.id}/${option.text}`))
+                        ? [{ index, text: withBandName(protagonistIn(option.text, state.protagonist), state.bandName), rawText: option.text, once: option.once, next: option.next }]
+                        : [],
                 );
                 const step = pending.shift();
                 if (!step) {
@@ -79,6 +82,7 @@ export function previewConversation(conversation: Conversation, steps: PreviewSt
                 if (!chosen) {
                     throw new UserFacingError(`node "${node.id}" is a choice offering options ${offered.map((o) => o.index).join(", ") || "none"}; pick one with { choose: <index> }`);
                 }
+                if (chosen.once) pickedOnce.add(`${node.id}/${chosen.rawText}`);
                 next = chosen.next;
                 unattended = 0;
                 break;
