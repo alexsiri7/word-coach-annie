@@ -133,6 +133,9 @@ export const GAME_VERSION_PATH = /^\/api\/projects\/[^/]+\/game\/version$/;
 /** POST /api/projects/{id}/game/chats/{character}: a chat fixed on the dev site, kept as a written-chat stage. */
 export const GAME_CHATS_PATH = /^\/api\/projects\/[^/]+\/game\/chats\/[^/]+$/;
 
+/** PUT /api/projects/{id}/game/objects/conversation/{id}: a conversation tree edited on the dev site. */
+export const GAME_CONVERSATION_PATH = /^\/api\/projects\/[^/]+\/game\/objects\/conversation\/[^/]+$/;
+
 /** POST /api/projects/{id}/game/lines: a cutscene's line fixed on the dev site, kept in the game's objects. */
 export const GAME_LINES_PATH = /^\/api\/projects\/[^/]+\/game\/lines$/;
 
@@ -166,6 +169,7 @@ export function isPersonalTokenRequestAllowed(
     // and sending a report.
     if (scope === "game-dev") {
         if ((method === "GET" || method === "HEAD") && GAME_EXPORT_PATH.test(pathname)) return "ok";
+        if (method === "PUT" && GAME_CONVERSATION_PATH.test(pathname)) return "ok";
         return method === "POST" && (GAME_CHATS_PATH.test(pathname) || GAME_LINES_PATH.test(pathname) || GAME_RULES_PATH.test(pathname) || GAME_REPORTS_PATH.test(pathname)) ? "ok" : "out-of-scope";
     }
     if (scope === "mark-sent") {
