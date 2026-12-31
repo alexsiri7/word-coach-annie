@@ -306,8 +306,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 108 a room's `creeps`: a character creeping up behind the one the player talks to.
  * and minor 109 a memory's `topic`, `feeling` and `listener`, and a knowledge item's `aspect`: knowing it shows that aspect in the dream.
  * and minor 110 the `recruitCard` effect: a musician's card, with what they play and want, and a Recruit button.
+ * and minor 111 what a conversation several characters talk in is called (`title`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (files.some((f) => f.path.startsWith(`${CONVERSATIONS}/`)) && entries.some((e) => e.kind === "conversation" && e.object.title !== undefined)) return 111;
     if (usesRule(entries, "recruitCard")) return 110;
     if (entries.some((e) => e.kind === "knowledge" && (e.object.aspect !== undefined || e.object.memory?.topic !== undefined))) return 109;
     if (entries.some((e) => e.kind === "room" && (e.object.creeps?.length ?? 0) > 0)) return 108;

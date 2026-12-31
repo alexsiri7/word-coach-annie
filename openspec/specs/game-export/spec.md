@@ -206,6 +206,12 @@ The manifest SHALL name the schema version the bundle follows. A game that uses 
 - WHEN it names a character the game does not have
 - THEN the linter reports it as an error
 
+#### Scenario: What a talk with several characters is called (schema 1.111)
+- WHEN a conversation the engine plays has a `title`
+- THEN the bundle writes it as authored, passes Punland's validator, and names schema 1.111
+- WHEN the title is blank
+- THEN the object is refused
+
 #### Scenario: What a song weighs in a memory (schema 1.109)
 - WHEN a memory has a `topic`, a `feeling` and a `listener`, or a knowledge item has an `aspect`
 - THEN the bundle writes them as authored, passes Punland's validator, and names schema 1.109

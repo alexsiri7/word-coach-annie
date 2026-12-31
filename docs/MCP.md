@@ -645,7 +645,7 @@ A `GAME` project's world model: the objects an adventure game for the Punland en
 | `object` | `{ id, name, model }` |
 | `model` | `{ id, kind: scene \| character \| object, file, height?, artSpec: { prompt, notes, referenceImages }, status }` |
 | `room` | `{ id, world, model, label, place, hint, hints?, start, walkable, hotspots, seatGroups?, props?, onStart?, chatter? }`; `chatter` (schema 1.104) is `[{ id, between: [character ids], when?, lines: [{ by, say }], once?, everyMs? }]`, what characters of the room say to each other for the player to overhear; `hints` (schema 1.50) are `[{ when?, text }]` conditional hints overriding `hint`; a hotspot's `interactions` are `{ verb, item?, when?, effects, clip? }` (verb `write`, schema 1.48, may cross into the `dream` world); `props` (schema 1.45; `presentWhen` schema 1.56) are `[{ object, at, state?, becomes?, afterMs?, presentWhen? }]` standing on the scene's `place_<at>` nodes on entry; `seatGroups` (schema 1.60) are `[[seat ids]]` groups of adjacent seats claimed by `visit.with` groups |
-| `conversation` | `{ id, character, entry, nodes }` (line, choice, action, branch and improv nodes) |
+| `conversation` | `{ id, character, title?, entry, nodes }` (line, choice, action, branch and improv nodes); `title` (schema 1.111) heads its panel instead of the speakers' names, for a talk with several characters, such as "The Three Crows" |
 
 Rules use only the engine's vocabulary, each condition or effect an object keyed by its name:
 
