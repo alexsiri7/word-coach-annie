@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { deleteNode, freshId, layoutConversation, newNode, NODE_H, NODE_W, placeNew, renameNode, setSlot } from "@/components/conversation-editor/graph";
+import { deleteNode, freshId, layoutConversation, newNode, NODE_H, NODE_W, placeNew, renameNode } from "@/components/conversation-editor/graph";
+import { setSlot } from "@/lib/game/dialogue";
 import type { Conversation, DialogueNode } from "@/schemas/game-objects";
 
 const line = (id: string, next: string | null): DialogueNode => ({ id, type: "line", speaker: "barb", text: "", next });

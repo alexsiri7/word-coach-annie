@@ -1,4 +1,4 @@
-import { nextSlots } from "@/lib/game/dialogue";
+import { nextSlots, setSlot } from "@/lib/game/dialogue";
 import type { Conversation, DialogueNode } from "@/schemas/game-objects";
 
 export const NODE_W = 200;
@@ -91,25 +91,6 @@ export function freshId(prefix: string, taken: readonly string[]): string {
     let n = 1;
     while (taken.includes(`${prefix}-${n}`)) n++;
     return `${prefix}-${n}`;
-}
-
-/** The node with the slot `key` (a key of `nextSlots`) leading to `next`. */
-export function setSlot(node: DialogueNode, key: string, next: string | null): DialogueNode {
-    const [list, at] = key.split(".");
-    const index = Number(at);
-    switch (node.type) {
-        case "line":
-        case "action":
-            return key === "next" ? { ...node, next } : node;
-        case "branch":
-            if (key === "then") return { ...node, then: next };
-            return key === "else" ? { ...node, else: next } : node;
-        case "choice":
-            return list === "options" ? { ...node, options: node.options.map((o, i) => (i === index ? { ...o, next } : o)) } : node;
-        case "improv":
-            if (key === "fallback") return node.fallback ? { ...node, fallback: { ...node.fallback, next } } : node;
-            return list === "outcomes" ? { ...node, outcomes: node.outcomes.map((o, i) => (i === index ? { ...o, next } : o)) } : node;
-    }
 }
 
 /** Renames a node and every slot and the entry that named it: unlike a delete, a rename keeps the graph connected. */

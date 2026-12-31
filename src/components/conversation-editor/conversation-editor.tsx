@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/response-error";
-import { conversationProblems, nextSlots } from "@/lib/game/dialogue";
+import { conversationProblems, nextSlots, setSlot } from "@/lib/game/dialogue";
 import { idProblem, nodeIdClash, type Character, type Conversation, type DialogueNode, type GameSettings, type Room } from "@/schemas/game-objects";
 import { ConversationCanvas, TYPE_LABELS } from "./conversation-canvas";
 import { NodePanel } from "./node-panel";
@@ -18,7 +18,7 @@ import { apiPath } from "@/lib/api-path";
 import { NameLink } from "@/components/game-editor/editor-link";
 import { PreviewPanel } from "./preview-panel";
 import { PlaySelect } from "@/components/game-editor/rule-editor";
-import { deleteNode, freshId, layoutConversation, newNode, placeNew, renameNode, setSlot, type NodeType, type Position } from "./graph";
+import { deleteNode, freshId, layoutConversation, newNode, placeNew, renameNode, type NodeType, type Position } from "./graph";
 
 const AUTOSAVE_MS = 800;
 // Browsers refuse a keepalive request whose body is over 64 KiB.

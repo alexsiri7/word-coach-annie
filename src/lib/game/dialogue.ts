@@ -147,6 +147,25 @@ export function nextSlots(node: DialogueNode): NextSlot[] {
     }
 }
 
+/** The node with the slot `key` (a key of `nextSlots`) leading to `next`. */
+export function setSlot(node: DialogueNode, key: string, next: string | null): DialogueNode {
+    const [list, at] = key.split(".");
+    const index = Number(at);
+    switch (node.type) {
+        case "line":
+        case "action":
+            return key === "next" ? { ...node, next } : node;
+        case "branch":
+            if (key === "then") return { ...node, then: next };
+            return key === "else" ? { ...node, else: next } : node;
+        case "choice":
+            return list === "options" ? { ...node, options: node.options.map((o, i) => (i === index ? { ...o, next } : o)) } : node;
+        case "improv":
+            if (key === "fallback") return node.fallback ? { ...node, fallback: { ...node.fallback, next } } : node;
+            return list === "outcomes" ? { ...node, outcomes: node.outcomes.map((o, i) => (i === index ? { ...o, next } : o)) } : node;
+    }
+}
+
 function truncate(text: string, max: number): string {
     return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
