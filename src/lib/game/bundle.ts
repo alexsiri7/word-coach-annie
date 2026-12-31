@@ -309,7 +309,7 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 111 what a conversation several characters talk in is called (`title`).
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
-    if (files.some((f) => f.path.startsWith(`${CONVERSATIONS}/`)) && entries.some((e) => e.kind === "conversation" && e.object.title !== undefined)) return 111;
+    if (files.some((f) => f.path.startsWith(`${CONVERSATIONS}/`) && JSON.parse(f.content).title !== undefined)) return 111;
     if (usesRule(entries, "recruitCard")) return 110;
     if (entries.some((e) => e.kind === "knowledge" && (e.object.aspect !== undefined || e.object.memory?.topic !== undefined))) return 109;
     if (entries.some((e) => e.kind === "room" && (e.object.creeps?.length ?? 0) > 0)) return 108;

@@ -247,6 +247,10 @@ describe("ConversationEditor", () => {
         const called = () => [...container.querySelectorAll("label")].find((l) => l.textContent === "Called")!.querySelector("input")!;
         await type(called(), "The House Band");
         await settle(() => expect(puts.at(-1)?.title).toBe("The House Band"));
+        await type(called(), "   ");
+        await settle(() => expect(puts.at(-1)).not.toHaveProperty("title"));
+        await type(called(), "The House Band");
+        await settle(() => expect(puts.at(-1)?.title).toBe("The House Band"));
         await type(called(), "");
         await settle(() => expect(puts.at(-1)).not.toHaveProperty("title"));
     });
