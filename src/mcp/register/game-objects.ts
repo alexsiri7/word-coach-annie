@@ -10,6 +10,7 @@ import {
     patchGameObjectSpec,
     deleteGameObjectSpec,
     renameGameObjectSpec,
+    renameConversationNodesSpec,
     previewConversationSpec,
     lintGameSpec,
     exportGameSpec,
@@ -74,6 +75,12 @@ export function registerGameObjectTools(ctx: RegisterContext): void {
         mcpRun("rename_game_object", "Error renaming game object", async () => {
             await verifyProjectOwnership(projectId, userId);
             return GameObjectsController.rename(projectId, kind, id, newId);
+        }));
+
+    registerTool(ctx, renameConversationNodesSpec, async ({ projectId, conversations }) =>
+        mcpRun("rename_conversation_nodes", "Error renaming conversation nodes", async () => {
+            await verifyProjectOwnership(projectId, userId);
+            return GameObjectsController.renameNodes(projectId, conversations);
         }));
 
     registerTool(ctx, lintGameSpec, async ({ projectId }) =>

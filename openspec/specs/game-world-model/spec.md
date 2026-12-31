@@ -496,6 +496,17 @@ Annie SHALL let the author (in the game objects page) and an agent (through an M
 - WHEN a rename in the game objects page succeeds
 - THEN the page shows the game as renamed with the object selected under its new id
 
+### Requirement: Renaming conversation nodes
+Annie SHALL let an agent (through an MCP tool) change the ids of nodes of one or more conversations. One rename SHALL change, whole or not at all, the nodes, the links between them, the conversation's entry and every rule of the game that starts the conversation at one of them. Annie MUST refuse a conversation or node the game lacks and an id two nodes of a conversation would share.
+
+#### Scenario: Renaming the nodes of a conversation
+- WHEN an agent renames nodes that others lead to and a room's cutscene starts at
+- THEN every link and the cutscene name the new ids, and the linter finds nothing new
+
+#### Scenario: A taken node id
+- WHEN an agent renames a node to an id another node of its conversation keeps
+- THEN Annie says why and nothing in the game changes
+
 ### Requirement: Pickers show names
 A picker of another game object SHALL list each object by its name with its id beside it, so the author finds it by name, and SHALL store the id. A kind without names (flags, knowledge, conversations, models) SHALL be listed by id. A cutscene's preview and its scene list SHALL write the objects they name by their names.
 
