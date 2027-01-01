@@ -1473,6 +1473,61 @@ export function RoomFields({ room, refs: gameRefs, sceneModels, onChange }: Room
                     </Button>
                 </div>
             </Section>
+            <Section title="Walking along with the player">
+                <div className="space-y-2" {...fieldProps("follows")}>
+                    {(room.follows ?? []).length === 0 && (
+                        <p className="text-xs italic text-text-muted">No one walks along with the player in this room.</p>
+                    )}
+                    {(room.follows ?? []).map((follow, i) => {
+                        const change = (next: typeof follow) => onChange({ ...room, follows: replaceAt(room.follows ?? [], i, next) });
+                        const placed = room.hotspots.filter((h) => "entity" in h.target).map((h) => h.id);
+                        return (
+                            <div key={i} className="space-y-1.5 rounded-md border border-border p-2" {...fieldProps(`follows[${i}]`)}>
+                                <div className="flex flex-wrap items-center gap-1 text-xs">
+                                    <select aria-label={`Follow ${i + 1} by`} className={inputClass + " w-auto"} value={follow.by} onChange={(e) => change({ ...follow, by: e.target.value })}>
+                                        {[...new Set([follow.by, ...placed])].map((id) => <option key={id} value={id}>{id}</option>)}
+                                    </select>
+                                    <span>follows the player while</span>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-8 text-danger ml-auto shrink-0"
+                                        aria-label={`Remove follow ${i + 1}`}
+                                        onClick={() => {
+                                            const next = (room.follows ?? []).filter((_, j) => j !== i);
+                                            const { follows: _old, ...rest } = room;
+                                            onChange(next.length ? { ...rest, follows: next } : rest);
+                                        }}
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                </div>
+                                <ConditionList
+                                    value={follow.when ?? []}
+                                    refs={refs}
+                                    field={`follows[${i}].when`}
+                                    emptyText="Always"
+                                    onChange={(when) => {
+                                        const { when: _old, ...rest } = follow;
+                                        change(when.length ? { ...rest, when } : rest);
+                                    }}
+                                />
+                            </div>
+                        );
+                    })}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs gap-1"
+                        onClick={() => {
+                            const by = room.hotspots.find((h) => "entity" in h.target)?.id ?? "";
+                            onChange({ ...room, follows: [...(room.follows ?? []), { by }] });
+                        }}
+                    >
+                        <Plus className="h-3.5 w-3.5" /> Add follow
+                    </Button>
+                </div>
+            </Section>
             <Section title="On entering (cutscene)">
                 <ReactionList
                     label="Cutscene"

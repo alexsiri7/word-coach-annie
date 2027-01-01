@@ -2808,6 +2808,38 @@ describe("a character creeping up during a chat (Punland schema 1.108)", () => {
     });
 });
 
+describe("a character walking along with the player (Punland schema 1.112)", () => {
+    const found = {
+        ...playable([]).find((entry) => entry.kind === "room")!.object,
+        start: { x: 0, z: -1 }, walkable: [{ x: -3, z: -2 }, { x: 3, z: -2 }, { x: 3, z: 0 }, { x: -3, z: 0 }],
+    } as unknown as { id: string; start: object; hotspots: object[] };
+    const game = (follow: object, fox: object = {}) => [
+        ...playable([e("character", { id: "fox", name: "Fox", model: "character/c" })]).filter((entry) => entry.kind !== "room"),
+        e("room", {
+            ...found,
+            hotspots: [...found.hotspots, { id: "fox", name: "Fox", verb: "Talk to", target: { entity: "fox", at: found.start, ...fox }, walkTo: found.start, interactions: [] }],
+            follows: [follow],
+        } as never),
+    ];
+    const follow = { by: "fox", when: [{ not: { visited: found.id } }] };
+
+    it("exports it as authored and names schema 1.112", () => {
+        const result = exportGame(game(follow), clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const file = (path: string) => JSON.parse(String(result.bundle.files.find((f) => f.path === path)?.content));
+        expect(file("manifest.json").schemaVersion).toBe("1.112");
+        expect(file(`content/rooms/${found.id}.json`).follows).toEqual([follow]);
+    });
+
+    it("lints one that is not of a character who stands still", () => {
+        const errors = (...of: Parameters<typeof game>) => JSON.stringify(lintGame(game(...of)).errors);
+        expect(errors(follow)).not.toContain("follow");
+        expect(errors({ by: "nowhere" })).toContain("is no hotspot of the room");
+        expect(errors(follow, { pose: "lean" })).toContain("only one who stands still can follow");
+        expect(errors(follow, { patrol: { path: [found.start] } })).toContain("only one who stands still can follow");
+    });
+});
+
 describe("instant photo items (Punland schema 1.98)", () => {
     it("exports an item's photo as authored, names schema 1.98, and refuses a bad one", () => {
         const parsed = (photo: string) => GameObjectEntrySchema.safeParse({ kind: "item", object: { id: "snap", name: "Photo", noUse: "A photo.", photo } }).success;

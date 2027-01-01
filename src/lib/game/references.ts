@@ -446,6 +446,7 @@ export function referencesOf({ kind, object }: GameObjectEntry): Reference[] {
                     ...conditionsRefs(chatter.when, ["chatter", i, "when"]),
                 ]),
                 ...(object.creeps ?? []).flatMap((creep, i) => conditionsRefs(creep.when, ["creeps", i, "when"])),
+                ...(object.follows ?? []).flatMap((follow, i) => conditionsRefs(follow.when, ["follows", i, "when"])),
             ];
         case "conversation":
             return object.nodes.flatMap((node, n) => {

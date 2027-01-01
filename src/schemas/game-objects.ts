@@ -2361,6 +2361,12 @@ const RoomCreep = z.strictObject({
   when: Conditions.optional(),
 });
 
+/** While `when` holds, the character of `by` walks along with the player, a few steps behind (Punland schema 1.112). */
+const RoomFollow = z.strictObject({
+  by: Id,
+  when: Conditions.optional(),
+});
+
 const Room = z
   .strictObject({
     id: Id,
@@ -2394,6 +2400,8 @@ const Room = z
       .optional(),
     /** Characters of the room creeping up behind the one the player talks to, both named by hotspot (Punland schema 1.108). */
     creeps: z.array(RoomCreep).optional(),
+    /** Characters of the room walking along with the player, named by hotspot (Punland schema 1.112). */
+    follows: z.array(RoomFollow).optional(),
     /** A room bigger than one view (metres only): the camera follows the player within `bounds`, in metres. */
     camera: z
       .strictObject({
