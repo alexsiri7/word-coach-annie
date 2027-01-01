@@ -167,4 +167,17 @@ function creeps({ rooms, characterIds }: GameAnalysis, { error }: Report) {
     }
 }
 
-export const stagingRules: Rule[] = [moves, hiding, zooming, smoke, fading, placedOffFloor, facingProps, calls, creeps];
+/** Characters who walk along with the player. */
+function follows({ rooms, characterIds }: GameAnalysis, { error }: Report) {
+    for (const room of rooms) {
+        room.object.follows?.forEach(({ by }, i) => {
+            const hotspot = room.object.hotspots.find((h) => h.id === by);
+            if (!hotspot) error(room, ["follows", i, "by"], `Room ${room.object.id}: "${by}" follows the player, and is no hotspot of the room`);
+            else if (!isEntityHotspot(hotspot) || !characterIds.has(hotspot.target.entity)) error(room, ["follows", i, "by"], `Room ${room.object.id}: "${by}" follows the player, and places no character`);
+            else if (hotspot.target.patrol || hotspot.target.visit || hotspot.target.serves || hotspot.target.seat || hotspot.target.seats || hotspot.target.pose)
+                error(room, ["follows", i, "by"], `Room ${room.object.id}: "${by}" is on its rounds, seated or in a pose, and only one who stands still can follow`);
+        });
+    }
+}
+
+export const stagingRules: Rule[] = [moves, hiding, zooming, smoke, fading, placedOffFloor, facingProps, calls, creeps, follows];

@@ -269,6 +269,11 @@ A character's placement MAY rest in a pose: sit, play (its band instrument's cli
 - THEN the export writes it as authored, and the manifest names schema 1.108
 - AND one that names no hotspot of the room, no character, or a creeper on its rounds, seated or in a pose is a lint error
 
+#### Scenario: A character walking along with the player
+- WHEN a room's `follows` has the character of one of its hotspots follow the player while conditions hold
+- THEN the export writes it as authored, and the manifest names schema 1.112
+- AND one that names no hotspot of the room, no character, or one on its rounds, seated or in a pose is a lint error
+
 #### Scenario: Picking clips in the room editor
 - WHEN the author edits a stop of a character's rounds
 - THEN its clip picker lists use, pickup, lean and every gesture, beside a picker for where it faces (the back of the room, the camera or a point)
