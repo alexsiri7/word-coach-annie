@@ -34,6 +34,7 @@ describe("personal API tokens", () => {
             userId,
             email: "pat@test.com",
             scope: "write",
+            projectId: null,
         });
 
         const row = await prisma.apiToken.findUniqueOrThrow({ where: { id: apiToken.id } });
@@ -78,6 +79,14 @@ describe("personal API tokens", () => {
     it("stops verifying once the account is deleted", async () => {
         const { token } = await createPersonalToken(userId, "Game", "write");
         await prisma.user.delete({ where: { id: userId } });
+        expect(await verifyPersonalToken(token)).toBeNull();
+    });
+
+    it("verifies a game-dev token with its game, until the game is deleted", async () => {
+        const project = await prisma.project.create({ data: { title: "Game", userId } });
+        const { token } = await createPersonalToken(userId, "Dev site", "game-dev", project.id);
+        expect(await verifyPersonalToken(token)).toMatchObject({ scope: "game-dev", projectId: project.id });
+        await prisma.project.delete({ where: { id: project.id } });
         expect(await verifyPersonalToken(token)).toBeNull();
     });
 
@@ -157,7 +166,32 @@ describe("personal API tokens", () => {
             ["/api/projects/p/snapshot-annotations/sent", "POST", "snapshots", "out-of-scope"],
             ["/api/projects/p/snapshot-annotations/sent", "POST", "write", "out-of-scope"],
         ] as const)("%s %s with %s → %s", (path, method, scope, expected) => {
-            expect(isPersonalTokenRequestAllowed(path, method, scope)).toBe(expected);
+            expect(isPersonalTokenRequestAllowed(path, method, { scope, projectId: scope === "game-dev" ? "p" : null })).toBe(expected);
+        });
+
+        it.each([
+            ["GET", "version"],
+            ["GET", "export"],
+            ["POST", "chats/cop"],
+            ["POST", "lines"],
+            ["POST", "rules"],
+            ["POST", "reports"],
+            ["PUT", "objects/conversation/cop-act1"],
+        ])("confines a game-dev token's %s game/%s to the game it was created for", (method, route) => {
+            const reach = (project: string, projectId: string | null) =>
+                isPersonalTokenRequestAllowed(`/api/projects/${project}/game/${route}`, method, { scope: "game-dev", projectId });
+            expect(reach("p", "p")).toBe("ok");
+            expect(reach("other", "p")).toBe("other-game");
+            expect(reach("p2", "p")).toBe("other-game");
+            expect(reach("p", null)).toBe("other-game");
+        });
+
+        it.each([
+            ["/api/nodes/x", "write", "no-delete"],
+            ["/api/nodes/x", "read", "read-only"],
+            ["/api/mcp", "write", "ok"],
+        ] as const)("DELETE %s with %s → %s", (path, scope, expected) => {
+            expect(isPersonalTokenRequestAllowed(path, "DELETE", { scope, projectId: null })).toBe(expected);
         });
     });
 });

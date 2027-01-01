@@ -9,8 +9,9 @@ import { DEV_SITE_ORIGIN, devSiteLink, devSiteStart } from "@/lib/dev-site";
 
 /**
  * Connects Punland's dev site to this game (openspec/specs/game-export, "The dev site"): on the
- * author's confirmation, a new game-dev token, which can only read a game's export and keep chats fixed there, goes to the
- * dev site in its address's fragment, and the dev site keeps it. Each connection is its own token,
+ * author's confirmation, a new game-dev token goes to the dev site in its address's fragment, and the
+ * dev site keeps it. The token reaches this game only, and only to read it, keep what is changed in it
+ * there and send reports. Each connection is its own token,
  * named for the dev site, so connecting another device doesn't disconnect this one, and any of
  * them can be revoked under Settings → API tokens. A POST from this page, never on a GET, so
  * another site can't connect the dev site for the author.
@@ -26,7 +27,7 @@ export default function DevSitePage({ params }: { params: Promise<{ id: string }
         const res = await fetch("/api/account/api-tokens", {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" },
-            body: JSON.stringify({ name: `Punland dev site (${when})`, scope: "game-dev" }),
+            body: JSON.stringify({ name: `Punland dev site (${when})`, scope: "game-dev", projectId }),
         }).catch(() => null);
         if (!res?.ok) {
             setState({ state: "failed", reason: res ? await errorMessage(res, `the server answered ${res.status}`) : "could not reach the server" });
@@ -53,8 +54,9 @@ export default function DevSitePage({ params }: { params: Promise<{ id: string }
                     straight from Annie: reload it and it has your latest saved edits, conversations included.
                 </p>
                 <p className="text-text-secondary">
-                    Connecting gives that browser a token that can only read this account&apos;s game exports and keep chats you fix there in dev mode. You can revoke it any time
-                    under Settings → API tokens, where it is listed as &ldquo;Punland dev site&rdquo;.
+                    Connecting gives that browser a token for this game only. It can read the game, keep the chats, conversations,
+                    lines and rules you change there, and send reports. To open another game on the dev site, connect again from
+                    that game. You can revoke the token any time under Settings → API tokens, where it is listed as &ldquo;Punland dev site&rdquo;.
                 </p>
                 <Button type="button" onClick={() => void connect()} disabled={state.state === "connecting"}>
                     {state.state === "connecting" ? "Connecting…" : "Connect and open the dev site"}

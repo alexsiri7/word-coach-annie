@@ -296,9 +296,8 @@ async function route(request: NextRequest, nonce: string): Promise<NextResponse>
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // 2. Personal API token (annie_pat_…): acts as its user, confined to scene routes and MCP,
-    // to posting location snapshots for a snapshots token, or to marking snapshot annotations
-    // sent for a mark-sent token.
+    // 2. Personal API token (annie_pat_…): acts as its user, confined to the routes its scope
+    // reaches, and for a game-dev token to the one game it was created for.
     // Scope is checked before rate limiting so refused requests don't spend the token's quota.
     const clientIp = getClientIp(request.headers);
 
@@ -306,12 +305,21 @@ async function route(request: NextRequest, nonce: string): Promise<NextResponse>
         const pat = await verifyPersonalToken(token);
         if (!pat) return badToken(clientIp);
 
-        const allowed = isPersonalTokenRequestAllowed(pathname, request.method, pat.scope);
+        const allowed = isPersonalTokenRequestAllowed(pathname, request.method, pat);
         if (allowed === "out-of-scope") {
             return NextResponse.json({ error: OUT_OF_SCOPE_ERRORS[pat.scope] }, { status: 403 });
         }
         if (allowed === "read-only") {
             return NextResponse.json({ error: "This API token is read-only" }, { status: 403 });
+        }
+        if (allowed === "no-delete") {
+            return NextResponse.json({ error: "Personal API tokens can't delete scenes or chapters" }, { status: 403 });
+        }
+        if (allowed === "other-game") {
+            return NextResponse.json(
+                { error: "This API token was not created for this game. Connect again from the game's Dev site page." },
+                { status: 403 }
+            );
         }
 
         const rateLimited = await applyRateLimit(request, `pat:${pat.tokenId}`);

@@ -443,7 +443,8 @@ describe("GET /api/auth/export-data", () => {
       data: { id: "u-sec-b", email: "secb@test.com", googleId: "g-sec-b" },
     });
 
-    const { token: tokenA, apiToken: metaA } = await createPersonalToken(userA.id, "Punland dev", "game-dev");
+    const projectA = await testPrisma.project.create({ data: { title: "A Game", userId: userA.id } });
+    const { token: tokenA, apiToken: metaA } = await createPersonalToken(userA.id, "Punland dev", "game-dev", projectA.id);
     const { token: tokenB } = await createPersonalToken(userB.id, "Other user token", "read");
     const rowA = await testPrisma.apiToken.findUniqueOrThrow({ where: { id: metaA.id } });
 
@@ -457,7 +458,6 @@ describe("GET /api/auth/export-data", () => {
     await createMcpGrant("grant-a-1", userA.id, "client-claude");
     await createMcpGrant("grant-b-1", userB.id, "client-claude");
 
-    const projectA = await testPrisma.project.create({ data: { title: "A Game", userId: userA.id } });
     await testPrisma.gameReport.create({
       data: { projectId: projectA.id, text: "A game report" },
     });
@@ -477,6 +477,7 @@ describe("GET /api/auth/export-data", () => {
         hint: tokenA.slice(-4),
         createdAt: metaA.createdAt.toISOString(),
         lastUsedAt: null,
+        projectId: projectA.id,
       },
     ]);
     expect(apiTokens[0]).not.toHaveProperty("tokenHash");

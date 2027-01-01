@@ -10,6 +10,7 @@
 import { createHash, randomBytes } from "crypto";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { apiPath } from "@/lib/api-path";
 import { isEmailAllowed } from "@/lib/auth";
 
 export { PERSONAL_TOKEN_SCOPES, isPersonalTokenScope } from "@/lib/personal-token-scopes";
@@ -28,6 +29,8 @@ export interface PersonalTokenSummary {
     hint: string;
     createdAt: Date;
     lastUsedAt: Date | null;
+    /** The one game a game-dev token reaches; null for other scopes and older game-dev tokens. */
+    projectId: string | null;
 }
 
 export interface VerifiedPersonalToken {
@@ -35,6 +38,7 @@ export interface VerifiedPersonalToken {
     userId: string;
     email: string;
     scope: PersonalTokenScope;
+    projectId: string | null;
 }
 
 export const PERSONAL_TOKEN_SUMMARY_SELECT = {
@@ -44,6 +48,7 @@ export const PERSONAL_TOKEN_SUMMARY_SELECT = {
     hint: true,
     createdAt: true,
     lastUsedAt: true,
+    projectId: true,
 } as const;
 
 /** SHA-256 needs no salt here: the token carries 256 bits of randomness. */
@@ -54,11 +59,12 @@ export function hashPersonalToken(token: string): string {
 export async function createPersonalToken(
     userId: string,
     name: string,
-    scope: PersonalTokenScope
+    scope: PersonalTokenScope,
+    projectId: string | null = null
 ): Promise<{ token: string; apiToken: PersonalTokenSummary }> {
     const token = PERSONAL_TOKEN_PREFIX + randomBytes(32).toString("base64url");
     const row = await prisma.apiToken.create({
-        data: { userId, name, scope, tokenHash: hashPersonalToken(token), hint: token.slice(-4) },
+        data: { userId, name, scope, projectId, tokenHash: hashPersonalToken(token), hint: token.slice(-4) },
         select: PERSONAL_TOKEN_SUMMARY_SELECT,
     });
     return { token, apiToken: row };
@@ -92,6 +98,7 @@ export async function verifyPersonalToken(token: string): Promise<VerifiedPerson
                 id: true,
                 scope: true,
                 lastUsedAt: true,
+                projectId: true,
                 user: { select: { id: true, email: true } },
             },
         });
@@ -110,7 +117,13 @@ export async function verifyPersonalToken(token: string): Promise<VerifiedPerson
         }
     }
 
-    return { tokenId: row.id, userId: row.user.id, email: row.user.email, scope: row.scope };
+    return {
+        tokenId: row.id,
+        userId: row.user.id,
+        email: row.user.email,
+        scope: row.scope,
+        projectId: row.projectId,
+    };
 }
 
 export function isUnder(pathname: string, prefix: string): boolean {
@@ -147,17 +160,34 @@ export const GAME_REPORTS_PATH = /^\/api\/projects\/[^/]+\/game\/reports$/;
 
 export const ANNOTATIONS_SENT_PATH = /^\/api\/projects\/[^/]+\/snapshot-annotations\/sent$/;
 
+/** Every route the dev site's token reaches, always within the one game it was created for. */
+const GAME_DEV_ROUTES: readonly { path: RegExp; methods: readonly string[] }[] = [
+    { path: GAME_VERSION_PATH, methods: ["GET", "HEAD"] },
+    { path: GAME_EXPORT_PATH, methods: ["GET", "HEAD"] },
+    { path: GAME_CHATS_PATH, methods: ["POST"] },
+    { path: GAME_LINES_PATH, methods: ["POST"] },
+    { path: GAME_RULES_PATH, methods: ["POST"] },
+    { path: GAME_REPORTS_PATH, methods: ["POST"] },
+    { path: GAME_CONVERSATION_PATH, methods: ["PUT"] },
+];
+
 /**
  * Read and write tokens reach only the scene/node REST routes and the MCP endpoint (whose
  * tools are filtered by scope in createServer); a read token may only GET or HEAD the REST
- * routes. A snapshots token may only post location snapshots, and a mark-sent token may
- * only mark a project's snapshot annotations sent.
+ * routes, and no token may delete a node, which takes everything under it and its version
+ * history along. A snapshots token may only post location snapshots, and a mark-sent token may
+ * only mark a project's snapshot annotations sent. A game-dev token reaches only
+ * GAME_DEV_ROUTES, and only for its own project.
  */
 export function isPersonalTokenRequestAllowed(
     pathname: string,
     method: string,
-    scope: PersonalTokenScope
-): "ok" | "read-only" | "out-of-scope" {
+    { scope, projectId }: Pick<VerifiedPersonalToken, "scope" | "projectId">
+): "ok" | "read-only" | "no-delete" | "other-game" | "out-of-scope" {
+    if (scope === "game-dev") {
+        if (!GAME_DEV_ROUTES.some((r) => r.methods.includes(method) && r.path.test(pathname))) return "out-of-scope";
+        return projectId !== null && pathname.startsWith(apiPath`/api/projects/${projectId}/`) ? "ok" : "other-game";
+    }
     if ((method === "GET" || method === "HEAD") && GAME_VERSION_PATH.test(pathname)) return "ok";
     if (scope === "snapshots") {
         return method === "POST" && SNAPSHOT_INGEST_PATH.test(pathname) ? "ok" : "out-of-scope";
@@ -165,19 +195,14 @@ export function isPersonalTokenRequestAllowed(
     if (scope === "game-export") {
         return (method === "GET" || method === "HEAD") && GAME_EXPORT_PATH.test(pathname) ? "ok" : "out-of-scope";
     }
-    // The dev site's token: what a game-export token reads, keeping a chat or line fixed in dev mode,
-    // and sending a report.
-    if (scope === "game-dev") {
-        if ((method === "GET" || method === "HEAD") && GAME_EXPORT_PATH.test(pathname)) return "ok";
-        if (method === "PUT" && GAME_CONVERSATION_PATH.test(pathname)) return "ok";
-        return method === "POST" && (GAME_CHATS_PATH.test(pathname) || GAME_LINES_PATH.test(pathname) || GAME_RULES_PATH.test(pathname) || GAME_REPORTS_PATH.test(pathname)) ? "ok" : "out-of-scope";
-    }
     if (scope === "mark-sent") {
         return method === "POST" && ANNOTATIONS_SENT_PATH.test(pathname) ? "ok" : "out-of-scope";
     }
     if (isUnder(pathname, "/api/mcp")) return "ok";
     if (isUnder(pathname, "/api/nodes")) {
-        return method === "GET" || method === "HEAD" || scope === "write" ? "ok" : "read-only";
+        if (method === "GET" || method === "HEAD") return "ok";
+        if (scope !== "write") return "read-only";
+        return method === "DELETE" ? "no-delete" : "ok";
     }
     return "out-of-scope";
 }
