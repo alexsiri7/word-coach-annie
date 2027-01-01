@@ -126,14 +126,20 @@ export function PromptPreview({
     const previewModRef = useRef<PromptPreviewModule | null>(null);
     const createClientRef = useRef(createClient);
     createClientRef.current = createClient;
-    const seqRef = useRef(0);
+    const exportSeqRef = useRef(0);
+    const renderSeqRef = useRef(0);
+    const exportingRef = useRef(false);
+    const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const activeSave = saves[saveIndex] ?? null;
     const characterJson = useMemo(() => JSON.stringify(character), [character]);
-    const pickerKey = useMemo(
-        () => JSON.stringify({ act, conditions, asked, given, reply, saveLabel: activeSave?.label ?? null }),
+    const currentPicks = useMemo(
+        () => ({ act, conditions, asked, given, reply, save: activeSave?.save ?? null }),
         [act, activeSave, asked, conditions, given, reply],
     );
+    const picksRef = useRef(currentPicks);
+    picksRef.current = currentPicks;
+    const pickerKey = useMemo(() => JSON.stringify(currentPicks), [currentPicks]);
     const lastPickerKeyRef = useRef(pickerKey);
     const isStale = loaded !== null && loaded.characterJson !== characterJson;
 
@@ -167,21 +173,22 @@ export function PromptPreview({
 
     const renderWithLoaded = useCallback(
         async (source: LoadedExport, forceNewWorker = false) => {
-            const seq = ++seqRef.current;
+            const seq = ++renderSeqRef.current;
             setBusy("rendering");
             setProblem(null);
             setWorkerFailed(false);
 
             try {
                 const mod = await getPreviewModule();
-                if (!mountedRef.current || seq !== seqRef.current) return;
+                if (!mountedRef.current || seq !== renderSeqRef.current) return;
 
+                const picks = picksRef.current;
                 const built = mod.previewState(source.content, character.id, {
-                    act,
-                    conditions,
-                    asked,
-                    given,
-                    save: activeSave?.save ?? null,
+                    act: picks.act,
+                    conditions: picks.conditions,
+                    asked: picks.asked,
+                    given: picks.given,
+                    save: picks.save,
                 });
                 if ("problem" in built) {
                     setDeals([]);
@@ -192,7 +199,7 @@ export function PromptPreview({
                 }
 
                 const nextDeals = mod.previewDeals(source.content, built.state, character.id);
-                const builtFacts = mod.previewFacts(source.content, built.state, character.id);
+                const builtFacts = mod.previewFacts(source.content, built.state, character.id, picks.reply);
                 if ("problem" in builtFacts) {
                     setDeals(nextDeals);
                     setResult(null);
@@ -207,91 +214,122 @@ export function PromptPreview({
                     files: source.files,
                     character: character.id,
                     facts: builtFacts.facts,
-                    reply,
+                    reply: picks.reply,
                 });
-                if (!mountedRef.current || seq !== seqRef.current) return;
+                if (!mountedRef.current || seq !== renderSeqRef.current) return;
 
                 setDeals(nextDeals);
                 setResult(rendered);
                 setBusy("idle");
             } catch (error) {
-                if (!mountedRef.current || seq !== seqRef.current) return;
+                if (!mountedRef.current || seq !== renderSeqRef.current) return;
+                setDeals([]);
+                setResult(null);
                 resetWorker();
                 setWorkerFailed(true);
                 setProblem(error instanceof Error ? error.message : String(error));
                 setBusy("idle");
             }
         },
-        [act, activeSave, asked, character.id, conditions, ensureWorker, getPreviewModule, given, reply, resetWorker],
+        [character.id, ensureWorker, getPreviewModule, resetWorker],
     );
+
+    const loadedRef = useRef<LoadedExport | null>(null);
+    loadedRef.current = loaded;
 
     const runPreview = useCallback(
         async (forceNewWorker = false) => {
-            const seq = ++seqRef.current;
+            const exportSeq = ++exportSeqRef.current;
+            ++renderSeqRef.current;
+            if (debounceTimerRef.current) {
+                clearTimeout(debounceTimerRef.current);
+                debounceTimerRef.current = null;
+            }
+            exportingRef.current = true;
             const snapshot = characterJson;
             setBusy("exporting");
             setProblem(null);
             setWorkerFailed(false);
 
-            const ready = await prepare().catch((e: Error) => ({ problem: e.message }));
-            if (!mountedRef.current || seq !== seqRef.current) return;
-            if ("problem" in ready) {
+            const fail = (message: string) => {
+                exportingRef.current = false;
+                loadedRef.current = null;
+                setLoaded(null);
+                setDeals([]);
+                setResult(null);
                 setBusy("idle");
-                setProblem(ready.problem);
-                return;
-            }
+                setProblem(message);
+            };
 
-            const res = await fetch(apiPath`/api/projects/${projectId}/game/export`).catch(() => null);
-            if (!mountedRef.current || seq !== seqRef.current) return;
-            if (!res) {
-                setBusy("idle");
-                setProblem("Could not reach the server to export the game.");
-                return;
-            }
-            if (!res.ok) {
-                const reason = await errorMessage(res, `The game could not be exported (${res.status}).`);
-                if (!mountedRef.current || seq !== seqRef.current) return;
-                setBusy("idle");
-                setProblem(reason);
-                return;
-            }
+            try {
+                const ready = await prepare().catch((e: unknown) => ({
+                    problem: e instanceof Error ? e.message : String(e),
+                }));
+                if (!mountedRef.current || exportSeq !== exportSeqRef.current) return;
+                if ("problem" in ready) {
+                    fail(ready.problem);
+                    return;
+                }
 
-            const bundle = (await res.json()) as { files?: ExportFile[] };
-            if (!mountedRef.current || seq !== seqRef.current) return;
-            const files = bundle.files ?? [];
+                const res = await fetch(apiPath`/api/projects/${projectId}/game/export`).catch(() => null);
+                if (!mountedRef.current || exportSeq !== exportSeqRef.current) return;
+                if (!res) {
+                    fail("Could not reach the server to export the game.");
+                    return;
+                }
+                if (!res.ok) {
+                    const reason = await errorMessage(res, `The game could not be exported (${res.status}).`);
+                    if (!mountedRef.current || exportSeq !== exportSeqRef.current) return;
+                    fail(reason);
+                    return;
+                }
 
-            const mod = await getPreviewModule();
-            if (!mountedRef.current || seq !== seqRef.current) return;
-            const parsed = mod.previewContent(files);
-            if (!parsed.content) {
-                setBusy("idle");
-                setProblem(
-                    parsed.issues.map((i) => `${i.file}${i.field ? ` ${i.field}` : ""}: ${i.message}`).join("\n") ||
-                        "The game bundle could not be read.",
-                );
-                return;
+                const bundle = (await res.json()) as { files?: ExportFile[] };
+                if (!mountedRef.current || exportSeq !== exportSeqRef.current) return;
+                const files = bundle.files ?? [];
+
+                const mod = await getPreviewModule();
+                if (!mountedRef.current || exportSeq !== exportSeqRef.current) return;
+                const parsed = mod.previewContent(files);
+                if (!parsed.content) {
+                    fail(
+                        parsed.issues.map((i) => `${i.file}${i.field ? ` ${i.field}` : ""}: ${i.message}`).join("\n") ||
+                            "The game bundle could not be read.",
+                    );
+                    return;
+                }
+
+                const nextLoaded: LoadedExport = { files, content: parsed.content, characterJson: snapshot };
+                exportingRef.current = false;
+                loadedRef.current = nextLoaded;
+                setLoaded(nextLoaded);
+                lastPickerKeyRef.current = JSON.stringify(picksRef.current);
+                await renderWithLoaded(nextLoaded, forceNewWorker);
+            } catch (error) {
+                if (!mountedRef.current || exportSeq !== exportSeqRef.current) return;
+                fail(error instanceof Error ? error.message : String(error));
             }
-
-            const nextLoaded: LoadedExport = { files, content: parsed.content, characterJson: snapshot };
-            lastPickerKeyRef.current = pickerKey;
-            setLoaded(nextLoaded);
-            await renderWithLoaded(nextLoaded, forceNewWorker);
         },
-        [characterJson, getPreviewModule, pickerKey, prepare, projectId, renderWithLoaded],
+        [characterJson, getPreviewModule, prepare, projectId, renderWithLoaded],
     );
 
     // Debounce re-renders on picker changes after the preview has been shown once.
-    const loadedRef = useRef<LoadedExport | null>(null);
-    loadedRef.current = loaded;
     useEffect(() => {
         const current = loadedRef.current;
-        if (!current || pickerKey === lastPickerKeyRef.current) return;
+        if (!current || exportingRef.current || pickerKey === lastPickerKeyRef.current) return;
         const timer = setTimeout(() => {
+            debounceTimerRef.current = null;
+            const latest = loadedRef.current;
+            if (!latest || exportingRef.current || pickerKey === lastPickerKeyRef.current) return;
             lastPickerKeyRef.current = pickerKey;
-            void renderWithLoaded(current);
+            void renderWithLoaded(latest);
         }, 250);
-        return () => clearTimeout(timer);
-    }, [pickerKey, renderWithLoaded]);
+        debounceTimerRef.current = timer;
+        return () => {
+            clearTimeout(timer);
+            if (debounceTimerRef.current === timer) debounceTimerRef.current = null;
+        };
+    }, [pickerKey, loaded, renderWithLoaded]);
 
     const applyReadSave = async (text: string) => {
         setSaveProblem(null);
@@ -300,18 +338,23 @@ export function PromptPreview({
             setSaveIndex(0);
             return;
         }
-        const mod = await getPreviewModule();
-        if (!mountedRef.current) return;
-        const parsed: ReadSaveResult = mod.readSave(text);
-        if ("problem" in parsed) {
-            setSaveProblem(parsed.problem);
-            return;
-        }
-        setSaves(parsed.saves);
-        setSaveIndex(0);
-        const first = parsed.saves[0]?.save;
-        if (first?.act && refs.acts.includes(first.act)) {
-            setAct(first.act);
+        try {
+            const mod = await getPreviewModule();
+            if (!mountedRef.current) return;
+            const parsed: ReadSaveResult = mod.readSave(text);
+            if ("problem" in parsed) {
+                setSaveProblem(parsed.problem);
+                return;
+            }
+            setSaves(parsed.saves);
+            setSaveIndex(0);
+            const first = parsed.saves[0]?.save;
+            if (first?.act && refs.acts.includes(first.act)) {
+                setAct(first.act);
+            }
+        } catch (error) {
+            if (!mountedRef.current) return;
+            setSaveProblem(error instanceof Error ? error.message : String(error));
         }
     };
 
@@ -391,6 +434,7 @@ export function PromptPreview({
                         emptyText="Starting state"
                         value={conditions}
                         refs={refs}
+                        exclude={["ran"]}
                         onChange={setConditions}
                     />
                 </div>
@@ -448,10 +492,17 @@ export function PromptPreview({
                                 onChange={(e) => {
                                     const file = e.target.files?.[0];
                                     if (!file) return;
-                                    void file.text().then((text) => {
-                                        setSaveText(text);
-                                        return applyReadSave(text);
-                                    });
+                                    void file.text().then(
+                                        (text) => {
+                                            if (!mountedRef.current) return;
+                                            setSaveText(text);
+                                            return applyReadSave(text);
+                                        },
+                                        (error) => {
+                                            if (!mountedRef.current) return;
+                                            setSaveProblem(error instanceof Error ? error.message : String(error));
+                                        },
+                                    );
                                 }}
                             />
                             {activeSave && (

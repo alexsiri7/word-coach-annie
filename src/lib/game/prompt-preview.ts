@@ -16,6 +16,7 @@ import {
     newGame,
     promptPlan,
     rankingsOf,
+    type CharacterId,
     type Condition as PunlandCondition,
     type Content,
     type DealState,
@@ -35,6 +36,7 @@ import {
     openGoals,
     openQuestions,
 } from "@/lib/game/punland-prompt/rules";
+import { matchedHintTopics } from "@/lib/game/punland-prompt/domain";
 import type { Condition } from "@/schemas/game-objects";
 
 export interface ExportFile {
@@ -80,10 +82,7 @@ export function previewState(
     character: string,
     picked: StatePick,
 ): { state: GameState } | { problem: string } {
-    let state: GameState = {
-        ...(picked.save ? fromSave(picked.save, content) : newGame(content, 1)),
-        talking: character,
-    };
+    let state: GameState = picked.save ? fromSave(picked.save, content) : newGame(content, 1);
 
     const when: PunlandCondition[] = [
         ...(picked.act ? [{ act: picked.act } as PunlandCondition] : []),
@@ -108,6 +107,12 @@ export function previewState(
         return { problem: "these conditions can't all hold at once" };
     }
 
+    // Open the conversation with the engine's own `talk` command so `talked` / `met` match play.
+    state = apply(content, state, { type: "begin", talk: character as CharacterId }).state;
+    if (state.talking !== character) {
+        state = { ...state, talking: character };
+    }
+
     for (const dealId of picked.asked) {
         const key = firedKey(character, dealId);
         const next = apply(content, state, {
@@ -123,15 +128,23 @@ export function previewState(
     }
 
     const deals = content.characters[character]?.deals ?? [];
+    const givenGoals: PunlandCondition[] = [];
     for (const dealId of picked.given) {
         const deal = deals.find((d) => d.id === dealId);
         if (deal?.reaches) {
-            state = meeting(content, state, [{ goal: deal.reaches }]);
+            givenGoals.push({ goal: deal.reaches } as PunlandCondition);
         }
         const key = firedKey(character, dealId);
         if (!state.fired.includes(key)) {
             state = { ...state, fired: [...state.fired, key] };
         }
+    }
+    if (givenGoals.length > 0) {
+        state = meeting(content, state, [{ act: state.act } as PunlandCondition, ...when, ...givenGoals]);
+    }
+
+    if ((picked.asked.length > 0 || givenGoals.length > 0) && !allHold(content, state, [...when, ...givenGoals], world)) {
+        return { problem: "these conditions can't all hold at once" };
     }
 
     return { state };
@@ -142,20 +155,27 @@ export function previewFacts(
     content: Content,
     state: GameState,
     character: string,
+    reply = "",
 ): { facts: GameFacts } | { problem: string } {
+    let current = state;
+    if (content.characters[character]?.givesHints === true && reply.trim()) {
+        for (const target of matchedHintTopics(content, current, reply)) {
+            current = apply(content, current, { type: "askHint", character, target }).state;
+        }
+    }
     const objectives = {
-        open: openGoals(content, state),
-        helps: helpsWith(content, state, character),
-        here: helpsHere(content, state),
+        open: openGoals(content, current),
+        helps: helpsWith(content, current, character),
+        here: helpsHere(content, current),
         character,
     };
     const bandStatus =
-        character === "bartender" || character === "shop-owner" ? bandStatusOf(content, state) : undefined;
+        character === "bartender" || character === "shop-owner" ? bandStatusOf(content, current) : undefined;
     const moodOf = bandStatus
         ? (id: string) => {
               const found = bandStatus.members.find((m) => m.character === id);
               const dislikes = (content.characters[id]?.personality?.dislikes ?? [])
-                  .filter((other) => other !== id && state.band.some((m) => m.character === other))
+                  .filter((other) => other !== id && current.band.some((m) => m.character === other))
                   .map((other) => content.characters[other]?.name ?? other);
               return {
                   mood: found?.mood ?? ("happy" as const),
@@ -167,14 +187,14 @@ export function previewFacts(
         : undefined;
     const facts = gameFacts(
         content,
-        state,
-        openQuestions(content, state).map((q) => q.id),
-        closedQuestions(content, state).map((q) => q.id),
+        current,
+        openQuestions(content, current).map((q) => q.id),
+        closedQuestions(content, current).map((q) => q.id),
         objectives,
-        rankingsOf(content, state),
+        rankingsOf(content, current),
         moodOf,
     );
-    const plan = promptPlan(content, state, character, facts, answers(content, state, character));
+    const plan = promptPlan(content, current, character, facts, answers(content, current, character));
     if (!plan) return { problem: "This character has no improvised conversation." };
     return { facts: { ...facts, plan } };
 }
@@ -219,15 +239,13 @@ export function readSave(text: string): ReadSaveResult {
                 continue;
             }
             if (typeof entry === "object" && entry !== null && "game" in entry) {
-                const meta = entry as { game: unknown; name?: unknown; slot?: unknown };
+                const meta = entry as { game: unknown; site?: unknown; slot?: unknown };
                 if (isSaveGame(meta.game)) {
-                    const name =
-                        typeof meta.name === "string"
-                            ? meta.name
-                            : typeof meta.slot === "string"
-                              ? meta.slot
-                              : undefined;
-                    found.push({ label: saveLabel(meta.game, name), save: meta.game });
+                    const site = typeof meta.site === "string" && meta.site.trim() ? meta.site.trim() : undefined;
+                    const slot =
+                        typeof meta.slot === "number" && Number.isInteger(meta.slot) ? `slot ${meta.slot}` : undefined;
+                    const prefix = [site, slot].filter(Boolean).join(" ") || undefined;
+                    found.push({ label: saveLabel(meta.game, prefix), save: meta.game });
                 }
             }
         }

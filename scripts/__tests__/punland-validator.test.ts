@@ -456,5 +456,26 @@ describe('punland-validator.mjs', () => {
       expect(existsSync(promptOut)).toBe(false);
       expect(existsSync(promptPublicOut)).toBe(false);
     }, 20_000);
+
+    it('refuses a Pyodide wheel whose sha256 does not match pyodide-lock.json and writes no public files', () => {
+      expect(fetchInto(out, promptEnv, ['--bump', '--with-prompt'], fixturesOut).status).toBe(0);
+      rmSync(promptOut, { recursive: true });
+      rmSync(promptPublicOut, { recursive: true });
+      writeFileSync(
+        join(pyodideDir, 'pyodide-lock.json'),
+        JSON.stringify({
+          packages: {
+            pydantic: { file_name: WHEEL_NAME, sha256: 'f'.repeat(64), depends: [] },
+          },
+        }),
+      );
+
+      const result = fetchInto(out, { ...promptEnv, CI: 'true' }, ['--with-prompt'], fixturesOut);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('sha256');
+      expect(result.stderr).toContain('No public files were written.');
+      expect(existsSync(promptPublicOut)).toBe(false);
+      expect(existsSync(join(promptPublicOut, WHEEL_NAME))).toBe(false);
+    }, 20_000);
   });
 });

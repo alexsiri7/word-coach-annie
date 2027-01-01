@@ -715,10 +715,11 @@ function BandSizeFields({ label, value, onChange, unit = "members" }: { label: s
 }
 
 /** The fields of one condition (its name picker included). */
-export function ConditionFields({ value, refs, onChange, label }: { value: Condition; refs: GameRefs; onChange: (c: Condition) => void; label: string }) {
+export function ConditionFields({ value, refs, onChange, label, exclude }: { value: Condition; refs: GameRefs; onChange: (c: Condition) => void; label: string; exclude?: readonly (typeof CONDITION_NAMES)[number][] }) {
     const name = nameOf(value) as (typeof CONDITION_NAMES)[number];
     const ref = CONDITION_REF[name];
     const v = value as Record<string, unknown>;
+    const kinds = exclude?.length ? CONDITION_NAMES.filter((n) => n === name || !exclude.includes(n)) : CONDITION_NAMES;
     return (
         <>
             <select
@@ -727,10 +728,10 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
                 onChange={(e) => onChange(defaultCondition(e.target.value as (typeof CONDITION_NAMES)[number], refs))}
                 className={cn(inputClass, "font-medium")}
             >
-                {CONDITION_NAMES.map((n) => <option key={n} value={n}>{CONDITION_LABELS[n]}</option>)}
+                {kinds.map((n) => <option key={n} value={n}>{CONDITION_LABELS[n]}</option>)}
             </select>
             {name === "not" ? (
-                <ConditionFields value={(value as { not: Condition }).not} refs={refs} label={`${label} (not)`} onChange={(inner) => onChange({ not: inner })} />
+                <ConditionFields value={(value as { not: Condition }).not} refs={refs} label={`${label} (not)`} exclude={exclude} onChange={(inner) => onChange({ not: inner })} />
             ) : name === "any" ? (
                 <div className="w-full basis-full border-l-2 border-border pl-2 pt-1">
                     <ConditionList
@@ -739,6 +740,7 @@ export function ConditionFields({ value, refs, onChange, label }: { value: Condi
                         joiner="or"
                         label={`${label} option`}
                         emptyText="Add at least one condition"
+                        exclude={exclude}
                         onChange={(any) => onChange({ any })}
                     />
                 </div>
@@ -1265,7 +1267,7 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
 }
 
 /** A list of conditions, all of which must hold (or any of which, when `joiner` is `"or"`). */
-export function ConditionList({ value, refs, onChange, label = "Condition", emptyText = "Always", field, joiner = "and" }: {
+export function ConditionList({ value, refs, onChange, label = "Condition", emptyText = "Always", field, joiner = "and", exclude }: {
     value: Condition[];
     refs: GameRefs;
     onChange: (value: Condition[]) => void;
@@ -1274,6 +1276,8 @@ export function ConditionList({ value, refs, onChange, label = "Condition", empt
     /** The list's path in its object, as the linter writes it: its rows are marked `<field>[i]`. */
     field?: string;
     joiner?: "and" | "or";
+    /** Condition kinds to omit from the kind picker (e.g. `["ran"]` where a condition cannot hold). */
+    exclude?: readonly (typeof CONDITION_NAMES)[number][];
 }) {
     return (
         <div className="space-y-1" {...fieldProps(field)}>
@@ -1283,7 +1287,7 @@ export function ConditionList({ value, refs, onChange, label = "Condition", empt
                     {value.map((c, i) => (
                         <RowShell key={i} index={i} count={value.length} noun={label.toLowerCase()} field={field && `${field}[${i}]`} onMove={(to) => onChange(moved(value, i, to))} onRemove={() => onChange(value.filter((_, j) => j !== i))}>
                             {i > 0 && <span className="text-[10px] uppercase tracking-wide text-text-muted">{joiner}</span>}
-                            <ConditionFields value={c} refs={refs} label={`${label} ${i + 1}`} onChange={(next) => onChange(value.map((old, j) => (j === i ? next : old)))} />
+                            <ConditionFields value={c} refs={refs} label={`${label} ${i + 1}`} exclude={exclude} onChange={(next) => onChange(value.map((old, j) => (j === i ? next : old)))} />
                         </RowShell>
                     ))}
                 </SortableRows>

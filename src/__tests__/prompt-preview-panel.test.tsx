@@ -232,4 +232,286 @@ describe("PromptPreview panel", () => {
             "Second prompt (asked)",
         );
     });
+
+    it("does not offer 'ran' in the state condition picker", async () => {
+        await act(async () => {
+            root.render(
+                <PromptPreview
+                    projectId="p1"
+                    character={CHARACTER}
+                    refs={REFS}
+                    prepare={async () => ({ ok: true })}
+                    createClient={() => ({ render: vi.fn(), terminate: vi.fn() })}
+                />,
+            );
+        });
+
+        const addBtn = [...container.querySelectorAll("button")].find((b) =>
+            b.textContent?.includes("Add state condition"),
+        )!;
+        await act(async () => {
+            addBtn.click();
+        });
+
+        const kindSelect = container.querySelector<HTMLSelectElement>('select[aria-label="State condition 1: kind"]')!;
+        const values = [...kindSelect.options].map((o) => o.value);
+        expect(values).not.toContain("ran");
+    });
+
+    it("renders finished exports with picker changes made while exporting and never cancels an in-flight export", async () => {
+        let resolveFirstExport!: () => void;
+        let resolveSecondExport!: () => void;
+        let fetchCount = 0;
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(
+                () =>
+                    new Promise((resolve) => {
+                        fetchCount += 1;
+                        const finish = () =>
+                            resolve({
+                                ok: true,
+                                status: 200,
+                                headers: new Headers(),
+                                json: async () => bundle,
+                            });
+                        if (fetchCount === 1) resolveFirstExport = finish;
+                        else resolveSecondExport = finish;
+                    }),
+            ),
+        );
+
+        const renderCalls: Array<{ facts: { deals?: Record<string, { id: string; state: string }[]> } }> = [];
+        const client: PromptWorkerClient = {
+            render: vi.fn(async (payload) => {
+                renderCalls.push(payload as (typeof renderCalls)[number]);
+                return makeResult(`Prompt #${renderCalls.length}`);
+            }),
+            terminate: vi.fn(),
+        };
+
+        await act(async () => {
+            root.render(
+                <PromptPreview
+                    projectId="p1"
+                    character={CHARACTER}
+                    refs={REFS}
+                    prepare={async () => ({ ok: true })}
+                    createClient={() => client}
+                />,
+            );
+        });
+
+        // First preview: tick Asked while export is in-flight.
+        await act(async () => {
+            showButton().click();
+        });
+        await vi.waitFor(() => expect(fetchCount).toBe(1));
+        const askedBox = container.querySelector<HTMLInputElement>('input[aria-label="vouch: Asked"]')!;
+        await act(async () => {
+            askedBox.click();
+        });
+        await act(async () => {
+            resolveFirstExport();
+        });
+        await vi.waitFor(() => expect(renderCalls).toHaveLength(1));
+        expect(renderCalls[0].facts.deals?.["third-crow"]?.[0]?.state).toBe("stated");
+
+        // Second preview: uncheck Asked while second export is in-flight (wait past debounce window too).
+        await act(async () => {
+            showButton().click();
+        });
+        await vi.waitFor(() => expect(fetchCount).toBe(2));
+        await act(async () => {
+            askedBox.click();
+        });
+        await new Promise((r) => setTimeout(r, 300));
+        expect(renderCalls).toHaveLength(1);
+        await act(async () => {
+            resolveSecondExport();
+        });
+        await vi.waitFor(() => expect(renderCalls).toHaveLength(2));
+        expect(renderCalls[1].facts.deals?.["third-crow"]?.[0]?.state).toBe("unrevealed");
+    });
+
+    it("clears previous output on worker error, re-enables preview, retries with a new worker, and handles rejected json/save reads", async () => {
+        let jsonRejects = false;
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => ({
+                ok: true,
+                status: 200,
+                headers: new Headers(),
+                json: async () => {
+                    if (jsonRejects) throw new Error("Corrupt export stream");
+                    return bundle;
+                },
+            })),
+        );
+
+        let workerIndex = 0;
+        const client1: PromptWorkerClient = {
+            render: vi
+                .fn()
+                .mockResolvedValueOnce(makeResult("Initial system prompt"))
+                .mockRejectedValueOnce(new Error("Pyodide crashed")),
+            terminate: vi.fn(),
+        };
+        const client2: PromptWorkerClient = {
+            render: vi.fn(async () => makeResult("Recovered prompt")),
+            terminate: vi.fn(),
+        };
+        const createClient = vi.fn(() => {
+            workerIndex += 1;
+            return workerIndex === 1 ? client1 : client2;
+        });
+
+        await act(async () => {
+            root.render(
+                <PromptPreview
+                    projectId="p1"
+                    character={CHARACTER}
+                    refs={REFS}
+                    prepare={async () => ({ ok: true })}
+                    createClient={createClient}
+                />,
+            );
+        });
+
+        await act(async () => {
+            showButton().click();
+        });
+        await vi.waitFor(() => {
+            expect(container.querySelector('[data-testid="prompt-preview-system"]')?.textContent).toBe(
+                "Initial system prompt",
+            );
+        });
+
+        // Second render fails in worker: error shown, previous result cleared, button idle, worker terminated.
+        await act(async () => {
+            showButton().click();
+        });
+        await vi.waitFor(() => {
+            expect(container.querySelector('[role="alert"]')?.textContent).toContain("Pyodide crashed");
+        });
+        expect(container.querySelector('[data-testid="prompt-preview-result"]')).toBeNull();
+        expect(showButton().disabled).toBe(false);
+        expect(showButton().textContent).toContain("Show what they're told");
+        expect(client1.terminate).toHaveBeenCalledTimes(1);
+
+        // Retry creates a new worker and restores result.
+        const retryBtn = [...container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Retry")!;
+        await act(async () => {
+            retryBtn.click();
+        });
+        await vi.waitFor(() => {
+            expect(container.querySelector('[data-testid="prompt-preview-system"]')?.textContent).toBe("Recovered prompt");
+        });
+        expect(createClient).toHaveBeenCalledTimes(2);
+
+        // Rejected res.json() returns to idle and reports the error.
+        jsonRejects = true;
+        await act(async () => {
+            showButton().click();
+        });
+        await vi.waitFor(() => {
+            expect(container.querySelector('[role="alert"]')?.textContent).toContain("Corrupt export stream");
+        });
+        expect(showButton().disabled).toBe(false);
+        expect(container.querySelector('[data-testid="prompt-preview-result"]')).toBeNull();
+
+        // Rejected file.text() during save upload shows error in saveProblem alert.
+        const fileInput = container.querySelector<HTMLInputElement>('input[aria-label="Upload play save"]')!;
+        const badFile = new File(["{}"], "save.json", { type: "application/json" });
+        Object.defineProperty(badFile, "text", { value: async () => { throw new Error("Disk read failed"); } });
+        Object.defineProperty(fileInput, "files", { value: [badFile], configurable: true });
+        await act(async () => {
+            fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        await vi.waitFor(() => {
+            expect(container.querySelector('[role="alert"]')?.textContent).toContain("Disk read failed");
+        });
+    });
+
+    it("forwards loaded save state to facts and re-renders when a new save has the same label", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => ({
+                ok: true,
+                status: 200,
+                headers: new Headers(),
+                json: async () => bundle,
+            })),
+        );
+
+        const renderedFacts: Array<{ carrying: string[]; flags: Record<string, unknown> }> = [];
+        const client: PromptWorkerClient = {
+            render: vi.fn(async (payload) => {
+                renderedFacts.push(payload.facts as { carrying: string[]; flags: Record<string, unknown> });
+                return makeResult(`Save render #${renderedFacts.length}`);
+            }),
+            terminate: vi.fn(),
+        };
+
+        await act(async () => {
+            root.render(
+                <PromptPreview
+                    projectId="p1"
+                    character={CHARACTER}
+                    refs={REFS}
+                    prepare={async () => ({ ok: true })}
+                    createClient={() => client}
+                />,
+            );
+        });
+
+        const saveArea = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Paste play save JSON"]')!;
+        const loadBtn = [...container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Load save")!;
+        const setTextarea = (value: string) => {
+            const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+            setter.call(saveArea, value);
+            saveArea.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+
+        await act(async () => {
+            setTextarea(
+                JSON.stringify({
+                    version: 1,
+                    room: "pub",
+                    savedAt: "2026-12-31T10:00:00Z",
+                    act: "1",
+                    inventory: { items: ["mayors-rosette"], pickedUp: ["mayors-rosette"] },
+                    flags: { fromSave: true },
+                }),
+            );
+        });
+        await act(async () => {
+            loadBtn.click();
+        });
+        await act(async () => {
+            showButton().click();
+        });
+        await vi.waitFor(() => expect(renderedFacts).toHaveLength(1));
+        expect(renderedFacts[0].carrying).toEqual(["mayors-rosette"]);
+        expect(renderedFacts[0].flags.fromSave).toBe(true);
+
+        // Load a second save with the exact same label (same act, room, savedAt) but different inventory.
+        await act(async () => {
+            setTextarea(
+                JSON.stringify({
+                    version: 1,
+                    room: "pub",
+                    savedAt: "2026-12-31T10:00:00Z",
+                    act: "1",
+                    inventory: { items: ["mayors-approval"], pickedUp: ["mayors-approval"] },
+                    flags: { fromSave: true },
+                }),
+            );
+        });
+        await act(async () => {
+            loadBtn.click();
+        });
+        await vi.waitFor(() => expect(renderedFacts).toHaveLength(2));
+        expect(renderedFacts[1].carrying).toEqual(["mayors-approval"]);
+    });
 });

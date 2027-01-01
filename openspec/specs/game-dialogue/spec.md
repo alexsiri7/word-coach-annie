@@ -84,7 +84,7 @@ On a character's page, the author SHALL be able to pick a game state (act, goals
 
 #### Scenario: Previewing deal states across a character's progression
 - WHEN the author picks states where a deal is unrevealed ("before asking"), stated with an unmet requirement ("asked, no job"), ready, and done
-- THEN each state shows the engine's deal state, the deal lines Punland's backend renders for that state, and the offered tools (`reveal:<deal>` when unrevealed, `give:<deal>` when ready, and none when stated or done)
+- THEN each state shows the engine's deal state, the deal lines Punland's backend renders for that state, and the offered tools (`reveal:<deal>` when unrevealed, `give:<deal>` when ready, and no deal tool for that deal when stated or done, alongside any eligible character triggers)
 
 #### Scenario: Previewing from a play save
 - WHEN the author pastes or uploads a Punland save (`punland.save.v1`) or "Download my data" JSON

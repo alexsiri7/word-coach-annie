@@ -30,7 +30,7 @@
     "e2e:update-snapshots": "playwright test --update-snapshots",
     "test:screenshots": "playwright test e2e/visual.spec.ts",
     "test:screenshots:update": "playwright test e2e/visual.spec.ts --update-snapshots",
-    "preanalyze": "node scripts/punland-validator.mjs",
+    "preanalyze": "node scripts/punland-validator.mjs --with-prompt",
     "analyze": "ANALYZE=true next build",
     "postinstall": "prisma generate"
   },

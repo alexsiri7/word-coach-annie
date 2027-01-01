@@ -76,6 +76,8 @@ Every build, test run, typecheck and dev server of Annie SHALL use Punland's val
 #### Scenario: Prompt preview files pinned by their own digest
 - WHEN `--with-prompt` is passed
 - THEN Annie fetches Punland's prompt TypeScript closure and Python backend modules at the pinned commit, verified against `promptSha256` in the lock without altering the validator's `sha256`
+- AND Annie copies the Pyodide runtime from `node_modules/pyodide` and downloads the required `pydantic` wheels from `cdn.jsdelivr.net` (including when `PUNLAND_SRC` is used), verified against the sha256 digests in `pyodide-lock.json`
+- AND when `cdn.jsdelivr.net` is unreachable for a wheel not already present in `public/punland-prompt/` (or in CI), the fetch fails naming the wheel URL; when a wheel's sha256 does not match `pyodide-lock.json`, it fails without writing public files
 
 #### Scenario: Nightly drift against Punland main
 - WHEN Punland's main branch changes its validator so it refuses the live GAME project export

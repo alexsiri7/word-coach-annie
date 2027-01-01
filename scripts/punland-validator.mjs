@@ -26,8 +26,11 @@
 //
 // Pass `--with-prompt` to also fetch the prompt preview's TypeScript closure (`content/validate.ts`,
 // `domain/prompt.ts`, `domain/save.ts`, `rules/index.ts`) into `src/lib/game/punland-prompt/` and
-// Punland's Python modules (`backend/src/punland_api/*.py`) + Pyodide runtime/pydantic wheels into
-// `public/punland-prompt/`, verified separately against `promptSha256` in the lock.
+// Punland's Python modules (`backend/src/punland_api/*.py`) into `public/punland-prompt/backend.json`,
+// verified together against `promptSha256` in the lock. With `--with-prompt`, it also copies the
+// Pyodide runtime from `node_modules/pyodide` and downloads the required `pydantic` wheels from
+// `cdn.jsdelivr.net` (including when `PUNLAND_SRC` is set) into `public/punland-prompt/`, checked
+// against the sha256 digests in `node_modules/pyodide/pyodide-lock.json` (not `promptSha256`).
 //
 // Usage:
 //   node scripts/punland-validator.mjs                      fetch the pinned validator into src/lib/game/punland
@@ -43,7 +46,9 @@
 // GitHub's brief errors (HTTP 503) are waited out: each file is tried for about a minute. When GitHub
 // still can't be reached it fails, naming the URL, unless a copy is already there and CI is not set:
 // then it tries for only a few seconds, keeps that copy and warns that it may not be the pinned one
-// (offline local dev).
+// (offline local dev). Likewise, when `cdn.jsdelivr.net` can't be reached for a wheel, it fails
+// naming the wheel URL unless a copy of that wheel is already in `public/punland-prompt/` outside CI
+// (kept with a warning); a wheel sha256 mismatch always fails and writes no public files.
 // CI and Docker builds always start without a copy.
 //
 // PUNLAND_SRC=/path/to/punland/frontend/src reads a local checkout instead of GitHub (backend at
@@ -449,7 +454,7 @@ async function syncPromptPublic(backendJsonText) {
         }
         const got = sha256Hex(downloaded);
         if (got !== sha256) {
-            throw new Error(`${url}: sha256 ${got}, expected ${sha256}. Nothing was written.`);
+            throw new Error(`${url}: sha256 ${got}, expected ${sha256}. No public files were written.`);
         }
         files.set(fileName, downloaded);
     }
