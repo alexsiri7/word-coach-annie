@@ -44,7 +44,8 @@ beforeEach(async () => {
       "UserAiSettings", "AiSettings", "WritingSession", "Relationship",
       "Annotation", "ContentVersion", "StoryObject", "StructureNode",
       "ProjectShare", "WorldObjectTimelineEntry", "WorldObject", "WritingTask",
-      "Project", "Universe", "User", "HashnodeCredential", "HashnodeExport"
+      "Project", "Universe", "User", "HashnodeCredential", "HashnodeExport",
+      "RevokedToken", "OAuthAuthCode"
     CASCADE`
   );
 });

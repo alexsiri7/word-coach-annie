@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
 import { testPrisma } from "./setup";
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
@@ -50,6 +50,7 @@ import { compressConversation } from "@/lib/ai/chat-compression";
 import { logger } from "@/lib/logger";
 import { getSceneFocus } from "@/lib/controllers/coaching";
 import { loadSkill } from "@/mcp/skills";
+import { ChatController } from "@/lib/controllers/chat";
 import { NextRequest } from "next/server";
 import type { ChatMessage } from "@prisma/client";
 
@@ -262,36 +263,21 @@ describe("POST /api/chat — auto-title", () => {
   let projectId: string;
   let conversationId: string;
 
+  let autoTitleSpy: MockInstance<(...a: unknown[]) => Promise<void>>;
+
   async function drainStream(res: Response) {
     const reader = res.body!.getReader();
     while (!(await reader.read()).done) {}
-    // Allow the fire-and-forget auto-title IIFE to settle.
-    // The chain involves multiple awaited DB queries plus runSimpleCompletion.
-    // Give the IIFE time to schedule before we start polling.
-    await new Promise((r) => setTimeout(r, 50));
-    // Now poll until all mock calls have settled (or timeout).
-    const deadline = Date.now() + 2000;
-    while (Date.now() < deadline) {
-      const results = vi.mocked(runSimpleCompletion).mock.settledResults;
-      const calls = vi.mocked(runSimpleCompletion).mock.calls.length;
-      if (calls > 0 && results.length === calls) break;
-      await new Promise((r) => setTimeout(r, 5));
-    }
-    // A fulfilled completion still has to be written to the conversation's
-    // title — wait for that write to land too, instead of racing it.
-    const lastResult = vi.mocked(runSimpleCompletion).mock.settledResults.at(-1);
-    if (lastResult?.type === "fulfilled") {
-      const writeDeadline = Date.now() + 2000;
-      while (Date.now() < writeDeadline) {
-        const conv = await testPrisma.conversation.findUnique({ where: { id: conversationId } });
-        if (conv?.title !== "New chat") break;
-        await new Promise((r) => setTimeout(r, 5));
-      }
-    }
+    // saveReply starts autoTitle before the stream closes, so every run is already recorded.
+    await Promise.allSettled(autoTitleSpy.mock.results.map((r) => r.value));
   }
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    autoTitleSpy = vi.spyOn(
+      ChatController as unknown as { autoTitle: (...a: unknown[]) => Promise<void> },
+      "autoTitle",
+    );
     vi.mocked(getCurrentUserId).mockReturnValue(null);
     vi.mocked(verifyProjectWriteAccess).mockResolvedValue({ authorized: true } as never);
     vi.mocked(runSimpleCompletion).mockResolvedValue("Generated title");
@@ -304,6 +290,10 @@ describe("POST /api/chat — auto-title", () => {
       data: { projectId, title: "New chat" },
     });
     conversationId = conversation.id;
+  });
+
+  afterEach(() => {
+    autoTitleSpy.mockRestore();
   });
 
   it("auto-titles the conversation on first assistant reply", async () => {

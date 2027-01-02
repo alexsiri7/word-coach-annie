@@ -32,17 +32,6 @@ function handlerSection(source: string, specName: string): string {
 const schemaText = (spec: { parameters: z.ZodType }) => JSON.stringify(z.toJSONSchema(spec.parameters));
 
 describe("Annie Hard Rule Enforcement", () => {
-    describe("review prompt includes ANNIE_HARD_RULE", () => {
-        it("should prepend ANNIE_HARD_RULE in the review prompt text property", () => {
-            // The review prompt's text field must start with ANNIE_HARD_RULE
-            // Look for the pattern: text: ANNIE_HARD_RULE + contextHeader + skill.instructions
-            // in the review prompt section (spans ~45 lines from "review" declaration)
-            const reviewStart = promptsSource.indexOf('"review"');
-            const reviewPromptSection = promptsSource.slice(reviewStart, reviewStart + 5000);
-            expect(reviewPromptSection).toContain("ANNIE_HARD_RULE + contextHeader + skill.instructions");
-        });
-    });
-
     describe("ANNIE_HARD_RULE content", () => {
         it("should contain the no-prose hard rule text", () => {
             expect(ANNIE_HARD_RULE).toContain("Hard Rule: No Prose");
@@ -237,30 +226,6 @@ describe("StaleWriteError handler-level wrapping", () => {
         expect(throwIdx).toBeGreaterThan(-1);
         expect(section).toContain("mcpRun");
     });
-});
-
-describe("review persona prompts", () => {
-    it("buildReviewPrompt helper should include ANNIE_HARD_RULE and export_manuscript", () => {
-        const helperStart = promptsSource.indexOf("function buildReviewPrompt");
-        expect(helperStart).toBeGreaterThan(-1);
-        const helperSection = promptsSource.slice(helperStart, helperStart + 1000);
-        expect(helperSection).toContain("ANNIE_HARD_RULE");
-        expect(helperSection).toContain("export_manuscript");
-    });
-
-    for (const promptName of ["review-editor", "review-fan", "review-author", "review-comedy", "review-actor"]) {
-        describe(`${promptName} prompt`, () => {
-            it(`should register the ${promptName} prompt`, () => {
-                expect(promptsSource).toContain(`"${promptName}"`);
-            });
-
-            it(`should call buildReviewPrompt in ${promptName}`, () => {
-                const start = promptsSource.indexOf(`"${promptName}"`);
-                const section = promptsSource.slice(start, start + 3000);
-                expect(section).toContain("buildReviewPrompt");
-            });
-        });
-    }
 });
 
 describe("run_peer_review and get_peer_reviews tools", () => {

@@ -388,6 +388,21 @@ describe("MCP Structure Tools", () => {
         expect(result.restoredFromVersionId).toBe(firstVersion.id);
     });
 
+    it("restoreSceneVersion refuses a version belonging to another scene and changes nothing", async () => {
+        const sceneA = await structureTools.createNode({ projectId, type: "SCENE", title: "A" });
+        const sceneB = await structureTools.createNode({ projectId, type: "SCENE", title: "B" });
+        await structureTools.writeSceneContent(sceneA.id, "<p>Text of scene A</p>");
+        await structureTools.writeSceneContent(sceneB.id, "<p>Text of scene B</p>");
+        const versionB = await prisma.contentVersion.findFirstOrThrow({ where: { nodeId: sceneB.id } });
+        const readA = () => prisma.contentVersion.findMany({ where: { nodeId: sceneA.id }, orderBy: { createdAt: "asc" } });
+        const before = await readA();
+
+        await expect(structureTools.restoreSceneVersion(sceneA.id, versionB.id)).rejects.toThrow("Version not found");
+
+        expect(await readA()).toEqual(before);
+        expect((await structureTools.readSceneContent(sceneA.id)).content).toBe("<p>Text of scene A</p>");
+    });
+
     it("addAnnotation delegates to StructureController", async () => {
         const scene = await structureTools.createNode({ projectId, type: "SCENE", title: "S1" });
         const annotation = await structureTools.addAnnotation(scene.id, "Fix this");

@@ -188,15 +188,8 @@ describe("GET /api/auth/export-data", () => {
     const { GET } = await import("@/app/api/auth/export-data/route");
     const res = await GET(makeRequest());
 
-    // Headers are already flushed as 200 (streaming); consume body to let background work run.
-    try {
-      await res.arrayBuffer();
-    } catch {
-      // Stream error on consumption is expected when archive fails mid-stream.
-    }
-
-    // Allow populateArchive()'s .catch() handler to execute.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Headers are already flushed as 200 (streaming), so the failure surfaces while reading the body.
+    await expect(res.arrayBuffer()).rejects.toThrow();
 
     expect(vi.mocked(logger.error)).toHaveBeenCalledWith(
       expect.stringContaining("archive error"),

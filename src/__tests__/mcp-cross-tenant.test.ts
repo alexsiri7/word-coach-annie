@@ -3,6 +3,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { prisma } from "@/lib/db";
+import { mcpCache } from "@/lib/cache";
+import { PeerReviewController } from "@/lib/controllers/peer-review";
 
 vi.mock("../lib/controllers/google-auth", () => ({
     GoogleAuthController: {
@@ -43,6 +45,25 @@ async function callTool(userId: string | null, name: string, args: Record<string
     return tools[name].handler(args);
 }
 
+/** Calls each tool as owner-b, asserting it is refused; returns the response texts. */
+async function expectDeniedForB(calls: ReadonlyArray<readonly [string, Record<string, unknown>]>): Promise<string[]> {
+    const texts: string[] = [];
+    for (const [tool, args] of calls) {
+        const result = await callTool("owner-b", tool, args);
+        expect(result.isError, tool).toBe(true);
+        expect(result.content[0].text, tool).toContain("access denied");
+        texts.push(result.content[0].text);
+    }
+    return texts;
+}
+
+/** Calls a tool that must succeed for owner-a and returns its parsed JSON. */
+async function readAsA(tool: string, args: Record<string, unknown>) {
+    const result = await callTool("owner-a", tool, args);
+    expect(result.isError, tool).toBeUndefined();
+    return JSON.parse(result.content[0].text);
+}
+
 async function createUser(id: string) {
     return prisma.user.create({ data: { id, email: `${id}@test.com`, googleId: `google-${id}` } });
 }
@@ -50,6 +71,8 @@ async function createUser(id: string) {
 describe("MCP cross-tenant access (SEC-02)", () => {
     beforeEach(async () => {
         vi.clearAllMocks();
+        // User ids repeat between tests, so cached per-user results would otherwise carry over.
+        mcpCache.clear();
         await createUser("owner-a");
         await createUser("owner-b");
     });
@@ -682,6 +705,173 @@ describe("MCP cross-tenant access (SEC-02)", () => {
             } finally {
                 create.mockRestore();
                 replace.mockRestore();
+            }
+        });
+    });
+
+    describe("scene content tools", () => {
+        async function setup() {
+            const project = await prisma.project.create({ data: { title: "P", userId: "owner-a" } });
+            const scene = await prisma.structureNode.create({ data: { projectId: project.id, type: "SCENE", title: "S1" } });
+            const version = await prisma.contentVersion.create({ data: { nodeId: scene.id, content: "<p>Secret prose</p>" } });
+            return { scene, version };
+        }
+
+        it("refuses every scene content tool on another user's scene and leaks no prose", async () => {
+            const { scene, version } = await setup();
+            const read = await readAsA("read_scene_content", { nodeId: scene.id });
+            const nodeId = scene.id;
+            const sceneContentHash = read.contentHash;
+            const paragraphContentHash = read.paragraphs[0].contentHash;
+
+            const texts = await expectDeniedForB([
+                ["read_scene_content", { nodeId }],
+                ["write_scene_content", { nodeId, contentHash: sceneContentHash, content: "<p>Hijacked</p>" }],
+                ["write_scene_content", { nodeId, contentHash: sceneContentHash, blocks: [{ type: "BEAT", content: "Hijacked" }] }],
+                ["update_paragraph", { nodeId, index: 0, content: "Hijacked", paragraphContentHash, sceneContentHash, intent: "editorial" }],
+                ["insert_beat", { nodeId, afterParagraphIndex: 0, beatContent: "Hijacked", sceneContentHash }],
+                ["delete_beat", { nodeId, index: 0, paragraphContentHash, sceneContentHash }],
+                ["get_scene_versions", { nodeId, limit: 20 }],
+                ["restore_scene_version", { nodeId, versionId: version.id }],
+            ]);
+
+            for (const text of texts) expect(text).not.toContain("Secret prose");
+            expect(await prisma.contentVersion.findMany({ where: { nodeId } }))
+                .toMatchObject([{ id: version.id, content: "<p>Secret prose</p>" }]);
+        });
+
+        it("lets the owner read their own scene", async () => {
+            const { scene } = await setup();
+            const read = await readAsA("read_scene_content", { nodeId: scene.id });
+            expect(read.content).toContain("Secret prose");
+        });
+    });
+
+    describe("outline and annotation tools", () => {
+        async function setup() {
+            const project = await prisma.project.create({ data: { title: "P", userId: "owner-a" } });
+            const node = await prisma.structureNode.create({ data: { projectId: project.id, type: "SCENE", title: "S1" } });
+            return { project, node };
+        }
+
+        it("refuses outline and annotation writes and reads on another user's project", async () => {
+            const { project, node } = await setup();
+            const [listed] = await readAsA("get_outline", { projectId: project.id });
+            const projectId = project.id;
+            const nodeId = node.id;
+
+            await expectDeniedForB([
+                ["get_outline", { projectId }],
+                ["create_node", { projectId, type: "SCENE", title: "Intruder", synopsis: "", status: "OUTLINE" }],
+                ["update_node", { nodeId, contentHash: listed.contentHash, title: "Hijacked" }],
+                ["delete_node", { nodeId }],
+                ["batch_create_nodes", { projectId, nodes: [{ type: "SCENE", title: "Intruder" }] }],
+                ["add_annotation", { nodeId, content: "Hijacked", range: "", selectedText: "" }],
+            ]);
+
+            expect(await prisma.structureNode.findMany({ where: { projectId } })).toMatchObject([{ id: nodeId, title: "S1" }]);
+            expect(await prisma.annotation.count()).toBe(0);
+        });
+
+        it("lets the owner get their own outline", async () => {
+            const { project, node } = await setup();
+            const outline = await readAsA("get_outline", { projectId: project.id });
+            expect(outline).toMatchObject([{ id: node.id, title: "S1" }]);
+        });
+    });
+
+    describe("coaching tools and peer review", () => {
+        async function setup() {
+            const project = await prisma.project.create({ data: { title: "P", userId: "owner-a" } });
+            const scene = await prisma.structureNode.create({ data: { projectId: project.id, type: "SCENE", title: "S1" } });
+            return { project, scene };
+        }
+
+        it("refuses every coaching tool and peer review on another user's project", async () => {
+            const { project, scene } = await setup();
+            const projectId = project.id;
+            const sceneId = scene.id;
+            const run = vi.spyOn(PeerReviewController, "run").mockResolvedValue({} as never);
+            try {
+                await expectDeniedForB([
+                    ["get_plot_thread_status", { projectId }],
+                    ["get_scene_focus", { sceneId }],
+                    ["get_manuscript_context", { projectId }],
+                    ["get_consistency_context", { projectId, sceneId }],
+                    ["cross_reference_story_bible", { projectId, sceneId }],
+                    ["get_voice_context", { projectId, sceneId }],
+                    ["run_peer_review", { projectId }],
+                ]);
+                expect(run).not.toHaveBeenCalled();
+            } finally {
+                run.mockRestore();
+            }
+        });
+
+        it("lets the owner focus their own scene", async () => {
+            const { scene } = await setup();
+            const focus = await readAsA("get_scene_focus", { sceneId: scene.id });
+            expect(focus.scene.id).toBe(scene.id);
+        });
+    });
+
+    describe("story objects and relationships", () => {
+        it("refuses story object and relationship tools on another user's project and leaks nothing", async () => {
+            const project = await prisma.project.create({ data: { title: "P", userId: "owner-a" } });
+            const projectId = project.id;
+            const hero = await prisma.storyObject.create({
+                data: { projectId, type: "CHARACTER", name: "Hero", description: "Secret backstory" },
+            });
+            const rival = await prisma.storyObject.create({ data: { projectId, type: "CHARACTER", name: "Rival" } });
+            const objectId = hero.id;
+            const { contentHash } = await readAsA("get_story_object", { objectId });
+            const readObjects = () => prisma.storyObject.findMany({ where: { projectId }, orderBy: { name: "asc" } });
+            const before = await readObjects();
+
+            const texts = await expectDeniedForB([
+                ["list_story_objects", { projectId, limit: 50, offset: 0 }],
+                ["get_story_object", { objectId }],
+                ["create_story_object", { projectId, type: "CHARACTER", name: "Intruder" }],
+                ["update_story_object", { objectId, contentHash, name: "Hijacked" }],
+                ["delete_story_object", { objectId }],
+                ["batch_create_story_objects", { projectId, objects: [{ type: "CHARACTER", name: "Intruder" }] }],
+                ["list_relationships", { projectId }],
+                ["create_relationship", { projectId, type: "RELATED_TO", fromObjectId: hero.id, toObjectId: rival.id }],
+            ]);
+
+            for (const text of texts) expect(text).not.toContain("Secret backstory");
+            expect(await readObjects()).toEqual(before);
+            expect(await prisma.relationship.count()).toBe(0);
+        });
+    });
+
+    describe("projects and exports", () => {
+        it("refuses reading, updating and exporting another user's project", async () => {
+            const project = await prisma.project.create({ data: { title: "A's book", userId: "owner-a" } });
+            const projectId = project.id;
+            const { contentHash } = await readAsA("get_project", { projectId });
+
+            await expectDeniedForB([
+                ["get_project", { projectId }],
+                ["update_project", { projectId, contentHash, title: "Hijacked" }],
+                ["export_manuscript", { projectId }],
+                ["export_story_bible", { projectId }],
+                ["export_hashnode", { projectId }],
+                ["get_project_summary", { projectId }],
+            ]);
+
+            expect(await prisma.project.findUniqueOrThrow({ where: { id: projectId } })).toMatchObject({ title: "A's book" });
+        });
+
+        it("lists only the caller's own projects", async () => {
+            const projectA = await prisma.project.create({ data: { title: "PA", userId: "owner-a" } });
+            const projectB = await prisma.project.create({ data: { title: "PB", userId: "owner-b" } });
+
+            for (const [userId, own] of [["owner-a", projectA], ["owner-b", projectB]] as const) {
+                const result = await callTool(userId, "list_projects", { limit: 20, offset: 0 });
+                const listed = JSON.parse(result.content[0].text);
+                expect(listed.projects.map((p: { id: string }) => p.id)).toEqual([own.id]);
+                expect(listed.total).toBe(1);
             }
         });
     });

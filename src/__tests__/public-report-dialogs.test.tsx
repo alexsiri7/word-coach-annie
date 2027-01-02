@@ -58,9 +58,15 @@ async function typeMessage(text: string) {
 async function captureAndSaveScreenshot() {
   await click(screenshotCheckbox());
   await click(button("Capture Screenshot"));
-  // The dialog waits 350ms for itself to close before capturing.
-  await act(() => new Promise((r) => setTimeout(r, 400)));
-  await click(button("Done"));
+  // The dialog waits 350ms for itself to close before capturing, so retry until the editor is up.
+  const done = await vi.waitFor(
+    async () => {
+      await act(() => new Promise((r) => setTimeout(r, 20)));
+      return button("Done");
+    },
+    { timeout: 3000 },
+  );
+  await click(done);
   expect(document.querySelector('img[alt="Annotated screenshot"]')).not.toBeNull();
 }
 
