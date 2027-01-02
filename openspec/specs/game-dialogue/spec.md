@@ -78,3 +78,18 @@ Conversations SHALL be readable and writable through Annie's MCP tools, with the
 #### Scenario: An agent writes a conversation
 - WHEN an agent adds nodes to a conversation through the MCP tools
 - THEN they appear in the visual editor, and invalid nodes are refused with the same message the app gives
+
+### Requirement: What a character is told
+On a character's page, the author SHALL be able to pick a game state (act, goals, items, flags, stats, and each deal's Asked and Given toggles, or from a play save) and preview what the character is told in a fresh improvised conversation: the prompt plan from Punland's `prompt.ts` rendered as the backend would, each deal's state and what it adds, and the offered tools. The preview SHALL use Punland's own pinned code in the author's browser and SHALL change no game data.
+
+#### Scenario: Previewing deal states across a character's progression
+- WHEN the author picks states where a deal is unrevealed ("before asking"), stated with an unmet requirement ("asked, no job"), ready, and done
+- THEN each state shows the engine's deal state, the deal lines Punland's backend renders for that state, and the offered tools (`reveal:<deal>` when unrevealed, `give:<deal>` when ready, and no deal tool for that deal when stated or done, alongside any eligible character triggers)
+
+#### Scenario: Previewing from a play save
+- WHEN the author pastes or uploads a Punland save (`punland.save.v1`) or "Download my data" JSON
+- THEN the preview loads the saved state (keeping its room and progress) and renders what the character is told in that save without leaving the browser or modifying game data
+
+#### Scenario: An edit makes the preview out of date
+- WHEN the author edits the character after rendering a preview
+- THEN the preview marks the shown result out of date until the author refreshes it

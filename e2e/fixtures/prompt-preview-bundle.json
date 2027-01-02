@@ -1,0 +1,60 @@
+{
+  "files": [
+    {
+      "path": "assets/models.json",
+      "encoding": "utf8",
+      "content": "{\n  \"models\": [\n    {\n      \"id\": \"character/protagonist\",\n      \"kind\": \"character\",\n      \"model3d\": {\n        \"file\": \"models/characters/protagonist.glb\",\n        \"placeholder\": true\n      }\n    },\n    {\n      \"id\": \"character/crow\",\n      \"kind\": \"character\",\n      \"model3d\": {\n        \"file\": \"models/characters/crow.glb\",\n        \"placeholder\": true\n      }\n    },\n    {\n      \"id\": \"scene/pub\",\n      \"kind\": \"scene\",\n      \"model3d\": {\n        \"file\": \"models/scenes/pub.glb\",\n        \"placeholder\": true\n      }\n    }\n  ]\n}\n"
+    },
+    {
+      "path": "characters/third-crow.json",
+      "encoding": "utf8",
+      "content": "{\n  \"name\": \"Third crow\",\n  \"sheet\": \"Suspicious of outsiders, sharp-eyed and proud of his neighbourhood.\",\n  \"canned\": \"Keep moving, cat.\",\n  \"player_objective\": \"get Russell Caw to vouch for you\"\n}\n"
+    },
+    {
+      "path": "content/acts.json",
+      "encoding": "utf8",
+      "content": "{\n  \"acts\": [\n    {\n      \"id\": \"1\",\n      \"name\": \"Act 1: The first show\",\n      \"goals\": [\n        {\n          \"id\": \"hired\",\n          \"name\": \"Honest work\"\n        },\n        {\n          \"id\": \"lives-here\",\n          \"name\": \"Someone who lives here\",\n          \"hidden\": true\n        }\n      ]\n    }\n  ]\n}\n"
+    },
+    {
+      "path": "content/characters.json",
+      "encoding": "utf8",
+      "content": "{\n  \"protagonist\": {\n    \"name\": \"Paws Anka\",\n    \"model\": \"character/protagonist\"\n  },\n  \"characters\": [\n    {\n      \"id\": \"third-crow\",\n      \"name\": \"Third crow\",\n      \"model\": \"character/crow\",\n      \"playerObjective\": \"get Russell Caw to vouch for you\",\n      \"deals\": [\n        {\n          \"id\": \"vouch\",\n          \"reaches\": \"lives-here\",\n          \"when\": [\n            {\n              \"act\": \"1\"\n            }\n          ],\n          \"reveal\": {\n            \"line\": \"Russell Caw doesn't vouch for tourists.\",\n            \"effects\": [\n              {\n                \"addGoal\": \"lives-here\"\n              }\n            ]\n          },\n          \"asks\": \"proof you're one of us: someone in charge on your side, and honest work here\",\n          \"judge\": \"model\",\n          \"say\": \"The Mayor vouches for me, and I work here.\",\n          \"requires\": [\n            {\n              \"any\": [\n                {\n                  \"has\": \"mayors-approval\"\n                },\n                {\n                  \"has\": \"mayors-rosette\"\n                }\n              ]\n            },\n            {\n              \"goal\": \"hired\"\n            }\n          ],\n          \"notYet\": [\n            {\n              \"when\": [\n                {\n                  \"not\": {\n                    \"goal\": \"hired\"\n                  }\n                }\n              ],\n              \"text\": \"He has no honest work here yet.\"\n            }\n          ],\n          \"gives\": {\n            \"line\": \"You've got Russell Caw's yes.\",\n            \"effects\": [\n              {\n                \"reachGoal\": \"lives-here\"\n              }\n            ]\n          }\n        }\n      ]\n    }\n  ]\n}\n"
+    },
+    {
+      "path": "content/conversations/third-crow.json",
+      "encoding": "utf8",
+      "content": "{\n  \"id\": \"third-crow\",\n  \"character\": \"third-crow\",\n  \"entry\": \"improv\",\n  \"nodes\": [\n    {\n      \"id\": \"improv\",\n      \"type\": \"improv\",\n      \"persona\": \"Suspicious of outsiders.\",\n      \"situation\": [],\n      \"knows\": [],\n      \"mustNotReveal\": [],\n      \"brief\": [],\n      \"mustSay\": [],\n      \"escalation\": [],\n      \"outcomes\": [],\n      \"canned\": \"Keep moving, cat.\",\n      \"fallback\": {\n        \"line\": \"Busy night.\",\n        \"effects\": []\n      }\n    }\n  ]\n}\n"
+    },
+    {
+      "path": "content/items.json",
+      "encoding": "utf8",
+      "content": "{\n  \"start\": [],\n  \"items\": {\n    \"mayors-approval\": {\n      \"name\": \"Mayor's approval\",\n      \"noUse\": \"No use for that here.\"\n    },\n    \"mayors-rosette\": {\n      \"name\": \"Mayor's rosette\",\n      \"noUse\": \"No use for that here.\"\n    }\n  }\n}\n"
+    },
+    {
+      "path": "content/objects.json",
+      "encoding": "utf8",
+      "content": "{\n  \"objects\": []\n}\n"
+    },
+    {
+      "path": "content/rooms/pub.json",
+      "encoding": "utf8",
+      "content": "{\n  \"world\": \"street\",\n  \"model\": \"scene/pub\",\n  \"label\": \"THE THREE CROWS\",\n  \"place\": {\n    \"verb\": \"Inside\",\n    \"name\": \"The Three Crows\"\n  },\n  \"hint\": \"Three crows sit at the bar.\",\n  \"start\": {\n    \"x\": 0,\n    \"z\": -1\n  },\n  \"walkable\": [\n    {\n      \"x\": -3,\n      \"z\": -2\n    },\n    {\n      \"x\": 3,\n      \"z\": -2\n    },\n    {\n      \"x\": 3,\n      \"z\": 0\n    },\n    {\n      \"x\": -3,\n      \"z\": 0\n    }\n  ],\n  \"hotspots\": [\n    {\n      \"id\": \"third-crow\",\n      \"name\": \"Third crow\",\n      \"verb\": \"Talk to\",\n      \"target\": {\n        \"entity\": \"third-crow\",\n        \"at\": {\n          \"x\": 1,\n          \"z\": -1\n        }\n      },\n      \"walkTo\": {\n        \"x\": 0.5,\n        \"z\": -1\n      },\n      \"interactions\": [\n        {\n          \"verb\": \"talk\",\n          \"effects\": [\n            {\n              \"talk\": \"third-crow\"\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}\n"
+    },
+    {
+      "path": "content/stats.json",
+      "encoding": "utf8",
+      "content": "{\n  \"stats\": []\n}\n"
+    },
+    {
+      "path": "content/worlds.json",
+      "encoding": "utf8",
+      "content": "{\n  \"worlds\": [\n    {\n      \"id\": \"street\",\n      \"name\": \"Street\",\n      \"start\": \"pub\"\n    }\n  ]\n}\n"
+    },
+    {
+      "path": "manifest.json",
+      "encoding": "utf8",
+      "content": "{\n  \"game\": \"tune-story-preview\",\n  \"name\": \"Tune Story Preview\",\n  \"schemaVersion\": \"1.47\",\n  \"start\": {\n    \"room\": \"pub\",\n    \"items\": []\n  },\n  \"files\": [\n    \"assets/models.json\",\n    \"characters/third-crow.json\",\n    \"content/acts.json\",\n    \"content/characters.json\",\n    \"content/conversations/third-crow.json\",\n    \"content/items.json\",\n    \"content/objects.json\",\n    \"content/rooms/pub.json\",\n    \"content/stats.json\",\n    \"content/worlds.json\"\n  ]\n}\n"
+    }
+  ],
+  "warnings": []
+}

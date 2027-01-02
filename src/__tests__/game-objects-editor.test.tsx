@@ -932,6 +932,30 @@ describe("GameObjectsEditor", () => {
         const objects = { act: [{ id: "1" }], room: [{ id: "pub" }], model: [] } as never;
         expect(parseGameObject("weeks", newObject("weeks", "weeks", objects))).toMatchObject({ success: true });
     });
+
+    it("refuses to export for prompt preview while a character edit has failed to save", async () => {
+        OBJECTS.character = [{ id: "sheryl", name: "Sheryl Caw", model: "character/crow" }];
+        try {
+            await mount();
+            act(() => button("Characters").click());
+            act(() => button("Sheryl Caw").click());
+            refuse = "A name is required";
+            typeInto(labelled("Name"), "Sheryl");
+            await act(async () => {
+                button("Show what they're told").click();
+            });
+            await vi.waitFor(() => {
+                expect(container.textContent).toContain("Save the edits first: they are not saved yet");
+            });
+            expect(puts).toHaveLength(1);
+            const exportCalls = vi
+                .mocked(fetch)
+                .mock.calls.filter(([url]) => typeof url === "string" && url.includes("/game/export"));
+            expect(exportCalls).toEqual([]);
+        } finally {
+            delete OBJECTS.character;
+        }
+    });
 });
 
 describe("GameObjectsEditor at an address (issue 1698)", () => {

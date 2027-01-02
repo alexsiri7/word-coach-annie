@@ -83,3 +83,6 @@ state.json
 /src/lib/game/punland/
 # Punland's test fixtures, fetched only for tests via scripts/punland-validator.mjs --with-fixtures
 /src/__tests__/punland-fixtures/
+# Punland's prompt preview engine and Pyodide assets, fetched via scripts/punland-validator.mjs --with-prompt
+/src/lib/game/punland-prompt/
+/public/punland-prompt/
