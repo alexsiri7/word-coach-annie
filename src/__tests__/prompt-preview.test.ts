@@ -249,6 +249,181 @@ describe("prompt-preview state & saves", () => {
             }
         }
     });
+
+    it("drains reveal cues before running a second deal or askHint, and runs give:<deal> effects without false item-taken clashes", () => {
+        const multiDealFiles = files.map((file) => {
+            if (file.path === "content/acts.json") {
+                const acts = JSON.parse(file.content);
+                acts.acts[0].goals[0].hints = [{ after: { asks: 1 }, text: "Ask at the bar." }];
+                acts.acts[0].goals.push({ id: "extra-goal", name: "Extra goal", hidden: true });
+                return { ...file, content: JSON.stringify(acts) };
+            }
+            if (file.path === "content/characters.json") {
+                const chars = JSON.parse(file.content);
+                chars.characters[0].givesHints = true;
+                chars.characters[0].plays = [{ instrument: "drums", skill: 3 }];
+                chars.characters[0].deals = [
+                    {
+                        id: "wait-reveal",
+                        reaches: "lives-here",
+                        when: [{ act: "1" }],
+                        reveal: {
+                            line: "Wait a moment.",
+                            effects: [{ wait: 1000 }, { addGoal: "lives-here" }],
+                        },
+                        asks: "a ticket",
+                        judge: "model",
+                        say: "Here is the ticket.",
+                        requires: [{ has: "mayors-approval" }],
+                        gives: {
+                            line: "Deal done.",
+                            effects: [
+                                { take: "mayors-approval" },
+                                { set: "deal-flag", to: true },
+                                { reachGoal: "lives-here" },
+                            ],
+                        },
+                    },
+                    {
+                        id: "join-band",
+                        when: [{ act: "1" }],
+                        reveal: {
+                            line: "Looking for a band.",
+                            effects: [{ addGoal: "extra-goal" }],
+                        },
+                        asks: "a spot in the band",
+                        judge: "model",
+                        say: "Join us.",
+                        choose: { from: "plays" },
+                        requires: [{ goal: "hired" }],
+                        gives: {
+                            line: "I'm in.",
+                            effects: [{ join: "third-crow", as: "$choice" }],
+                        },
+                    },
+                ];
+                return { ...file, content: JSON.stringify(chars) };
+            }
+            if (file.path === "characters/third-crow.json") {
+                const sheet = JSON.parse(file.content);
+                sheet.gives_hints = true;
+                return { ...file, content: JSON.stringify(sheet) };
+            }
+            if (file.path === "manifest.json") {
+                const manifest = JSON.parse(file.content);
+                return {
+                    ...file,
+                    content: JSON.stringify({
+                        ...manifest,
+                        schemaVersion: "1.55",
+                        files: [...manifest.files, "content/instruments.json"],
+                    }),
+                };
+            }
+            return file;
+        });
+        multiDealFiles.push({
+            path: "content/instruments.json",
+            content: JSON.stringify({ instruments: [{ id: "drums", name: "Drums" }] }),
+        });
+
+        const multiParsed = previewContent(multiDealFiles);
+        expect(multiParsed.issues).toEqual([]);
+        const multiContent = multiParsed.content!;
+
+        // 1. Both Asked deals run cleanly even when the first starts with `wait`, leaving cue null so `askHint` also runs.
+        const askedBuilt = previewState(multiContent, "third-crow", {
+            act: "1",
+            conditions: [],
+            asked: ["wait-reveal", "join-band"],
+            given: [],
+        });
+        expect("state" in askedBuilt).toBe(true);
+        if ("state" in askedBuilt) {
+            expect(askedBuilt.state.cue ?? null).toBeNull();
+            expect(askedBuilt.state.addedGoals).toContain("lives-here");
+            expect(askedBuilt.state.addedGoals).toContain("extra-goal");
+            const factsRes = previewFacts(multiContent, askedBuilt.state, "third-crow", "Any idea about Honest work?");
+            expect("facts" in factsRes).toBe(true);
+            if ("facts" in factsRes) {
+                expect(factsRes.facts.hint_asks).toEqual({ hired: 1 });
+            }
+        }
+
+        // 2. Ready Given deals run `give:<deal>` (flags set, taken item removed without contradiction, join adds to band).
+        const givenBuilt = previewState(multiContent, "third-crow", {
+            act: "1",
+            conditions: [{ has: "mayors-approval" }, { goal: "hired" }],
+            asked: ["wait-reveal", "join-band"],
+            given: ["wait-reveal", "join-band"],
+        });
+        expect("state" in givenBuilt).toBe(true);
+        if ("state" in givenBuilt) {
+            expect(givenBuilt.state.flags["deal-flag"]).toBe(true);
+            expect(givenBuilt.state.inventory.carried).not.toContain("mayors-approval");
+            expect(givenBuilt.state.band).toEqual([{ character: "third-crow", instrument: "drums" }]);
+        }
+    });
+
+    it("picks a room where the character is present matching world conditions, and still rejects unreachable worlds", () => {
+        const twoWorldFiles = files.map((file) => {
+            if (file.path === "manifest.json") {
+                const manifest = JSON.parse(file.content);
+                return {
+                    ...file,
+                    content: JSON.stringify({
+                        ...manifest,
+                        files: [...manifest.files, "content/rooms/web.json"],
+                    }),
+                };
+            }
+            if (file.path === "content/worlds.json") {
+                const worlds = JSON.parse(file.content);
+                return {
+                    ...file,
+                    content: JSON.stringify({
+                        worlds: [...worlds.worlds, { id: "online", name: "Online", start: "web" }],
+                    }),
+                };
+            }
+            return file;
+        });
+        const pub = JSON.parse(files.find((f) => f.path === "content/rooms/pub.json")!.content);
+        twoWorldFiles.push({
+            path: "content/rooms/web.json",
+            content: JSON.stringify({
+                ...pub,
+                world: "online",
+                label: "WEB",
+                place: { verb: "On", name: "The Web" },
+            }),
+        });
+        const twoWorldContent = previewContent(twoWorldFiles).content!;
+
+        const positiveWorld = previewState(twoWorldContent, "third-crow", {
+            act: "1",
+            conditions: [{ world: "online" }],
+            asked: [],
+            given: [],
+        });
+        expect("state" in positiveWorld && positiveWorld.state.room).toBe("web");
+
+        const negatedWorld = previewState(twoWorldContent, "third-crow", {
+            act: "1",
+            conditions: [{ not: { world: "street" } }],
+            asked: [],
+            given: [],
+        });
+        expect("state" in negatedWorld && negatedWorld.state.room).toBe("web");
+
+        const impossibleWorld = previewState(parsed.content!, "third-crow", {
+            act: "1",
+            conditions: [{ world: "online" }],
+            asked: [],
+            given: [],
+        });
+        expect(impossibleWorld).toEqual({ problem: "these conditions can't all hold at once" });
+    });
 });
 
 describe("prompt-preview acceptance (Pyodide renderer)", () => {
@@ -318,15 +493,16 @@ describe("prompt-preview acceptance (Pyodide renderer)", () => {
         "renders third crow state: $name",
         async ({ pick, dealState, expectedLine, extraLine, expectedOffered }) => {
             const { deals, rendered } = await renderPick(pick);
-            const expectedKeys: (keyof PromptRenderResult)[] = [
-                "dealLines",
-                "done",
-                "offered",
-                "reply",
-                "system",
-                "tools",
-                "unknown",
-            ];
+            const expectedKeysMap = {
+                dealLines: true,
+                done: true,
+                offered: true,
+                reply: true,
+                system: true,
+                tools: true,
+                unknown: true,
+            } as const satisfies Record<keyof PromptRenderResult, true>;
+            const expectedKeys = Object.keys(expectedKeysMap).sort();
             expect(Object.keys(rendered).sort()).toEqual(expectedKeys);
             expect(typeof rendered.system).toBe("string");
             expect(typeof rendered.reply).toBe("string");
@@ -357,5 +533,14 @@ describe("prompt-preview acceptance (Pyodide renderer)", () => {
         const bigBundle = [...extraSheets, ...files];
         const { rendered } = await renderPick({ act: "1", conditions: [], asked: [], given: [] }, bigBundle);
         expect(rendered.offered).toEqual(["reveal:vouch"]);
+    }, 30_000);
+
+    it("renders an opening turn with no offered tools when reply is blank or null", async () => {
+        for (const reply of ["", "   ", null as unknown as string]) {
+            const { rendered } = await renderPick({ act: "1", conditions: [], asked: [], given: [] }, files, reply);
+            expect(rendered.reply).toBe("(The cat walks up to you.)");
+            expect(rendered.offered).toEqual([]);
+            expect(rendered.tools).toEqual([]);
+        }
     }, 30_000);
 });

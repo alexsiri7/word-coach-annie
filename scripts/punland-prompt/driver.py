@@ -101,14 +101,16 @@ async def render(export_json: str, character: str, facts_json: str, reply: str |
     with_names(facts, {k: s.name for k, s in sheets.items()})
     unknown = unknown_ids(facts, says, sheet, hints)
     carrying = frozenset(facts.carrying)
-    prompt = prepare(sheet, Conversation(), reply, carrying, facts, None, says, hints=hints)
+    # Treat None, Pyodide JsNull, and blank strings as the opening turn so Python receives None.
+    normalized_reply = reply if isinstance(reply, str) and reply.strip() else None
+    prompt = prepare(sheet, Conversation(), normalized_reply, carrying, facts, None, says, hints=hints)
     system, rendered_reply = _system_and_reply(prompt)
     full_lines = system.splitlines()
 
     deal_lines: dict[str, list[str]] = {}
     for deal in sheet.deals:
         without = replace(sheet, deals=tuple(other for other in sheet.deals if other is not deal))
-        other_prompt = prepare(without, Conversation(), reply, carrying, facts, None, says, hints=hints)
+        other_prompt = prepare(without, Conversation(), normalized_reply, carrying, facts, None, says, hints=hints)
         other_system, _ = _system_and_reply(other_prompt)
         other_lines = set(other_system.splitlines())
         deal_lines[deal.id] = [line for line in full_lines if line.strip() and line not in other_lines]

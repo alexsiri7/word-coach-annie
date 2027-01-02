@@ -56,7 +56,7 @@ export async function createRenderer(base) {
                     JSON.stringify({ files }),
                     character,
                     JSON.stringify(facts),
-                    reply ?? null,
+                    typeof reply === "string" && reply.trim() ? reply : undefined,
                 );
                 return JSON.parse(jsonText);
             });

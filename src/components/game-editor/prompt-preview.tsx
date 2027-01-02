@@ -130,6 +130,7 @@ export function PromptPreview({
     const renderSeqRef = useRef(0);
     const exportingRef = useRef(false);
     const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const saveFileInputRef = useRef<HTMLInputElement | null>(null);
 
     const activeSave = saves[saveIndex] ?? null;
     const characterJson = useMemo(() => JSON.stringify(character), [character]);
@@ -421,6 +422,7 @@ export function PromptPreview({
                         <Input
                             aria-label="Player says"
                             className="h-8 text-sm"
+                            placeholder="Leave blank for opening turn"
                             value={reply}
                             onChange={(e) => setReply(e.target.value)}
                         />
@@ -485,12 +487,14 @@ export function PromptPreview({
                     <div className="mt-2 space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
                             <input
+                                ref={saveFileInputRef}
                                 type="file"
                                 accept=".json,application/json"
                                 aria-label="Upload play save"
                                 className="text-xs"
                                 onChange={(e) => {
                                     const file = e.target.files?.[0];
+                                    e.target.value = "";
                                     if (!file) return;
                                     void file.text().then(
                                         (text) => {
@@ -512,6 +516,7 @@ export function PromptPreview({
                                     variant="ghost"
                                     className="h-7 text-xs"
                                     onClick={() => {
+                                        if (saveFileInputRef.current) saveFileInputRef.current.value = "";
                                         setSaveText("");
                                         setSaves([]);
                                         setSaveIndex(0);

@@ -7,6 +7,7 @@
 import { readContent, type ContentIssue } from "@/lib/game/punland-prompt/content/validate";
 import {
     allHold,
+    DEAL_GIVE_PREFIX,
     DEAL_REVEAL_PREFIX,
     dealState,
     firedKey,
@@ -76,6 +77,69 @@ export function previewContent(files: readonly ExportFile[]): { content: Content
     return readContent(record, { withSheets: true });
 }
 
+const MAX_CUE_TICKS = 100;
+
+/** Advances `tick` while a cutscene `cue` is active so pending effects run to completion. */
+function drainCue(content: Content, initial: GameState): GameState {
+    let current = initial;
+    for (let i = 0; i < MAX_CUE_TICKS && current.cue; i++) {
+        const dtMs = Number.isFinite(current.cue.ms) ? Math.max(0, current.cue.ms) : 0;
+        const next = apply(content, current, { type: "tick", dtMs }).state;
+        if (next === current) break;
+        current = next;
+    }
+    return current;
+}
+
+function collectTakenItems(before: GameState, after: GameState, taken: Set<string>): void {
+    const carried = new Set(after.inventory.carried);
+    for (const item of before.inventory.carried) {
+        if (!carried.has(item)) taken.add(item);
+    }
+}
+
+function stripTakenItemCondition(condition: PunlandCondition, taken: ReadonlySet<string>): PunlandCondition | null {
+    if ("has" in condition && taken.has(condition.has)) return null;
+    if ("wearing" in condition && taken.has(condition.wearing)) return null;
+    if ("any" in condition) {
+        const kept = condition.any
+            .map((inner) => stripTakenItemCondition(inner, taken))
+            .filter((inner): inner is PunlandCondition => inner !== null);
+        return kept.length < condition.any.length ? null : condition;
+    }
+    return condition;
+}
+
+function withoutTakenItems(conditions: readonly PunlandCondition[], taken: ReadonlySet<string>): PunlandCondition[] {
+    if (taken.size === 0) return [...conditions];
+    return conditions
+        .map((c) => stripTakenItemCondition(c, taken))
+        .filter((c): c is PunlandCondition => c !== null);
+}
+
+function runDealTrigger(
+    content: Content,
+    state: GameState,
+    character: string,
+    trigger: string,
+    takenItems: Set<string>,
+    choice?: string,
+): { state: GameState; ran: boolean } {
+    const next = apply(content, state, {
+        type: "trigger",
+        character,
+        trigger,
+        ...(choice !== undefined && { choice }),
+    }).state;
+    if (next === state) return { state, ran: false };
+    const drained = drainCue(content, next);
+    collectTakenItems(state, drained, takenItems);
+    return {
+        state: drained.talking === character ? drained : { ...drained, talking: character },
+        ran: true,
+    };
+}
+
 /** Builds the `GameState` for a character preview from `picked`, or explains why it cannot hold. */
 export function previewState(
     content: Content,
@@ -91,14 +155,17 @@ export function previewState(
     state = meeting(content, state, when);
 
     if (!picked.save) {
-        const placedRoom = Object.entries(content.rooms).find(([, room]) =>
+        const presentRooms = Object.entries(content.rooms).filter(([, room]) =>
             room.hotspots.some(
                 (hotspot) =>
                     "entity" in hotspot.target &&
                     hotspot.target.entity === character &&
                     isPresent(content, state, hotspot),
             ),
-        )?.[0];
+        );
+        const placedRoom =
+            presentRooms.find(([, room]) => allHold(content, state, when, room.world))?.[0] ??
+            presentRooms[0]?.[0];
         if (placedRoom) state = { ...state, room: placedRoom };
     }
 
@@ -108,29 +175,37 @@ export function previewState(
     }
 
     // Open the conversation with the engine's own `talk` command so `talked` / `met` match play.
-    state = apply(content, state, { type: "begin", talk: character as CharacterId }).state;
+    state = drainCue(content, apply(content, state, { type: "begin", talk: character as CharacterId }).state);
     if (state.talking !== character) {
         state = { ...state, talking: character };
     }
 
+    const takenItems = new Set<string>();
     for (const dealId of picked.asked) {
-        const key = firedKey(character, dealId);
-        const next = apply(content, state, {
-            type: "trigger",
-            character,
-            trigger: `${DEAL_REVEAL_PREFIX}${dealId}`,
-        }).state;
-        if (next !== state) {
-            state = next;
-        } else if (!(state.stated ?? []).includes(key)) {
-            state = { ...state, stated: [...(state.stated ?? []), key] };
+        const res = runDealTrigger(content, state, character, `${DEAL_REVEAL_PREFIX}${dealId}`, takenItems);
+        if (res.ran) {
+            state = res.state;
+        } else {
+            const key = firedKey(character, dealId);
+            if (!(state.stated ?? []).includes(key)) {
+                state = { ...state, stated: [...(state.stated ?? []), key] };
+            }
         }
     }
 
-    const deals = content.characters[character]?.deals ?? [];
+    const char = content.characters[character];
+    const deals = char?.deals ?? [];
     const givenGoals: PunlandCondition[] = [];
     for (const dealId of picked.given) {
         const deal = deals.find((d) => d.id === dealId);
+        if (deal && dealState(content, state, character, deal) === "ready") {
+            const choice = deal.choose?.from === "plays" ? char?.plays?.[0]?.instrument : undefined;
+            const res = runDealTrigger(content, state, character, `${DEAL_GIVE_PREFIX}${dealId}`, takenItems, choice);
+            if (res.ran) {
+                state = res.state;
+                continue;
+            }
+        }
         if (deal?.reaches) {
             givenGoals.push({ goal: deal.reaches } as PunlandCondition);
         }
@@ -139,11 +214,17 @@ export function previewState(
             state = { ...state, fired: [...state.fired, key] };
         }
     }
+
+    const remainingWhen = withoutTakenItems(when, takenItems);
     if (givenGoals.length > 0) {
-        state = meeting(content, state, [{ act: state.act } as PunlandCondition, ...when, ...givenGoals]);
+        state = meeting(content, state, [{ act: state.act } as PunlandCondition, ...remainingWhen, ...givenGoals]);
     }
 
-    if ((picked.asked.length > 0 || givenGoals.length > 0) && !allHold(content, state, [...when, ...givenGoals], world)) {
+    const finalWorld = Object.hasOwn(content.rooms, state.room) ? content.rooms[state.room]!.world : null;
+    if (
+        (picked.asked.length > 0 || picked.given.length > 0) &&
+        !allHold(content, state, [...remainingWhen, ...givenGoals], finalWorld)
+    ) {
         return { problem: "these conditions can't all hold at once" };
     }
 

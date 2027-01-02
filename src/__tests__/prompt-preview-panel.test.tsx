@@ -514,4 +514,110 @@ describe("PromptPreview panel", () => {
         await vi.waitFor(() => expect(renderedFacts).toHaveLength(2));
         expect(renderedFacts[1].carrying).toEqual(["mayors-approval"]);
     });
+
+    it("resets the save file input after upload so the same file can be loaded again after Clear save", async () => {
+        await act(async () => {
+            root.render(
+                <PromptPreview
+                    projectId="p1"
+                    character={CHARACTER}
+                    refs={REFS}
+                    prepare={async () => ({ ok: true })}
+                    createClient={() => ({ render: vi.fn(), terminate: vi.fn() })}
+                />,
+            );
+        });
+
+        const fileInput = container.querySelector<HTMLInputElement>('input[aria-label="Upload play save"]')!;
+        const saveJson = JSON.stringify({
+            version: 1,
+            room: "pub",
+            savedAt: "2026-12-31T10:00:00Z",
+            act: "1",
+        });
+        const file = new File([saveJson], "save.json", { type: "application/json" });
+        Object.defineProperty(file, "text", { value: async () => saveJson });
+        Object.defineProperty(fileInput, "files", { value: [file], configurable: true });
+        let valueWasReset = false;
+        Object.defineProperty(fileInput, "value", {
+            get: () => (valueWasReset ? "" : "C:\\fakepath\\save.json"),
+            set: (v: string) => {
+                if (v === "") valueWasReset = true;
+            },
+            configurable: true,
+        });
+
+        await act(async () => {
+            fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        expect(valueWasReset).toBe(true);
+        await vi.waitFor(() => {
+            expect(container.textContent).toContain("Clear save");
+        });
+
+        valueWasReset = false;
+        const clearBtn = [...container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Clear save")!;
+        await act(async () => {
+            clearBtn.click();
+        });
+        expect(valueWasReset).toBe(true);
+    });
+
+    it("removes the shown result and shows the alert when a subsequent pick cannot hold", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => ({
+                ok: true,
+                status: 200,
+                headers: new Headers(),
+                json: async () => bundle,
+            })),
+        );
+        const client: PromptWorkerClient = {
+            render: vi.fn(async () => makeResult("Initial system prompt")),
+            terminate: vi.fn(),
+        };
+
+        await act(async () => {
+            root.render(
+                <PromptPreview
+                    projectId="p1"
+                    character={CHARACTER}
+                    refs={REFS}
+                    prepare={async () => ({ ok: true })}
+                    createClient={() => client}
+                />,
+            );
+        });
+
+        await act(async () => {
+            showButton().click();
+        });
+        await vi.waitFor(() => {
+            expect(container.querySelector('[data-testid="prompt-preview-result"]')).not.toBeNull();
+        });
+
+        const addBtn = [...container.querySelectorAll("button")].find((b) =>
+            b.textContent?.includes("Add state condition"),
+        )!;
+        await act(async () => {
+            addBtn.click();
+        });
+        await act(async () => {
+            addBtn.click();
+        });
+        const kind2 = container.querySelector<HTMLSelectElement>('select[aria-label="State condition 2: kind"]')!;
+        await act(async () => {
+            kind2.value = "not";
+            kind2.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+
+        await vi.waitFor(() => {
+            expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+                "these conditions can't all hold at once",
+            );
+        });
+        expect(container.querySelector('[data-testid="prompt-preview-result"]')).toBeNull();
+        expect(container.querySelector('table[aria-label="Deal states in this preview"]')).toBeNull();
+    });
 });

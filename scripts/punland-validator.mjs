@@ -26,22 +26,26 @@
 //
 // Pass `--with-prompt` to also fetch the prompt preview's TypeScript closure (`content/validate.ts`,
 // `domain/prompt.ts`, `domain/save.ts`, `rules/index.ts`) into `src/lib/game/punland-prompt/` and
-// Punland's Python modules (`backend/src/punland_api/*.py`) into `public/punland-prompt/backend.json`,
-// verified together against `promptSha256` in the lock. With `--with-prompt`, it also copies the
-// Pyodide runtime from `node_modules/pyodide` and downloads the required `pydantic` wheels from
-// `cdn.jsdelivr.net` (including when `PUNLAND_SRC` is set) into `public/punland-prompt/`, checked
-// against the sha256 digests in `node_modules/pyodide/pyodide-lock.json` (not `promptSha256`).
+// the Python modules listed in `PROMPT_BACKEND_MODULES` under `backend/src/punland_api/` into
+// `public/punland-prompt/backend.json`, verified together against `promptSha256` in the lock. With
+// `--with-prompt`, it also copies the Pyodide runtime from `node_modules/pyodide` and downloads the
+// required `pydantic` wheels from `cdn.jsdelivr.net` (including when `PUNLAND_SRC` is set) into
+// `public/punland-prompt/`, checked against the sha256 digests in `node_modules/pyodide/pyodide-lock.json`
+// (not `promptSha256`).
 //
 // Usage:
 //   node scripts/punland-validator.mjs                      fetch the pinned validator into src/lib/game/punland
 //   npm run punland:fetch                                   the same
 //   node scripts/punland-validator.mjs --with-fixtures      also fetch test fixtures into src/__tests__/punland-fixtures
 //   node scripts/punland-validator.mjs --with-prompt        also fetch prompt preview engine + Pyodide assets
-//   node scripts/punland-validator.mjs --bump [ref]         pin Punland's <ref> (default main; a branch,
-//                                                           tag or commit), fetch it and rewrite the lock
+//   npm run punland:bump [-- <ref>]                         pin Punland's <ref> (default main; a branch,
+//                                                           tag or commit), fetch validator + prompt files, and
+//                                                           rewrite scripts/punland-validator.lock with promptSha256
+//   node scripts/punland-validator.mjs --bump --with-prompt [ref]    the same
 //   node scripts/punland-validator.mjs --bump --with-fixtures [ref]  also pin fixturesSha256 in the lock
-//   node scripts/punland-validator.mjs --bump --with-prompt [ref]    also pin promptSha256 in the lock
-//   npm run punland:bump [-- <ref>]                         the same as --bump --with-prompt
+//   node scripts/punland-validator.mjs --bump [ref]         pin only validator sha256 (omits promptSha256, so
+//                                                           builds/tests reject it unless --with-prompt is also
+//                                                           passed or a temporary PUNLAND_LOCK is used)
 //
 // GitHub's brief errors (HTTP 503) are waited out: each file is tried for about a minute. When GitHub
 // still can't be reached it fails, naming the URL, unless a copy is already there and CI is not set:
