@@ -10,7 +10,7 @@ import { goalTree } from "@/lib/game/goal-tree";
 
 export const CONDITION_NAMES = ["has", "wearing", "pickedUp", "gathered", "flag", "stat", "highest", "act", "goal", "shown", "visited", "world", "known", "talked", "named", "rank", "inBand", "bandHas", "bandSize", "bandNamed", "songs", "ago", "week", "day", "showNight", "dayOver", "ran", "any", "not"] as const;
 export const EFFECT_NAMES = [
-  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "closeChat", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "pullBack", "expression", "announce", "converse", "ask", "learn", "fade", "smoke", "showRanking", "showArticle", "arrangeComplaints", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "recruitCard", "startDay", "endDay", "sleep", "caption", "snap", "enterWorld", "connect", "prompt",
+  "say", "goTo", "goBack", "enter", "exit", "wait", "pickUp", "give", "take", "wear", "takeOff", "gather", "set", "talk", "changeStat", "reachGoal", "addGoal", "move", "hide", "show", "zoom", "zoomOut", "closeChat", "chat", "hold", "putAway", "compose", "sing", "dollyZoom", "pullBack", "expression", "announce", "converse", "ask", "learn", "fade", "smoke", "showRanking", "showArticle", "arrangeComplaints", "lookout", "sound", "music", "join", "leave", "face", "gesture", "perform", "sit", "stand", "lie", "propState", "closeWeek", "nameBand", "recruitCard", "startDay", "endDay", "sleep", "caption", "snap", "enterWorld", "connect", "prompt",
 ] as const;
 export const VERBS = ["look", "use", "talk", "pickup", "go", "sit", "write"] as const;
 
@@ -391,6 +391,8 @@ export type Effect =
   | { showArticle: true }
   /** Opens the Gutter Lane complaints corkboard lyric-arranger; effects after it wait until it closes or is solved. */
   | { arrangeComplaints: true }
+  /** Opens Baa-nksy's 3D map-view lookout minigame; effects after it run when it resolves (schema 1.113). */
+  | { lookout: true }
   /** Begins day 1 after the current reaction or conversation finishes (while weeks are active and day is 0), playing `weeks.day` without counting toward the week (schema 1.51). */
   | { startDay: true }
   /** Ends the current day after the current reaction or conversation finishes (while weeks are active), incrementing `day` and playing `weeks.day` (schema 1.51). */
@@ -793,6 +795,7 @@ export const EffectSchema: z.ZodType<Effect> = z.lazy(() =>
     recruitCard: z.strictObject({ recruitCard: Id }),
     showArticle: z.strictObject({ showArticle: z.literal(true, { error: () => "must be true" }) }),
     arrangeComplaints: z.strictObject({ arrangeComplaints: z.literal(true, { error: () => "must be true" }) }),
+    lookout: z.strictObject({ lookout: z.literal(true, { error: () => "must be true" }) }),
     startDay: z.strictObject({ startDay: z.literal(true, { error: () => "must be true" }) }),
     endDay: z.strictObject({ endDay: z.literal(true, { error: () => "must be true" }) }),
     sleep: z.strictObject({ sleep: z.literal(true, { error: () => "must be true" }) }),

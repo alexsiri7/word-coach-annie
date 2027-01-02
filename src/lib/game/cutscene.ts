@@ -183,6 +183,7 @@ export function screenplay(effects: Effect[], names: ScreenplayNames): Screenpla
         if ("recruitCard" in effect) return direction(`Opens ${names.character(effect.recruitCard)}'s musician card.`, named("character", effect.recruitCard));
         if ("showArticle" in effect) return direction("Opens the magazine article checklist.");
         if ("arrangeComplaints" in effect) return direction("Opens the Gutter Lane complaints corkboard.");
+        if ("lookout" in effect) return direction("Opens Baa-nksy's 3D map-view lookout minigame.");
         if ("connect" in effect && effect.look === "cables") return direction(`The patch bay: ${effect.connect.filter((p) => !p.socket).length} leads for the player to plug into the amps' sockets.`);
         if ("connect" in effect && effect.cards) return direction(`The case board: ${effect.connect.length} photos for the player to string to ${effect.cards.length} conclusions, then the story they make.`);
         if ("prompt" in effect) return direction(`Asks the player: "${effect.prompt}" (${effect.options.map((o) => o.text).join(" / ")}).`);

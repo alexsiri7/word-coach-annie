@@ -2756,6 +2756,42 @@ describe("arrangeComplaints effect and Goal.note", () => {
     });
 });
 
+describe("lookout effect (Punland schema 1.113)", () => {
+    it("accepts and exports lookout and names schema 1.113", () => {
+        const entries = playable([]).map((entry) => {
+            if (entry.kind === "room") {
+                const lookout = {
+                    id: "baa-lookout",
+                    name: "Baa-nksy",
+                    verb: "Talk to",
+                    target: { node: "baa-lookout" },
+                    walkTo: entry.object.start,
+                    interactions: [{ verb: "talk", effects: [{ lookout: true }] }],
+                };
+                return e("room", { ...entry.object, hotspots: [...entry.object.hotspots, lookout] });
+            }
+            return entry;
+        });
+        const result = exportGame(entries, clean);
+        if ("refused" in result) throw new Error(result.refused.join("\n"));
+        const manifest = JSON.parse(String(result.bundle.files.find((f) => f.path === "manifest.json")?.content));
+        expect(manifest.schemaVersion).toBe("1.113");
+        expect(result.bundle.files.some((f) => f.path.startsWith("content/rooms/") && /"lookout":\s*true/.test(String(f.content)))).toBe(true);
+    });
+
+    it("rejects non-true lookout value", () => {
+        const room = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
+        const badRoom = {
+            ...room,
+            hotspots: [
+                ...room.hotspots,
+                { id: "baa-lookout", name: "Baa-nksy", verb: "Talk to", target: { node: "baa-lookout" }, walkTo: room.start, interactions: [{ verb: "talk", effects: [{ lookout: false }] }] },
+            ],
+        };
+        expect(GameObjectEntrySchema.safeParse({ kind: "room", object: badRoom }).success).toBe(false);
+    });
+});
+
 describe("voices calling from a part of a room (Punland schema 1.102)", () => {
     const found = playable([]).find((entry) => entry.kind === "room")!.object as { id: string; start: object; hotspots: object[] };
     const alley = { id: "alley", name: "Alley", verb: "Look at", target: { node: "alley" }, walkTo: found.start, interactions: [] };
