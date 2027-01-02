@@ -52,7 +52,7 @@ describe("connecting the dev site", () => {
         await act(async () => button.click());
         await vi.waitFor(() => expect(assign).toHaveBeenCalled());
         const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-        expect(JSON.parse(init.body as string)).toMatchObject({ scope: "game-dev", name: expect.stringMatching(/^Punland dev site/) });
+        expect(JSON.parse(init.body as string)).toMatchObject({ scope: "game-dev", projectId: "p1", name: expect.stringMatching(/^Punland dev site/) });
         expect(assign).toHaveBeenCalledWith("https://punland-dev.pages.dev/#annie=p1&token=annie_pat_new&room=pub&talk=bartender");
         act(() => root.unmount());
     });

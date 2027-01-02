@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { PERSONAL_TOKEN_SCOPES, type PersonalTokenScope } from "@/lib/personal-token-scopes";
 import { apiPath } from "@/lib/api-path";
+import type { ProjectListItem } from "@/lib/types";
 
 interface ApiTokenSummary {
   id: string;
@@ -25,7 +26,10 @@ interface ApiTokenSummary {
   hint: string;
   createdAt: string;
   lastUsedAt: string | null;
+  projectId: string | null;
 }
+
+type GamesState = { state: "loading" } | { state: "failed" } | { state: "loaded"; games: ProjectListItem[] };
 
 const SCOPE_LABELS: Record<string, string> = {
   read: "Read only",
@@ -33,7 +37,7 @@ const SCOPE_LABELS: Record<string, string> = {
   snapshots: "Post location snapshots",
   "mark-sent": "Mark snapshot annotations sent",
   "game-export": "Read a game's export",
-  "game-dev": "Punland dev site: read a game, keep fixed chats, send reports",
+  "game-dev": "Punland dev site: read and edit one game, send reports",
 } satisfies Record<PersonalTokenScope, string>;
 
 function isScope(value: string): value is PersonalTokenScope {
@@ -44,12 +48,60 @@ function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
+/** Chooses the one game a game-dev token reaches. */
+function GamePicker({
+  games,
+  value,
+  onChange,
+  onRetry,
+}: {
+  games: GamesState;
+  value: string;
+  onChange: (gameId: string) => void;
+  onRetry: () => void;
+}) {
+  if (games.state === "loading") return <p className="text-sm text-text-muted">Loading games…</p>;
+  if (games.state === "failed") {
+    return (
+      <div className="flex items-center gap-3">
+        <p className="text-sm text-text-muted">Couldn&apos;t load your games.</p>
+        <Button variant="outline" size="sm" onClick={onRetry} className="gap-1.5">
+          <RefreshCw className="h-4 w-4" />
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  if (games.games.length === 0) return <p className="text-sm text-text-muted">No game projects yet.</p>;
+  return (
+    <div>
+      <label htmlFor="api-token-game" className="block text-sm font-medium text-text-secondary mb-1.5">
+        Game
+      </label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id="api-token-game">
+          <SelectValue placeholder="Choose a game" />
+        </SelectTrigger>
+        <SelectContent>
+          {games.games.map((game) => (
+            <SelectItem key={game.id} value={game.id}>
+              {game.title}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
 /** Settings card for creating, listing and revoking personal API tokens. */
 export function ApiTokensCard() {
   const [tokens, setTokens] = useState<ApiTokenSummary[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState("");
   const [scope, setScope] = useState<PersonalTokenScope>("read");
+  const [games, setGames] = useState<GamesState>({ state: "loading" });
+  const [gameId, setGameId] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
   const [newToken, setNewToken] = useState<string | null>(null);
@@ -76,16 +128,38 @@ export function ApiTokensCard() {
     loadTokens();
   }, [loadTokens]);
 
+  const loadGames = async () => {
+    setGames({ state: "loading" });
+    try {
+      const res = await fetch("/api/projects?limit=200");
+      if (!res.ok) throw new Error(`projects fetch failed: ${res.status}`);
+      const { projects } = (await res.json()) as { projects: ProjectListItem[] };
+      setGames({ state: "loaded", games: projects.filter((p) => p.projectType === "GAME") });
+    } catch (err) {
+      console.error("Failed to load games", err);
+      setGames({ state: "failed" });
+    }
+  };
+
+  const handleScopeChange = (value: string) => {
+    const next = isScope(value) ? value : "read";
+    setScope(next);
+    if (next === "game-dev" && games.state !== "loaded") void loadGames();
+  };
+
+  const needsGame = scope === "game-dev";
+  const canCreate = name.trim() !== "" && (!needsGame || gameId !== "");
+
   const handleCreate = async () => {
     const trimmed = name.trim();
-    if (!trimmed) return;
+    if (!canCreate) return;
     setCreating(true);
     setCreateError("");
     try {
       const res = await fetch("/api/account/api-tokens", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" },
-        body: JSON.stringify({ name: trimmed, scope }),
+        body: JSON.stringify({ name: trimmed, scope, ...(needsGame && { projectId: gameId }) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `api token create failed: ${res.status}`);
@@ -175,6 +249,11 @@ export function ApiTokensCard() {
                         Created {formatDate(token.createdAt)} ·{" "}
                         {token.lastUsedAt ? `Last used ${formatDate(token.lastUsedAt)}` : "Never used"}
                       </p>
+                      {token.scope === "game-dev" && !token.projectId && (
+                        <p className="text-xs text-warning">
+                          No longer works: connect again from the game&apos;s Dev site page
+                        </p>
+                      )}
                     </div>
                     <Button
                       variant="outline"
@@ -209,7 +288,7 @@ export function ApiTokensCard() {
                 <label htmlFor="api-token-scope" className="block text-sm font-medium text-text-secondary mb-1.5">
                   Access
                 </label>
-                <Select value={scope} onValueChange={(v) => setScope(isScope(v) ? v : "read")}>
+                <Select value={scope} onValueChange={handleScopeChange}>
                   <SelectTrigger id="api-token-scope">
                     <SelectValue />
                   </SelectTrigger>
@@ -222,8 +301,9 @@ export function ApiTokensCard() {
                   </SelectContent>
                 </Select>
               </div>
+              {needsGame && <GamePicker games={games} value={gameId} onChange={setGameId} onRetry={() => void loadGames()} />}
               {createError && <p className="text-xs text-red-500">{createError}</p>}
-              <Button size="sm" onClick={handleCreate} disabled={creating || !name.trim()} className="gap-1.5">
+              <Button size="sm" onClick={handleCreate} disabled={creating || !canCreate} className="gap-1.5">
                 {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                 Create token
               </Button>

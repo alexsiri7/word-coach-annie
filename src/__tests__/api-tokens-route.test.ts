@@ -84,6 +84,33 @@ describe("/api/account/api-tokens", () => {
         expect((await res.json()).apiToken).toMatchObject({ scope: "snapshots" });
     });
 
+    it("ties a game-dev token to the owner's project it names", async () => {
+        const project = await ProjectsController.createProject({ title: "Punland", userId: USER_ID });
+        const res = await POST(request("POST", { name: "Dev site", scope: "game-dev", projectId: project.id }));
+        expect(res.status).toBe(201);
+        const { token, apiToken } = await res.json();
+        expect(apiToken).toMatchObject({ scope: "game-dev", projectId: project.id });
+        expect(await verifyPersonalToken(token)).toMatchObject({ projectId: project.id });
+    });
+
+    it("refuses a game-dev token for no project, an unknown one or another user's", async () => {
+        await prisma.user.create({ data: { id: "other", email: "other@test.com", googleId: "google-other" } });
+        const theirs = await ProjectsController.createProject({ title: "Theirs", userId: "other" });
+        const create = async (projectId?: string) =>
+            (await POST(request("POST", { name: "Dev site", scope: "game-dev", projectId }))).status;
+        expect(await create()).toBe(400);
+        expect(await create("")).toBe(400);
+        expect(await create("unknown")).toBe(404);
+        expect(await create(theirs.id)).toBe(403);
+        expect(await prisma.apiToken.count()).toBe(0);
+    });
+
+    it("ignores a projectId for other scopes", async () => {
+        const res = await POST(request("POST", { name: "Reader", scope: "read", projectId: null }));
+        expect(res.status).toBe(201);
+        expect((await res.json()).apiToken).toMatchObject({ scope: "read", projectId: null });
+    });
+
     it("requires the CSRF header to create", async () => {
         expect((await POST(request("POST", { name: "x", scope: "read" }, false))).status).toBe(403);
     });

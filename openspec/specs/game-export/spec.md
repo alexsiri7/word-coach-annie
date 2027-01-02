@@ -285,11 +285,16 @@ An agent acting for the owner of a game project SHALL be able to list Punland's 
 
 ### Requirement: The dev site
 
-The export route SHALL let Punland's dev site (https://punland-dev.pages.dev), and no other origin, read a game's export from the browser, and a Dev site page SHALL connect that site with a new game-dev token on the author's confirmation. A game-dev token SHALL reach only the export route and the route that keeps a fixed chat.
+The export route SHALL let Punland's dev site (https://punland-dev.pages.dev), and no other origin, read a game's export from the browser, and a Dev site page SHALL connect that site with a new game-dev token on the author's confirmation. A game-dev token SHALL reach only the game it was created for, and there only reading the export and version, keeping chats, conversations, lines and rules, and sending reports. A game-dev token created for no game SHALL be refused with 403.
 
 #### Scenario: Connecting the dev site
 - WHEN the author confirms on the Dev site page
 - THEN a game-dev token named "Punland dev site" is created and the dev site opens with it in the fragment
+
+#### Scenario: Opening another game with the same token
+- GIVEN a dev site connected to one of the author's games
+- WHEN it asks for another of their games
+- THEN Annie refuses with 403, readable to the dev site, until the author connects from that game
 
 #### Scenario: Opening the dev site from the dashboard
 - WHEN the author has a GAME project and follows its Dev site link on the dashboard, the game's landing or its Game objects page

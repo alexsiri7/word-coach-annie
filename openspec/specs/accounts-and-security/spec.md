@@ -103,6 +103,15 @@ A personal API token SHALL act as its user with a read, read+write-scenes or pos
 - WHEN it posts a location snapshot, then reads a scene
 - THEN the snapshot is stored and the read is refused with 403
 
+### Requirement: Personal API tokens never delete scenes or chapters
+
+Deleting a scene or chapter with a personal API token, a read+write one included, SHALL be refused with 403.
+
+#### Scenario: Read+write token deletes a chapter
+- GIVEN a read+write token
+- WHEN it is used to delete a chapter
+- THEN the request is refused with 403 and the chapter and its scenes remain
+
 ### Requirement: A mark-sent token only marks snapshot annotations sent
 
 A personal API token MAY instead have a mark-annotations-sent scope. Such a token SHALL reach only marking its owner's open snapshot annotations of a project sent, SHALL change nothing else on them, and SHALL be refused with 403 elsewhere.
