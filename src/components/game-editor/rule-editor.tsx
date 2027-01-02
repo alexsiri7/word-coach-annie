@@ -190,7 +190,7 @@ export const EFFECT_LABELS: Record<(typeof EFFECT_NAMES)[number], string> = {
     zoom: "zoom in on", zoomOut: "zoom out", closeChat: "close the chat", chat: "chat with", hold: "hold", putAway: "put away",
     compose: "write a song", sing: "sing the song",
     dollyZoom: "dolly zoom on", pullBack: "pull back to camera", expression: "face", announce: "call out", converse: "play conversation",
-    ask: "open question", learn: "learn", fade: "fade", smoke: "hide in smoke", sound: "play sound", music: "change music", showRanking: "show ranking", showArticle: "show article", arrangeComplaints: "arrange complaints", join: "join the band", leave: "leave the band",
+    ask: "open question", learn: "learn", fade: "fade", smoke: "hide in smoke", sound: "play sound", music: "change music", showRanking: "show ranking", showArticle: "show article", arrangeComplaints: "arrange complaints", lookout: "map-view lookout", join: "join the band", leave: "leave the band",
     face: "turn to look at", enter: "character comes in by a door", exit: "character goes out by a door",
     gesture: "gesture", perform: "perform", sit: "sit on a seat", stand: "stand up", lie: "lie on a seat", propState: "set prop state", closeWeek: "close week", nameBand: "name the band", recruitCard: "show musician card", startDay: "start day 1", endDay: "end the day", sleep: "sleep after the eve",
     caption: "title card", snap: "take photo", prompt: "ask the player", enterWorld: "go into world", connect: "string board",
@@ -285,6 +285,7 @@ export function defaultEffect(name: (typeof EFFECT_NAMES)[number], refs: GameRef
         case "nameBand": return { nameBand: true };
         case "showArticle": return { showArticle: true };
         case "arrangeComplaints": return { arrangeComplaints: true };
+        case "lookout": return { lookout: true };
         case "startDay": return { startDay: true };
         case "endDay": return { endDay: true };
         case "sleep": return { sleep: true };

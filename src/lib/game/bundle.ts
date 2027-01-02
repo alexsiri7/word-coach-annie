@@ -308,8 +308,10 @@ const usesGoalTree = (entries: GameObjectEntry[]) =>
  * and minor 110 the `recruitCard` effect: a musician's card, with what they play and want, and a Recruit button.
  * and minor 111 what a conversation several characters talk in is called (`title`).
  * and minor 112 a room's `follows`: a character walking along with the player, a few steps behind.
+ * and minor 113 the `lookout` effect: Baa-nksy's 3D map-view lookout minigame.
  */
 function schemaMinor(entries: GameObjectEntry[], files: BundleFile[] = []): number {
+    if (usesRule(entries, "lookout")) return 113;
     if (entries.some((e) => e.kind === "room" && (e.object.follows?.length ?? 0) > 0)) return 112;
     if (files.some((f) => f.path.startsWith(`${CONVERSATIONS}/`) && JSON.parse(f.content).title !== undefined)) return 111;
     if (usesRule(entries, "recruitCard")) return 110;
